@@ -19,7 +19,9 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
  * is, and to anyone else it is not found. From Phase H4b each names the CRM
  * lead it became only to a user who may open that lead (showLeads()), and
  * from Phase H4c its draft quotation only to one who may open that
- * (showQuotations()).
+ * (showQuotations()). From Phase H4e the Messages page too: the messages
+ * from the storefronts' contact pages, kept beside the requests and seen as
+ * they are.
  */
 class EcommerceQuoteRequestService
 {
@@ -30,7 +32,7 @@ class EcommerceQuoteRequestService
         protected LeadVisibility $visibility,
     ) {}
 
-    /** $filters: storefront_id and search. */
+    /** $filters: storefront_id, search and (Phase H4e) kind - requests for a quotation unless it asks for messages. */
     public function list(Workspace $workspace, User $user, array $filters, int $perPage): LengthAwarePaginator
     {
         $page = $this->requests->paginateFor($workspace, $this->access->locations(), $filters, $perPage);
