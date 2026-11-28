@@ -11,7 +11,8 @@ use Illuminate\Validation\Rule;
  * customer's e-mail is verified first, prices shown with tax or without it,
  * and the prefix of the online orders' numbers - and, from Phase C6b, the
  * storefronts' cookie notice, kept as it is when not sent. Phase G3b adds the
- * downloads' days and count, each empty for no limit, and their account.
+ * downloads' days and count, each empty for no limit, and their account;
+ * Phase I1a the days a return may be asked for, empty for none online.
  */
 class SaveEcommerceSettingsRequest extends FormRequest
 {
@@ -50,6 +51,8 @@ class SaveEcommerceSettingsRequest extends FormRequest
             'download_days'          => ['sometimes', 'nullable', 'integer', 'min:1', 'max:3650'],
             'download_limit'         => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000'],
             'downloads_need_account' => ['sometimes', 'boolean'],
+            // Phase I1a: for how many days after an order's products reach the customer they may ask for a return - empty: none online.
+            'return_days'            => ['sometimes', 'nullable', 'integer', 'min:1', 'max:3650'],
         ];
     }
 
@@ -67,6 +70,8 @@ class SaveEcommerceSettingsRequest extends FormRequest
             'download_days.max'      => 'Let downloads work for up to 3650 days - or leave it empty for no limit.',
             'download_limit.min'     => 'Allow each file once at least - or leave it empty for no limit.',
             'download_limit.max'     => 'Allow each file up to 1000 times - or leave it empty for no limit.',
+            'return_days.min'        => 'Take returns for a day at least - or leave it empty to take none online.',
+            'return_days.max'        => 'Take returns for up to 3650 days - or leave it empty to take none online.',
         ];
     }
 }

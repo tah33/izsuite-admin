@@ -229,6 +229,8 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'ecommerce', 'Catalog', 'library', '/ecommerce/catalog', 'lite', null],
         // Phase F1: its orders.
         ['apps', 'ecommerce', 'Orders', 'receipt', '/ecommerce/orders', 'lite', null],
+        // Phase I1a: its orders' returns.
+        ['apps', 'ecommerce', 'Returns', 'undo-2', '/ecommerce/returns', 'lite', null],
         // Phase H3a: its abandoned carts, after its orders (19.3).
         ['apps', 'ecommerce', 'Abandoned Carts', 'shopping-cart', '/ecommerce/abandoned-carts', 'lite', null],
         // Phase H4a: the requests for a quotation.
@@ -280,6 +282,7 @@ class AppCatalogSeeder extends Seeder
         '/ecommerce/storefronts' => 'ecommerce.store.view',
         '/ecommerce/catalog'     => 'ecommerce.catalog.view',
         '/ecommerce/orders'      => 'ecommerce.orders.view',
+        '/ecommerce/returns'     => 'ecommerce.orders.view',
         '/ecommerce/abandoned-carts' => 'ecommerce.orders.view',
         '/ecommerce/quote-requests' => 'ecommerce.orders.view',
         '/ecommerce/messages'       => 'ecommerce.orders.view',

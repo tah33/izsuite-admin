@@ -24,7 +24,9 @@ use Illuminate\Validation\ValidationException;
  * times each file (5) - each null for no limit - and whether downloading
  * needs an account (off). Phase H3a how many hours a cart whose customer is
  * known goes unused before it is Abandoned (24) - fewer than its days, so a
- * cart is abandoned before it expires.
+ * cart is abandoned before it expires. Phase I1a for how many days after an
+ * order's products reach the customer they may ask for a return (30) - null
+ * for none online.
  */
 class EcommerceSettingService
 {
@@ -32,6 +34,7 @@ class EcommerceSettingService
     private const SAVED = [
         'guest_checkout', 'verify_customer_email', 'price_display', 'order_prefix', 'cookie_notice', 'cookie_notice_text', 'cart_days', 'abandoned_hours', 'checkout_phone', 'checkout_notes',
         'review_above', 'hold_for_review', 'payment_link_days', 'partial_payments', 'download_days', 'download_limit', 'downloads_need_account', 'quote_requests_become', 'quote_request_files',
+        'return_days',
     ];
 
     public function __construct(

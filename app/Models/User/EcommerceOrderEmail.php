@@ -40,6 +40,15 @@ class EcommerceOrderEmail extends Model
 
     public const SERVICE_PERFORMED = 'service_performed';
 
+    /** Phase I1a: a return request received, approved or rejected - its return's number in the job's details (StoreReturnMailer). */
+    public const RETURN_REQUESTED = 'return_requested';
+
+    public const RETURN_APPROVED = 'return_approved';
+
+    public const RETURN_REJECTED = 'return_rejected';
+
+    public const RETURN_KINDS = [self::RETURN_REQUESTED, self::RETURN_APPROVED, self::RETURN_REJECTED];
+
     public const QUEUED = 'queued';
 
     public const SENT = 'sent';

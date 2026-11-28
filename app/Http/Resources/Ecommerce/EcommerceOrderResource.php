@@ -10,6 +10,8 @@ use App\Models\User\EcommerceOrderDownload;
 use App\Models\User\EcommerceOrderEmail;
 use App\Models\User\EcommerceOrderLine;
 use App\Models\User\EcommercePaymentLink;
+use App\Models\User\EcommerceReturn;
+use App\Models\User\EcommerceReturnLine;
 use App\Models\User\SalesPayment;
 use App\Models\User\WorkspaceFile;
 use Illuminate\Http\Request;
@@ -29,7 +31,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * from Phase F4, why it is on hold or cancelled, the status a hold goes back
  * to, and - on its page - what may want a look (never its customer's). From
  * Phase G1 its shipments or pickup; from Phase G3a its digital products and
- * services, and their deliveries.
+ * services, and their deliveries; from Phase I1a its return requests.
  *
  * @property EcommerceOrder $resource
  */
@@ -202,6 +204,14 @@ class EcommerceOrderResource extends JsonResource
                 'status'  => $email->status,
                 'sent_at' => $email->sent_at?->toIso8601String(),
                 'error'   => $email->status === EcommerceOrderEmail::FAILED ? $email->error : null,
+            ])->values(),
+            // Phase I1a: its customer's return requests, each opening its View.
+            'returns'            => $order->returns->map(fn (EcommerceReturn $return) => [
+                'id'           => $return->id,
+                'number'       => $return->number,
+                'status'       => $return->status,
+                'requested_at' => $return->created_at?->toIso8601String(),
+                'lines'        => $return->lines->map(fn (EcommerceReturnLine $line) => ['title' => $line->title, 'quantity' => (int) $line->quantity])->all(),
             ])->values(),
         ];
     }

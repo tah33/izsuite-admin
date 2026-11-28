@@ -112,8 +112,10 @@ class NotificationsTest extends TestCase
         $this->assertSame(['subscription.invoice', 'subscription.paid'], $this->of($salma));
         $this->assertSame([], $this->of($rahim));
 
-        // An app turned on, then off - by the owner: Salma hears of both, once each.
+        // An app turned on, then off - by the owner: Salma hears of both, once each. Twice in one second is once (the
+        // notice's key has the second), so the clock stands still here: across a second's turn the run saw two.
         $app = Application::firstOrFail();
+        $this->freezeSecond();
         AppActivated::dispatch($this->business, $app);
         AppActivated::dispatch($this->business, $app);
         AppDeactivated::dispatch($this->business, $app);

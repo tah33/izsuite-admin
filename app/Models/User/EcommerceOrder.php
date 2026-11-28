@@ -166,6 +166,14 @@ class EcommerceOrder extends Model
      */
     public bool $downloadsNeedAccount = false;
 
+    /**
+     * Phase I1a: what its customer may ask to return today - each product's
+     * line id, how much is left and until when (EcommerceReturnPolicy) - for
+     * its own page in the store, as the page's service sets it; none while
+     * not worked out. Not a column: never saved.
+     */
+    public ?array $returnOffer = null;
+
     protected $casts = [
         'storefront_id'               => 'integer',
         'ecommerce_cart_id'           => 'integer',
@@ -269,6 +277,12 @@ class EcommerceOrder extends Model
     public function fulfilments(): HasMany
     {
         return $this->hasMany(EcommerceFulfilment::class)->orderBy('sequence');
+    }
+
+    /** Phase I1a: its customer's return requests, in the order they were made. */
+    public function returns(): HasMany
+    {
+        return $this->hasMany(EcommerceReturn::class)->orderBy('id');
     }
 
     /** Phase G3a: its digital products delivered and its services performed - one for each line that does not ship, once it is. */

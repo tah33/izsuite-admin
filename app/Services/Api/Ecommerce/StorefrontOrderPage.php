@@ -13,7 +13,8 @@ use App\Services\Shared\ActivityLogService;
  * D5), without signing in: found by its store and the key its link carries,
  * which only the customer was given - at checkout and in its e-mail. It shows
  * while the store is there, open or not: the order is the customer's.
- * Signed-in customers' orders come with Phase E.
+ * Signed-in customers' orders come with Phase E. From Phase I1a it says what
+ * may be asked to return, beside the returns asked for.
  */
 class StorefrontOrderPage
 {
@@ -21,6 +22,7 @@ class StorefrontOrderPage
         protected StorefrontCatalogRepository $catalog,
         protected EcommerceOrderRepository $orders,
         protected EcommerceSettingRepository $settings,
+        protected EcommerceReturnPolicy $returnPolicy,
     ) {}
 
     public function show(string $code, string $key): EcommerceOrder
@@ -33,6 +35,8 @@ class StorefrontOrderPage
 
         // Phase G3b: whether its downloads need the customer signed in to their account.
         $order->downloadsNeedAccount = (bool) $this->settings->forWorkspace($order->workspace)->downloads_need_account;
+        // Phase I1a: what its customer may ask to return today.
+        $order->returnOffer = $this->returnPolicy->returnable($order);
 
         return $order;
     }

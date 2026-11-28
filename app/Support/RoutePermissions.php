@@ -491,6 +491,11 @@ final class RoutePermissions
             // Phase H4a: the business's requests for a quotation, with its orders.
             'api.ecommerce.quote-requests.index'      => 'ecommerce.orders.view',
             'api.ecommerce.quote-requests.show'       => 'ecommerce.orders.view',
+            // Phase I1a: the business's return requests, with its orders - each answered under Process Returns.
+            'api.ecommerce.returns.index'             => 'ecommerce.orders.view',
+            'api.ecommerce.returns.show'              => 'ecommerce.orders.view',
+            'api.ecommerce.returns.approve'           => 'ecommerce.returns.process',
+            'api.ecommerce.returns.reject'            => 'ecommerce.returns.process',
             // Phase F1: the business's online orders.
             'api.ecommerce.orders.index'              => 'ecommerce.orders.view',
             'api.ecommerce.orders.show'               => 'ecommerce.orders.view',

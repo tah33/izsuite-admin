@@ -37,6 +37,9 @@ class EcommerceOrderRepository
     /** Phases H1 and H2a: the discounts it took, each shown to its customer by its name while its discount is theirs. */
     private const CUSTOMER_DISCOUNTS = ['promotions'];
 
+    /** Phase I1a: its return requests as its customer is shown them, with their products. */
+    private const CUSTOMER_RETURNS = ['returns.lines'];
+
     /** Made through the storefront, so its business is never read from $data; its lines with it, and (Phases H1 and H2a) the discounts it took ($promotions). */
     public function create(Storefront $storefront, array $data, array $lines, array $promotions = []): EcommerceOrder
     {
@@ -97,7 +100,7 @@ class EcommerceOrderRepository
         return EcommerceOrder::query()
             ->where('storefront_id', $storefront->id)
             ->where('access_token_hash', $keyHash)
-            ->with(['lines', ...self::CUSTOMER_INVOICE, ...self::CUSTOMER_FULFILMENTS, ...self::CUSTOMER_DELIVERIES, ...self::CUSTOMER_DISCOUNTS])
+            ->with(['lines', ...self::CUSTOMER_INVOICE, ...self::CUSTOMER_FULFILMENTS, ...self::CUSTOMER_DELIVERIES, ...self::CUSTOMER_DISCOUNTS, ...self::CUSTOMER_RETURNS])
             ->first();
     }
 
@@ -116,7 +119,7 @@ class EcommerceOrderRepository
     /** Phase E2: $customer's order $id, with its lines, and (Phase F2) its invoice's working link - or none. */
     public function findOfAccount(StorefrontCustomer $customer, int $id): ?EcommerceOrder
     {
-        return EcommerceOrder::query()->where('storefront_customer_id', $customer->id)->whereKey($id)->with(['lines', ...self::CUSTOMER_INVOICE, ...self::CUSTOMER_FULFILMENTS, ...self::CUSTOMER_DELIVERIES, ...self::CUSTOMER_DISCOUNTS])->first();
+        return EcommerceOrder::query()->where('storefront_customer_id', $customer->id)->whereKey($id)->with(['lines', ...self::CUSTOMER_INVOICE, ...self::CUSTOMER_FULFILMENTS, ...self::CUSTOMER_DELIVERIES, ...self::CUSTOMER_DISCOUNTS, ...self::CUSTOMER_RETURNS])->first();
     }
 
     /** Phase E2: the orders of $customer's e-mail that are no account's - guest orders, or a closed account's - made its own. */
@@ -176,6 +179,8 @@ class EcommerceOrderRepository
                 'fulfilments.lines', 'fulfilments.location:id,name', 'fulfilments.creator:id,first_name,last_name',
                 // Phase G3a: each line's item, for how it is delivered, and its digital products' and services' deliveries, by whom.
                 'lines.item.files', 'deliveries.downloads', 'deliveries.deliverer:id,first_name,last_name', 'deliveries.revoker:id,first_name,last_name',
+                // Phase I1a: its return requests, with their products.
+                'returns.lines',
             ])
             ->find($id);
     }

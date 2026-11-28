@@ -110,6 +110,8 @@ use App\Http\Controllers\Api\EcommerceDiscountController;
 use App\Http\Controllers\Api\EcommerceAbandonedCartController;
 use App\Http\Controllers\Api\EcommerceQuoteRequestController;
 use App\Http\Controllers\Api\StoreQuoteRequestController;
+use App\Http\Controllers\Api\EcommerceReturnController;
+use App\Http\Controllers\Api\StoreReturnController;
 use App\Http\Controllers\Api\EcommerceOrderDeliveryController;
 use App\Http\Controllers\Api\EcommerceOrderEditController;
 use App\Http\Controllers\Api\EcommerceOrderFulfilmentController;
@@ -254,6 +256,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/sitemap', [StoreCatalogController::class, 'sitemap'])->name('api.stores.sitemap');
         // Phase D5: an order's own page, by its link's key.
         Route::get('/orders/{key}', [StoreOrderController::class, 'show'])->where('key', '[a-f0-9]{64}')->name('api.stores.orders.show');
+        // Phase I1a: a return asked for from the order's own page - a few a minute from one address, as it e-mails.
+        Route::post('/orders/{key}/returns', [StoreReturnController::class, 'byKey'])->where('key', '[a-f0-9]{64}')->middleware('throttle:10,1,store-return')->name('api.stores.orders.returns');
         // Phase G3b: a delivered digital product's file downloaded from the order's own page.
         Route::post('/orders/{key}/downloads/{delivery}/{file}', [StoreOrderDownloadController::class, 'byKey'])->where('key', '[a-f0-9]{64}')->whereNumber(['delivery', 'file'])->name('api.stores.orders.downloads');
         // Phase F6a: a payment link's page, by the token it carries - and (Phase F6b) its customer saying they paid through it.
@@ -277,6 +281,8 @@ Route::prefix('v1')->group(function () {
             // Phase E2: the account's orders, and its saved addresses.
             Route::get('/account/orders', [StoreAccountOrderController::class, 'index'])->name('api.stores.account.orders.index');
             Route::get('/account/orders/{order}', [StoreAccountOrderController::class, 'show'])->whereNumber('order')->name('api.stores.account.orders.show');
+            // Phase I1a: a return asked for from the account's order page.
+            Route::post('/account/orders/{order}/returns', [StoreReturnController::class, 'ofAccount'])->whereNumber('order')->middleware('throttle:10,1,store-return')->name('api.stores.account.orders.returns');
             // Phase G3b: a delivered digital product's file downloaded from the account's order page.
             Route::post('/account/orders/{order}/downloads/{delivery}/{file}', [StoreOrderDownloadController::class, 'ofAccount'])->whereNumber(['order', 'delivery', 'file'])->name('api.stores.account.orders.downloads');
             Route::get('/account/addresses', [StoreAccountAddressController::class, 'index'])->name('api.stores.account.addresses.index');
@@ -1302,6 +1308,15 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:ecommerce', 'access'])->prefix('ecommerce/quote-requests')->group(function () {
         Route::get('/', [EcommerceQuoteRequestController::class, 'index'])->name('api.ecommerce.quote-requests.index');
         Route::get('/{id}', [EcommerceQuoteRequestController::class, 'show'])->whereNumber('id')->name('api.ecommerce.quote-requests.show');
+    });
+
+    // Phase I1a: the business's return requests - the Returns page and one return, under View Orders - each approved or
+    // rejected under Process Returns.
+    Route::middleware(['auth:sanctum', 'workspace:required', 'app:ecommerce', 'access'])->prefix('ecommerce/returns')->group(function () {
+        Route::get('/', [EcommerceReturnController::class, 'index'])->name('api.ecommerce.returns.index');
+        Route::get('/{id}', [EcommerceReturnController::class, 'show'])->whereNumber('id')->name('api.ecommerce.returns.show');
+        Route::post('/{id}/approve', [EcommerceReturnController::class, 'approve'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.approve');
+        Route::post('/{id}/reject', [EcommerceReturnController::class, 'reject'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.reject');
     });
 
     // Phase F1: the business's online orders - the Orders page, one order, and its timeline.

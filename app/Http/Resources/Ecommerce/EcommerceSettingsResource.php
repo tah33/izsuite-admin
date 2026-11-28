@@ -37,6 +37,8 @@ class EcommerceSettingsResource extends JsonResource
             'quote_requests_become'  => $this->quote_requests_become,
             // Phase H4d: whether a customer may attach files to a request for a quotation.
             'quote_request_files'    => (bool) $this->quote_request_files,
+            // Phase I1a: for how many days after an order's products reach the customer they may ask for a return (null: none online).
+            'return_days'            => $this->return_days,
         ];
     }
 }

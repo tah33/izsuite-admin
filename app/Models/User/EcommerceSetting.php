@@ -66,6 +66,9 @@ class EcommerceSetting extends Model
         'download_days',
         'download_limit',
         'downloads_need_account',
+        // Phase I1a: for how many days after an order's products reach the customer they may ask for a return (30) - null:
+        // the store takes no return requests online.
+        'return_days',
     ];
 
     protected $casts = [
@@ -83,6 +86,7 @@ class EcommerceSetting extends Model
         'download_days'         => 'integer',
         'download_limit'        => 'integer',
         'downloads_need_account' => 'boolean',
+        'return_days'           => 'integer',
     ];
 
     // The columns' defaults, so settings never saved read as they would be.
@@ -104,6 +108,7 @@ class EcommerceSetting extends Model
         'download_days'         => 30,
         'download_limit'        => 5,
         'downloads_need_account' => false,
+        'return_days'           => 30,
     ];
 
     public function workspace(): BelongsTo

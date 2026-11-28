@@ -29,8 +29,10 @@ use Illuminate\Support\Facades\Mail;
  * Order Cancelled, with none, and never why; F6a a Payment Link, with the
  * link's own page; G1 a shipment On Its Way, with its tracking link, Ready to
  * Collect, and Delivered (or collected); G3a Digital Products Delivered, with
- * their keys, links and notes, and a Service Performed. The order's later
- * news come with the phases that make it (I).
+ * their keys, links and notes, and a Service Performed. Phase I1a's return
+ * updates - received, approved, rejected - are written by StoreReturnMailer,
+ * kept and sent here as any other. The order's later news come with the
+ * phases that make it (I).
  */
 class StoreOrderMailer
 {
@@ -40,6 +42,7 @@ class StoreOrderMailer
         protected EcommerceFulfilmentRepository $fulfilments,
         protected EcommerceOrderDeliveryRepository $deliveries,
         protected EcommerceSettingRepository $settings,
+        protected StoreReturnMailer $returnMails,
     ) {}
 
     /**
@@ -65,6 +68,14 @@ class StoreOrderMailer
         $email = $this->orders->findEmail($emailId);
 
         if (! $email || $email->status === EcommerceOrderEmail::SENT) {
+            return;
+        }
+
+        // Phase I1a: a return update, written apart - its return in $details.
+        if (in_array($email->kind, EcommerceOrderEmail::RETURN_KINDS, true)) {
+            $this->returnMails->send($email, $link, $details);
+            $this->orders->updateEmail($email, ['status' => EcommerceOrderEmail::SENT, 'sent_at' => now(), 'error' => null]);
+
             return;
         }
 

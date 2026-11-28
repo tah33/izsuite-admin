@@ -13,7 +13,8 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
  * Phase E2): those placed signed in, and their e-mail's guest orders once
  * the account is verified - on any of the business's storefronts - each
  * with its three statuses (its tracking), and an order's own page. Its
- * invoice and receipts join it once Phase F issues them.
+ * invoice and receipts join it once Phase F issues them; from Phase I1a,
+ * what may be asked to return, beside the returns asked for.
  */
 class StorefrontCustomerOrders
 {
@@ -22,6 +23,7 @@ class StorefrontCustomerOrders
     public function __construct(
         protected EcommerceOrderRepository $orders,
         protected EcommerceSettingRepository $settings,
+        protected EcommerceReturnPolicy $returnPolicy,
     ) {}
 
     public function page(StorefrontCustomer $customer): LengthAwarePaginator
@@ -35,6 +37,8 @@ class StorefrontCustomerOrders
 
         // Phase G3b: whether its downloads need the customer signed in - as they are here.
         $order->downloadsNeedAccount = (bool) $this->settings->forWorkspace($order->workspace)->downloads_need_account;
+        // Phase I1a: what they may ask to return today.
+        $order->returnOffer = $this->returnPolicy->returnable($order);
 
         return $order;
     }
