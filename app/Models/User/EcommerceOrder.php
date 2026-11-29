@@ -73,6 +73,11 @@ class EcommerceOrder extends Model
 
     public const DELIVERED = 'delivered';
 
+    /** Phase I1b: some of what shipped came back - or all of it. */
+    public const PARTIALLY_RETURNED = 'partially_returned';
+
+    public const RETURNED = 'returned';
+
     public const FULFILMENT_STATUSES = ['not_required', 'unfulfilled', 'partially_fulfilled', 'ready_for_pickup', 'fulfilled', 'shipped', 'delivered', 'partially_returned', 'returned'];
 
     /** How an order reaches its customer. */

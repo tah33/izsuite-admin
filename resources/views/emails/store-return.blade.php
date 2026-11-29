@@ -1,8 +1,10 @@
 {{-- A return update to an online order's customer (Doc 19 section 19.33 -
      Phase I1a): their request received - what they asked to return, why,
      what they would like and their comments - approved, with the business's
-     instructions for sending it back, or rejected with its reason; with the
-     order's page where there is a link to it. --}}
+     instructions for sending it back, or rejected with its reason; (Phase
+     I1b) what they sent back received, or the return cancelled with the
+     business's reason, or withdrawn; with the order's page where there is a
+     link to it. --}}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -30,6 +32,18 @@
                                     <p style="margin:0 0 12px; padding:12px; background-color:#f4f4f7; border-radius:6px;">{!! nl2br(e($return['rejection']), false) !!}</p>
                                     <p style="margin:0 0 12px;">You asked to return:</p>
                                     @break
+                                @case ('return_received')
+                                    <p style="margin:0 0 12px;">We received what you sent back for your return <strong>{{ $return['number'] }}</strong> (order <strong>{{ $return['order'] }}</strong>) on {{ $return['received_on'] }}. We will be in touch about what you asked for: {{ lcfirst($return['resolution']) }}. It was for:</p>
+                                    @break
+                                @case ('return_cancelled')
+                                    @if ($return['cancelled'])
+                                        <p style="margin:0 0 12px;">We have cancelled your return <strong>{{ $return['number'] }}</strong> for your order <strong>{{ $return['order'] }}</strong>.</p>
+                                        <p style="margin:0 0 12px; padding:12px; background-color:#f4f4f7; border-radius:6px;">{!! nl2br(e($return['cancelled']), false) !!}</p>
+                                    @else
+                                        <p style="margin:0 0 12px;">You withdrew your return request <strong>{{ $return['number'] }}</strong> for your order <strong>{{ $return['order'] }}</strong>: we will not expect anything back.</p>
+                                    @endif
+                                    <p style="margin:0 0 12px;">You can ask again from your order's page while its days for returns last. It was for:</p>
+                                    @break
                                 @default
                                     <p style="margin:0 0 12px;">We have your request to return products from your order <strong>{{ $return['order'] }}</strong>. Its number is <strong>{{ $return['number'] }}</strong>: we will let you know once we have looked at it. You asked to return:</p>
                             @endswitch
@@ -40,7 +54,7 @@
                             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:14px; color:#33354a;">
                                 @foreach ($return['lines'] as $line)
                                     <tr>
-                                        <td style="padding:6px 0; border-bottom:1px solid #eceef1;">{{ $line['quantity'] }} × {{ $line['title'] }}</td>
+                                        <td style="padding:6px 0; border-bottom:1px solid #eceef1;">{{ $line['quantity'] }} × {{ $line['title'] }}@if ($line['missing'] ?? false) <span style="color:#b42318;">- did not reach us</span>@endif</td>
                                     </tr>
                                 @endforeach
                             </table>

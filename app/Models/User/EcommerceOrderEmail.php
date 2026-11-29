@@ -47,7 +47,12 @@ class EcommerceOrderEmail extends Model
 
     public const RETURN_REJECTED = 'return_rejected';
 
-    public const RETURN_KINDS = [self::RETURN_REQUESTED, self::RETURN_APPROVED, self::RETURN_REJECTED];
+    /** Phase I1b: what was sent back came; the return cancelled by the business, or withdrawn by its customer. */
+    public const RETURN_RECEIVED = 'return_received';
+
+    public const RETURN_CANCELLED = 'return_cancelled';
+
+    public const RETURN_KINDS = [self::RETURN_REQUESTED, self::RETURN_APPROVED, self::RETURN_REJECTED, self::RETURN_RECEIVED, self::RETURN_CANCELLED];
 
     public const QUEUED = 'queued';
 

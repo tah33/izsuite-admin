@@ -496,6 +496,9 @@ final class RoutePermissions
             'api.ecommerce.returns.show'              => 'ecommerce.orders.view',
             'api.ecommerce.returns.approve'           => 'ecommerce.returns.process',
             'api.ecommerce.returns.reject'            => 'ecommerce.returns.process',
+            // Phase I1b: received, or cancelled before it is.
+            'api.ecommerce.returns.receive'           => 'ecommerce.returns.process',
+            'api.ecommerce.returns.cancel'            => 'ecommerce.returns.process',
             // Phase F1: the business's online orders.
             'api.ecommerce.orders.index'              => 'ecommerce.orders.view',
             'api.ecommerce.orders.show'               => 'ecommerce.orders.view',

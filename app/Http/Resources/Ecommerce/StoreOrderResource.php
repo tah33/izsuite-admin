@@ -130,13 +130,7 @@ class StoreOrderResource extends JsonResource
             // Phase I1a: its return requests, and what may be asked to return today - each product by its line, how many
             // are left and until when - on its own page (none worked out elsewhere).
             'returns'            => $order->relationLoaded('returns') ? StoreReturnResource::collection($order->returns) : [],
-            'returnable'         => array_values(array_map(fn (array $row) => [
-                'line'    => $row['line']->id,
-                'title'   => $row['line']->title,
-                'options' => array_column($row['line']->options ?? [], 'value'),
-                'left'    => (int) $row['left'],
-                'until'   => $row['until'],
-            ], $order->returnOffer ?? [])),
+            'returnable'         => StoreReturnableResource::collection(array_values($order->returnOffer ?? [])),
         ];
     }
 }

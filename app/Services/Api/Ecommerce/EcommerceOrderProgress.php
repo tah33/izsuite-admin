@@ -8,6 +8,7 @@ use App\Models\User\EcommerceOrderLine;
 use App\Repositories\User\EcommerceFulfilmentRepository;
 use App\Repositories\User\EcommerceOrderDeliveryRepository;
 use App\Repositories\User\EcommerceOrderRepository;
+use App\Repositories\User\EcommerceReturnRepository;
 use Illuminate\Support\Collection;
 
 /**
@@ -29,7 +30,10 @@ use Illuminate\Support\Collection;
  *   sent, ready, delivered or performed, Completed once it has all reached its
  *   customer and is paid - a delivery records no payment (19.27) - and
  *   Confirmed again when nothing has. Pending, held or cancelled orders keep
- *   theirs.
+ *   theirs;
+ * - from Phase I1b, what came back by its received returns: Returned once
+ *   every product that ships came back in full, else Partially Returned - its
+ *   status still following what was delivered and paid.
  */
 class EcommerceOrderProgress
 {
@@ -43,6 +47,7 @@ class EcommerceOrderProgress
         protected EcommerceOrderRepository $orders,
         protected EcommerceFulfilmentRepository $fulfilments,
         protected EcommerceOrderDeliveryRepository $deliveries,
+        protected EcommerceReturnRepository $returns,
     ) {}
 
     /** $order's products that ship - physical ones and combos - keyed by line id. */
@@ -76,6 +81,8 @@ class EcommerceOrderProgress
     {
         $fulfilment = $this->fulfilmentOf($order, $this->fulfilments->ofOrder($order), $this->deliveries->ofOrder($order));
         $status     = $this->statusOf($order, $fulfilment);
+        // Phase I1b: what came back, over what was sent - the status as it was delivered.
+        $fulfilment = $this->returnedOf($order) ?? $fulfilment;
         $changes    = array_filter(['fulfilment_status' => $fulfilment, 'status' => $status], fn (string $value, string $key) => $value !== $order->{$key}, ARRAY_FILTER_USE_BOTH);
 
         if ($changes !== []) {
@@ -124,6 +131,20 @@ class EcommerceOrderProgress
             $active->every(fn (EcommerceFulfilment $fulfilment) => $fulfilment->status === EcommerceFulfilment::DELIVERED) => EcommerceOrder::DELIVERED,
             default                                                                                         => EcommerceOrder::SHIPPED,
         };
+    }
+
+    /** Phase I1b: Returned once every product that ships came back in full, Partially Returned once any did - null while nothing has. */
+    private function returnedOf(EcommerceOrder $order): ?string
+    {
+        $back = $this->returns->receivedOf($order);
+
+        if ($back === []) {
+            return null;
+        }
+
+        $all = $this->shippable($order)->every(fn (EcommerceOrderLine $line) => bccomp($back[$line->id] ?? '0', (string) $line->quantity, 3) >= 0);
+
+        return $all ? EcommerceOrder::RETURNED : EcommerceOrder::PARTIALLY_RETURNED;
     }
 
     /** Phase G3a: how many of its digital products and services reached the customer - none, some or all - or null when it has none. */

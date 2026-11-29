@@ -3,16 +3,12 @@
 namespace Tests\Feature;
 
 use App\Mail\StoreReturnMail;
-use App\Models\User\EcommerceFulfilment;
-use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceOrderEmail;
-use App\Models\User\EcommerceOrderLine;
 use App\Models\User\EcommerceReturn;
-use App\Models\User\User;
-use App\Models\User\WorkspaceMember;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\AsksForReturns;
 use Tests\Concerns\ChecksOutAStore;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\RunsAStorefront;
@@ -30,6 +26,7 @@ use Tests\TestCase;
  */
 class EcommerceReturnsTest extends TestCase
 {
+    use AsksForReturns;
     use ChecksOutAStore;
     use OffersSalesLite;
     use RefreshDatabase;
@@ -37,94 +34,11 @@ class EcommerceReturnsTest extends TestCase
     use SignsInStoreCustomers;
     use SignsIntoBusinesses;
 
-    private const ORDERS = '/api/v1/ecommerce/orders';
-
-    private const RETURNS = '/api/v1/ecommerce/returns';
-
-    private const TODAY = '2026-11-29';
-
-    private string $key = '';
-
     protected function setUp(): void
     {
         parent::setUp();
 
-        Mail::fake();
-        $this->travelTo(self::TODAY.' 10:00:00');
-        $this->openStorefront([
-            'Ceramic Mug' => ['sale_price' => '8.00'],
-            'Tea Towel'   => ['sale_price' => '3.00'],
-            'E-Book'      => ['sale_price' => '4.00', 'type' => 'digital'],
-        ]);
-        foreach (['Ceramic Mug', 'Tea Towel', 'E-Book'] as $name) {
-            $this->listed($name);
-        }
-        $this->setUpCheckout();
-    }
-
-    /** An order of two mugs, a towel and an e-book, paid on delivery and confirmed - placed signed in by $token, if given. */
-    private function placed(?string $token = null): EcommerceOrder
-    {
-        $cart = $this->cartWith(['ceramic-mug' => 2, 'tea-towel' => 1, 'e-book' => 1]);
-        $this->key = $this->asCustomer($token)->withHeaders(['X-Cart-Token' => $cart])->postJson(self::STORE.'/checkout', $this->order('28.00', ['payment_method_id' => $this->ids['Cash on Delivery']]))->assertCreated()->json('data.key') ?? '';
-        $this->flushHeaders();
-        Sanctum::actingAs($this->user);
-        $order = EcommerceOrder::query()->latest('id')->firstOrFail();
-        $this->postJson(self::ORDERS."/{$order->id}/confirm")->assertOk();
-
-        return $order;
-    }
-
-    private function line(EcommerceOrder $order, string $title): EcommerceOrderLine
-    {
-        return $order->lines()->where('title', $title)->sole();
-    }
-
-    /** $order's mugs (or $quantities) shipped today - and delivered on $deliveredOn, if given, marked so that day. */
-    private function ship(EcommerceOrder $order, array $quantities = ['Ceramic Mug' => 2, 'Tea Towel' => 0], ?string $deliveredOn = null): void
-    {
-        Sanctum::actingAs($this->user);
-        $this->postJson(self::ORDERS."/{$order->id}/shipments", [
-            'lines'      => collect($quantities)->map(fn ($quantity, $title) => ['id' => $this->line($order, $title)->id, 'quantity' => $quantity])->values()->all(),
-            'shipped_on' => self::TODAY,
-        ])->assertOk();
-
-        if ($deliveredOn) {
-            $this->travelTo($deliveredOn.' 10:00:00');
-            $shipment = EcommerceFulfilment::where('ecommerce_order_id', $order->id)->latest('id')->firstOrFail();
-            $this->postJson(self::ORDERS."/{$order->id}/fulfilments/{$shipment->id}/complete", ['completed_on' => $deliveredOn])->assertOk();
-        }
-    }
-
-    private function page()
-    {
-        return $this->asCustomer(null)->getJson(self::STORE."/orders/{$this->key}");
-    }
-
-    private function ask(array $lines, array $fields = [], ?string $path = null)
-    {
-        return $this->postJson($path ?? self::STORE."/orders/{$this->key}/returns", ['lines' => $lines, 'reason' => 'damaged', 'resolution' => 'refund', 'comments' => 'One arrived chipped.', ...$fields]);
-    }
-
-    /** A return of one of $order's mugs, asked for by its link: its id. */
-    private function asked(EcommerceOrder $order, array $fields = []): int
-    {
-        $this->asCustomer(null)->ask([['line' => $this->line($order, 'Ceramic Mug')->id, 'quantity' => 1]], $fields)->assertCreated();
-
-        return EcommerceReturn::query()->latest('id')->value('id');
-    }
-
-    private function member(array $permissions, ?array $locations = null): User
-    {
-        $user   = User::factory()->create();
-        $role   = $this->business->roles()->create(['name' => 'Role '.$user->id, 'permissions' => $permissions]);
-        $member = $this->business->members()->create([
-            'user_id' => $user->id, 'status' => 'active', 'role_id' => $role->id,
-            'location_access' => $locations === null ? WorkspaceMember::ALL_LOCATIONS : WorkspaceMember::SELECTED_LOCATIONS,
-        ]);
-        $member->locations()->sync($locations ?? []);
-
-        return $user;
+        $this->openReturnsStore();
     }
 
     public function test_a_guest_asks_to_return_what_was_sent_and_is_emailed_it_arrived(): void
@@ -149,8 +63,10 @@ class EcommerceReturnsTest extends TestCase
         $this->asCustomer(null)->ask([['line' => $mug, 'quantity' => 1]])->assertCreated()
             ->assertJsonPath('message', 'Your return request RMA-00001 is sent: we will let you know by e-mail once we have looked at it.')
             ->assertJsonPath('data', [
-                'number' => 'RMA-00001', 'status' => 'requested', 'requested_at' => '2026-11-29T10:00:00+00:00', 'lines' => [['title' => 'Ceramic Mug', 'quantity' => 1]],
+                'number' => 'RMA-00001', 'status' => 'requested', 'requested_at' => '2026-11-29T10:00:00+00:00', 'lines' => [['title' => 'Ceramic Mug', 'quantity' => 1, 'missing' => false]],
                 'reason' => 'damaged', 'resolution' => 'refund', 'comments' => 'One arrived chipped.', 'instructions' => null, 'rejection' => null,
+                // Phase I1b.
+                'received_on' => null, 'cancellation' => null, 'withdrawn' => false,
             ]);
 
         Mail::assertSent(StoreReturnMail::class, function (StoreReturnMail $mail) {

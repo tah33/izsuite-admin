@@ -22,7 +22,8 @@ use Illuminate\Validation\ValidationException;
  * what they would like and their comments. Kept as Requested, numbered
  * RMA-00001; its customer e-mailed it arrived - one of the order's e-mails,
  * with the page it was asked from - and the Activity Log told, on the order,
- * put down to the customer.
+ * put down to the customer. From Phase I1b the customer withdraws one still
+ * Requested, the same two ways.
  */
 class StorefrontReturns
 {
@@ -50,6 +51,32 @@ class StorefrontReturns
         $order = $this->accountOrders->show($customer, $id);
 
         return $this->ask($order, $data, $customer, self::accountLinkOf($order));
+    }
+
+    /**
+     * Phase I1b: the return $number of the order whose link carries $key,
+     * withdrawn by its customer while it is Requested - with what of the order
+     * may be asked to return now (EcommerceReturnPolicy::returnable()).
+     *
+     * @return array{return: EcommerceReturn, returnable: array}
+     */
+    public function withdrawByKey(string $code, string $key, string $number): array
+    {
+        $order = $this->orderPage->show($code, $key);
+
+        return $this->withdraw($order, $number, StorefrontOrderPlacement::linkOf($order->storefront, $key));
+    }
+
+    /**
+     * Phase I1b: likewise, for $customer's order $id, signed in to their account.
+     *
+     * @return array{return: EcommerceReturn, returnable: array}
+     */
+    public function withdrawOfAccount(StorefrontCustomer $customer, int $id, string $number): array
+    {
+        $order = $this->accountOrders->show($customer, $id);
+
+        return $this->withdraw($order, $number, self::accountLinkOf($order));
     }
 
     /** $order's page in its customer's account, where it has one - for the e-mails sent without its link's key. */
@@ -85,6 +112,36 @@ class StorefrontReturns
         ActivityLogService::recordCustomer($order->workspace, 'created', ($order->customer['name'] ?? 'The customer')." asked to return products of the order {$order->number}: {$return->number}", $order);
 
         return $return;
+    }
+
+    /**
+     * Phase I1b: $order's return $number - read again locked, so it changes
+     * once - cancelled while it is still Requested, by no one in the business:
+     * its products may be asked for again, as what is returnable now says.
+     * Its customer is e-mailed, and the order's log told.
+     *
+     * @return array{return: EcommerceReturn, returnable: array}
+     */
+    private function withdraw(EcommerceOrder $order, string $number, ?string $link): array
+    {
+        $return = DB::transaction(function () use ($order, $number, $link) {
+            $return = $this->returns->forWithdrawing($order, $number) ?? abort(404, 'There is no such return for this order.');
+
+            if ($return->status !== EcommerceReturn::REQUESTED) {
+                throw ValidationException::withMessages(['return' => $return->status === EcommerceReturn::CANCELLED
+                    ? "{$return->number} is cancelled already."
+                    : "We have answered {$return->number} already: write to us about it instead."]);
+            }
+
+            $this->returns->update($return, ['status' => EcommerceReturn::CANCELLED, 'cancelled_at' => now()]);
+            $this->mailer->queue($order, EcommerceOrderEmail::RETURN_CANCELLED, $link, ['return' => $return->id]);
+
+            return $return;
+        });
+
+        ActivityLogService::recordCustomer($order->workspace, 'updated', ($order->customer['name'] ?? 'The customer')." withdrew the return request {$return->number} of the order {$order->number}", $order);
+
+        return ['return' => $return->load('lines'), 'returnable' => $this->policy->returnable($order)];
     }
 
     /**

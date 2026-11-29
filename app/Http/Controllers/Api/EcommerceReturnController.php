@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Ecommerce\ApproveEcommerceReturnRequest;
+use App\Http\Requests\Api\Ecommerce\CancelEcommerceReturnRequest;
 use App\Http\Requests\Api\Ecommerce\ListEcommerceReturnsRequest;
+use App\Http\Requests\Api\Ecommerce\ReceiveEcommerceReturnRequest;
 use App\Http\Requests\Api\Ecommerce\RejectEcommerceReturnRequest;
 use App\Http\Resources\Ecommerce\EcommerceReturnListResource;
 use App\Http\Resources\Ecommerce\EcommerceReturnResource;
@@ -12,7 +14,7 @@ use App\Services\Api\Ecommerce\EcommerceReturnService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** The business's return requests (Doc 19 Phase I1a): the Returns page and one return whole, under View Orders; approving or rejecting one, under Process Returns. */
+/** The business's return requests (Doc 19 Phase I1a): the Returns page and one return whole, under View Orders; approving or rejecting one - and (Phase I1b) receiving or cancelling it - under Process Returns. */
 class EcommerceReturnController extends Controller
 {
     public function __construct(
@@ -62,6 +64,34 @@ class EcommerceReturnController extends Controller
             $return = $this->returns->reject($this->currentWorkspace($request), $request->user(), $id, $request->validated('reason'));
 
             return response()->json(['message' => "Return {$return->number} is rejected: the customer is e-mailed why.", 'data' => new EcommerceReturnResource($return)]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** Phase I1b: an approved return received, each product with its condition. */
+    public function receive(ReceiveEcommerceReturnRequest $request, int $id): JsonResponse
+    {
+        try {
+            $return = $this->returns->receive($this->currentWorkspace($request), $request->user(), $id, $request->validated());
+
+            return response()->json(['message' => "Return {$return->number} is received: the customer is e-mailed.", 'data' => new EcommerceReturnResource($return)]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** Phase I1b: a return not yet received cancelled, with why. */
+    public function cancel(CancelEcommerceReturnRequest $request, int $id): JsonResponse
+    {
+        try {
+            $return = $this->returns->cancel($this->currentWorkspace($request), $request->user(), $id, $request->validated('reason'));
+
+            return response()->json(['message' => "Return {$return->number} is cancelled: the customer is e-mailed why.", 'data' => new EcommerceReturnResource($return)]);
 
         } catch (\Throwable $e) {
             report($e);

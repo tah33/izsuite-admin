@@ -4,6 +4,7 @@ namespace App\Http\Resources\Ecommerce;
 
 use App\Models\User\EcommerceReturn;
 use App\Models\User\EcommerceReturnLine;
+use App\Models\User\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -12,7 +13,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * number, where it stands and when it was asked for, its storefront and
  * order, the customer (from their account, or as a guest), its products, why,
  * what they would like and their comments - and the business's answer: its
- * instructions or its reason, when, and by whom.
+ * instructions or its reason, when, and by whom. From Phase I1b each product
+ * by its return line with its condition, the day it was received, the note
+ * and who recorded it - or why, when and by whom it was cancelled, none of
+ * the business when its customer withdrew it.
  *
  * @property EcommerceReturn $resource
  */
@@ -31,14 +35,27 @@ class EcommerceReturnResource extends JsonResource
             'storefront'       => $return->storefront?->name,
             'order'            => ['id' => $order->id, 'number' => $order->number],
             'customer'         => ['name' => $order->customer['name'] ?? null, 'email' => $order->customer_email, 'account' => $return->storefront_customer_id !== null],
-            'lines'            => $return->lines->map(fn (EcommerceReturnLine $line) => ['title' => $line->title, 'quantity' => (int) $line->quantity])->all(),
+            'lines'            => $return->lines->map(fn (EcommerceReturnLine $line) => ['id' => $line->id, 'title' => $line->title, 'quantity' => (int) $line->quantity, 'condition' => $line->condition])->all(),
             'reason'           => $return->reason,
             'resolution'       => $return->resolution,
             'comments'         => $return->comments,
             'instructions'     => $return->instructions,
             'rejection_reason' => $return->rejection_reason,
             'decided_at'       => $return->decided_at?->toIso8601String(),
-            'decided_by'       => $return->decider ? trim("{$return->decider->first_name} {$return->decider->last_name}") : null,
+            'decided_by'       => self::nameOf($return->decider),
+            // Phase I1b.
+            'received_on'      => $return->received_on?->toDateString(),
+            'received_note'    => $return->received_note,
+            'received_by'      => self::nameOf($return->receiver),
+            'cancel_reason'    => $return->cancel_reason,
+            'cancelled_at'     => $return->cancelled_at?->toIso8601String(),
+            'cancelled_by'     => self::nameOf($return->canceller),
+            'withdrawn'        => $return->withdrawn(),
         ];
+    }
+
+    private static function nameOf(?User $user): ?string
+    {
+        return $user ? trim("{$user->first_name} {$user->last_name}") : null;
     }
 }

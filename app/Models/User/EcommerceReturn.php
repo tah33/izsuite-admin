@@ -13,7 +13,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * order's own page or their account's - and the business's answer: approved,
  * with instructions for sending them back, or rejected with a reason the
  * customer is shown. Approving refunds nothing by itself (19.33): refunds
- * and store credit come with Phase I2.
+ * and store credit come with Phase I2. From Phase I1b it is received - the
+ * day it came, each product's condition and a note for the business - or
+ * cancelled: by the business, with why, or withdrawn by its customer.
  */
 class EcommerceReturn extends Model
 {
@@ -28,7 +30,17 @@ class EcommerceReturn extends Model
 
     public const REJECTED = 'rejected';
 
-    public const STATUSES = [self::REQUESTED, self::APPROVED, self::REJECTED];
+    /** Phase I1b: what was sent back came, or the request was called off. */
+    public const RECEIVED = 'received';
+
+    public const CANCELLED = 'cancelled';
+
+    public const STATUSES = [self::REQUESTED, self::APPROVED, self::REJECTED, self::RECEIVED, self::CANCELLED];
+
+    /** Phase I1b: each product as it came back - or did not. Stock follows them with Inventory (19.25). */
+    public const CONDITIONS = ['resellable', 'damaged', 'defective', 'not_returned'];
+
+    public const NOT_RETURNED = 'not_returned';
 
     /** Why the customer sends them back, each in their words. */
     public const REASON_WORDS = [
@@ -68,6 +80,15 @@ class EcommerceReturn extends Model
         'rejection_reason',
         'decided_at',
         'decided_by',
+        // Phase I1b: received - the day it came, the business's note, and when and by whom it was recorded.
+        'received_on',
+        'received_note',
+        'received_at',
+        'received_by',
+        // Phase I1b: cancelled - why, when and by whom; none of the three but when, when its customer withdrew it.
+        'cancel_reason',
+        'cancelled_at',
+        'cancelled_by',
     ];
 
     protected $casts = [
@@ -76,12 +97,23 @@ class EcommerceReturn extends Model
         'storefront_customer_id' => 'integer',
         'decided_at'             => 'datetime',
         'decided_by'             => 'integer',
+        'received_on'            => 'date:Y-m-d',
+        'received_at'            => 'datetime',
+        'received_by'            => 'integer',
+        'cancelled_at'           => 'datetime',
+        'cancelled_by'           => 'integer',
     ];
 
-    /** Rejected requests hold nothing back: their products may be asked for again. */
+    /** Rejected and cancelled requests hold nothing back: their products may be asked for again. */
     public function holds(): bool
     {
-        return $this->status !== self::REJECTED;
+        return ! in_array($this->status, [self::REJECTED, self::CANCELLED], true);
+    }
+
+    /** Phase I1b: cancelled by its customer, not by the business. */
+    public function withdrawn(): bool
+    {
+        return $this->status === self::CANCELLED && $this->cancelled_by === null && $this->cancel_reason === null;
     }
 
     public function workspace(): BelongsTo
@@ -109,6 +141,18 @@ class EcommerceReturn extends Model
     public function decider(): BelongsTo
     {
         return $this->belongsTo(User::class, 'decided_by');
+    }
+
+    /** Phase I1b: who recorded it received. */
+    public function receiver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'received_by');
+    }
+
+    /** Phase I1b: who cancelled it - none when its customer withdrew it. */
+    public function canceller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
     }
 
     public function lines(): HasMany

@@ -16,7 +16,8 @@ use App\Services\Shared\BusinessCalendar;
  *
  * - its products that ship, once sent - in a shipment shipped or delivered,
  *   or collected - never more than was sent (19.33), less what its other
- *   returns hold (rejected ones aside);
+ *   returns hold (rejected ones aside, and from Phase I1b cancelled ones and
+ *   a received one's products that did not come back);
  * - within the days from when they reached the customer: the day a shipment
  *   was delivered or the order collected, else the day it was shipped, each
  *   shipment's products by its own day;

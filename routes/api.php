@@ -258,6 +258,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/orders/{key}', [StoreOrderController::class, 'show'])->where('key', '[a-f0-9]{64}')->name('api.stores.orders.show');
         // Phase I1a: a return asked for from the order's own page - a few a minute from one address, as it e-mails.
         Route::post('/orders/{key}/returns', [StoreReturnController::class, 'byKey'])->where('key', '[a-f0-9]{64}')->middleware('throttle:10,1,store-return')->name('api.stores.orders.returns');
+        // Phase I1b: a return still Requested withdrawn from the order's own page - held as asking is, as it e-mails.
+        Route::post('/orders/{key}/returns/{number}/withdraw', [StoreReturnController::class, 'withdrawByKey'])->where(['key' => '[a-f0-9]{64}', 'number' => '[A-Za-z0-9-]{1,30}'])->middleware('throttle:10,1,store-return')->name('api.stores.orders.returns.withdraw');
         // Phase G3b: a delivered digital product's file downloaded from the order's own page.
         Route::post('/orders/{key}/downloads/{delivery}/{file}', [StoreOrderDownloadController::class, 'byKey'])->where('key', '[a-f0-9]{64}')->whereNumber(['delivery', 'file'])->name('api.stores.orders.downloads');
         // Phase F6a: a payment link's page, by the token it carries - and (Phase F6b) its customer saying they paid through it.
@@ -283,6 +285,8 @@ Route::prefix('v1')->group(function () {
             Route::get('/account/orders/{order}', [StoreAccountOrderController::class, 'show'])->whereNumber('order')->name('api.stores.account.orders.show');
             // Phase I1a: a return asked for from the account's order page.
             Route::post('/account/orders/{order}/returns', [StoreReturnController::class, 'ofAccount'])->whereNumber('order')->middleware('throttle:10,1,store-return')->name('api.stores.account.orders.returns');
+            // Phase I1b: likewise withdrawn from the account's order page.
+            Route::post('/account/orders/{order}/returns/{number}/withdraw', [StoreReturnController::class, 'withdrawOfAccount'])->whereNumber('order')->where('number', '[A-Za-z0-9-]{1,30}')->middleware('throttle:10,1,store-return')->name('api.stores.account.orders.returns.withdraw');
             // Phase G3b: a delivered digital product's file downloaded from the account's order page.
             Route::post('/account/orders/{order}/downloads/{delivery}/{file}', [StoreOrderDownloadController::class, 'ofAccount'])->whereNumber(['order', 'delivery', 'file'])->name('api.stores.account.orders.downloads');
             Route::get('/account/addresses', [StoreAccountAddressController::class, 'index'])->name('api.stores.account.addresses.index');
@@ -1311,12 +1315,14 @@ Route::prefix('v1')->group(function () {
     });
 
     // Phase I1a: the business's return requests - the Returns page and one return, under View Orders - each approved or
-    // rejected under Process Returns.
+    // rejected under Process Returns; and (Phase I1b) received, or cancelled before it is.
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:ecommerce', 'access'])->prefix('ecommerce/returns')->group(function () {
         Route::get('/', [EcommerceReturnController::class, 'index'])->name('api.ecommerce.returns.index');
         Route::get('/{id}', [EcommerceReturnController::class, 'show'])->whereNumber('id')->name('api.ecommerce.returns.show');
         Route::post('/{id}/approve', [EcommerceReturnController::class, 'approve'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.approve');
         Route::post('/{id}/reject', [EcommerceReturnController::class, 'reject'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.reject');
+        Route::post('/{id}/receive', [EcommerceReturnController::class, 'receive'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.receive');
+        Route::post('/{id}/cancel', [EcommerceReturnController::class, 'cancel'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.cancel');
     });
 
     // Phase F1: the business's online orders - the Orders page, one order, and its timeline.
