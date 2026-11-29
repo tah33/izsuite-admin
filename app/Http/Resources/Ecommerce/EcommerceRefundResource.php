@@ -1,0 +1,36 @@
+<?php
+
+namespace App\Http\Resources\Ecommerce;
+
+use App\Models\User\EcommerceRefund;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * One of an online order's refunds as its page and its return's View show it
+ * (Doc 19 Phase I2a): when and by whom, its credit note, what it credited,
+ * paid back - by which method - and kept as the customer's credit, why, and
+ * the return it refunded.
+ *
+ * @property EcommerceRefund $resource
+ */
+class EcommerceRefundResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        $refund = $this->resource;
+
+        return [
+            'id'          => $refund->id,
+            'at'          => $refund->created_at?->toIso8601String(),
+            'by'          => $refund->creator ? trim("{$refund->creator->first_name} {$refund->creator->last_name}") : null,
+            'credit_note' => $refund->creditNote ? ['id' => $refund->creditNote->id, 'number' => $refund->creditNote->number] : null,
+            'total'       => (string) $refund->total,
+            'refunded'    => (string) $refund->refunded,
+            'kept'        => (string) $refund->kept,
+            'method'      => $refund->method_name,
+            'reason'      => $refund->reason,
+            'return'      => $refund->return ? ['id' => $refund->return->id, 'number' => $refund->return->number] : null,
+        ];
+    }
+}

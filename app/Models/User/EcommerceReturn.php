@@ -5,6 +5,7 @@ namespace App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A customer's request to return some of an online order's products (Doc 19
@@ -35,7 +36,10 @@ class EcommerceReturn extends Model
 
     public const CANCELLED = 'cancelled';
 
-    public const STATUSES = [self::REQUESTED, self::APPROVED, self::REJECTED, self::RECEIVED, self::CANCELLED];
+    /** Phase I2a: a received return refunded - its refund on it. */
+    public const COMPLETED = 'completed';
+
+    public const STATUSES = [self::REQUESTED, self::APPROVED, self::REJECTED, self::RECEIVED, self::CANCELLED, self::COMPLETED];
 
     /** Phase I1b: each product as it came back - or did not. Stock follows them with Inventory (19.25). */
     public const CONDITIONS = ['resellable', 'damaged', 'defective', 'not_returned'];
@@ -153,6 +157,12 @@ class EcommerceReturn extends Model
     public function canceller(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    /** Phase I2a: its refund, once a received return is refunded. */
+    public function refund(): HasOne
+    {
+        return $this->hasOne(EcommerceRefund::class, 'ecommerce_return_id');
     }
 
     public function lines(): HasMany

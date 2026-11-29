@@ -31,8 +31,8 @@ use Illuminate\Support\Facades\Mail;
  * Collect, and Delivered (or collected); G3a Digital Products Delivered, with
  * their keys, links and notes, and a Service Performed. Phase I1a's return
  * updates - received, approved, rejected - are written by StoreReturnMailer,
- * kept and sent here as any other. The order's later news come with the
- * phases that make it (I).
+ * and Phase I2a's refunds by StoreRefundMailer, kept and sent here as any
+ * other. The order's later news come with the phases that make it (I).
  */
 class StoreOrderMailer
 {
@@ -43,6 +43,7 @@ class StoreOrderMailer
         protected EcommerceOrderDeliveryRepository $deliveries,
         protected EcommerceSettingRepository $settings,
         protected StoreReturnMailer $returnMails,
+        protected StoreRefundMailer $refundMails,
     ) {}
 
     /**
@@ -71,9 +72,9 @@ class StoreOrderMailer
             return;
         }
 
-        // Phase I1a: a return update, written apart - its return in $details.
-        if (in_array($email->kind, EcommerceOrderEmail::RETURN_KINDS, true)) {
-            $this->returnMails->send($email, $link, $details);
+        // Phase I1a: a return update, written apart - its return in $details; (Phase I2a) a refund likewise.
+        if (in_array($email->kind, [...EcommerceOrderEmail::RETURN_KINDS, EcommerceOrderEmail::REFUND_COMPLETED], true)) {
+            $email->kind === EcommerceOrderEmail::REFUND_COMPLETED ? $this->refundMails->send($email, $link, $details) : $this->returnMails->send($email, $link, $details);
             $this->orders->updateEmail($email, ['status' => EcommerceOrderEmail::SENT, 'sent_at' => now(), 'error' => null]);
 
             return;

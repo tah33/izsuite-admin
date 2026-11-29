@@ -16,7 +16,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * instructions or its reason, when, and by whom. From Phase I1b each product
  * by its return line with its condition, the day it was received, the note
  * and who recorded it - or why, when and by whom it was cancelled, none of
- * the business when its customer withdrew it.
+ * the business when its customer withdrew it. From Phase I2a, its refund.
  *
  * @property EcommerceReturn $resource
  */
@@ -33,7 +33,8 @@ class EcommerceReturnResource extends JsonResource
             'status'           => $return->status,
             'requested_at'     => $return->created_at?->toIso8601String(),
             'storefront'       => $return->storefront?->name,
-            'order'            => ['id' => $order->id, 'number' => $order->number],
+            // Phase I2a: with its currency, for its refund's amounts.
+            'order'            => ['id' => $order->id, 'number' => $order->number, 'currency' => $order->currency],
             'customer'         => ['name' => $order->customer['name'] ?? null, 'email' => $order->customer_email, 'account' => $return->storefront_customer_id !== null],
             'lines'            => $return->lines->map(fn (EcommerceReturnLine $line) => ['id' => $line->id, 'title' => $line->title, 'quantity' => (int) $line->quantity, 'condition' => $line->condition])->all(),
             'reason'           => $return->reason,
@@ -51,6 +52,8 @@ class EcommerceReturnResource extends JsonResource
             'cancelled_at'     => $return->cancelled_at?->toIso8601String(),
             'cancelled_by'     => self::nameOf($return->canceller),
             'withdrawn'        => $return->withdrawn(),
+            // Phase I2a: its refund, once it is completed so.
+            'refund'           => $return->refund ? new EcommerceRefundResource($return->refund) : null,
         ];
     }
 

@@ -37,8 +37,8 @@ class EcommerceOrderRepository
     /** Phases H1 and H2a: the discounts it took, each shown to its customer by its name while its discount is theirs. */
     private const CUSTOMER_DISCOUNTS = ['promotions'];
 
-    /** Phase I1a: its return requests as its customer is shown them, with their products. */
-    private const CUSTOMER_RETURNS = ['returns.lines'];
+    /** Phase I1a: its return requests as its customer is shown them, with their products - and (Phase I2a) its refunds. */
+    private const CUSTOMER_RETURNS = ['returns.lines', 'refunds'];
 
     /** Made through the storefront, so its business is never read from $data; its lines with it, and (Phases H1 and H2a) the discounts it took ($promotions). */
     public function create(Storefront $storefront, array $data, array $lines, array $promotions = []): EcommerceOrder
@@ -172,7 +172,7 @@ class EcommerceOrderRepository
             ->with([
                 'lines.priceList:id,name', 'storefront:id,name,code', 'location:id,name', 'contact:id,contact_number,name,is_active', 'customerAccount:id,email', 'emails',
                 // Phase F3: what its invoice still owes, and the payments recorded against it.
-                'invoice:id,number,document_date,balance_due', 'invoice.payments.account:id,name,currency', 'confirmer:id,first_name,last_name',
+                'invoice:id,number,document_date,balance_due,status,grand_total,credited_amount', 'invoice.payments.account:id,name,currency', 'confirmer:id,first_name,last_name',
                 // Phase F6a: its payment links, by whom each was sent.
                 'paymentLinks.creator:id,first_name,last_name',
                 // Phase G1: its shipments or pickup, with what each holds, from where and by whom.
@@ -181,6 +181,8 @@ class EcommerceOrderRepository
                 'lines.item.files', 'deliveries.downloads', 'deliveries.deliverer:id,first_name,last_name', 'deliveries.revoker:id,first_name,last_name',
                 // Phase I1a: its return requests, with their products.
                 'returns.lines',
+                // Phase I2a: its refunds, each with its credit note, its return and by whom.
+                'refunds.creditNote:id,number', 'refunds.return:id,number', 'refunds.creator:id,first_name,last_name',
             ])
             ->find($id);
     }

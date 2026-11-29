@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Ecommerce;
 
+use App\Enums\SalesDocumentStatus;
 use App\Models\User\EcommerceFulfilment;
 use App\Models\User\EcommerceFulfilmentLine;
 use App\Models\User\EcommerceOrder;
@@ -31,7 +32,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * from Phase F4, why it is on hold or cancelled, the status a hold goes back
  * to, and - on its page - what may want a look (never its customer's). From
  * Phase G1 its shipments or pickup; from Phase G3a its digital products and
- * services, and their deliveries; from Phase I1a its return requests.
+ * services, and their deliveries; from Phase I1a its return requests; from
+ * Phase I2a its refunds, and whether anything of it is left to refund.
  *
  * @property EcommerceOrder $resource
  */
@@ -213,6 +215,10 @@ class EcommerceOrderResource extends JsonResource
                 'requested_at' => $return->created_at?->toIso8601String(),
                 'lines'        => $return->lines->map(fn (EcommerceReturnLine $line) => ['title' => $line->title, 'quantity' => (int) $line->quantity])->all(),
             ])->values(),
+            // Phase I2a: its refunds, and whether its invoice - issued - has anything left to refund.
+            'refunds'            => EcommerceRefundResource::collection($order->refunds),
+            'refundable'         => $order->invoice !== null && $order->invoice->status === SalesDocumentStatus::Issued
+                && bccomp(bcsub((string) $order->invoice->grand_total, (string) $order->invoice->credited_amount, 2), '0', 2) > 0,
         ];
     }
 

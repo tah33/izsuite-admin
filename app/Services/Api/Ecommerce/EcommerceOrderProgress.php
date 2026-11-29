@@ -171,8 +171,11 @@ class EcommerceOrderProgress
             return $order->status;
         }
 
+        // Phase I2a: paid, and then refunded in part or whole, it was paid - a refund leaves a completed order Completed.
+        $paid = in_array($order->payment_status, [EcommerceOrder::PAID, EcommerceOrder::PARTIALLY_REFUNDED, EcommerceOrder::REFUNDED], true);
+
         return match (true) {
-            in_array($fulfilment, [EcommerceOrder::DELIVERED, EcommerceOrder::FULFILLED], true) && $order->payment_status === EcommerceOrder::PAID => EcommerceOrder::COMPLETED,
+            in_array($fulfilment, [EcommerceOrder::DELIVERED, EcommerceOrder::FULFILLED], true) && $paid => EcommerceOrder::COMPLETED,
             $fulfilment === EcommerceOrder::UNFULFILLED                                                                                         => EcommerceOrder::CONFIRMED,
             default                                                                                                                             => EcommerceOrder::PROCESSING,
         };

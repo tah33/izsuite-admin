@@ -110,6 +110,7 @@ use App\Http\Controllers\Api\EcommerceDiscountController;
 use App\Http\Controllers\Api\EcommerceAbandonedCartController;
 use App\Http\Controllers\Api\EcommerceQuoteRequestController;
 use App\Http\Controllers\Api\StoreQuoteRequestController;
+use App\Http\Controllers\Api\EcommerceRefundController;
 use App\Http\Controllers\Api\EcommerceReturnController;
 use App\Http\Controllers\Api\StoreReturnController;
 use App\Http\Controllers\Api\EcommerceOrderDeliveryController;
@@ -1368,6 +1369,10 @@ Route::prefix('v1')->group(function () {
         Route::post('/{id}/lines/{line}/revoke', [EcommerceOrderDeliveryController::class, 'revoke'])->whereNumber(['id', 'line'])->middleware('idempotent')->name('api.ecommerce.orders.lines.revoke');
         // Phase G3b: a delivered download given more.
         Route::post('/{id}/lines/{line}/renew', [EcommerceOrderDeliveryController::class, 'renew'])->whereNumber(['id', 'line'])->middleware('idempotent')->name('api.ecommerce.orders.lines.renew');
+        // Phase I2a: its refund - where one starts (from a received return, if given), what it would credit, and making it.
+        Route::get('/{id}/refund', [EcommerceRefundController::class, 'show'])->whereNumber('id')->name('api.ecommerce.orders.refund');
+        Route::post('/{id}/refund/quote', [EcommerceRefundController::class, 'quote'])->whereNumber('id')->name('api.ecommerce.orders.refund.quote');
+        Route::post('/{id}/refunds', [EcommerceRefundController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.orders.refunds.store');
     });
 
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:crm', 'access'])->prefix('crm')->group(function () {

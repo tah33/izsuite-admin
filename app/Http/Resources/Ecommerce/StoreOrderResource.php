@@ -23,7 +23,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * order is confirmed - its number and secure link, while the link works;
  * from Phase G1, its shipments with their tracking, or its pickup; from
  * Phase G3a, its digital products and services, and what each delivered;
- * from Phase I1a, its return requests and what may be asked to return.
+ * from Phase I1a, its return requests and what may be asked to return; from
+ * Phase I2a, its refunds.
  *
  * @property EcommerceOrder $resource
  */
@@ -131,6 +132,8 @@ class StoreOrderResource extends JsonResource
             // are left and until when - on its own page (none worked out elsewhere).
             'returns'            => $order->relationLoaded('returns') ? StoreReturnResource::collection($order->returns) : [],
             'returnable'         => StoreReturnableResource::collection(array_values($order->returnOffer ?? [])),
+            // Phase I2a: its refunds - what went back, and what is kept as credit.
+            'refunds'            => $order->relationLoaded('refunds') ? StoreRefundResource::collection($order->refunds) : [],
         ];
     }
 }

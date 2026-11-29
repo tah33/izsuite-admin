@@ -56,6 +56,11 @@ class EcommerceOrder extends Model
 
     public const PAYMENT_FAILED = 'failed';
 
+    /** Phase I2a: some of what was paid went back - or all of it. */
+    public const PARTIALLY_REFUNDED = 'partially_refunded';
+
+    public const REFUNDED = 'refunded';
+
     public const PAYMENT_STATUSES = ['unpaid', 'pending', 'authorised', 'partially_paid', 'paid', 'failed', 'partially_refunded', 'refunded'];
 
     public const NOT_REQUIRED = 'not_required';
@@ -288,6 +293,12 @@ class EcommerceOrder extends Model
     public function returns(): HasMany
     {
         return $this->hasMany(EcommerceReturn::class)->orderBy('id');
+    }
+
+    /** Phase I2a: its refunds, in the order they were made. */
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(EcommerceRefund::class)->orderBy('id');
     }
 
     /** Phase G3a: its digital products delivered and its services performed - one for each line that does not ship, once it is. */

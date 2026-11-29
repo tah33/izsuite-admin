@@ -56,11 +56,21 @@ class EcommerceReturnRepository
             ->whereIn('ecommerce_return_id', EcommerceReturn::query()->select('id')->where('ecommerce_order_id', $order->id)->whereNotIn('status', [EcommerceReturn::REJECTED, EcommerceReturn::CANCELLED]))));
     }
 
-    /** Phase I1b: how much of each of $order's products came back, by its received returns - those not returned aside: [order line id => quantity]. */
+    /**
+     * Phase I1b: how much of each of $order's products came back, by its
+     * received returns - and (Phase I2a) those completed since, refunded -
+     * the products not returned aside: [order line id => quantity].
+     */
     public function receivedOf(EcommerceOrder $order): array
     {
         return $this->sumOf($this->cameBack(EcommerceReturnLine::query()
-            ->whereIn('ecommerce_return_id', EcommerceReturn::query()->select('id')->where('ecommerce_order_id', $order->id)->where('status', EcommerceReturn::RECEIVED))));
+            ->whereIn('ecommerce_return_id', EcommerceReturn::query()->select('id')->where('ecommerce_order_id', $order->id)->whereIn('status', [EcommerceReturn::RECEIVED, EcommerceReturn::COMPLETED]))));
+    }
+
+    /** Phase I2a: $order's return $id with its products - locked, when $lock, so it is refunded once - or none. */
+    public function ofOrder(EcommerceOrder $order, int $id, bool $lock): ?EcommerceReturn
+    {
+        return EcommerceReturn::query()->where('ecommerce_order_id', $order->id)->when($lock, fn (Builder $query) => $query->lockForUpdate())->with('lines')->find($id);
     }
 
     /** Phase I1b: its return $number, locked so it is withdrawn once - or none. */
@@ -107,6 +117,8 @@ class EcommerceReturnRepository
                 'lines', 'order:id,number,customer,customer_email,currency,storefront_customer_id', 'storefront:id,name', 'decider:id,first_name,last_name',
                 // Phase I1b: who received or cancelled it.
                 'receiver:id,first_name,last_name', 'canceller:id,first_name,last_name',
+                // Phase I2a: its refund, with its credit note and by whom.
+                'refund.creditNote:id,number', 'refund.creator:id,first_name,last_name', 'refund.return:id,number',
             ])
             ->find($id);
     }

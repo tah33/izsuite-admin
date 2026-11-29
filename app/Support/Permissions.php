@@ -171,6 +171,8 @@ final class Permissions
         'ecommerce.fulfilment' => ['Fulfilment', 'ecommerce', ['manage' => 'Manage Fulfilment']],
         // Phase I1a: answering an order's return requests - approving or rejecting each.
         'ecommerce.returns' => ['Returns', 'ecommerce', ['process' => 'Process Returns']],
+        // Phase I2a: refunding an order - from the order, or one of its received returns.
+        'ecommerce.refunds' => ['Refunds', 'ecommerce', ['process' => 'Process Refunds']],
         // Phase H1: the Discounts page - discount codes.
         'ecommerce.discounts' => ['Discounts', 'ecommerce', ['manage' => 'Manage Discounts']],
         'ecommerce.settings' => ['eCommerce Settings', 'ecommerce', self::APP_SETTINGS],
@@ -283,6 +285,8 @@ final class Permissions
         'ecommerce.fulfilment.manage' => ['ecommerce.orders.view'],
         // Phase I1a: returns are listed with the orders, under View Orders.
         'ecommerce.returns.process'  => ['ecommerce.orders.view'],
+        // Phase I2a: refunds are made from an order's page and its returns, under View Orders.
+        'ecommerce.refunds.process'  => ['ecommerce.orders.view'],
         // Phase H1: the Discounts page sits in eCommerce.
         'ecommerce.discounts.manage' => ['ecommerce.store.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
