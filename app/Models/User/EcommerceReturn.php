@@ -68,6 +68,13 @@ class EcommerceReturn extends Model
 
     public const RESOLUTIONS = ['refund', 'replacement', 'credit', 'repair'];
 
+    /** Phase I3: how a received return was completed - refunded (Phase I2a), or its products sent again or back repaired. */
+    public const BY_REFUND = 'refund';
+
+    public const BY_REPLACEMENT = 'replacement';
+
+    public const BY_REPAIR = 'repair';
+
     /** How long a customer's comments and the business's instructions or reason may be. */
     public const MAX_TEXT = 2000;
 
@@ -93,6 +100,14 @@ class EcommerceReturn extends Model
         'cancel_reason',
         'cancelled_at',
         'cancelled_by',
+        // Phase I3: how it was completed, and - sent again or back repaired - the day, its carrier and tracking, and by whom.
+        'completed_as',
+        'sent_on',
+        'carrier',
+        'tracking_number',
+        'tracking_url',
+        'sent_at',
+        'sent_by',
     ];
 
     protected $casts = [
@@ -106,6 +121,9 @@ class EcommerceReturn extends Model
         'received_by'            => 'integer',
         'cancelled_at'           => 'datetime',
         'cancelled_by'           => 'integer',
+        'sent_on'                => 'date:Y-m-d',
+        'sent_at'                => 'datetime',
+        'sent_by'                => 'integer',
     ];
 
     /** Rejected and cancelled requests hold nothing back: their products may be asked for again. */
@@ -157,6 +175,12 @@ class EcommerceReturn extends Model
     public function canceller(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    /** Phase I3: who recorded its replacement or repair sent. */
+    public function sender(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sent_by');
     }
 
     /** Phase I2a: its refund, once a received return is refunded. */

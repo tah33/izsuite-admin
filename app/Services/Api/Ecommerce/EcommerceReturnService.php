@@ -120,19 +120,55 @@ class EcommerceReturnService
     }
 
     /**
+     * Phase I3: a received return completed by $data's `as` - a replacement,
+     * or a repair - its products that came back sent to its customer at no
+     * charge on $data's sent_on (from the day it came to today, where the
+     * business is), with its carrier and tracking. No money moves.
+     */
+    public function sendBack(Workspace $workspace, User $user, int $id, array $data): EcommerceReturn
+    {
+        return $this->act($workspace, $id, [EcommerceReturn::RECEIVED], function (EcommerceReturn $return) use ($workspace, $user, $data) {
+            $received = $return->received_on->toDateString();
+
+            if ($data['sent_on'] < $received || $data['sent_on'] > $this->calendar->today($workspace)->toDateString()) {
+                throw ValidationException::withMessages(['sent_on' => "Give a day from {$received} to today."]);
+            }
+
+            $text = fn (string $key) => trim((string) ($data[$key] ?? '')) ?: null;
+            $this->returns->update($return, [
+                'status'          => EcommerceReturn::COMPLETED,
+                'completed_as'    => $data['as'],
+                'sent_on'         => $data['sent_on'],
+                'carrier'         => $text('carrier'),
+                'tracking_number' => $text('tracking_number'),
+                'tracking_url'    => $text('tracking_url'),
+                'sent_at'         => now(),
+                'sent_by'         => $user->id,
+            ]);
+
+            return $data['as'] === EcommerceReturn::BY_REPLACEMENT
+                ? [EcommerceOrderEmail::RETURN_REPLACED, 'Sent a replacement for']
+                : [EcommerceOrderEmail::RETURN_REPAIRED, 'Sent the repaired products of'];
+        }, 'Receive return %s before sending anything back.');
+    }
+
+    /**
      * The return $id, read again locked so it changes once, while its status
      * is among $from: $change makes the change and names the e-mail its
-     * customer is sent and what the order's log says was done.
+     * customer is sent and what the order's log says was done. $notYet says
+     * what to do first of one still before $from (Requested or Approved).
      */
-    private function act(Workspace $workspace, int $id, array $from, \Closure $change): EcommerceReturn
+    private function act(Workspace $workspace, int $id, array $from, \Closure $change, ?string $notYet = null): EcommerceReturn
     {
-        DB::transaction(function () use ($workspace, $id, $from, $change) {
+        DB::transaction(function () use ($workspace, $id, $from, $change, $notYet) {
             $return = $this->returns->forAnswering($workspace, $id, $this->access->locations()) ?? abort(404, 'There is no such return.');
 
             if (! in_array($return->status, $from, true)) {
-                throw ValidationException::withMessages(['status' => $return->status === EcommerceReturn::REQUESTED
-                    ? "Approve return {$return->number} before receiving it."
-                    : "Return {$return->number} was {$return->status} already."]);
+                throw ValidationException::withMessages(['status' => match (true) {
+                    $notYet !== null && in_array($return->status, [EcommerceReturn::REQUESTED, EcommerceReturn::APPROVED], true) => sprintf($notYet, $return->number),
+                    $return->status === EcommerceReturn::REQUESTED => "Approve return {$return->number} before receiving it.",
+                    default => "Return {$return->number} was {$return->status} already.",
+                }]);
             }
 
             [$kind, $done] = $change($return);

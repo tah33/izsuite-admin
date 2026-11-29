@@ -52,7 +52,12 @@ class EcommerceOrderEmail extends Model
 
     public const RETURN_CANCELLED = 'return_cancelled';
 
-    public const RETURN_KINDS = [self::RETURN_REQUESTED, self::RETURN_APPROVED, self::RETURN_REJECTED, self::RETURN_RECEIVED, self::RETURN_CANCELLED];
+    /** Phase I3: a received return's products sent again, or back repaired. */
+    public const RETURN_REPLACED = 'return_replaced';
+
+    public const RETURN_REPAIRED = 'return_repaired';
+
+    public const RETURN_KINDS = [self::RETURN_REQUESTED, self::RETURN_APPROVED, self::RETURN_REJECTED, self::RETURN_RECEIVED, self::RETURN_CANCELLED, self::RETURN_REPLACED, self::RETURN_REPAIRED];
 
     /** Phase I2a: a refund made - its refund in the job's details (StoreRefundMailer). */
     public const REFUND_COMPLETED = 'refund_completed';

@@ -184,7 +184,8 @@ class EcommerceOrderRefunds
             ]);
 
             if ($return) {
-                $this->returns->update($return, ['status' => EcommerceReturn::COMPLETED]);
+                // Phase I3: completed by its refund.
+                $this->returns->update($return, ['status' => EcommerceReturn::COMPLETED, 'completed_as' => EcommerceReturn::BY_REFUND]);
             }
 
             // Phase I2b: a digital product whose whole line is now credited loses its access.
