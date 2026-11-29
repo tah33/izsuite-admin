@@ -25,6 +25,7 @@ use App\Services\Sales\SalesDocumentRules;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Support\Decimal;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -40,10 +41,14 @@ use Illuminate\Support\Facades\DB;
  * - a credit note of the invoice, issued at once and dated today, as POS's
  *   returns are (CreditNoteService), so it counts once;
  * - paid back - by choice - out of the account the order's first payment went
- *   into, by its method, as Sales' customer refund (CreditNoteRefunds): never
- *   more than the order was paid and has not had back. The rest stays on the
- *   credit note as the customer's credit, or takes off what the order still
- *   owes (InvoiceSettlement), its payment status following;
+ *   into, by its method, or (Phase I2b) by another of the business's
+ *   methods, with why (EcommerceRefundPayback), as Sales' customer refund
+ *   (CreditNoteRefunds): never more than the order was paid and has not had
+ *   back. The rest stays on the credit note as the customer's credit, or
+ *   takes off what the order still owes (InvoiceSettlement), its payment
+ *   status following;
+ * - (Phase I2b) a digital product refunded in full - its whole invoice line
+ *   credited - loses its access (EcommerceOrderDeliveries::revokeRefunded);
  * - kept as an EcommerceRefund, a return refunded Completed, its customer
  *   e-mailed and the order's log told. Never deleted: Sales reverses a
  *   refund made by mistake.
@@ -52,8 +57,10 @@ class EcommerceOrderRefunds
 {
     use RefusesConflicts;
 
-    /** Paid back by the order's own method, or kept as the customer's credit. */
+    /** Paid back by the order's own method, or (Phase I2b) by another of the business's - or kept as the customer's credit. */
     public const METHOD = 'method';
+
+    public const OTHER = 'other';
 
     public const CREDIT = 'credit';
 
@@ -69,15 +76,18 @@ class EcommerceOrderRefunds
         protected SalesDocumentRules $rules,
         protected BusinessCalendar $calendar,
         protected StoreOrderMailer $mailer,
+        protected EcommerceRefundPayback $payback,
+        protected EcommerceOrderDeliveries $deliveries,
     ) {}
 
     /**
      * What refunding order $id would take - from its received return
      * $returnId when given: its invoice's lines with what is left of each and
      * how many the return fills in, what the order was paid and has not had
-     * back, and its first payment, whose method and account money goes back by.
+     * back, and its first payment, whose method and account money goes back by
+     * - and (Phase I2b) the business's other methods it may go back by.
      *
-     * @return array{order: EcommerceOrder, invoice: SalesDocument, return: ?EcommerceReturn, lines: list<array>, cash: string, payment: ?SalesPayment}
+     * @return array{order: EcommerceOrder, invoice: SalesDocument, return: ?EcommerceReturn, lines: list<array>, cash: string, payment: ?SalesPayment, methods: Collection}
      */
     public function review(Workspace $workspace, int $id, ?int $returnId): array
     {
@@ -103,6 +113,7 @@ class EcommerceOrderRefunds
             ], $this->creditNoteLines->remaining($invoice))),
             'cash'    => $this->cashOf($invoice),
             'payment' => $this->refunds->firstPaymentOf($invoice),
+            'methods' => $this->payback->others($workspace, $order),
         ];
     }
 
@@ -122,26 +133,24 @@ class EcommerceOrderRefunds
 
     /**
      * $data as RefundEcommerceOrderRequest takes it: lines, reason, how it
-     * goes back (METHOD or CREDIT) and, from a return, its return_id. The
-     * order as its page shows it, and the refund.
+     * goes back (METHOD, OTHER with payment_method_id and method_reason, or
+     * CREDIT) and, from a return, its return_id. The order as its page shows
+     * it, the refund, and (Phase I2b) the digital products whose access it
+     * revoked.
      *
-     * @return array{order: EcommerceOrder, refund: EcommerceRefund}
+     * @return array{order: EcommerceOrder, refund: EcommerceRefund, revoked: list<string>}
      */
     public function refund(Workspace $workspace, User $user, int $id, array $data): array
     {
         $found  = $this->orderService->find($workspace, $id);
         $reason = trim($data['reason']);
 
-        $refund = DB::transaction(function () use ($workspace, $user, $found, $data, $reason): EcommerceRefund {
+        [$refund, $revoked] = DB::transaction(function () use ($workspace, $user, $found, $data, $reason): array {
             $order   = $this->orders->forConfirming($found, true);
             $invoice = $this->invoiceOf($workspace, $order);
             $return  = isset($data['return_id']) ? $this->returnOf($order, (int) $data['return_id'], true) : null;
             $today   = $this->today($workspace, $invoice);
-            $payment = $data['back'] === self::METHOD ? $this->refunds->firstPaymentOf($invoice) : null;
-
-            if ($data['back'] === self::METHOD && $payment && $payment->account && $payment->account->currency !== $invoice->currency) {
-                $this->refuse("The account order {$order->number} was paid into keeps {$payment->account->currency}: pay this refund back in Sales, from its credit note, or keep it as the customer's credit.");
-            }
+            $payback = $this->payback->of($workspace, $order, $invoice, $data);
 
             $note = $this->creditNotes->create($workspace, $invoice->id, $user, [
                 'document_date' => $today,
@@ -152,9 +161,9 @@ class EcommerceOrderRefunds
             $note = $this->creditNotes->issue($workspace, $note->id, $user);
 
             // Paid back: never more than the order was paid and has not had back - the rest stays as credit, or takes off what it owes.
-            $out  = $payment ? $this->rules->refundable($note) : '0.00';
+            $out  = $payback ? $this->rules->refundable($note) : '0.00';
             $paid = bccomp($out, '0', 2) > 0 ? $this->creditNoteRefunds->refund($workspace, $note->id, $user, [
-                'payment_account_id' => $payment->payment_account_id, 'payment_date' => $today, 'amount' => $out, 'method' => $payment->method,
+                'payment_account_id' => $payback['account_id'], 'payment_date' => $today, 'amount' => $out, 'method' => $payback['method'],
             ]) : null;
             // Read again once its refund settled it: what it keeps as credit.
             $note = $paid ? ($this->salesDocuments->findFor($workspace, DocumentType::CreditNote, $note->id) ?? $note) : $note;
@@ -163,12 +172,13 @@ class EcommerceOrderRefunds
                 'ecommerce_return_id' => $return?->id,
                 'credit_note_id'      => $note->id,
                 'sales_payment_id'    => $paid?->id,
-                'payment_account_id'  => $paid ? $payment->payment_account_id : null,
+                'payment_account_id'  => $paid ? $payback['account_id'] : null,
                 'total'               => (string) $note->grand_total,
                 'refunded'            => $paid ? $out : '0.00',
                 'kept'                => (string) $note->balance_due,
-                'method_name'         => $paid ? ($order->payment_snapshot['name'] ?? $payment->account?->name) : null,
-                'method_type'         => $paid ? ($order->payment_snapshot['type'] ?? $payment->method) : null,
+                'method_name'         => $paid ? $payback['name'] : null,
+                'method_type'         => $paid ? $payback['type'] : null,
+                'method_reason'       => $paid ? $payback['reason'] : null,
                 'reason'              => $reason,
                 'created_by'          => $user->id,
             ]);
@@ -177,13 +187,33 @@ class EcommerceOrderRefunds
                 $this->returns->update($return, ['status' => EcommerceReturn::COMPLETED]);
             }
 
-            $this->mailer->queue($order, EcommerceOrderEmail::REFUND_COMPLETED, StorefrontReturns::accountLinkOf($order), ['refund' => $refund->id]);
-            ActivityLogService::record('updated', $this->described($order, $refund, $note, $return), $order, ['source' => 'api']);
+            // Phase I2b: a digital product whose whole line is now credited loses its access.
+            $revoked = $this->deliveries->revokeRefunded($order, $user, $this->creditedInFull($order, $invoice, $data['lines']));
 
-            return $refund;
+            $this->mailer->queue($order, EcommerceOrderEmail::REFUND_COMPLETED, StorefrontReturns::accountLinkOf($order), ['refund' => $refund->id]);
+            ActivityLogService::record('updated', $this->described($order, $refund, $note, $return, $revoked), $order, ['source' => 'api']);
+
+            return [$refund, $revoked];
         });
 
-        return ['order' => $this->orderService->page($workspace, $id), 'refund' => $refund];
+        return ['order' => $this->orderService->page($workspace, $id), 'refund' => $refund, 'revoked' => $revoked];
+    }
+
+    /**
+     * Phase I2b: the order lines among $lines asked whose invoice line is now
+     * credited in full - nothing of its amount left - by their ids.
+     *
+     * @return list<int>
+     */
+    private function creditedInFull(EcommerceOrder $order, SalesDocument $invoice, array $lines): array
+    {
+        $left       = $this->creditNoteLines->remaining($invoice);
+        $orderLines = array_flip($this->invoiceLinesByOrderLine($order, $invoice));
+
+        return array_values(array_filter(array_map(
+            fn (array $line) => isset($left[(int) $line['line']]) && bccomp($left[(int) $line['line']]['remaining_amount'], '0', 2) <= 0 ? ($orderLines[(int) $line['line']] ?? null) : null,
+            $lines,
+        )));
     }
 
     /** $order's invoice, issued - a refund credits it. */
@@ -266,13 +296,17 @@ class EcommerceOrderRefunds
     }
 
     /** What the order's log says of $refund. */
-    private function described(EcommerceOrder $order, EcommerceRefund $refund, SalesDocument $note, ?EcommerceReturn $return): string
+    private function described(EcommerceOrder $order, EcommerceRefund $refund, SalesDocument $note, ?EcommerceReturn $return, array $revoked): string
     {
         $currency = $order->currency;
         $what     = $return ? "the return {$return->number} of the order {$order->number}" : "the order {$order->number}";
-        $back     = bccomp((string) $refund->refunded, '0', 2) > 0 ? "{$currency} {$refund->refunded} paid back by {$refund->method_name}" : 'nothing paid back';
+        $back     = bccomp((string) $refund->refunded, '0', 2) > 0
+            ? "{$currency} {$refund->refunded} paid back by {$refund->method_name}".($refund->method_reason ? " (another method: {$refund->method_reason})" : '')
+            : 'nothing paid back';
         $kept     = bccomp((string) $refund->kept, '0', 2) > 0 ? ", {$currency} {$refund->kept} kept as the customer's credit" : '';
+        // Phase I2b: the digital products refunded in full, their access revoked.
+        $access   = $revoked !== [] ? ', access to '.implode(', ', $revoked).' revoked' : '';
 
-        return "Refunded {$what}: {$currency} {$refund->total} credited by {$note->number}, {$back}{$kept} - {$refund->reason}";
+        return "Refunded {$what}: {$currency} {$refund->total} credited by {$note->number}, {$back}{$kept}{$access} - {$refund->reason}";
     }
 }

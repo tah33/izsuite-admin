@@ -26,10 +26,11 @@ use Illuminate\Support\Facades\DB;
  *
  * - an invoice with payments - or anything else settling it - is never
  *   refunded by cancelling (19.21): the order is refused until they are
- *   refunded through a credit note (Phase I) or reversed in Sales;
+ *   refunded through a credit note (Phase I2) or reversed in Sales;
  * - confirmed once, its Limited quantities are given back, to the listings
  *   and variants still Limited, and its invoice is voided as Sales voids one
- *   (its secure links stop working with it);
+ *   (its secure links stop working with it) - or (Phase I2b), credited in
+ *   full by the order's refunds, kept as it stands, its credit notes with it;
  * - the order is Cancelled, and its customer e-mailed that it is - never why;
  * - its payment links still active are revoked (Phase F6a);
  * - from Phase G1 a processing order is cancelled too while it is only ready
@@ -74,8 +75,12 @@ class EcommerceOrderCancellation
                 $this->refuse("Order {$order->number} is on its way or with its customer: it is returned, not cancelled.");
             }
 
-            if ($invoice && $invoice->status === SalesDocumentStatus::Issued && $invoice->isSettledAtAll()) {
-                $this->refuse("Payments settle part of order {$order->number}'s invoice, {$invoice->number}: refund them through a credit note, or reverse them in Sales, then cancel the order.");
+            // Phase I2b: credited in full by its refunds - paid back or kept as credit - it is cancelled, its invoice kept as it stands.
+            $credited = $invoice && $invoice->status === SalesDocumentStatus::Issued
+                && bccomp(bcsub((string) $invoice->grand_total, (string) $invoice->credited_amount, 2), '0', 2) <= 0;
+
+            if ($invoice && $invoice->status === SalesDocumentStatus::Issued && $invoice->isSettledAtAll() && ! $credited) {
+                $this->refuse("Payments settle part of order {$order->number}'s invoice, {$invoice->number}: refund them in full first (Refund), or reverse them in Sales, then cancel the order.");
             }
 
             // Counted down as it was confirmed: given back.
@@ -85,7 +90,7 @@ class EcommerceOrderCancellation
                 }
             }
 
-            if ($invoice && $invoice->status === SalesDocumentStatus::Issued) {
+            if ($invoice && $invoice->status === SalesDocumentStatus::Issued && ! $credited) {
                 $this->salesFlow->void($workspace, DocumentType::Invoice, $invoice->id, $user, "Online order {$order->number} cancelled: {$reason}");
             }
 

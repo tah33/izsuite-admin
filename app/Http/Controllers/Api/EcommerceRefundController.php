@@ -54,9 +54,9 @@ class EcommerceRefundController extends Controller
     public function store(RefundEcommerceOrderRequest $request, int $id): JsonResponse
     {
         try {
-            ['order' => $order, 'refund' => $refund] = $this->refunds->refund($this->currentWorkspace($request), $request->user(), $id, $request->validated());
+            ['order' => $order, 'refund' => $refund, 'revoked' => $revoked] = $this->refunds->refund($this->currentWorkspace($request), $request->user(), $id, $request->validated());
 
-            return response()->json(['message' => $this->said($refund), 'data' => new EcommerceOrderResource($order)]);
+            return response()->json(['message' => $this->said($refund, $revoked), 'data' => new EcommerceOrderResource($order)]);
 
         } catch (\Throwable $e) {
             report($e);
@@ -64,13 +64,14 @@ class EcommerceRefundController extends Controller
         }
     }
 
-    /** What the page says of $refund: what it credited, and what went back - or stays as credit. */
-    private function said(EcommerceRefund $refund): string
+    /** What the page says of $refund: what it credited, and what went back - or stays as credit - and (Phase I2b) whose access it revoked. */
+    private function said(EcommerceRefund $refund, array $revoked): string
     {
         $currency = $refund->currency;
         $back     = bccomp((string) $refund->refunded, '0', 2) > 0 ? "{$currency} {$refund->refunded} paid back by {$refund->method_name}" : 'nothing paid back';
         $kept     = bccomp((string) $refund->kept, '0', 2) > 0 ? ", {$currency} {$refund->kept} kept as the customer's credit" : '';
+        $access   = $revoked !== [] ? ' Access to '.implode(', ', $revoked).' is revoked.' : '';
 
-        return "Refunded {$currency} {$refund->total}: {$back}{$kept}. The customer is e-mailed.";
+        return "Refunded {$currency} {$refund->total}: {$back}{$kept}.{$access} The customer is e-mailed.";
     }
 }

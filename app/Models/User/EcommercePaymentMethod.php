@@ -30,6 +30,9 @@ class EcommercePaymentMethod extends Model
 
     public const TYPES = [self::BANK_TRANSFER, self::MOBILE_MONEY, self::CASH_ON_DELIVERY, self::PAY_ON_PICKUP];
 
+    /** How each type's money moves, as a Sales payment or refund records it (SalesPayment::METHODS). */
+    public const SALES_METHODS = [self::BANK_TRANSFER => 'bank_transfer', self::MOBILE_MONEY => 'mobile_money', self::CASH_ON_DELIVERY => 'cash', self::PAY_ON_PICKUP => 'cash'];
+
     /** Whether the customer gives their payment's reference. */
     public const REFERENCES = ['none', 'optional', 'required'];
 

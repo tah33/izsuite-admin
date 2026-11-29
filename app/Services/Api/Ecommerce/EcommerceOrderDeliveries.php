@@ -238,6 +238,37 @@ class EcommerceOrderDeliveries
     }
 
     /**
+     * Phase I2b: inside a refund's transaction, $order locked: its digital
+     * products among $lineIds - refunded in full - delivered so far, their
+     * access revoked as Revoke does ("Refunded"); a service has none. Their
+     * titles, for the refund's words and log.
+     *
+     * @return list<string>
+     */
+    public function revokeRefunded(EcommerceOrder $order, User $user, array $lineIds): array
+    {
+        $deliveries = $this->deliveries->ofOrder($order);
+        $titles     = [];
+
+        foreach ($this->progress->deliverable($order)->only($lineIds) as $line) {
+            $delivery = $deliveries->get($line->id);
+
+            if ($line->isService() || $delivery?->status !== EcommerceOrderDelivery::DELIVERED) {
+                continue;
+            }
+
+            $this->deliveries->update($delivery, ['status' => EcommerceOrderDelivery::REVOKED, 'revoked_at' => now(), 'revoked_by' => $user->id, 'revoke_reason' => 'Refunded']);
+            $titles[] = $line->title;
+        }
+
+        if ($titles !== []) {
+            $this->progress->follow($order);
+        }
+
+        return $titles;
+    }
+
+    /**
      * Phase G3b: a delivered download given more - its days and its count
      * afresh, as Settings → eCommerce says now; the downloads before stay on
      * record but no longer count. The customer is e-mailed it is ready again.

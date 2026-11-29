@@ -5,6 +5,7 @@ namespace App\Services\Api\Ecommerce;
 use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceOrderEmail;
 use App\Models\User\EcommercePaymentLink;
+use App\Models\User\EcommercePaymentMethod;
 use App\Models\User\PaymentAccount;
 use App\Models\User\SalesPayment;
 use App\Models\User\User;
@@ -54,9 +55,6 @@ use Illuminate\Validation\ValidationException;
 class EcommerceOrderPayments
 {
     use RefusesConflicts;
-
-    /** A recorded payment's method, by the order's payment method's type. */
-    private const METHODS = ['bank_transfer' => 'bank_transfer', 'mobile_money' => 'mobile_money', 'cash_on_delivery' => 'cash', 'pay_on_pickup' => 'cash'];
 
     /** The payment statuses whose order still waits for its money - and can have it marked failed. */
     private const AWAITED = [EcommerceOrder::UNPAID, EcommerceOrder::PAYMENT_PENDING, EcommerceOrder::PAYMENT_FAILED];
@@ -138,7 +136,8 @@ class EcommerceOrderPayments
                 'payment_account_id' => $account->id,
                 'payment_date'       => $data['payment_date'],
                 'amount'             => $data['amount'],
-                'method'             => self::METHODS[$type] ?? 'other',
+                // A recorded payment's method, by the order's payment method's type.
+                'method'             => EcommercePaymentMethod::SALES_METHODS[$type] ?? 'other',
                 'reference'          => trim((string) ($data['reference'] ?? '')) ?: null,
             ]);
 

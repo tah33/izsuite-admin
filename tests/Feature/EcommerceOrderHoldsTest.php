@@ -160,7 +160,7 @@ class EcommerceOrderHoldsTest extends TestCase
         $this->postJson(self::ORDERS."/{$order->id}/payments", ['amount' => '5.00', 'payment_date' => '2026-11-24'])->assertOk();
 
         $this->act($order, 'cancel')->assertStatus(409)
-            ->assertJsonPath('message', "Payments settle part of order EC-00001's invoice, INV-00001: refund them through a credit note, or reverse them in Sales, then cancel the order.");
+            ->assertJsonPath('message', "Payments settle part of order EC-00001's invoice, INV-00001: refund them in full first (Refund), or reverse them in Sales, then cancel the order.");
         $this->assertSame(['confirmed', '8.000'], [$order->fresh()->status, (string) $this->mug->fresh()->stock_quantity]);
 
         // Its payment reversed in Sales: it is cancelled.

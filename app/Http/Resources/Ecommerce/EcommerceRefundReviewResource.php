@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Ecommerce;
 
 use App\Models\User\EcommerceOrderLine;
+use App\Models\User\EcommercePaymentMethod;
 use App\Models\User\SalesDocumentLine;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -13,7 +14,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * something left to credit - a product, by its title and options, or the
  * delivery - with how many were invoiced and at what price, what is left to
  * credit of it (an amount), and how many the return fills in; what can be
- * paid back, and by which method out of which account.
+ * paid back, and by which method out of which account - and (Phase I2b) the
+ * business's other methods it may go back by.
  *
  * @property array $resource EcommerceOrderRefunds::review()
  */
@@ -31,6 +33,8 @@ class EcommerceRefundReviewResource extends JsonResource
             'cash'    => $this->resource['cash'],
             'method'  => $payment ? ($order->payment_snapshot['name'] ?? $payment->account?->name) : null,
             'account' => $payment?->account?->name,
+            // Phase I2b: the business's other methods it may go back by, each with its account.
+            'methods' => $this->resource['methods']->map(fn (EcommercePaymentMethod $method) => ['id' => $method->id, 'name' => $method->name, 'account' => $method->paymentAccount?->name])->values()->all(),
         ];
     }
 

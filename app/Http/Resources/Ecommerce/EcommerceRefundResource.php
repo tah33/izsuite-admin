@@ -29,6 +29,8 @@ class EcommerceRefundResource extends JsonResource
             'refunded'    => (string) $refund->refunded,
             'kept'        => (string) $refund->kept,
             'method'      => $refund->method_name,
+            // Phase I2b: why it went back by another of the store's methods.
+            'method_reason' => $refund->method_reason,
             'reason'      => $refund->reason,
             'return'      => $refund->return ? ['id' => $refund->return->id, 'number' => $refund->return->number] : null,
         ];

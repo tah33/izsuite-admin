@@ -11,7 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * the order's invoice, issued at once, and - where money went back - a
  * customer refund out of the account the order's payment went into. It keeps
  * what was credited, paid back and kept as the customer's credit, by which
- * method, why and by whom. Never deleted: a mistake is reversed in Sales.
+ * method - and (Phase I2b) why, when another of the store's - why and by
+ * whom. Never deleted: a mistake is reversed in Sales.
  */
 class EcommerceRefund extends Model
 {
@@ -27,6 +28,8 @@ class EcommerceRefund extends Model
         'kept',
         'method_name',
         'method_type',
+        // Phase I2b: why it went back by another of the store's methods.
+        'method_reason',
         'reason',
         'created_by',
     ];
