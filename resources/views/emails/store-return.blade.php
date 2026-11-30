@@ -3,8 +3,9 @@
      what they would like and their comments - approved, with the business's
      instructions for sending it back, or rejected with its reason; (Phase
      I1b) what they sent back received, or the return cancelled with the
-     business's reason, or withdrawn; with the order's page where there is a
-     link to it. --}}
+     business's reason, or withdrawn; (Phase I3) a replacement or the repaired
+     products on their way, with the carrier and tracking; with the order's
+     page where there is a link to it. --}}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -44,6 +45,12 @@
                                     @endif
                                     <p style="margin:0 0 12px;">You can ask again from your order's page while its days for returns last. It was for:</p>
                                     @break
+                                @case ('return_replaced')
+                                    <p style="margin:0 0 12px;">We have sent you a replacement for your return <strong>{{ $return['number'] }}</strong> (order <strong>{{ $return['order'] }}</strong>) on {{ $return['sent_on'] }}, at no charge. On its way to you:</p>
+                                    @break
+                                @case ('return_repaired')
+                                    <p style="margin:0 0 12px;">We have repaired what you sent back for your return <strong>{{ $return['number'] }}</strong> (order <strong>{{ $return['order'] }}</strong>) and sent it back to you on {{ $return['sent_on'] }}, at no charge. On its way to you:</p>
+                                    @break
                                 @default
                                     <p style="margin:0 0 12px;">We have your request to return products from your order <strong>{{ $return['order'] }}</strong>. Its number is <strong>{{ $return['number'] }}</strong>: we will let you know once we have looked at it. You asked to return:</p>
                             @endswitch
@@ -72,6 +79,17 @@
                                     <p style="margin:0 0 8px; padding:12px; background-color:#f4f4f7; border-radius:6px;"><strong>How to send them back</strong><br>{!! nl2br(e($return['instructions']), false) !!}</p>
                                 @endif
                                 <p style="margin:0 0 8px;">We will be in touch once they are back with us.</p>
+                            @elseif (in_array($return['kind'], ['return_replaced', 'return_repaired'], true))
+                                @if ($return['carrier'] || $return['tracking'])
+                                    <p style="margin:0 0 8px;">
+                                        @if ($return['carrier'])<strong>Carrier:</strong> {{ $return['carrier'] }}@endif
+                                        @if ($return['carrier'] && $return['tracking'])<br>@endif
+                                        @if ($return['tracking'])<strong>Tracking number:</strong> {{ $return['tracking'] }}@endif
+                                    </p>
+                                @endif
+                                @if ($return['tracking_url'])
+                                    <p style="margin:0 0 8px;"><a href="{{ $return['tracking_url'] }}" style="color:#1d4ed8; font-weight:600;">Track your parcel</a></p>
+                                @endif
                             @endif
                         </td>
                     </tr>

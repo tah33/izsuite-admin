@@ -16,7 +16,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * instructions or its reason, when, and by whom. From Phase I1b each product
  * by its return line with its condition, the day it was received, the note
  * and who recorded it - or why, when and by whom it was cancelled, none of
- * the business when its customer withdrew it. From Phase I2a, its refund.
+ * the business when its customer withdrew it. From Phase I2a, its refund;
+ * from Phase I3, how it was completed - by its refund, a replacement or a
+ * repair - and, for the last two, the day they went, carrier, tracking and
+ * by whom.
  *
  * @property EcommerceReturn $resource
  */
@@ -54,6 +57,15 @@ class EcommerceReturnResource extends JsonResource
             'withdrawn'        => $return->withdrawn(),
             // Phase I2a: its refund, once it is completed so.
             'refund'           => $return->refund ? new EcommerceRefundResource($return->refund) : null,
+            // Phase I3: how it was completed - refund, replacement or repair - and, sent, the day, carrier, tracking and by whom.
+            'completed_as'     => $return->completed_as,
+            'sent'             => $return->sent_on ? [
+                'on'              => $return->sent_on->toDateString(),
+                'carrier'         => $return->carrier,
+                'tracking_number' => $return->tracking_number,
+                'tracking_url'    => $return->tracking_url,
+                'by'              => self::nameOf($return->sender),
+            ] : null,
         ];
     }
 

@@ -16,7 +16,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * customer is shown. Approving refunds nothing by itself (19.33): refunds
  * and store credit come with Phase I2. From Phase I1b it is received - the
  * day it came, each product's condition and a note for the business - or
- * cancelled: by the business, with why, or withdrawn by its customer.
+ * cancelled: by the business, with why, or withdrawn by its customer. A
+ * received one is completed (Phases I2a and I3) by its refund, or by its
+ * products sent to the customer again - a replacement - or back repaired, at
+ * no charge, on a day, with its carrier and tracking.
  */
 class EcommerceReturn extends Model
 {
@@ -36,7 +39,7 @@ class EcommerceReturn extends Model
 
     public const CANCELLED = 'cancelled';
 
-    /** Phase I2a: a received return refunded - its refund on it. */
+    /** Phase I2a: a received return refunded - its refund on it; (Phase I3) or its products sent again, or back repaired (completed_as). */
     public const COMPLETED = 'completed';
 
     public const STATUSES = [self::REQUESTED, self::APPROVED, self::REJECTED, self::RECEIVED, self::CANCELLED, self::COMPLETED];
@@ -74,6 +77,9 @@ class EcommerceReturn extends Model
     public const BY_REPLACEMENT = 'replacement';
 
     public const BY_REPAIR = 'repair';
+
+    /** Phase I3: the ways a received return is completed by sending its products to the customer, at no charge. */
+    public const SENT_AS = [self::BY_REPLACEMENT, self::BY_REPAIR];
 
     /** How long a customer's comments and the business's instructions or reason may be. */
     public const MAX_TEXT = 2000;

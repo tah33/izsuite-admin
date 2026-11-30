@@ -1316,7 +1316,8 @@ Route::prefix('v1')->group(function () {
     });
 
     // Phase I1a: the business's return requests - the Returns page and one return, under View Orders - each approved or
-    // rejected under Process Returns; and (Phase I1b) received, or cancelled before it is.
+    // rejected under Process Returns; and (Phase I1b) received, or cancelled before it is; (Phase I3) a received one's
+    // replacement or repair sent.
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:ecommerce', 'access'])->prefix('ecommerce/returns')->group(function () {
         Route::get('/', [EcommerceReturnController::class, 'index'])->name('api.ecommerce.returns.index');
         Route::get('/{id}', [EcommerceReturnController::class, 'show'])->whereNumber('id')->name('api.ecommerce.returns.show');
@@ -1324,6 +1325,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/{id}/reject', [EcommerceReturnController::class, 'reject'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.reject');
         Route::post('/{id}/receive', [EcommerceReturnController::class, 'receive'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.receive');
         Route::post('/{id}/cancel', [EcommerceReturnController::class, 'cancel'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.cancel');
+        Route::post('/{id}/send-back', [EcommerceReturnController::class, 'sendBack'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.send-back');
     });
 
     // Phase F1: the business's online orders - the Orders page, one order, and its timeline.

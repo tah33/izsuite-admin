@@ -499,6 +499,8 @@ final class RoutePermissions
             // Phase I1b: received, or cancelled before it is.
             'api.ecommerce.returns.receive'           => 'ecommerce.returns.process',
             'api.ecommerce.returns.cancel'            => 'ecommerce.returns.process',
+            // Phase I3: a received one's replacement or repair sent.
+            'api.ecommerce.returns.send-back'         => 'ecommerce.returns.process',
             // Phase I2a: an order's refund - from the order, or one of its received returns.
             'api.ecommerce.orders.refund'             => 'ecommerce.refunds.process',
             'api.ecommerce.orders.refund.quote'       => 'ecommerce.refunds.process',

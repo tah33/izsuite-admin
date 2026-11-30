@@ -119,6 +119,8 @@ class EcommerceReturnRepository
                 'receiver:id,first_name,last_name', 'canceller:id,first_name,last_name',
                 // Phase I2a: its refund, with its credit note and by whom.
                 'refund.creditNote:id,number', 'refund.creator:id,first_name,last_name', 'refund.return:id,number',
+                // Phase I3: who sent its replacement or repair.
+                'sender:id,first_name,last_name',
             ])
             ->find($id);
     }

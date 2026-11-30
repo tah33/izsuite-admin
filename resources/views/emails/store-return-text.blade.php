@@ -27,6 +27,12 @@ You withdrew your return request {!! $return['number'] !!} for your order {!! $r
 
 You can ask again from your order's page while its days for returns last. It was for:
 @break
+@case ('return_replaced')
+We have sent you a replacement for your return {!! $return['number'] !!} (order {!! $return['order'] !!}) on {!! $return['sent_on'] !!}, at no charge. On its way to you:
+@break
+@case ('return_repaired')
+We have repaired what you sent back for your return {!! $return['number'] !!} (order {!! $return['order'] !!}) and sent it back to you on {!! $return['sent_on'] !!}, at no charge. On its way to you:
+@break
 @default
 We have your request to return products from your order {!! $return['order'] !!}. Its number is {!! $return['number'] !!}: we will let you know once we have looked at it. You asked to return:
 @endswitch
@@ -50,6 +56,16 @@ How to send them back:
 
 @endif
 We will be in touch once they are back with us.
+@elseif (in_array($return['kind'], ['return_replaced', 'return_repaired'], true))
+@if ($return['carrier'])
+Carrier: {!! $return['carrier'] !!}
+@endif
+@if ($return['tracking'])
+Tracking number: {!! $return['tracking'] !!}
+@endif
+@if ($return['tracking_url'])
+Track your parcel: {!! $return['tracking_url'] !!}
+@endif
 @endif
 @if ($return['link'])
 

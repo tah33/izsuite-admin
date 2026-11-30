@@ -230,9 +230,13 @@ class EcommerceOrderRefunds
         $return = $this->returns->ofOrder($order, $id, $lock) ?? abort(404, 'There is no such return for this order.');
 
         if ($return->status !== EcommerceReturn::RECEIVED) {
-            $this->refuse($return->status === EcommerceReturn::COMPLETED
-                ? "Return {$return->number} was refunded already."
-                : "Only a received return is refunded: {$return->number} is {$return->status}.");
+            // Phase I3: completed by a replacement or a repair instead, its products went back to the customer.
+            $this->refuse(match (true) {
+                $return->status !== EcommerceReturn::COMPLETED            => "Only a received return is refunded: {$return->number} is {$return->status}.",
+                $return->completed_as === EcommerceReturn::BY_REPLACEMENT => "Return {$return->number} was completed by a replacement: refund the order itself if something is owed.",
+                $return->completed_as === EcommerceReturn::BY_REPAIR      => "Return {$return->number} was completed by a repair: refund the order itself if something is owed.",
+                default                                                   => "Return {$return->number} was refunded already.",
+            });
         }
 
         return $return;

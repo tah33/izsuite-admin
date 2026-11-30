@@ -67,6 +67,8 @@ class EcommerceReturnsTest extends TestCase
                 'reason' => 'damaged', 'resolution' => 'refund', 'comments' => 'One arrived chipped.', 'instructions' => null, 'rejection' => null,
                 // Phase I1b.
                 'received_on' => null, 'cancellation' => null, 'withdrawn' => false,
+                // Phase I3.
+                'completed_as' => null, 'sent' => null,
             ]);
 
         Mail::assertSent(StoreReturnMail::class, function (StoreReturnMail $mail) {

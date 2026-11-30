@@ -23,10 +23,12 @@ use Illuminate\Validation\ValidationException;
  * the products back, or rejected with a reason the customer is shown. From
  * Phase I1b an approved one is received - the day it came and each product's
  * condition, the order's delivery status following - and one not yet
- * received is cancelled, with why. Each is e-mailed to the customer as one of
- * the order's e-mails, with their account's page of it where they have one,
- * and in the Activity Log on the order. Approving refunds nothing (19.33):
- * that comes with Phase I2.
+ * received is cancelled, with why. From Phase I3 a received one is completed
+ * by a replacement, or by its products sent back repaired - at no charge, its
+ * carrier and tracking kept - while Phase I2a's refund completes it the other
+ * way (EcommerceOrderRefunds). Each is e-mailed to the customer as one of the
+ * order's e-mails, with their account's page of it where they have one, and
+ * in the Activity Log on the order. Approving refunds nothing (19.33).
  */
 class EcommerceReturnService
 {
@@ -123,7 +125,10 @@ class EcommerceReturnService
      * Phase I3: a received return completed by $data's `as` - a replacement,
      * or a repair - its products that came back sent to its customer at no
      * charge on $data's sent_on (from the day it came to today, where the
-     * business is), with its carrier and tracking. No money moves.
+     * business is), with its carrier and tracking. No money moves, and no
+     * credit note is issued; stock follows with Inventory (19.25). What it
+     * sends is the return's, not the order's: the order's delivery status
+     * stays as its returns left it.
      */
     public function sendBack(Workspace $workspace, User $user, int $id, array $data): EcommerceReturn
     {
