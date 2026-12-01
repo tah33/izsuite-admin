@@ -22,6 +22,8 @@ class EcommerceRefundResource extends JsonResource
 
         return [
             'id'          => $refund->id,
+            // Phase J2c: its refund receipt's number - none for one that paid nothing back.
+            'number'      => $refund->number,
             'at'          => $refund->created_at?->toIso8601String(),
             'by'          => $refund->creator ? trim("{$refund->creator->first_name} {$refund->creator->last_name}") : null,
             'credit_note' => $refund->creditNote ? ['id' => $refund->creditNote->id, 'number' => $refund->creditNote->number] : null,

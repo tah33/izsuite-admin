@@ -11,18 +11,37 @@ use App\Http\Resources\Ecommerce\EcommerceRefundQuoteResource;
 use App\Http\Resources\Ecommerce\EcommerceRefundReviewResource;
 use App\Models\User\EcommerceRefund;
 use App\Services\Api\Ecommerce\EcommerceOrderRefunds;
+use App\Services\Api\Ecommerce\EcommerceRefundReceipts;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * An online order's refund (Doc 19 Phase I2a), under Process Refunds: where
  * one starts - from the order, or one of its received returns - what it
- * would credit as its form is filled in, and the refund made.
+ * would credit as its form is filled in, and the refund made. Phase J2c: a
+ * refund's receipt, under View Orders.
  */
 class EcommerceRefundController extends Controller
 {
     public function __construct(
         protected EcommerceOrderRefunds $refunds,
+        protected EcommerceRefundReceipts $receipts,
     ) {}
+
+    /** Phase J2c: refund $refund of order $id's receipt, as a PDF - shown, or downloaded with ?download=1. */
+    public function receipt(Request $request, int $id, int $refund): Response
+    {
+        try {
+            [$filename, $pdf] = $this->receipts->pdf($this->currentWorkspace($request), $id, $refund);
+
+            return $this->pdfResponse($filename, $pdf, $request->boolean('download'));
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
 
     public function show(ReviewEcommerceRefundRequest $request, int $id): JsonResponse
     {

@@ -8,6 +8,7 @@ use App\Enums\PurchaseStatus;
 use App\Enums\SalesDocumentStatus;
 use App\Models\User\EcommerceFulfilment;
 use App\Models\User\EcommerceOrder;
+use App\Models\User\EcommerceRefund;
 use App\Models\User\Expense;
 use App\Models\User\ExpensePayment;
 use App\Models\User\PosDevice;
@@ -203,6 +204,61 @@ class DocumentRenderer
             $this->footer($template, $business),
             $template['paper_size'],
             $this->filename('Packing-Slip', $name, $shipment->id),
+        );
+    }
+
+    /**
+     * An online order's refund receipt (Doc 19 Phase J2c), on the payment
+     * receipt's sheet in its invoice's template, the business as that invoice
+     * kept it: what went back to the customer, by which method and out of
+     * which account, the order, its return and credit note, what was credited
+     * and kept as credit, and why. A reversed refund payment says so across it.
+     */
+    public function refundReceipt(Workspace $workspace, EcommerceRefund $refund): RenderedDocument
+    {
+        $order    = $refund->order;
+        $invoice  = $order->invoice;
+        $payment  = $refund->payment;
+        $template = $this->documentTemplates->settingsFor($workspace, DocumentType::Invoice, $invoice?->template_snapshot);
+        $format   = DocumentFormat::of($template);
+        $business = $invoice?->business_snapshot ?? $this->salesSnapshots->business($workspace, $order->location);
+        $money    = fn ($amount) => $format->money((string) $amount, $refund->currency);
+
+        $data = [
+            'title'     => "Refund Receipt {$refund->number}",
+            'number'    => $refund->number,
+            'stamp'     => $payment && ! $payment->isCompleted() ? 'Reversed' : null,
+            'template'  => $template,
+            'business'  => $business,
+            'logo'      => $this->image($workspace, $template['show_logo'] ? ($business['logo_file_id'] ?? null) : null),
+            'signature' => $this->image($workspace, $template['signature_file_id'] ?? null),
+            'customer'  => $invoice?->customer_snapshot ?? ['name' => $order->customer['name'] ?? $order->contact?->name],
+            'rows'      => array_values(array_filter([
+                ['Refund Number', (string) $refund->number],
+                ['Refund Date', $format->date($payment->payment_date ?? $refund->created_at->toDateString())],
+                ['Order', $order->number],
+                $refund->return ? ['Return', $refund->return->number] : null,
+                $refund->creditNote ? ['Credit Note', $refund->creditNote->number] : null,
+                $refund->method_name ? ['Paid Back By', $refund->method_name] : null,
+                $payment?->account ? ['Paid From', $payment->account->name] : null,
+                ['Credited', $money($refund->total)],
+                Decimal::isZero((string) $refund->kept) ? null : ['Kept as Credit', $money($refund->kept)],
+                ['Reason', $refund->reason],
+            ])),
+            'amount'         => $money($refund->refunded),
+            'heading'        => 'Refund Receipt',
+            'partyLabel'     => 'Refunded To',
+            'amountLabel'    => 'Amount Refunded',
+            'signatureLabel' => 'Refunded By',
+            'lang'      => $template['language'],
+            'pdfUrl'    => null,
+        ];
+
+        return new RenderedDocument(
+            view('documents.receipt', $data)->render(),
+            $this->footer($template, $business),
+            $template['paper_size'],
+            $this->filename('Refund-Receipt', $refund->number, $refund->id),
         );
     }
 

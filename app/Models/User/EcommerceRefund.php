@@ -12,13 +12,21 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * customer refund out of the account the order's payment went into. It keeps
  * what was credited, paid back and kept as the customer's credit, by which
  * method - and (Phase I2b) why, when another of the store's - why and by
- * whom. Never deleted: a mistake is reversed in Sales.
+ * whom. Never deleted: a mistake is reversed in Sales. Phase J2c: one that
+ * paid something back is numbered, RF-00001 - its refund receipt's number.
  */
 class EcommerceRefund extends Model
 {
+    /** Phase J2c: its refund receipt's number, by the business's own sequence. */
+    public const NUMBER_PREFIX = 'RF-';
+
+    public const NUMBER_SEQUENCE = 'ecommerce_refund';
+
     protected $fillable = [
         'ecommerce_order_id',
         'ecommerce_return_id',
+        // Phase J2c.
+        'number',
         'credit_note_id',
         'sales_payment_id',
         'payment_account_id',

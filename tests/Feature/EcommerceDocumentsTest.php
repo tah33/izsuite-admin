@@ -99,15 +99,15 @@ class EcommerceDocumentsTest extends TestCase
         $this->assertSame(['eCommerce', null, 'EC-00001 · Rahman Shop'], [$rows['invoices INV-00001']['source'], $rows['invoices INV-00001']['pos'], $rows['invoices INV-00001']['reference']]);
         $this->assertSame(['eCommerce', 'RMA-00001 · EC-00001 · Rahman Shop'], [$rows['credit-notes CN-00001']['source'], $rows['credit-notes CN-00001']['reference']]);
         $this->assertSame(['Sales Lite', null], [$rows['invoices INV-00002']['source'], $rows['invoices INV-00002']['reference']]);
-        // And, from Phase J2b, the return and the packing slip.
-        $this->assertCount(7, $rows);
+        // And, from Phase J2b, the return and the packing slip - and J2c, the refund's receipt.
+        $this->assertCount(8, $rows);
     }
 
     public function test_the_ecommerce_source_lists_its_documents_and_the_filters_find_its_orders(): void
     {
         $this->trade();
 
-        $all = ['CN-00001', 'EC-00001', 'EC-00001/1', 'EC-00002', 'INV-00001', 'RMA-00001'];
+        $all = ['CN-00001', 'EC-00001', 'EC-00001/1', 'EC-00002', 'INV-00001', 'RF-00001', 'RMA-00001'];
 
         $this->assertSame($all, $this->numbers('source=ecommerce'));
         $this->assertSame(['CN-00001', 'INV-00001', 'INV-00002'], $this->numbers('source=sales'));
@@ -130,9 +130,10 @@ class EcommerceDocumentsTest extends TestCase
         $this->assertStringContainsString(self::TODAY.',INV-00001,Invoice,"Karim Rahman",eCommerce,Issued,Paid,28.00,USD,0.00,Dhaka', $csv);
         $this->assertStringContainsString(self::TODAY.',RMA-00001,Return,"Karim Rahman",eCommerce,Completed,,,USD,,Dhaka', $csv);
         $this->assertStringContainsString(self::TODAY.',EC-00001/1,"Packing Slip","Karim Rahman",eCommerce,Shipped,,,USD,,Dhaka', $csv);
+        $this->assertStringContainsString(self::TODAY.',RF-00001,"Refund Receipt","Karim Rahman",eCommerce,Completed,,8.00,USD,,Dhaka', $csv);
     }
 
-    public function test_a_return_and_a_packing_slip_are_rows_of_their_own(): void
+    public function test_a_return_a_packing_slip_and_a_refund_receipt_are_rows_of_their_own(): void
     {
         $first = $this->trade();
         $rows  = collect($this->getJson(self::DOCUMENTS.'?source=ecommerce')->assertOk()->json('data'))->keyBy(fn (array $row) => "{$row['kind']} {$row['number']}");
@@ -147,9 +148,15 @@ class EcommerceDocumentsTest extends TestCase
         // The return, Completed by its refund; the shipment's packing slip, its order's number and its own.
         $this->assertSame(collect($row('ecommerce-returns', 'RMA-00001', ['reference' => 'EC-00001 · Rahman Shop', 'status' => 'completed']))->sortKeys()->all(), $listed('ecommerce-returns RMA-00001'));
         $this->assertSame(collect($row('ecommerce-shipments', 'EC-00001/1', ['reference' => 'Rahman Shop', 'status' => 'shipped']))->sortKeys()->all(), $listed('ecommerce-shipments EC-00001/1'));
+        // Phase J2c: the refund paid back by its method - its receipt, what went back.
+        $this->assertSame(
+            collect($row('ecommerce-refund-receipts', 'RF-00001', ['reference' => 'RMA-00001 · EC-00001 · Rahman Shop', 'status' => 'completed', 'grand_total' => '8.00']))->sortKeys()->all(),
+            $listed('ecommerce-refund-receipts RF-00001'),
+        );
 
         // Each by its own number; a shipment by its tracking number too.
         $this->assertSame(['RMA-00001'], $this->numbers('search=RMA-00001'));
+        $this->assertSame(['RF-00001'], $this->numbers('search=RF-00001'));
         EcommerceFulfilment::query()->sole()->update(['tracking_number' => 'PTH-7781']);
         $this->assertSame(['EC-00001/1'], $this->numbers('search=PTH-7781'));
         $this->assertSame('Rahman Shop · PTH-7781', collect($this->getJson(self::DOCUMENTS.'?search=PTH-7781')->json('data'))->sole()['reference']);
@@ -163,9 +170,9 @@ class EcommerceDocumentsTest extends TestCase
         Sanctum::actingAs($this->member(['documents.view', 'sales.invoices.view', 'sales.credit_notes.view']));
         $this->assertSame(['CN-00001', 'INV-00001'], $this->numbers('source=ecommerce'));
 
-        // View Orders without the sales documents: the orders alone, and their returns and packing slips.
+        // View Orders without the sales documents: the orders alone, and their returns, packing slips and refund receipts.
         Sanctum::actingAs($this->member(['documents.view', 'ecommerce.orders.view']));
-        $this->assertSame(['EC-00001', 'EC-00001/1', 'EC-00002', 'RMA-00001'], $this->numbers());
+        $this->assertSame(['EC-00001', 'EC-00001/1', 'EC-00002', 'RF-00001', 'RMA-00001'], $this->numbers());
 
         // Another location: none of them.
         $elsewhere = $this->business->locations()->create(['user_id' => $this->user->id, 'name' => 'Chattogram', 'code' => 'CTG']);

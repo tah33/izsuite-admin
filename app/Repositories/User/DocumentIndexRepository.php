@@ -109,11 +109,12 @@ class DocumentIndexRepository
             in_array(DocumentType::Expense, $types, true) && $this->wants($filters, 'expenses') ? $this->keys($this->expenses($workspace, $filters, $today), 'expenses') : null,
             // Doc 18 Phase G3: POS's refund receipts.
             ($filters['refund_receipts'] ?? false) && $this->wantsRecords($filters, 'pos') ? $this->refundReceipts($workspace, $filters) : null,
-            // Doc 19 Phase J2a: eCommerce's orders - and Phase J2b, their returns and shipments' packing slips.
+            // Doc 19 Phase J2a: eCommerce's orders - Phase J2b, their returns and shipments' packing slips, and J2c their refund receipts.
             ...(($filters['ecommerce_orders'] ?? false) && $this->wantsRecords($filters, 'ecommerce') ? [
                 $this->ecommerceOrders($workspace, $filters),
                 $this->onlineReturns($workspace, $filters),
                 $this->onlineShipments($workspace, $filters),
+                $this->onlineRefundReceipts($workspace, $filters),
             ] : []),
         ]));
 
@@ -168,7 +169,8 @@ class DocumentIndexRepository
             'expenses'  => Expense::with(self::EXPENSES_WITH)->findMany($rows->where('family', 'expenses')->pluck('id'))->keyBy('id'),
             'pos_returns' => PosReturn::with(self::REFUND_RECEIPTS_WITH)->findMany($rows->where('family', 'pos_returns')->pluck('id'))->keyBy('id'),
             'ecommerce_orders' => EcommerceOrder::with(self::ECOMMERCE_ORDERS_WITH)->findMany($rows->where('family', 'ecommerce_orders')->pluck('id'))->keyBy('id'),
-            // Doc 19 Phase J2b.
+            // Doc 19 Phase J2b - and J2c.
+            'ecommerce_refunds'   => EcommerceRefund::with([...self::ITS_ORDER, 'payment:id,status', 'return:id,number'])->findMany($rows->where('family', 'ecommerce_refunds')->pluck('id'))->keyBy('id'),
             'ecommerce_returns'   => EcommerceReturn::with(self::ITS_ORDER)->findMany($rows->where('family', 'ecommerce_returns')->pluck('id'))->keyBy('id'),
             'ecommerce_shipments' => EcommerceFulfilment::with(self::ITS_ORDER)->findMany($rows->where('family', 'ecommerce_shipments')->pluck('id'))->keyBy('id'),
         ];
@@ -248,9 +250,9 @@ class DocumentIndexRepository
     }
 
     /**
-     * An online order's record (Doc 19 Phase J2b) - a return or a shipment,
-     * in $table - with its order, at the user's locations, and for a contact,
-     * a location or a currency of the order's.
+     * An online order's record (Doc 19 Phase J2b) - a return, a shipment or
+     * (J2c) a refund, in $table - with its order, at the user's locations, and
+     * for a contact, a location or a currency of the order's.
      */
     private function ofOrders(Builder $query, string $table, Workspace $workspace, array $filters): Builder
     {
@@ -263,12 +265,24 @@ class DocumentIndexRepository
             ->when($filters['currency'] ?? null, fn (Builder $query, string $currency) => $query->where('ecommerce_orders.currency', $currency));
     }
 
-    /** By $column - a return's number, a shipment's tracking number - or its order's number. */
+    /** By $column - a return's or refund's number, a shipment's tracking number - or its order's number. */
     private function numbered(Builder $query, ?string $search, string $column): Builder
     {
         return $query->when($search, fn (Builder $query) => $query->where(fn (Builder $query) => $query
             ->where($column, 'like', "%{$search}%")
             ->orWhere('ecommerce_orders.number', 'like', "%{$search}%")));
+    }
+
+    /** Its refunds' receipts (Doc 19 Phase J2c) - those that paid something back, and so numbered - dated by when each was made. */
+    private function onlineRefundReceipts(Workspace $workspace, array $filters): QueryBuilder
+    {
+        return $this->numbered($this->ofOrders(EcommerceRefund::query(), 'ecommerce_refunds', $workspace, $filters), $filters['search'] ?? null, 'ecommerce_refunds.number')
+            ->whereNotNull('ecommerce_refunds.number')
+            ->when($filters['utc_from'] ?? null, fn (Builder $query, $from) => $query->where('ecommerce_refunds.created_at', '>=', $from))
+            ->when($filters['utc_to'] ?? null, fn (Builder $query, $to) => $query->where('ecommerce_refunds.created_at', '<=', $to))
+            ->select(['ecommerce_refunds.id', 'ecommerce_refunds.created_at as document_date', 'ecommerce_refunds.created_at'])
+            ->selectRaw("'ecommerce_refunds' as family")
+            ->toBase();
     }
 
     /** Its returns (Doc 19 Phase J2b), dated by when they were asked for. */

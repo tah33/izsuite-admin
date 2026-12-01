@@ -1406,6 +1406,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/{id}/refund', [EcommerceRefundController::class, 'show'])->whereNumber('id')->name('api.ecommerce.orders.refund');
         Route::post('/{id}/refund/quote', [EcommerceRefundController::class, 'quote'])->whereNumber('id')->name('api.ecommerce.orders.refund.quote');
         Route::post('/{id}/refunds', [EcommerceRefundController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.orders.refunds.store');
+        // Phase J2c: a refund's receipt, for one that paid something back.
+        Route::get('/{id}/refunds/{refund}/pdf', [EcommerceRefundController::class, 'receipt'])->whereNumber(['id', 'refund'])->name('api.ecommerce.orders.refunds.pdf');
     });
 
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:crm', 'access'])->prefix('crm')->group(function () {

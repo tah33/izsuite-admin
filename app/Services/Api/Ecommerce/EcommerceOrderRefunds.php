@@ -24,6 +24,7 @@ use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Sales\SalesDocumentRules;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
+use App\Services\User\Workspaces\WorkspaceSequence;
 use App\Support\Decimal;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -78,6 +79,7 @@ class EcommerceOrderRefunds
         protected StoreOrderMailer $mailer,
         protected EcommerceRefundPayback $payback,
         protected EcommerceOrderDeliveries $deliveries,
+        protected WorkspaceSequence $sequence,
     ) {}
 
     /**
@@ -169,6 +171,8 @@ class EcommerceOrderRefunds
             $note = $paid ? ($this->salesDocuments->findFor($workspace, DocumentType::CreditNote, $note->id) ?? $note) : $note;
 
             $refund = $this->refunds->create($order, [
+                // Phase J2c: one that paid something back is numbered - its refund receipt's number.
+                'number'              => $paid ? $this->number($order) : null,
                 'ecommerce_return_id' => $return?->id,
                 'credit_note_id'      => $note->id,
                 'sales_payment_id'    => $paid?->id,
@@ -313,5 +317,15 @@ class EcommerceOrderRefunds
         $access   = $revoked !== [] ? ', access to '.implode(', ', $revoked).' revoked' : '';
 
         return "Refunded {$what}: {$currency} {$refund->total} credited by {$note->number}, {$back}{$kept}{$access} - {$refund->reason}";
+    }
+
+    /** Phase J2c: the next number of the business's refund receipts, RF-00001 on - one taken already skipped. */
+    private function number(EcommerceOrder $order): string
+    {
+        do {
+            $number = EcommerceRefund::NUMBER_PREFIX.sprintf('%05d', $this->sequence->next($order->workspace_id, EcommerceRefund::NUMBER_SEQUENCE));
+        } while ($this->refunds->numberTaken($order, $number));
+
+        return $number;
     }
 }

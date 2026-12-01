@@ -7,6 +7,7 @@ use App\Enums\ExpenseStatus;
 use App\Enums\PurchaseStatus;
 use App\Models\User\EcommerceFulfilment;
 use App\Models\User\EcommerceOrder;
+use App\Models\User\EcommerceRefund;
 use App\Models\User\EcommerceReturn;
 use App\Models\User\Expense;
 use App\Models\User\PosReturn;
@@ -136,8 +137,25 @@ class DocumentIndexService
         return $this->access->seesValues($family) ? $amount : '';
     }
 
-    private function csvRow(SalesDocument|Purchase|Expense|PosReturn|EcommerceOrder|EcommerceReturn|EcommerceFulfilment $document, string $today, array $sources, string $timezone): array
+    private function csvRow(SalesDocument|Purchase|Expense|PosReturn|EcommerceOrder|EcommerceReturn|EcommerceFulfilment|EcommerceRefund $document, string $today, array $sources, string $timezone): array
     {
+        // Doc 19 Phase J2c: a refund's receipt - what went back, by the day it was made.
+        if ($document instanceof EcommerceRefund) {
+            return [
+                $document->created_at?->copy()->setTimezone($timezone)->toDateString(),
+                $document->number,
+                'Refund Receipt',
+                $document->order->customer['name'] ?? $document->order->contact?->name ?? '',
+                $sources['ecommerce'] ?? '',
+                ucwords(str_replace('_', ' ', $document->payment?->status ?? 'completed')),
+                '',
+                (string) $document->refunded,
+                $document->currency,
+                '',
+                $document->order->location?->name ?? '',
+            ];
+        }
+
         // Doc 19 Phase J2b: an online order's return or a shipment's packing slip - its order's customer and location, no total.
         if ($document instanceof EcommerceReturn || $document instanceof EcommerceFulfilment) {
             $order = $document->order;

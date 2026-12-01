@@ -7,6 +7,7 @@ use App\Enums\PurchaseStatus;
 use App\Http\Resources\Concerns\HidesValues;
 use App\Models\User\EcommerceFulfilment;
 use App\Models\User\EcommerceOrder;
+use App\Models\User\EcommerceRefund;
 use App\Models\User\EcommerceReturn;
 use App\Models\User\Expense;
 use App\Models\User\PosReturn;
@@ -33,7 +34,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * order's storefront, or its invoice's and credit note's order (Doc 19 Phase
  * J2a) - "kind" ecommerce-orders, /ecommerce/orders/5, its day the one it was
  * placed on in the business's $timezone. Phase J2b: an online order's return
- * and a shipment's packing slip, each with its `order_id`, and no total.
+ * and a shipment's packing slip, each with its `order_id`, and no total;
+ * Phase J2c, a refund's receipt, its total what went back.
  */
 class DocumentIndexResource extends JsonResource
 {
@@ -84,6 +86,19 @@ class DocumentIndexResource extends JsonResource
                 'document_date' => $this->fulfilled_on?->toDateString(),
                 'reference'     => implode(' · ', array_filter([$this->order->storefront?->name, $this->carrier, $this->tracking_number])),
                 'status'        => $this->status,
+            ]);
+        }
+
+        // Doc 19 Phase J2c: a refund's receipt - what went back, its payment's state.
+        if ($this->resource instanceof EcommerceRefund) {
+            return $this->ofOrder([
+                'kind'          => 'ecommerce-refund-receipts',
+                'number'        => $this->number,
+                'document_date' => $this->created_at?->copy()->setTimezone($this->timezone)->toDateString(),
+                'reference'     => implode(' · ', array_filter([$this->return?->number, $this->order->number, $this->order->storefront?->name])),
+                'status'        => $this->payment?->status ?? 'completed',
+                'grand_total'   => (string) $this->refunded,
+                'currency'      => $this->currency,
             ]);
         }
 
@@ -200,8 +215,9 @@ class DocumentIndexResource extends JsonResource
 
     /**
      * An online order's return or a shipment's packing slip (Doc 19 Phase
-     * J2b), $row its own: its order's customer and location, eCommerce, and
-     * the order it opens on. Neither has a total, nor actions here.
+     * J2b) - or a refund's receipt (J2c) - $row its own: its order's customer
+     * and location, eCommerce, and the order it opens on. No actions here; a
+     * total only on a refund receipt, what went back.
      */
     private function ofOrder(array $row): array
     {

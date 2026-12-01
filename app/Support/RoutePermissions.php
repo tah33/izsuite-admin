@@ -508,6 +508,8 @@ final class RoutePermissions
             'api.ecommerce.orders.refund'             => 'ecommerce.refunds.process',
             'api.ecommerce.orders.refund.quote'       => 'ecommerce.refunds.process',
             'api.ecommerce.orders.refunds.store'      => 'ecommerce.refunds.process',
+            // Phase J2c: a refund's receipt, with the order.
+            'api.ecommerce.orders.refunds.pdf'        => 'ecommerce.orders.view',
             // Phase F1: the business's online orders.
             'api.ecommerce.orders.index'              => 'ecommerce.orders.view',
             'api.ecommerce.orders.show'               => 'ecommerce.orders.view',

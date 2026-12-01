@@ -24,6 +24,22 @@ class EcommerceRefundRepository
         return $refund;
     }
 
+    /** Phase J2c: whether $number is one of $order's business's refunds' already. */
+    public function numberTaken(EcommerceOrder $order, string $number): bool
+    {
+        return EcommerceRefund::query()->where('workspace_id', $order->workspace_id)->where('number', $number)->exists();
+    }
+
+    /** Phase J2c: $order's refund $id that paid something back - a refund receipt's - with what the receipt shows, or none. */
+    public function receiptOf(EcommerceOrder $order, int $id): ?EcommerceRefund
+    {
+        return EcommerceRefund::query()
+            ->where('ecommerce_order_id', $order->id)
+            ->whereNotNull('number')
+            ->with(['order.storefront', 'order.invoice', 'order.location', 'order.contact', 'return:id,number', 'creditNote:id,number', 'payment.account'])
+            ->find($id);
+    }
+
     /** The refund $id with what its e-mail shows - its order and store, its return and its credit note's lines - or none. */
     public function findForEmail(int $id): ?EcommerceRefund
     {
