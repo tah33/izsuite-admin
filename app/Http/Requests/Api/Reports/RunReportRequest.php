@@ -7,6 +7,7 @@ use App\Services\Reports\Crm\ActivityReport;
 use App\Services\Reports\Crm\LeadReport;
 use App\Services\Reports\Crm\OpportunityReport;
 use App\Services\Reports\Ecommerce\EcommerceAverageOrderReport;
+use App\Services\Reports\Ecommerce\EcommerceFulfilmentReport;
 use App\Services\Reports\Ecommerce\EcommerceOrdersByStatusReport;
 use App\Services\Reports\Ecommerce\EcommerceSalesByReport;
 use App\Services\Reports\Expenses\ExpensesByCategoryReport;
@@ -52,6 +53,7 @@ class RunReportRequest extends FormRequest
                 ...SalesSummaryReport::GROUPS, ...PurchaseSummaryReport::GROUPS, ...ExpensesByCategoryReport::GROUPS, ...QuotationReport::GROUPS, ...OrderBacklogReport::GROUPS,
                 ...DeliveryPerformanceReport::GROUPS, ...ReturnsReport::GROUPS, ...LeadReport::GROUPS, ...OpportunityReport::GROUPS, ...ActivityReport::GROUPS,
                 ...PosSalesByReport::GROUPS, ...PosAverageOrderReport::GROUPS, ...EcommerceSalesByReport::GROUPS, ...EcommerceOrdersByStatusReport::GROUPS, ...EcommerceAverageOrderReport::GROUPS,
+                ...EcommerceFulfilmentReport::GROUPS,
             ]))],
             'location_id'         => ['nullable', 'integer'],
             'contact_id'          => ['nullable', 'integer'],

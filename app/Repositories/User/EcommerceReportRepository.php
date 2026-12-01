@@ -4,6 +4,7 @@ namespace App\Repositories\User;
 
 use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
+use App\Models\User\EcommerceOrder;
 use App\Models\User\SalesDocumentLine;
 use App\Models\User\SalesPayment;
 use App\Models\User\Workspace;
@@ -18,7 +19,8 @@ use Illuminate\Support\Facades\DB;
  * orders' issued invoices and their lines - each dated as its invoice - and
  * the issued credit notes of those invoices and theirs - each dated as its
  * credit note - between two business days; and the orders placed between two
- * moments, and (Phase J4a) the times their payments were marked failed. Each
+ * moments, and (Phase J4a) the times their payments were marked failed -
+ * and (J4b) their deliveries, shipments and pickups, and discounts. Each
  * with its order's storefront, location, addresses and campaign, at the
  * user's locations, narrowed to a location or storefront; amounts come in the
  * base currency, or with what turns them into it.
@@ -102,6 +104,69 @@ class EcommerceReportRepository
                 'failures.id', 'failures.created_at', 'failures.method_name', 'failures.reported', 'failures.owed', 'failures.currency', 'failures.reason',
                 'ecommerce_orders.id as order_id', 'ecommerce_orders.number as order_number', 'ecommerce_orders.customer', 'ecommerce_orders.payment_status',
                 'markers.first_name as marker_first_name', 'markers.last_name as marker_last_name',
+            ]);
+    }
+
+    /**
+     * The orders placed between $from and $to that are delivered - shipped or
+     * collected - and not cancelled (Phase J4b): each with its delivery as it
+     * was placed, what its delivery was charged, where its delivery stands
+     * now, and the last day it was delivered or collected.
+     */
+    public function deliveries(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
+    {
+        $completed = DB::table('ecommerce_fulfilments')->where('status', '!=', 'cancelled')->groupBy('ecommerce_order_id')
+            ->selectRaw('ecommerce_order_id, max(completed_on) as completed_on');
+
+        return $this->narrowed(DB::table('ecommerce_orders'), $workspace, $filters)
+            ->leftJoinSub($completed, 'completed', 'completed.ecommerce_order_id', '=', 'ecommerce_orders.id')
+            ->whereBetween('ecommerce_orders.placed_at', [$from, $to])
+            ->where('ecommerce_orders.status', '!=', EcommerceOrder::CANCELLED)
+            ->whereIn('ecommerce_orders.delivery', [EcommerceOrder::SHIPPING, EcommerceOrder::PICKUP])
+            ->orderBy('ecommerce_orders.id')
+            ->get([
+                'ecommerce_orders.id', 'ecommerce_orders.delivery', 'ecommerce_orders.delivery_snapshot', 'ecommerce_orders.shipping_total', 'ecommerce_orders.exchange_rate',
+                'ecommerce_orders.fulfilment_status', 'ecommerce_orders.placed_at', 'completed.completed_on',
+            ]);
+    }
+
+    /**
+     * The shipments and pickups sent or made ready from $fromDate to
+     * $toDate, cancelled ones aside (Phase J4b): each with where it went
+     * from, its carrier, when it was delivered or collected, and its order's
+     * placing and delivery as it was placed.
+     */
+    public function fulfilments(Workspace $workspace, string $fromDate, string $toDate, array $filters): Collection
+    {
+        return $this->narrowed(DB::table('ecommerce_fulfilments as fulfilments'), $workspace, $filters)
+            ->join('ecommerce_orders', 'ecommerce_orders.id', '=', 'fulfilments.ecommerce_order_id')
+            ->leftJoin('locations', 'locations.id', '=', 'fulfilments.location_id')
+            ->where('fulfilments.status', '!=', 'cancelled')
+            ->whereBetween('fulfilments.fulfilled_on', [$fromDate, $toDate])
+            ->orderBy('fulfilments.fulfilled_on')
+            ->orderBy('fulfilments.id')
+            ->get([
+                'fulfilments.id', 'fulfilments.kind', 'fulfilments.fulfilled_on', 'fulfilments.completed_on', 'fulfilments.carrier', 'fulfilments.location_id', 'locations.name as location_name',
+                'ecommerce_orders.placed_at', 'ecommerce_orders.delivery', 'ecommerce_orders.delivery_snapshot',
+            ]);
+    }
+
+    /**
+     * The discounts - codes and automatic ones - taken by the orders placed
+     * between $from and $to, cancelled ones aside (Phase J4b): each as it was
+     * then, with what it took off in its order's currency, and its order's
+     * total in the base currency and rate.
+     */
+    public function promotions(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
+    {
+        return $this->narrowed(DB::table('ecommerce_order_promotions as promotions'), $workspace, $filters)
+            ->join('ecommerce_orders', 'ecommerce_orders.id', '=', 'promotions.ecommerce_order_id')
+            ->whereBetween('ecommerce_orders.placed_at', [$from, $to])
+            ->where('ecommerce_orders.status', '!=', EcommerceOrder::CANCELLED)
+            ->orderBy('promotions.id')
+            ->get([
+                'promotions.ecommerce_discount_id', 'promotions.name', 'promotions.code', 'promotions.kind', 'promotions.off',
+                'ecommerce_orders.id as order_id', 'ecommerce_orders.exchange_rate', 'ecommerce_orders.base_grand_total',
             ]);
     }
 

@@ -95,7 +95,7 @@ abstract class EcommerceReport extends Report
     }
 
     /** A group named as its orders gave it - "facebook" and "Facebook" one - or $none. */
-    private function named(string $kind, ?string $name, string $none): array
+    protected function named(string $kind, ?string $name, string $none): array
     {
         $name = trim((string) $name);
 
@@ -112,6 +112,18 @@ abstract class EcommerceReport extends Report
     protected function decoded(mixed $value): array
     {
         return is_array($value) ? $value : (is_string($value) ? (json_decode($value, true) ?: []) : []);
+    }
+
+    /** The business's day $moment - read in UTC - fell on: "2026-11-29" (Phase J4b). */
+    protected function dayOf(Workspace $workspace, mixed $moment): string
+    {
+        return CarbonImmutable::parse((string) $moment, 'UTC')->setTimezone($this->calendar->timezone($workspace))->toDateString();
+    }
+
+    /** Whole days from day $from to day $to - each "2026-11-29", or a moment on it - none before it. */
+    protected function daysBetween(string $from, string $to): int
+    {
+        return max(0, intdiv(strtotime(substr($to, 0, 10).' UTC') - strtotime(substr($from, 0, 10).' UTC'), 86400));
     }
 
     /** @return array{0: CarbonImmutable, 1: CarbonImmutable} the first and last moments of the period's business days, in UTC */

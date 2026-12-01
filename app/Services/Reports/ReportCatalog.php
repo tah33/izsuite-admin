@@ -23,10 +23,13 @@ use App\Services\Reports\Crm\PerformanceReport;
 use App\Services\Reports\Crm\StageDurationReport;
 use App\Services\Reports\Crm\WinRateReport;
 use App\Services\Reports\Ecommerce\EcommerceAverageOrderReport;
+use App\Services\Reports\Ecommerce\EcommerceDiscountsReport;
+use App\Services\Reports\Ecommerce\EcommerceFulfilmentReport;
 use App\Services\Reports\Ecommerce\EcommerceOrdersByStatusReport;
 use App\Services\Reports\Ecommerce\EcommercePaymentFailuresReport;
 use App\Services\Reports\Ecommerce\EcommercePaymentMethodsReport;
 use App\Services\Reports\Ecommerce\EcommerceSalesByReport;
+use App\Services\Reports\Ecommerce\EcommerceShippingMethodsReport;
 use App\Services\Reports\Expenses\ExpensesByCategoryReport;
 use App\Services\Reports\Expenses\ExpenseSummaryReport;
 use App\Services\Reports\Pos\PosAverageOrderReport;
@@ -127,6 +130,7 @@ class ReportCatalog
     public const DEFAULT_GROUPS = [
         'expenses-by-category' => 'category', 'pipeline-value' => 'stage', 'pos-sales-summary' => 'day', 'pos-average-order' => 'day',
         'ecommerce-sales-summary' => 'day', 'ecommerce-orders-by-status' => 'order_status', 'ecommerce-sales-by-source' => 'source', 'ecommerce-average-order' => 'day',
+        'ecommerce-fulfilment' => 'month',
     ];
 
     /**
@@ -285,7 +289,11 @@ class ReportCatalog
         // Phase J4a's: payments - and the average order.
         'ecommerce-payment-methods'     => ['Payment Method Performance', 'ecommerce', EcommercePaymentMethodsReport::class, ['period', 'location', 'storefront'], 'The online orders placed in a period by the payment method chosen at checkout - how many were paid in full, what came in, and how often a payment failed.', 'ecommerce_sales'],
         'ecommerce-payment-failures'    => ['Payment Failures', 'ecommerce', EcommercePaymentFailuresReport::class, ['period', 'location', 'storefront'], "Each time an online order's payment was marked failed in a period - its method, what it owed, why, and where its payment stands now.", 'ecommerce_sales'],
+        // Phase J4b's: delivery - in 19.41's order, before the average order - and promotions after it.
+        'ecommerce-shipping-methods'    => ['Shipping Method Performance', 'ecommerce', EcommerceShippingMethodsReport::class, ['period', 'location', 'storefront'], 'The online orders placed in a period by their shipping method or pickup point - what delivery was charged, and how many arrived, in how many days.', 'ecommerce_sales'],
+        'ecommerce-fulfilment'          => ['Fulfilment Performance', 'ecommerce', EcommerceFulfilmentReport::class, ['period', 'group_by', 'location', 'storefront'], 'Shipments and pickups sent in a period - how soon each went, how long it took to arrive, and whether on time - by month, week, day, location, carrier or delivery method.', 'ecommerce_sales'],
         'ecommerce-average-order'       => ['Average Order Value', 'ecommerce', EcommerceAverageOrderReport::class, ['period', 'group_by', 'location', 'storefront'], 'What an online order comes to on average, and how many items it has - by day, week, month, storefront or location.', 'ecommerce_sales'],
+        'ecommerce-discounts'           => ['Discount and Promotion Usage', 'ecommerce', EcommerceDiscountsReport::class, ['period', 'location', 'storefront'], 'The discount codes and automatic discounts the online orders of a period took - how often, and what each gave.', 'ecommerce_sales'],
     ];
 
     /**
