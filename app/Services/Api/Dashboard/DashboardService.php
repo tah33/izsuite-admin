@@ -26,6 +26,7 @@ use App\Services\Reports\Sales\SalesTrendReport;
 use App\Services\Reports\SalesFigures;
 use App\Services\Sales\SalesDocumentRules;
 use App\Services\Shared\WorkspaceAccess;
+use App\Services\Api\Ecommerce\EcommerceOverviewService;
 use App\Services\Api\Pos\PosOverviewService;
 use App\Services\User\Apps\WorkspaceApps;
 use App\Support\Decimal;
@@ -73,6 +74,7 @@ class DashboardService
         protected WorkspaceAccess $access,
         protected CrmOverviewService $crmOverview,
         protected PosOverviewService $posOverview,
+        protected EcommerceOverviewService $ecommerceOverview,
     ) {}
 
     /** $input is validated (see DashboardRequest); $user is the one it is for, whom CRM's figures count for. */
@@ -106,6 +108,10 @@ class DashboardService
             // Doc 18 Phase G2: POS today, at the location shown - whatever the range.
             'pos'       => $apps->has('pos') && $this->access->can('pos.orders.view')
                 ? $this->posOverview->today($workspace, isset($input['location_id']) ? (int) $input['location_id'] : null)
+                : null,
+            // Doc 19 Phase J1: eCommerce over the range, at the location shown, as its Overview counts it.
+            'ecommerce' => $apps->has('ecommerce') && $this->access->can('ecommerce.orders.view')
+                ? $this->ecommerceOverview->figures($workspace, $from, $to, isset($input['location_id']) ? (int) $input['location_id'] : null, false)
                 : null,
         ];
     }

@@ -558,6 +558,8 @@ final class RoutePermissions
             'api.ecommerce.discounts.store'              => 'ecommerce.discounts.manage',
             'api.ecommerce.discounts.update'             => 'ecommerce.discounts.manage',
             'api.ecommerce.discounts.destroy'            => 'ecommerce.discounts.manage',
+            // Phase J1: the eCommerce Overview, with the orders.
+            'api.ecommerce.overview'                     => 'ecommerce.orders.view',
             // Phase I4a: the Reviews page and one review - each published, rejected or archived - under Moderate Reviews.
             'api.ecommerce.reviews.index'                => 'ecommerce.reviews.moderate',
             'api.ecommerce.reviews.show'                 => 'ecommerce.reviews.moderate',

@@ -223,7 +223,8 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'pos', 'Orders', 'receipt', '/pos/orders', 'lite', null],
         ['apps', 'pos', 'Returns and Refunds', 'undo-2', '/pos/returns', 'lite', null],
         ['apps', 'pos', 'Cash Movements', 'wallet', '/pos/cash-movements', 'lite', null],
-        // eCommerce (Doc 19), in 19.3's order as each phase adds its own: Phase A1 its storefronts.
+        // eCommerce (Doc 19), in 19.3's order as each phase adds its own: Phase J1 its Overview, first; Phase A1 its storefronts.
+        ['apps', 'ecommerce', 'Overview', 'layout-dashboard', '/ecommerce/overview', 'lite', null],
         ['apps', 'ecommerce', 'Storefronts', 'store', '/ecommerce/storefronts', 'lite', null],
         // Phase B1: the catalog.
         ['apps', 'ecommerce', 'Catalog', 'library', '/ecommerce/catalog', 'lite', null],
@@ -281,6 +282,7 @@ class AppCatalogSeeder extends Seeder
         '/pos/orders'         => 'pos.orders.view',
         '/pos/returns'        => 'pos.returns.view',
         '/pos/cash-movements' => 'pos.cash.view',
+        '/ecommerce/overview'    => 'ecommerce.orders.view',
         '/ecommerce/storefronts' => 'ecommerce.store.view',
         '/ecommerce/catalog'     => 'ecommerce.catalog.view',
         '/ecommerce/orders'      => 'ecommerce.orders.view',

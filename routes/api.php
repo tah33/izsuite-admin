@@ -104,6 +104,7 @@ use App\Http\Controllers\Api\CatalogPictureController;
 use App\Http\Controllers\Api\EcommerceCatalogController;
 use App\Http\Controllers\Api\EcommerceSettingController;
 use App\Http\Controllers\Api\EcommerceCustomerEmailController;
+use App\Http\Controllers\Api\EcommerceOverviewController;
 use App\Http\Controllers\Api\StoreAccountNotificationController;
 use App\Http\Controllers\Api\EcommerceShippingController;
 use App\Http\Controllers\Api\EcommercePaymentMethodController;
@@ -1342,6 +1343,9 @@ Route::prefix('v1')->group(function () {
         Route::post('/{id}/cancel', [EcommerceReturnController::class, 'cancel'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.cancel');
         Route::post('/{id}/send-back', [EcommerceReturnController::class, 'sendBack'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.send-back');
     });
+
+    // Phase J1: the eCommerce Overview - eCommerce in a period, at the user's locations - under View Orders.
+    Route::middleware(['auth:sanctum', 'workspace:required', 'app:ecommerce', 'access'])->get('/ecommerce/overview', [EcommerceOverviewController::class, 'show'])->name('api.ecommerce.overview');
 
     // Phase I4a: the business's product reviews - the Reviews page and one review - each published, rejected or archived,
     // all under Moderate Reviews.
