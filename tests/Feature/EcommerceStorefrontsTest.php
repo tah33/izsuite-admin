@@ -111,6 +111,8 @@ class EcommerceStorefrontsTest extends TestCase
                 'quote_request_files' => false,
                 // Phase I1a: returns asked for within 30 days.
                 'return_days' => 30,
+                // Phase I4a: no product reviews, to start, and no words held back.
+                'product_reviews' => 'off', 'review_held_words' => null,
             ]]);
 
         $this->putJson(self::SETTINGS, ['guest_checkout' => false, 'verify_customer_email' => true, 'price_display' => 'without_tax', 'order_prefix' => ' web/ '])->assertOk()

@@ -12,7 +12,8 @@ use Illuminate\Validation\Rule;
  * and the prefix of the online orders' numbers - and, from Phase C6b, the
  * storefronts' cookie notice, kept as it is when not sent. Phase G3b adds the
  * downloads' days and count, each empty for no limit, and their account;
- * Phase I1a the days a return may be asked for, empty for none online.
+ * Phase I1a the days a return may be asked for, empty for none online;
+ * Phase I4a product reviews and the words that hold one for moderation.
  */
 class SaveEcommerceSettingsRequest extends FormRequest
 {
@@ -53,6 +54,9 @@ class SaveEcommerceSettingsRequest extends FormRequest
             'downloads_need_account' => ['sometimes', 'boolean'],
             // Phase I1a: for how many days after an order's products reach the customer they may ask for a return - empty: none online.
             'return_days'            => ['sometimes', 'nullable', 'integer', 'min:1', 'max:3650'],
+            // Phase I4a: product reviews - off, each moderated, or published at once - and the words that hold one back.
+            'product_reviews'        => ['sometimes', Rule::in(EcommerceSetting::PRODUCT_REVIEWS)],
+            'review_held_words'      => ['sometimes', 'nullable', 'string', 'max:1000'],
         ];
     }
 
@@ -72,6 +76,8 @@ class SaveEcommerceSettingsRequest extends FormRequest
             'download_limit.max'     => 'Allow each file up to 1000 times - or leave it empty for no limit.',
             'return_days.min'        => 'Take returns for a day at least - or leave it empty to take none online.',
             'return_days.max'        => 'Take returns for up to 3650 days - or leave it empty to take none online.',
+            'product_reviews.in'     => 'Choose whether reviews are off, moderated or published at once.',
+            'review_held_words.max'  => 'Keep the words to 1000 characters.',
         ];
     }
 }

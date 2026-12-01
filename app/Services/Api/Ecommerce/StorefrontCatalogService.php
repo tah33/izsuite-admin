@@ -5,9 +5,12 @@ namespace App\Services\Api\Ecommerce;
 use App\Models\User\CatalogCategory;
 use App\Models\User\CatalogCollection;
 use App\Models\User\CatalogProduct;
+use App\Models\User\EcommerceReview;
+use App\Models\User\EcommerceSetting;
 use App\Models\User\Storefront;
 use App\Models\User\StorefrontPage;
 use App\Models\User\User;
+use App\Repositories\User\EcommerceReviewRepository;
 use App\Repositories\User\EcommerceSettingRepository;
 use App\Repositories\User\StorefrontCatalogRepository;
 use App\Repositories\User\StorefrontPageRepository;
@@ -65,6 +68,9 @@ class StorefrontCatalogService
         protected EcommerceSettingRepository $settings,
         protected WorkspaceAccess $access,
         protected BusinessCalendar $calendar,
+        // Phase I4a: a signed-in customer's own review of a product.
+        protected EcommerceReviewRepository $reviews,
+        protected StoreVisitor $visitor,
     ) {}
 
     /**
@@ -205,15 +211,26 @@ class StorefrontCatalogService
         return $this->taxonomy->collection($storefront, $slug, $today) ?? abort(404, 'There is no such collection in this store.');
     }
 
-    /** @return array{product: CatalogProduct, terms: array} */
+    /**
+     * The product at $slug, as its visitor may reach it, with its price terms
+     * - and (Phase I4a) its reviews' state: none while the store takes no
+     * reviews, else its signed-in customer's own review of it, if they wrote one.
+     *
+     * @return array{product: CatalogProduct, terms: array, reviews: ?array{mine: ?EcommerceReview}}
+     */
     public function product(string $code, string $slug, ?User $previewer = null): array
     {
         $storefront = $this->open($code, $previewer);
         $today      = $this->today($storefront);
+        $product    = $this->catalog->product($storefront, $slug, $today) ?? abort(404, 'There is no such product in this store.');
+        $customer   = $this->visitor->customer();
 
         return [
-            'product' => $this->catalog->product($storefront, $slug, $today) ?? abort(404, 'There is no such product in this store.'),
+            'product' => $product,
             'terms'   => $this->pricing->terms($storefront->workspace, $storefront, $today),
+            'reviews' => $this->settings->forWorkspace($storefront->workspace)->product_reviews === EcommerceSetting::REVIEWS_OFF
+                ? null
+                : ['mine' => $customer ? $this->reviews->ofCustomer($product, $customer) : null],
         ];
     }
 

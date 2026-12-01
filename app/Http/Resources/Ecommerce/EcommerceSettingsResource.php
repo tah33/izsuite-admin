@@ -39,6 +39,9 @@ class EcommerceSettingsResource extends JsonResource
             'quote_request_files'    => (bool) $this->quote_request_files,
             // Phase I1a: for how many days after an order's products reach the customer they may ask for a return (null: none online).
             'return_days'            => $this->return_days,
+            // Phase I4a: product reviews - off, moderated or immediate - and the words that hold one for moderation.
+            'product_reviews'        => $this->product_reviews,
+            'review_held_words'      => $this->review_held_words,
         ];
     }
 }

@@ -81,9 +81,9 @@ class StoreCatalogController extends Controller
     public function product(Request $request, string $code, string $slug): JsonResponse
     {
         try {
-            ['product' => $product, 'terms' => $terms] = $this->storeService->product($code, $slug, $this->previewer($request));
+            ['product' => $product, 'terms' => $terms, 'reviews' => $reviews] = $this->storeService->product($code, $slug, $this->previewer($request));
 
-            return response()->json(['data' => new StoreProductResource($product, $terms)]);
+            return response()->json(['data' => new StoreProductResource($product, $terms, $reviews)]);
 
         } catch (\Throwable $e) {
             report($e);

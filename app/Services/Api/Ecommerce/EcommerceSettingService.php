@@ -6,6 +6,7 @@ use App\Models\User\EcommerceSetting;
 use App\Models\User\Workspace;
 use App\Repositories\User\EcommerceSettingRepository;
 use App\Services\Shared\ActivityLogService;
+use App\Support\ReviewHeldWords;
 use App\Support\SettingChanges;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -26,7 +27,8 @@ use Illuminate\Validation\ValidationException;
  * known goes unused before it is Abandoned (24) - fewer than its days, so a
  * cart is abandoned before it expires. Phase I1a for how many days after an
  * order's products reach the customer they may ask for a return (30) - null
- * for none online.
+ * for none online. Phase I4a whether the storefronts take product reviews
+ * (off) and the words that hold one for moderation (ReviewHeldWords).
  */
 class EcommerceSettingService
 {
@@ -34,7 +36,7 @@ class EcommerceSettingService
     private const SAVED = [
         'guest_checkout', 'verify_customer_email', 'price_display', 'order_prefix', 'cookie_notice', 'cookie_notice_text', 'cart_days', 'abandoned_hours', 'checkout_phone', 'checkout_notes',
         'review_above', 'hold_for_review', 'payment_link_days', 'partial_payments', 'download_days', 'download_limit', 'downloads_need_account', 'quote_requests_become', 'quote_request_files',
-        'return_days',
+        'return_days', 'product_reviews', 'review_held_words',
     ];
 
     public function __construct(
@@ -55,6 +57,11 @@ class EcommerceSettingService
         // Phase C6b: the notice's words, blank for izSuite's own.
         if (array_key_exists('cookie_notice_text', $fields)) {
             $fields['cookie_notice_text'] = trim((string) $fields['cookie_notice_text']) ?: null;
+        }
+
+        // Phase I4a: the words that hold a review back, each trimmed, small, once and apart by ", " - none kept as null.
+        if (array_key_exists('review_held_words', $fields)) {
+            $fields['review_held_words'] = ReviewHeldWords::normalise($fields['review_held_words']);
         }
 
         // Phase H3a: a cart is abandoned before it expires - against the days saved when they are not sent.

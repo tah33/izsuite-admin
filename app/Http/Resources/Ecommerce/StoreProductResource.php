@@ -4,6 +4,7 @@ namespace App\Http\Resources\Ecommerce;
 
 use App\Models\User\CatalogProduct;
 use App\Models\User\CatalogProductVariant;
+use App\Models\User\EcommerceReview;
 use App\Models\User\WorkspaceFile;
 use App\Services\Api\Ecommerce\StorefrontPricing;
 use App\Services\Files\FileStorage;
@@ -16,13 +17,15 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * (StorefrontPricing), its pictures - its item's image first - and video
  * links, its attributes, and its options with the variants shown, each with
  * its values, SKU, price, availability and picture. Its SEO title and
- * description, else its title and short description.
+ * description, else its title and short description. From Phase I4a, whether
+ * the store takes reviews, and its signed-in customer's own review of it.
  *
  * @property CatalogProduct $resource
  */
 class StoreProductResource extends JsonResource
 {
-    public function __construct(CatalogProduct $product, private array $terms)
+    /** @param ?array{mine: ?EcommerceReview} $reviews Phase I4a: none while the store takes no reviews */
+    public function __construct(CatalogProduct $product, private array $terms, private ?array $reviews = null)
     {
         parent::__construct($product);
     }
@@ -62,6 +65,10 @@ class StoreProductResource extends JsonResource
             // Phase C6a: in its lists and search for anyone - else kept for its link, or (Phase E3) for signed-in
             // customers, and for no search engine.
             'listed'            => $this->visibility === CatalogProduct::VISIBLE_PUBLIC,
+            // Phase I4a: none while the store takes no reviews; else the signed-in customer's own review of it, if any.
+            'reviews'           => $this->reviews === null ? null : [
+                'mine' => $this->reviews['mine'] ? new StoreOwnReviewResource($this->reviews['mine']) : null,
+            ],
         ];
     }
 

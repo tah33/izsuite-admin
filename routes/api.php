@@ -113,6 +113,8 @@ use App\Http\Controllers\Api\StoreQuoteRequestController;
 use App\Http\Controllers\Api\EcommerceRefundController;
 use App\Http\Controllers\Api\EcommerceReturnController;
 use App\Http\Controllers\Api\StoreReturnController;
+use App\Http\Controllers\Api\EcommerceReviewController;
+use App\Http\Controllers\Api\StoreReviewController;
 use App\Http\Controllers\Api\EcommerceOrderDeliveryController;
 use App\Http\Controllers\Api\EcommerceOrderEditController;
 use App\Http\Controllers\Api\EcommerceOrderFulfilmentController;
@@ -228,6 +230,8 @@ Route::prefix('v1')->group(function () {
             Route::get('/home', [StoreCatalogController::class, 'home'])->name('api.stores.home');
             Route::get('/products', [StoreCatalogController::class, 'products'])->name('api.stores.products');
             Route::get('/products/{slug}', [StoreCatalogController::class, 'product'])->where('slug', '[A-Za-z0-9-]+')->name('api.stores.product');
+            // Phase I4a: a product's published reviews, while the store takes reviews.
+            Route::get('/products/{slug}/reviews', [StoreReviewController::class, 'index'])->where('slug', '[A-Za-z0-9-]+')->name('api.stores.products.reviews');
             // Phase C2: its categories' and collections' pages, and what its search suggests.
             Route::get('/categories/{slug}', [StoreCatalogController::class, 'category'])->where('slug', '[A-Za-z0-9-]+')->name('api.stores.category');
             Route::get('/collections', [StoreCatalogController::class, 'collections'])->name('api.stores.collections');
@@ -290,6 +294,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/account/orders/{order}/returns/{number}/withdraw', [StoreReturnController::class, 'withdrawOfAccount'])->whereNumber('order')->where('number', '[A-Za-z0-9-]{1,30}')->middleware('throttle:10,1,store-return')->name('api.stores.account.orders.returns.withdraw');
             // Phase G3b: a delivered digital product's file downloaded from the account's order page.
             Route::post('/account/orders/{order}/downloads/{delivery}/{file}', [StoreOrderDownloadController::class, 'ofAccount'])->whereNumber(['order', 'delivery', 'file'])->name('api.stores.account.orders.downloads');
+            // Phase I4a: a product reviewed by the customer signed in - a few a minute from one address, against floods.
+            Route::post('/products/{slug}/reviews', [StoreReviewController::class, 'store'])->where('slug', '[A-Za-z0-9-]+')->middleware('throttle:10,1,store-review')->name('api.stores.products.reviews.store');
             Route::get('/account/addresses', [StoreAccountAddressController::class, 'index'])->name('api.stores.account.addresses.index');
             Route::post('/account/addresses', [StoreAccountAddressController::class, 'store'])->name('api.stores.account.addresses.store');
             Route::put('/account/addresses/{address}', [StoreAccountAddressController::class, 'update'])->whereNumber('address')->name('api.stores.account.addresses.update');
@@ -1326,6 +1332,16 @@ Route::prefix('v1')->group(function () {
         Route::post('/{id}/receive', [EcommerceReturnController::class, 'receive'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.receive');
         Route::post('/{id}/cancel', [EcommerceReturnController::class, 'cancel'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.cancel');
         Route::post('/{id}/send-back', [EcommerceReturnController::class, 'sendBack'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.returns.send-back');
+    });
+
+    // Phase I4a: the business's product reviews - the Reviews page and one review - each published, rejected or archived,
+    // all under Moderate Reviews.
+    Route::middleware(['auth:sanctum', 'workspace:required', 'app:ecommerce', 'access'])->prefix('ecommerce/reviews')->group(function () {
+        Route::get('/', [EcommerceReviewController::class, 'index'])->name('api.ecommerce.reviews.index');
+        Route::get('/{id}', [EcommerceReviewController::class, 'show'])->whereNumber('id')->name('api.ecommerce.reviews.show');
+        Route::post('/{id}/publish', [EcommerceReviewController::class, 'publish'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.reviews.publish');
+        Route::post('/{id}/reject', [EcommerceReviewController::class, 'reject'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.reviews.reject');
+        Route::post('/{id}/archive', [EcommerceReviewController::class, 'archive'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.reviews.archive');
     });
 
     // Phase F1: the business's online orders - the Orders page, one order, and its timeline.

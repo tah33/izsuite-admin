@@ -239,6 +239,8 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'ecommerce', 'Messages', 'mail', '/ecommerce/messages', 'lite', null],
         // Phase H1: its discounts.
         ['apps', 'ecommerce', 'Discounts', 'tag', '/ecommerce/discounts', 'lite', null],
+        // Phase I4a: its product reviews, last as 19.3 lists them.
+        ['apps', 'ecommerce', 'Reviews', 'star', '/ecommerce/reviews', 'lite', null],
         ['apps', 'inventory', 'Stock', 'boxes', '/inventory/stock', 'lite', null],
         ['apps', 'inventory', 'Adjustments', 'sliders-horizontal', '/inventory/adjustments', 'lite', null],
 
@@ -287,6 +289,7 @@ class AppCatalogSeeder extends Seeder
         '/ecommerce/quote-requests' => 'ecommerce.orders.view',
         '/ecommerce/messages'       => 'ecommerce.orders.view',
         '/ecommerce/discounts'   => 'ecommerce.discounts.manage',
+        '/ecommerce/reviews'     => 'ecommerce.reviews.moderate',
         '/purchases'          => 'purchases.purchases.view',
         '/purchases/payments' => 'purchases.payments.view',
         '/expenses'           => 'expenses.expenses.view',

@@ -175,6 +175,8 @@ final class Permissions
         'ecommerce.refunds' => ['Refunds', 'ecommerce', ['process' => 'Process Refunds']],
         // Phase H1: the Discounts page - discount codes.
         'ecommerce.discounts' => ['Discounts', 'ecommerce', ['manage' => 'Manage Discounts']],
+        // Phase I4a: the Reviews page - publishing, rejecting and archiving customers' product reviews.
+        'ecommerce.reviews' => ['Reviews', 'ecommerce', ['moderate' => 'Moderate Reviews']],
         'ecommerce.settings' => ['eCommerce Settings', 'ecommerce', self::APP_SETTINGS],
     ];
 
@@ -289,6 +291,8 @@ final class Permissions
         'ecommerce.refunds.process'  => ['ecommerce.orders.view'],
         // Phase H1: the Discounts page sits in eCommerce.
         'ecommerce.discounts.manage' => ['ecommerce.store.view'],
+        // Phase I4a: the Reviews page sits in eCommerce too.
+        'ecommerce.reviews.moderate' => ['ecommerce.store.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],

@@ -15,7 +15,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * many hours a cart whose customer is known goes unused before it is
  * Abandoned; from Phase H4b, what a request for a quotation also becomes -
  * nothing more, a CRM lead while CRM is on, or (Phase H4c) a draft quotation;
- * from Phase H4d, whether a customer may attach files to one.
+ * from Phase H4d, whether a customer may attach files to one. From Phase
+ * I4a, whether the storefronts take product reviews - off, each waiting for
+ * moderation, or published at once - and the words that hold one back.
  */
 class EcommerceSetting extends Model
 {
@@ -36,6 +38,15 @@ class EcommerceSetting extends Model
     public const BECOME_QUOTATION = 'quotation';
 
     public const QUOTE_REQUESTS_BECOME = [self::BECOME_NOTHING, self::BECOME_LEAD, self::BECOME_QUOTATION];
+
+    /** Phase I4a: whether the storefronts take and show product reviews - and whether each waits for moderation or is published at once. */
+    public const REVIEWS_OFF = 'off';
+
+    public const REVIEWS_MODERATED = 'moderated';
+
+    public const REVIEWS_IMMEDIATE = 'immediate';
+
+    public const PRODUCT_REVIEWS = [self::REVIEWS_OFF, self::REVIEWS_MODERATED, self::REVIEWS_IMMEDIATE];
 
     protected $fillable = [
         'guest_checkout',
@@ -69,6 +80,10 @@ class EcommerceSetting extends Model
         // Phase I1a: for how many days after an order's products reach the customer they may ask for a return (30) - null:
         // the store takes no return requests online.
         'return_days',
+        // Phase I4a: product reviews - off, each moderated, or published at once (PRODUCT_REVIEWS) - and the words, separated by
+        // commas, that hold one for moderation even when they are published at once.
+        'product_reviews',
+        'review_held_words',
     ];
 
     protected $casts = [
@@ -109,6 +124,7 @@ class EcommerceSetting extends Model
         'download_limit'        => 5,
         'downloads_need_account' => false,
         'return_days'           => 30,
+        'product_reviews'       => self::REVIEWS_OFF,
     ];
 
     public function workspace(): BelongsTo
