@@ -93,6 +93,7 @@
                             @endif
                         </td>
                     </tr>
+                    @include('emails.partials.store-words', ['words' => $return['words'] ?? null])
                     <tr>
                         <td style="padding:16px 32px 28px;">
                             @if ($return['link'])

@@ -199,6 +199,9 @@ final class RoutePermissions
             // Doc 19 Phase A1: Settings → eCommerce.
             'api.business-settings.ecommerce.show'             => 'ecommerce.settings.manage',
             'api.business-settings.ecommerce.update'           => 'ecommerce.settings.manage',
+            // Doc 19 Phase I5: the customer e-mails, with the rest of Settings → eCommerce.
+            'api.business-settings.ecommerce.customer-emails.show'   => 'ecommerce.settings.manage',
+            'api.business-settings.ecommerce.customer-emails.update' => 'ecommerce.settings.manage',
             // Doc 19 Phase D1: shipping and pickup.
             'api.business-settings.ecommerce.shipping.show'            => 'ecommerce.shipping.manage',
             'api.business-settings.ecommerce.shipping-zones.store'     => 'ecommerce.shipping.manage',

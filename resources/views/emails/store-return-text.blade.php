@@ -67,6 +67,10 @@ Tracking number: {!! $return['tracking'] !!}
 Track your parcel: {!! $return['tracking_url'] !!}
 @endif
 @endif
+@if (! empty($return['words']))
+
+{!! $return['words'] !!}
+@endif
 @if ($return['link'])
 
 See your order: {!! $return['link'] !!}

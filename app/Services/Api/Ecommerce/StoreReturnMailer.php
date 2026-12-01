@@ -29,8 +29,8 @@ class StoreReturnMailer
         protected EcommerceReturnRepository $returns,
     ) {}
 
-    /** Sends $email - a return update of its order's - about the return in $details, with $link. */
-    public function send(EcommerceOrderEmail $email, ?string $link, array $details): void
+    /** Sends $email - a return update of its order's - about the return in $details, with $link and (Phase I5) the business's own $words. */
+    public function send(EcommerceOrderEmail $email, ?string $link, array $details, ?string $words = null): void
     {
         $return = $this->returns->findForEmail((int) ($details['return'] ?? 0)) ?? throw new \RuntimeException('The return of a return update was not found.');
         $order  = $return->order;
@@ -80,6 +80,7 @@ class StoreReturnMailer
                 'tracking'     => $sent ? $return->tracking_number : null,
                 'tracking_url' => $sent ? $return->tracking_url : null,
                 'link'         => $link,
+                'words'        => $words,
             ],
         ));
     }

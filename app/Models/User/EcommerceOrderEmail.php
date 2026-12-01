@@ -8,7 +8,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * One e-mail of an online order to its customer (Doc 19 section 19.35 -
  * Phase D5), kept with the order as its history: its kind, to whom, and
- * whether it went - queued, sent, or failed after its tries, with why.
+ * whether it went - queued, sent, or failed after its tries, with why. From
+ * Phase I5 one the business stopped sending is not kept, and those sent are
+ * listed in the customer's account too.
  */
 class EcommerceOrderEmail extends Model
 {
@@ -61,6 +63,26 @@ class EcommerceOrderEmail extends Model
 
     /** Phase I2a: a refund made - its refund in the job's details (StoreRefundMailer). */
     public const REFUND_COMPLETED = 'refund_completed';
+
+    /** Phase I5: every kind, in the order Settings → eCommerce lists them. */
+    public const KINDS = [
+        self::ORDER_RECEIVED, self::ORDER_CONFIRMED, self::ORDER_CANCELLED,
+        self::PAYMENT_RECEIVED, self::PAYMENT_FAILED, self::PAYMENT_LINK,
+        self::ORDER_SHIPPED, self::ORDER_READY, self::ORDER_DELIVERED, self::DIGITAL_DELIVERED, self::SERVICE_PERFORMED,
+        self::RETURN_REQUESTED, self::RETURN_APPROVED, self::RETURN_REJECTED, self::RETURN_RECEIVED, self::RETURN_CANCELLED, self::RETURN_REPLACED, self::RETURN_REPAIRED,
+        self::REFUND_COMPLETED,
+    ];
+
+    /**
+     * Phase I5: those the business may stop sending. The rest always go: each
+     * carries what the customer needs - their order's receipt, what to pay or
+     * collect, their product, a link to pay, an answer to their request, or
+     * their money.
+     */
+    public const OPTIONAL = [self::ORDER_CONFIRMED, self::PAYMENT_RECEIVED, self::ORDER_SHIPPED, self::ORDER_DELIVERED, self::SERVICE_PERFORMED];
+
+    /** Phase I5: the most of the business's own words one takes. */
+    public const MAX_WORDS = 1000;
 
     public const QUEUED = 'queued';
 

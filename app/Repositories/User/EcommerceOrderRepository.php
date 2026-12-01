@@ -303,6 +303,23 @@ class EcommerceOrderRepository
         $email->update($data);
     }
 
+    /**
+     * Doc 19 Phase I5: the e-mails sent about $customer's account's orders -
+     * those queued or failed aside - the newest first, each with its order's
+     * number.
+     */
+    public function emailsOfAccount(StorefrontCustomer $customer, int $perPage): LengthAwarePaginator
+    {
+        return EcommerceOrderEmail::query()
+            ->select(['id', 'ecommerce_order_id', 'kind', 'sent_at'])
+            ->where('status', EcommerceOrderEmail::SENT)
+            ->whereIn('ecommerce_order_id', EcommerceOrder::query()->select('id')->where('storefront_customer_id', $customer->id))
+            ->with('order:id,number')
+            ->orderByDesc('sent_at')
+            ->orderByDesc('id')
+            ->paginate($perPage);
+    }
+
     public function numberTaken(Workspace $workspace, string $number): bool
     {
         return EcommerceOrder::query()->where('workspace_id', $workspace->id)->where('number', $number)->exists();

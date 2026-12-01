@@ -32,7 +32,8 @@ use Illuminate\Support\Facades\Mail;
  * their keys, links and notes, and a Service Performed. Phase I1a's return
  * updates - received, approved, rejected - are written by StoreReturnMailer,
  * and Phase I2a's refunds by StoreRefundMailer, kept and sent here as any
- * other. The order's later news come with the phases that make it (I).
+ * other. From Phase I5 each shows the business's own words for its kind, and
+ * one it stopped sending (Settings → eCommerce) is neither sent nor kept.
  */
 class StoreOrderMailer
 {
@@ -54,8 +55,13 @@ class StoreOrderMailer
      * and what is left to pay; for a payment link's (Phase F6a), the amount it
      * asks, when it expires and its methods' names.
      */
-    public function queue(EcommerceOrder $order, string $kind, ?string $link, array $details = []): EcommerceOrderEmail
+    public function queue(EcommerceOrder $order, string $kind, ?string $link, array $details = []): ?EcommerceOrderEmail
     {
+        // Phase I5: one the business stopped sending is neither sent nor kept.
+        if (! $this->settings->forWorkspace($order->workspace)->sendsEmail($kind)) {
+            return null;
+        }
+
         $email = $this->orders->addEmail($order, ['kind' => $kind, 'to' => $order->customer['email'], 'status' => EcommerceOrderEmail::QUEUED]);
 
         SendStoreOrderEmail::dispatch($email->id, $link, $details)->afterCommit();
@@ -72,9 +78,12 @@ class StoreOrderMailer
             return;
         }
 
+        // Phase I5: the business's own words for its kind, as they are when it goes.
+        $words = $this->settings->forWorkspace($email->order->workspace)->emailWords($email->kind);
+
         // Phase I1a: a return update, written apart - its return in $details; (Phase I2a) a refund likewise.
         if (in_array($email->kind, [...EcommerceOrderEmail::RETURN_KINDS, EcommerceOrderEmail::REFUND_COMPLETED], true)) {
-            $email->kind === EcommerceOrderEmail::REFUND_COMPLETED ? $this->refundMails->send($email, $link, $details) : $this->returnMails->send($email, $link, $details);
+            $email->kind === EcommerceOrderEmail::REFUND_COMPLETED ? $this->refundMails->send($email, $link, $details, $words) : $this->returnMails->send($email, $link, $details, $words);
             $this->orders->updateEmail($email, ['status' => EcommerceOrderEmail::SENT, 'sent_at' => now(), 'error' => null]);
 
             return;
@@ -104,7 +113,7 @@ class StoreOrderMailer
             $storefront->name,
             $storefront->support_email,
             $storefront->support_phone,
-            [...$this->shown($order, $link, $email->kind, $details), ...$this->fulfilled($order, $email->kind, $details), ...$this->delivered($order, $email->kind, $details), 'kind' => $email->kind, 'invoice' => $order->invoice?->number],
+            [...$this->shown($order, $link, $email->kind, $details), ...$this->fulfilled($order, $email->kind, $details), ...$this->delivered($order, $email->kind, $details), 'kind' => $email->kind, 'invoice' => $order->invoice?->number, 'words' => $words],
         ));
 
         $this->orders->updateEmail($email, ['status' => EcommerceOrderEmail::SENT, 'sent_at' => now(), 'error' => null]);

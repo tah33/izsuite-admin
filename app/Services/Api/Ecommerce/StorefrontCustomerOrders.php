@@ -31,6 +31,16 @@ class StorefrontCustomerOrders
         return $this->orders->ofAccount($customer, self::PER_PAGE);
     }
 
+    /**
+     * Phase I5: the e-mails sent to $customer about their account's orders -
+     * its notifications (19.35's customer-account channel) - the newest
+     * first, a page at a time.
+     */
+    public function notifications(StorefrontCustomer $customer): LengthAwarePaginator
+    {
+        return $this->orders->emailsOfAccount($customer, self::PER_PAGE);
+    }
+
     public function show(StorefrontCustomer $customer, int $id): EcommerceOrder
     {
         $order = $this->orders->findOfAccount($customer, $id) ?? abort(404, 'There is no such order in your account.');

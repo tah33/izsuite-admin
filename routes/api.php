@@ -103,6 +103,8 @@ use App\Http\Controllers\Api\StorefrontThemeController;
 use App\Http\Controllers\Api\CatalogPictureController;
 use App\Http\Controllers\Api\EcommerceCatalogController;
 use App\Http\Controllers\Api\EcommerceSettingController;
+use App\Http\Controllers\Api\EcommerceCustomerEmailController;
+use App\Http\Controllers\Api\StoreAccountNotificationController;
 use App\Http\Controllers\Api\EcommerceShippingController;
 use App\Http\Controllers\Api\EcommercePaymentMethodController;
 use App\Http\Controllers\Api\EcommerceOrderController;
@@ -288,6 +290,8 @@ Route::prefix('v1')->group(function () {
             // Phase E2: the account's orders, and its saved addresses.
             Route::get('/account/orders', [StoreAccountOrderController::class, 'index'])->name('api.stores.account.orders.index');
             Route::get('/account/orders/{order}', [StoreAccountOrderController::class, 'show'])->whereNumber('order')->name('api.stores.account.orders.show');
+            // Doc 19 Phase I5: the e-mails sent about the account's orders - its notifications.
+            Route::get('/account/notifications', [StoreAccountNotificationController::class, 'index'])->name('api.stores.account.notifications');
             // Phase I1a: a return asked for from the account's order page.
             Route::post('/account/orders/{order}/returns', [StoreReturnController::class, 'ofAccount'])->whereNumber('order')->middleware('throttle:10,1,store-return')->name('api.stores.account.orders.returns');
             // Phase I1b: likewise withdrawn from the account's order page.
@@ -468,6 +472,9 @@ Route::prefix('v1')->group(function () {
         Route::middleware('app:ecommerce')->prefix('ecommerce')->group(function () {
             Route::get('/', [EcommerceSettingController::class, 'show'])->name('api.business-settings.ecommerce.show');
             Route::put('/', [EcommerceSettingController::class, 'update'])->name('api.business-settings.ecommerce.update');
+            // Phase I5: which of an order's e-mails go to its customer, and the business's own words in each.
+            Route::get('/customer-emails', [EcommerceCustomerEmailController::class, 'show'])->name('api.business-settings.ecommerce.customer-emails.show');
+            Route::put('/customer-emails', [EcommerceCustomerEmailController::class, 'update'])->name('api.business-settings.ecommerce.customer-emails.update');
 
             // Phase D1: shipping zones and their methods, and pickup at the business's locations.
             Route::get('/shipping', [EcommerceShippingController::class, 'show'])->name('api.business-settings.ecommerce.shipping.show');

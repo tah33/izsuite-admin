@@ -17,6 +17,10 @@ We have refunded {!! $refund['total'] !!} of your order {!! $refund['order'] !!}
 @if ($refund['owed'])
 {!! $refund['owed'] !!} is taken off what your order still owed.
 @endif
+@if (! empty($refund['words']))
+
+{!! $refund['words'] !!}
+@endif
 @if ($refund['link'])
 
 See your order: {!! $refund['link'] !!}

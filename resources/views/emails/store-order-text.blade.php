@@ -56,6 +56,10 @@ Payment: {!! $order['payment'] !!}
 
 {!! $order['instructions'] !!}
 @endif
+@if (! empty($order['words']))
+
+{!! $order['words'] !!}
+@endif
 @if ($order['link'])
 
 {!! ['order_received' => 'See your order', 'payment_link' => 'Pay for your order', 'order_shipped' => 'Track your parcel'][$order['kind']] ?? 'See your invoice' !!}: {!! $order['link'] !!}

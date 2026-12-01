@@ -17,7 +17,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * nothing more, a CRM lead while CRM is on, or (Phase H4c) a draft quotation;
  * from Phase H4d, whether a customer may attach files to one. From Phase
  * I4a, whether the storefronts take product reviews - off, each waiting for
- * moderation, or published at once - and the words that hold one back.
+ * moderation, or published at once - and the words that hold one back. From
+ * Phase I5, the business's own words in each of an order's e-mails to its
+ * customer, and which optional ones it does not send.
  */
 class EcommerceSetting extends Model
 {
@@ -84,6 +86,8 @@ class EcommerceSetting extends Model
         // commas, that hold one for moderation even when they are published at once.
         'product_reviews',
         'review_held_words',
+        // Phase I5: the order e-mails' own words and those not sent, by kind - {kind: {words?, off?}} - null for none.
+        'customer_emails',
     ];
 
     protected $casts = [
@@ -102,6 +106,7 @@ class EcommerceSetting extends Model
         'download_limit'        => 'integer',
         'downloads_need_account' => 'boolean',
         'return_days'           => 'integer',
+        'customer_emails'       => 'array',
     ];
 
     // The columns' defaults, so settings never saved read as they would be.
@@ -126,6 +131,18 @@ class EcommerceSetting extends Model
         'return_days'           => 30,
         'product_reviews'       => self::REVIEWS_OFF,
     ];
+
+    /** Phase I5: whether an order's e-mail of $kind goes to its customer - always, unless it is optional and the business stopped it. */
+    public function sendsEmail(string $kind): bool
+    {
+        return ! in_array($kind, EcommerceOrderEmail::OPTIONAL, true) || ! (($this->customer_emails ?? [])[$kind]['off'] ?? false);
+    }
+
+    /** Phase I5: the business's own words for an order's e-mail of $kind - none unless it wrote some. */
+    public function emailWords(string $kind): ?string
+    {
+        return ($this->customer_emails ?? [])[$kind]['words'] ?? null;
+    }
 
     public function workspace(): BelongsTo
     {
