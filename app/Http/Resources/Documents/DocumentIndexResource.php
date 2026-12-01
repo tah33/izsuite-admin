@@ -5,7 +5,9 @@ namespace App\Http\Resources\Documents;
 use App\Enums\ExpenseStatus;
 use App\Enums\PurchaseStatus;
 use App\Http\Resources\Concerns\HidesValues;
+use App\Models\User\EcommerceFulfilment;
 use App\Models\User\EcommerceOrder;
+use App\Models\User\EcommerceReturn;
 use App\Models\User\Expense;
 use App\Models\User\PosReturn;
 use App\Models\User\Purchase;
@@ -30,7 +32,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * document's order, register and session (Doc 18 Phase G3), an online
  * order's storefront, or its invoice's and credit note's order (Doc 19 Phase
  * J2a) - "kind" ecommerce-orders, /ecommerce/orders/5, its day the one it was
- * placed on in the business's $timezone.
+ * placed on in the business's $timezone. Phase J2b: an online order's return
+ * and a shipment's packing slip, each with its `order_id`, and no total.
  */
 class DocumentIndexResource extends JsonResource
 {
@@ -61,6 +64,27 @@ class DocumentIndexResource extends JsonResource
 
         if ($this->resource instanceof EcommerceOrder) {
             return $this->onlineOrder();
+        }
+
+        // Doc 19 Phase J2b.
+        if ($this->resource instanceof EcommerceReturn) {
+            return $this->ofOrder([
+                'kind'          => 'ecommerce-returns',
+                'number'        => $this->number,
+                'document_date' => $this->created_at?->copy()->setTimezone($this->timezone)->toDateString(),
+                'reference'     => implode(' · ', array_filter([$this->order->number, $this->order->storefront?->name])),
+                'status'        => $this->status,
+            ]);
+        }
+
+        if ($this->resource instanceof EcommerceFulfilment) {
+            return $this->ofOrder([
+                'kind'          => 'ecommerce-shipments',
+                'number'        => "{$this->order->number}/{$this->sequence}",
+                'document_date' => $this->fulfilled_on?->toDateString(),
+                'reference'     => implode(' · ', array_filter([$this->order->storefront?->name, $this->carrier, $this->tracking_number])),
+                'status'        => $this->status,
+            ]);
         }
 
         $rules = app(SalesDocumentRules::class);
@@ -171,6 +195,34 @@ class DocumentIndexResource extends JsonResource
             'location'       => $this->location?->name,
             'actions'        => [],
             'delivery'       => [],
+        ];
+    }
+
+    /**
+     * An online order's return or a shipment's packing slip (Doc 19 Phase
+     * J2b), $row its own: its order's customer and location, eCommerce, and
+     * the order it opens on. Neither has a total, nor actions here.
+     */
+    private function ofOrder(array $row): array
+    {
+        $order = $this->order;
+
+        return [
+            'id'             => $this->id,
+            'revision'       => 0,
+            'contact'        => $order->customer['name'] ?? $order->contact?->name,
+            'source'         => $this->sources['ecommerce'] ?? 'eCommerce',
+            'pos'            => null,
+            'payment_status' => null,
+            'overdue'        => false,
+            'grand_total'    => null,
+            'currency'       => $order->currency,
+            'balance_due'    => null,
+            'location'       => $order->location?->name,
+            'actions'        => [],
+            'delivery'       => [],
+            'order_id'       => $order->id,
+            ...$row,
         ];
     }
 

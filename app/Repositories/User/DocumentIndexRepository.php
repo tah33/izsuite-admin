@@ -6,8 +6,10 @@ use App\Enums\DocumentType;
 use App\Enums\ExpenseStatus;
 use App\Enums\PurchaseStatus;
 use App\Enums\SalesDocumentStatus;
+use App\Models\User\EcommerceFulfilment;
 use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceRefund;
+use App\Models\User\EcommerceReturn;
 use App\Models\User\Expense;
 use App\Models\Frontend\Application;
 use App\Models\User\PosReturn;
@@ -54,6 +56,9 @@ class DocumentIndexRepository
 
     /** Doc 19 Phase J2a: an online order's - its customer, location and storefront. */
     private const ECOMMERCE_ORDERS_WITH = ['contact:id,name', 'location:id,name', 'storefront:id,name'];
+
+    /** Doc 19 Phase J2b: what a refund receipt, a return or a shipment shows of its order. */
+    private const ITS_ORDER = ['order:id,number,storefront_id,contact_id,location_id,customer,currency', 'order.storefront:id,name', 'order.location:id,name', 'order.contact:id,name'];
 
     /** Doc 18 Phase G3: a refund receipt's - its sale, register, session, credit note and customer. */
     private const REFUND_RECEIPTS_WITH = ['order:id,number', 'register:id,name,code', 'session:id,number', 'creditNote:id,number,document_date', 'contact:id,name', 'location:id,name'];
@@ -104,8 +109,12 @@ class DocumentIndexRepository
             in_array(DocumentType::Expense, $types, true) && $this->wants($filters, 'expenses') ? $this->keys($this->expenses($workspace, $filters, $today), 'expenses') : null,
             // Doc 18 Phase G3: POS's refund receipts.
             ($filters['refund_receipts'] ?? false) && $this->wantsRecords($filters, 'pos') ? $this->refundReceipts($workspace, $filters) : null,
-            // Doc 19 Phase J2a: eCommerce's orders.
-            ($filters['ecommerce_orders'] ?? false) && $this->wantsRecords($filters, 'ecommerce') ? $this->ecommerceOrders($workspace, $filters) : null,
+            // Doc 19 Phase J2a: eCommerce's orders - and Phase J2b, their returns and shipments' packing slips.
+            ...(($filters['ecommerce_orders'] ?? false) && $this->wantsRecords($filters, 'ecommerce') ? [
+                $this->ecommerceOrders($workspace, $filters),
+                $this->onlineReturns($workspace, $filters),
+                $this->onlineShipments($workspace, $filters),
+            ] : []),
         ]));
 
         // Nothing asked for comes from an app with documents: an empty list, shaped like the rest.
@@ -159,6 +168,9 @@ class DocumentIndexRepository
             'expenses'  => Expense::with(self::EXPENSES_WITH)->findMany($rows->where('family', 'expenses')->pluck('id'))->keyBy('id'),
             'pos_returns' => PosReturn::with(self::REFUND_RECEIPTS_WITH)->findMany($rows->where('family', 'pos_returns')->pluck('id'))->keyBy('id'),
             'ecommerce_orders' => EcommerceOrder::with(self::ECOMMERCE_ORDERS_WITH)->findMany($rows->where('family', 'ecommerce_orders')->pluck('id'))->keyBy('id'),
+            // Doc 19 Phase J2b.
+            'ecommerce_returns'   => EcommerceReturn::with(self::ITS_ORDER)->findMany($rows->where('family', 'ecommerce_returns')->pluck('id'))->keyBy('id'),
+            'ecommerce_shipments' => EcommerceFulfilment::with(self::ITS_ORDER)->findMany($rows->where('family', 'ecommerce_shipments')->pluck('id'))->keyBy('id'),
         ];
 
         return $rows->map(fn (object $row) => $loaded[$row->family][$row->id])->values();
@@ -214,7 +226,7 @@ class DocumentIndexRepository
      * eCommerce's orders as documents of their own (Doc 19 Phase J2a), dated
      * by when they were placed - by their number, customer or e-mail, at the
      * user's locations, in which currency and when: the days asked for, as
-     * $filters' placed_from and placed_to give them in UTC.
+     * $filters' utc_from and utc_to give them in UTC.
      */
     private function ecommerceOrders(Workspace $workspace, array $filters): QueryBuilder
     {
@@ -228,10 +240,57 @@ class DocumentIndexRepository
             ->when($filters['location_id'] ?? null, fn (Builder $query, $id) => $query->where('location_id', $id))
             ->when(($filters['location_ids'] ?? null) !== null, fn (Builder $query) => $query->whereIn('location_id', $filters['location_ids']))
             ->when($filters['currency'] ?? null, fn (Builder $query, string $currency) => $query->where('currency', $currency))
-            ->when($filters['placed_from'] ?? null, fn (Builder $query, $from) => $query->where('placed_at', '>=', $from))
-            ->when($filters['placed_to'] ?? null, fn (Builder $query, $to) => $query->where('placed_at', '<=', $to))
+            ->when($filters['utc_from'] ?? null, fn (Builder $query, $from) => $query->where('placed_at', '>=', $from))
+            ->when($filters['utc_to'] ?? null, fn (Builder $query, $to) => $query->where('placed_at', '<=', $to))
             ->select(['id', 'placed_at as document_date', 'created_at'])
             ->selectRaw("'ecommerce_orders' as family")
+            ->toBase();
+    }
+
+    /**
+     * An online order's record (Doc 19 Phase J2b) - a return or a shipment,
+     * in $table - with its order, at the user's locations, and for a contact,
+     * a location or a currency of the order's.
+     */
+    private function ofOrders(Builder $query, string $table, Workspace $workspace, array $filters): Builder
+    {
+        return $query
+            ->join('ecommerce_orders', 'ecommerce_orders.id', '=', "{$table}.ecommerce_order_id")
+            ->where("{$table}.workspace_id", $workspace->id)
+            ->when($filters['contact_id'] ?? null, fn (Builder $query, $id) => $query->where('ecommerce_orders.contact_id', $id))
+            ->when($filters['location_id'] ?? null, fn (Builder $query, $id) => $query->where('ecommerce_orders.location_id', $id))
+            ->when(($filters['location_ids'] ?? null) !== null, fn (Builder $query) => $query->whereIn('ecommerce_orders.location_id', $filters['location_ids']))
+            ->when($filters['currency'] ?? null, fn (Builder $query, string $currency) => $query->where('ecommerce_orders.currency', $currency));
+    }
+
+    /** By $column - a return's number, a shipment's tracking number - or its order's number. */
+    private function numbered(Builder $query, ?string $search, string $column): Builder
+    {
+        return $query->when($search, fn (Builder $query) => $query->where(fn (Builder $query) => $query
+            ->where($column, 'like', "%{$search}%")
+            ->orWhere('ecommerce_orders.number', 'like', "%{$search}%")));
+    }
+
+    /** Its returns (Doc 19 Phase J2b), dated by when they were asked for. */
+    private function onlineReturns(Workspace $workspace, array $filters): QueryBuilder
+    {
+        return $this->numbered($this->ofOrders(EcommerceReturn::query(), 'ecommerce_returns', $workspace, $filters), $filters['search'] ?? null, 'ecommerce_returns.number')
+            ->when($filters['utc_from'] ?? null, fn (Builder $query, $from) => $query->where('ecommerce_returns.created_at', '>=', $from))
+            ->when($filters['utc_to'] ?? null, fn (Builder $query, $to) => $query->where('ecommerce_returns.created_at', '<=', $to))
+            ->select(['ecommerce_returns.id', 'ecommerce_returns.created_at as document_date', 'ecommerce_returns.created_at'])
+            ->selectRaw("'ecommerce_returns' as family")
+            ->toBase();
+    }
+
+    /** Its shipments, as their packing slips (Doc 19 Phase J2b): dated by the day each went, found by its tracking number too. */
+    private function onlineShipments(Workspace $workspace, array $filters): QueryBuilder
+    {
+        return $this->numbered($this->ofOrders(EcommerceFulfilment::query(), 'ecommerce_fulfilments', $workspace, $filters), $filters['search'] ?? null, 'ecommerce_fulfilments.tracking_number')
+            ->where('ecommerce_fulfilments.kind', EcommerceFulfilment::SHIPMENT)
+            ->when($filters['date_from'] ?? null, fn (Builder $query, string $date) => $query->where('ecommerce_fulfilments.fulfilled_on', '>=', $date))
+            ->when($filters['date_to'] ?? null, fn (Builder $query, string $date) => $query->where('ecommerce_fulfilments.fulfilled_on', '<=', $date))
+            ->select(['ecommerce_fulfilments.id', 'ecommerce_fulfilments.fulfilled_on as document_date', 'ecommerce_fulfilments.created_at'])
+            ->selectRaw("'ecommerce_shipments' as family")
             ->toBase();
     }
 

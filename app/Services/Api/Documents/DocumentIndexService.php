@@ -5,7 +5,9 @@ namespace App\Services\Api\Documents;
 use App\Enums\DocumentType;
 use App\Enums\ExpenseStatus;
 use App\Enums\PurchaseStatus;
+use App\Models\User\EcommerceFulfilment;
 use App\Models\User\EcommerceOrder;
+use App\Models\User\EcommerceReturn;
 use App\Models\User\Expense;
 use App\Models\User\PosReturn;
 use App\Models\User\Purchase;
@@ -122,8 +124,8 @@ class DocumentIndexService
             'refund_receipts' => $this->access->can('pos.returns.view'),
             // Doc 19 Phase J2a: eCommerce's orders, for whoever may view them - placed within the days asked for, in the business's time.
             'ecommerce_orders' => $this->access->can('ecommerce.orders.view'),
-            'placed_from'  => isset($filters['date_from']) ? CarbonImmutable::parse($filters['date_from'], $timezone)->startOfDay()->utc() : null,
-            'placed_to'    => isset($filters['date_to']) ? CarbonImmutable::parse($filters['date_to'], $timezone)->endOfDay()->utc() : null,
+            'utc_from'  => isset($filters['date_from']) ? CarbonImmutable::parse($filters['date_from'], $timezone)->startOfDay()->utc() : null,
+            'utc_to'    => isset($filters['date_to']) ? CarbonImmutable::parse($filters['date_to'], $timezone)->endOfDay()->utc() : null,
             'values'       => ['sales' => $this->access->seesValues('sales'), 'purchases' => $this->access->seesValues('purchases'), 'expenses' => $this->access->seesValues('expenses')],
         ];
     }
@@ -134,8 +136,27 @@ class DocumentIndexService
         return $this->access->seesValues($family) ? $amount : '';
     }
 
-    private function csvRow(SalesDocument|Purchase|Expense|PosReturn|EcommerceOrder $document, string $today, array $sources, string $timezone): array
+    private function csvRow(SalesDocument|Purchase|Expense|PosReturn|EcommerceOrder|EcommerceReturn|EcommerceFulfilment $document, string $today, array $sources, string $timezone): array
     {
+        // Doc 19 Phase J2b: an online order's return or a shipment's packing slip - its order's customer and location, no total.
+        if ($document instanceof EcommerceReturn || $document instanceof EcommerceFulfilment) {
+            $order = $document->order;
+
+            return [
+                $document instanceof EcommerceReturn ? $document->created_at?->copy()->setTimezone($timezone)->toDateString() : $document->fulfilled_on?->toDateString(),
+                $document instanceof EcommerceReturn ? $document->number : "{$order->number}/{$document->sequence}",
+                $document instanceof EcommerceReturn ? 'Return' : 'Packing Slip',
+                $order->customer['name'] ?? $order->contact?->name ?? '',
+                $sources['ecommerce'] ?? '',
+                ucwords(str_replace('_', ' ', $document->status)),
+                '',
+                '',
+                $order->currency,
+                '',
+                $order->location?->name ?? '',
+            ];
+        }
+
         // Doc 19 Phase J2a: an online order, by the day it was placed - its total shown, as on the Orders page.
         if ($document instanceof EcommerceOrder) {
             return [
