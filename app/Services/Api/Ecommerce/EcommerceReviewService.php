@@ -19,15 +19,26 @@ use Illuminate\Validation\ValidationException;
  * found. A review is moderated by where it stands, never by its words, which
  * stay the customer's (19.34):
  *
- * - published - from any other status - on its product's page;
- * - rejected - from any other - with its reason, kept and shown to its
- *   writer alone;
- * - archived - once published - taken off its product's page and kept.
+ * - published - waiting, rejected or archived - on its product's page;
+ * - rejected - from any other status - with its reason, kept and shown to
+ *   its writer alone;
+ * - archived - once published - taken off its product's page and kept;
+ * - from Phase I4b, a reported one - published, with customers' reports - is
+ *   answered: kept (Published again), rejected or archived, which answers
+ *   its open reports.
  *
  * Each keeps who moderated it last and when, and is in the Activity Log.
  */
 class EcommerceReviewService
 {
+    /** What each action makes a review, from which statuses, and the log's word for it. */
+    private const ACTIONS = [
+        'publish' => [EcommerceReview::PUBLISHED, [EcommerceReview::PENDING, EcommerceReview::REJECTED, EcommerceReview::ARCHIVED], 'Published'],
+        'keep'    => [EcommerceReview::PUBLISHED, [EcommerceReview::REPORTED], 'Kept'],
+        'reject'  => [EcommerceReview::REJECTED, [EcommerceReview::PENDING, EcommerceReview::PUBLISHED, EcommerceReview::REPORTED, EcommerceReview::ARCHIVED], 'Rejected'],
+        'archive' => [EcommerceReview::ARCHIVED, [EcommerceReview::PUBLISHED, EcommerceReview::REPORTED], 'Archived'],
+    ];
+
     public function __construct(
         protected EcommerceReviewRepository $reviews,
         protected WorkspaceAccess $access,
@@ -46,41 +57,55 @@ class EcommerceReviewService
 
     public function publish(Workspace $workspace, User $user, int $id): EcommerceReview
     {
-        return $this->moderate($workspace, $user, $id, EcommerceReview::PUBLISHED, null);
+        return $this->moderate($workspace, $user, $id, 'publish', null);
+    }
+
+    /** Phase I4b: a reported review kept on its product's page. */
+    public function keep(Workspace $workspace, User $user, int $id): EcommerceReview
+    {
+        return $this->moderate($workspace, $user, $id, 'keep', null);
     }
 
     public function reject(Workspace $workspace, User $user, int $id, string $reason): EcommerceReview
     {
-        return $this->moderate($workspace, $user, $id, EcommerceReview::REJECTED, trim($reason));
+        return $this->moderate($workspace, $user, $id, 'reject', trim($reason));
     }
 
     public function archive(Workspace $workspace, User $user, int $id): EcommerceReview
     {
-        return $this->moderate($workspace, $user, $id, EcommerceReview::ARCHIVED, null);
+        return $this->moderate($workspace, $user, $id, 'archive', null);
     }
 
     /**
-     * The review $id, read again locked so it moves once, put at $status -
-     * Archived only from Published - with $reason when it is rejected, none
-     * otherwise; who did it and when kept, and logged.
+     * The review $id, read again locked so it moves once, as $action makes it
+     * (ACTIONS) - with $reason when it is rejected, none otherwise - who did it
+     * and when kept; a reported one's open reports answered; logged.
      */
-    private function moderate(Workspace $workspace, User $user, int $id, string $status, ?string $reason): EcommerceReview
+    private function moderate(Workspace $workspace, User $user, int $id, string $action, ?string $reason): EcommerceReview
     {
-        DB::transaction(function () use ($workspace, $user, $id, $status, $reason) {
+        [$status, $from, $done] = self::ACTIONS[$action];
+
+        DB::transaction(function () use ($workspace, $user, $id, $action, $reason, $status, $from, $done) {
             $review = $this->reviews->forModerating($workspace, $id, $this->access->locations()) ?? abort(404, 'There is no such review.');
 
-            if ($review->status === $status) {
-                throw ValidationException::withMessages(['status' => "This review is {$status} already."]);
+            if (! in_array($review->status, $from, true)) {
+                throw ValidationException::withMessages(['status' => match (true) {
+                    $action === 'keep'                            => "Only a reported review is kept: this one is {$review->status}.",
+                    $review->status === $status                   => "This review is {$status} already.",
+                    $review->status === EcommerceReview::REPORTED => 'This review is reported: keep it, reject it or archive it.',
+                    default                                       => 'Only a published review is archived: publish or reject this one.',
+                }]);
             }
 
-            if ($status === EcommerceReview::ARCHIVED && $review->status !== EcommerceReview::PUBLISHED) {
-                throw ValidationException::withMessages(['status' => 'Only a published review is archived: publish or reject this one.']);
+            $reported = $review->status === EcommerceReview::REPORTED;
+
+            if ($reported) {
+                $this->reviews->answerReports($review, $user);
             }
 
             $this->reviews->update($review, ['status' => $status, 'rejection_reason' => $reason, 'moderated_at' => now(), 'moderated_by' => $user->id]);
 
-            $done = ['published' => 'Published', 'rejected' => 'Rejected', 'archived' => 'Archived'][$status];
-            ActivityLogService::record('updated', "{$done} the review by {$review->customer_name} of {$review->product->title}".($reason !== null ? ": {$reason}" : ''), $review, ['source' => 'api']);
+            ActivityLogService::record('updated', "{$done} the review by {$review->customer_name} of {$review->product->title}".($reported ? ', answering its reports' : '').($reason !== null ? ": {$reason}" : ''), $review, ['source' => 'api']);
         });
 
         return $this->find($workspace, $id);

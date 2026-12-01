@@ -4,6 +4,7 @@ namespace App\Services\Api\Ecommerce;
 
 use App\Models\User\CatalogProduct;
 use App\Models\User\EcommerceReview;
+use App\Models\User\EcommerceReviewReport;
 use App\Models\User\EcommerceSetting;
 use App\Models\User\Storefront;
 use App\Models\User\StorefrontCustomer;
@@ -15,6 +16,7 @@ use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Support\ReviewHeldWords;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -29,7 +31,9 @@ use Illuminate\Validation\ValidationException;
  *   while Settings says so; published at once otherwise, unless it holds a
  *   link or one of the business's held words, which hold it back (held_for)
  *   - noted either way, for the business to see. In the Activity Log, put
- *   down to the customer.
+ *   down to the customer;
+ * - from Phase I4b, reported ones shown still, and a review reported by a
+ *   signed-in customer, once each.
  */
 class StorefrontReviews
 {
@@ -42,20 +46,63 @@ class StorefrontReviews
         protected EcommerceReviewRepository $reviews,
         protected EcommerceSettingRepository $settings,
         protected BusinessCalendar $calendar,
+        protected StoreVisitor $visitor,
     ) {}
 
     /**
-     * The published reviews of the product at $slug, a page at a time - to its
-     * team previewing the store too (Phase C4a) - with the business's
-     * timezone, where each was written on its day.
+     * The reviews the product at $slug shows, a page at a time - to its team
+     * previewing the store too (Phase C4a) - with the business's timezone,
+     * where each was written on its day, and (Phase I4b) the customer signed
+     * in, if any: which of them they wrote or reported.
      *
-     * @return array{reviews: LengthAwarePaginator, timezone: string}
+     * @return array{reviews: LengthAwarePaginator, timezone: string, customer: ?StorefrontCustomer}
      */
     public function published(string $code, string $slug, ?User $previewer = null): array
     {
         ['storefront' => $storefront, 'product' => $product] = $this->reviewed($code, $slug, $previewer);
+        $customer = $this->visitor->customer();
 
-        return ['reviews' => $this->reviews->publishedOf($product, self::PER_PAGE), 'timezone' => $this->calendar->timezone($storefront->workspace)];
+        return ['reviews' => $this->reviews->publishedOf($product, self::PER_PAGE, $customer), 'timezone' => $this->calendar->timezone($storefront->workspace), 'customer' => $customer];
+    }
+
+    /**
+     * Phase I4b: a review the product at $slug shows ($id), reported by
+     * $customer - signed in to their verified account, not its writer, once -
+     * with why and their comments ($data as ReportStoreReviewRequest takes
+     * it). A published one becomes Reported, still shown until the business
+     * answers it; one reported already stays so. In the Activity Log, put down
+     * to the customer.
+     *
+     * @return array{review: EcommerceReview, timezone: string, customer: StorefrontCustomer}
+     */
+    public function report(string $code, string $slug, int $id, StorefrontCustomer $customer, array $data): array
+    {
+        ['storefront' => $storefront, 'product' => $product] = $this->reviewed($code, $slug);
+
+        if (! $customer->isVerified()) {
+            throw ValidationException::withMessages(['report' => 'Verify your e-mail address to report a review.']);
+        }
+
+        $review = DB::transaction(function () use ($product, $id, $customer, $data) {
+            $review = $this->reviews->shownToReport($product, $id) ?? abort(404, 'There is no such review of this product.');
+
+            if ($review->storefront_customer_id === $customer->id) {
+                throw ValidationException::withMessages(['report' => 'This is your own review.']);
+            }
+
+            $this->reviews->report($review, $customer, ['reason' => $data['reason'], 'comments' => trim((string) ($data['comments'] ?? '')) ?: null])
+                ?? throw ValidationException::withMessages(['report' => 'You have reported this review already.']);
+
+            if ($review->status === EcommerceReview::PUBLISHED) {
+                $this->reviews->update($review, ['status' => EcommerceReview::REPORTED]);
+            }
+
+            return $review;
+        });
+
+        ActivityLogService::recordCustomer($storefront->workspace, 'updated', "{$customer->name} reported the review by {$review->customer_name} of {$product->title}: ".EcommerceReviewReport::REASON_WORDS[$data['reason']], $review);
+
+        return ['review' => $this->reviews->oneShown($product, $id, $customer), 'timezone' => $this->calendar->timezone($storefront->workspace), 'customer' => $customer];
     }
 
     /** $customer's review of the product at $slug - $data as SubmitStoreReviewRequest takes it. */

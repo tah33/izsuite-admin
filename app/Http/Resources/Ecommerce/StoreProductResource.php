@@ -24,7 +24,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class StoreProductResource extends JsonResource
 {
-    /** @param ?array{mine: ?EcommerceReview} $reviews Phase I4a: none while the store takes no reviews */
+    /** @param ?array{mine: ?EcommerceReview, average: ?string, count: int} $reviews Phase I4a: none while the store takes no reviews */
     public function __construct(CatalogProduct $product, private array $terms, private ?array $reviews = null)
     {
         parent::__construct($product);
@@ -65,9 +65,12 @@ class StoreProductResource extends JsonResource
             // Phase C6a: in its lists and search for anyone - else kept for its link, or (Phase E3) for signed-in
             // customers, and for no search engine.
             'listed'            => $this->visibility === CatalogProduct::VISIBLE_PUBLIC,
-            // Phase I4a: none while the store takes no reviews; else the signed-in customer's own review of it, if any.
+            // Phase I4a: none while the store takes no reviews; else the signed-in customer's own review of it, if any - and
+            // (Phase I4b) its rating: the average of the reviews it shows, to one place (null with none), and their count.
             'reviews'           => $this->reviews === null ? null : [
-                'mine' => $this->reviews['mine'] ? new StoreOwnReviewResource($this->reviews['mine']) : null,
+                'mine'    => $this->reviews['mine'] ? new StoreOwnReviewResource($this->reviews['mine']) : null,
+                'average' => $this->reviews['average'],
+                'count'   => $this->reviews['count'],
             ],
         ];
     }

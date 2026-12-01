@@ -296,6 +296,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/account/orders/{order}/downloads/{delivery}/{file}', [StoreOrderDownloadController::class, 'ofAccount'])->whereNumber(['order', 'delivery', 'file'])->name('api.stores.account.orders.downloads');
             // Phase I4a: a product reviewed by the customer signed in - a few a minute from one address, against floods.
             Route::post('/products/{slug}/reviews', [StoreReviewController::class, 'store'])->where('slug', '[A-Za-z0-9-]+')->middleware('throttle:10,1,store-review')->name('api.stores.products.reviews.store');
+            // Phase I4b: a review shown reported by the customer signed in - as few a minute, on a key of its own.
+            Route::post('/products/{slug}/reviews/{review}/report', [StoreReviewController::class, 'report'])->where('slug', '[A-Za-z0-9-]+')->whereNumber('review')->middleware('throttle:10,1,store-review-report')->name('api.stores.products.reviews.report');
             Route::get('/account/addresses', [StoreAccountAddressController::class, 'index'])->name('api.stores.account.addresses.index');
             Route::post('/account/addresses', [StoreAccountAddressController::class, 'store'])->name('api.stores.account.addresses.store');
             Route::put('/account/addresses/{address}', [StoreAccountAddressController::class, 'update'])->whereNumber('address')->name('api.stores.account.addresses.update');
@@ -1342,6 +1344,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/{id}/publish', [EcommerceReviewController::class, 'publish'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.reviews.publish');
         Route::post('/{id}/reject', [EcommerceReviewController::class, 'reject'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.reviews.reject');
         Route::post('/{id}/archive', [EcommerceReviewController::class, 'archive'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.reviews.archive');
+        // Phase I4b: a reported review kept, its reports answered.
+        Route::post('/{id}/keep', [EcommerceReviewController::class, 'keep'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.reviews.keep');
     });
 
     // Phase F1: the business's online orders - the Orders page, one order, and its timeline.

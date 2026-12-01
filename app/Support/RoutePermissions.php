@@ -561,6 +561,8 @@ final class RoutePermissions
             'api.ecommerce.reviews.publish'              => 'ecommerce.reviews.moderate',
             'api.ecommerce.reviews.reject'               => 'ecommerce.reviews.moderate',
             'api.ecommerce.reviews.archive'              => 'ecommerce.reviews.moderate',
+            // Phase I4b: a reported review kept, its reports answered.
+            'api.ecommerce.reviews.keep'                 => 'ecommerce.reviews.moderate',
             // Doc 18 Phase A2: POS registers.
             'api.pos.registers.index'   => 'pos.registers.view',
             'api.pos.registers.options' => 'pos.registers.manage',

@@ -163,6 +163,12 @@ class CatalogProduct extends Model
         return $this->hasMany(CatalogProductVariant::class)->orderBy('position')->orderBy('id');
     }
 
+    /** Doc 19 Phase I4a: its customers' reviews, whatever their status - (Phase I4b) its rating counts those shown. */
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(EcommerceReview::class);
+    }
+
     /** Its first picture: the Catalog page's thumbnail of an item without an image of its own. */
     public function cover(): MorphOne
     {

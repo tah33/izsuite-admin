@@ -36,6 +36,8 @@ class ListStoreProductsRequest extends FormRequest
             'option.*'    => ['nullable', 'string', 'max:60'],
             'attribute'   => ['nullable', 'array', 'max:20'],
             'attribute.*' => ['nullable', 'string', 'max:120'],
+            // Doc 19 Phase I4b: rated so many stars or more, while the store takes reviews.
+            'rating'      => ['nullable', 'integer', 'min:1', 'max:5'],
             'sort'     => ['nullable', Rule::in(StorefrontCatalogRepository::SORTS)],
             'page'     => ['nullable', 'integer', 'min:1'],
         ];

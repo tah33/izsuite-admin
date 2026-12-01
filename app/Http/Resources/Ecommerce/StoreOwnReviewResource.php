@@ -23,7 +23,8 @@ class StoreOwnReviewResource extends JsonResource
             'rating'    => $review->rating,
             'title'     => $review->title,
             'body'      => $review->body,
-            'status'    => $review->status,
+            // Phase I4b: a reported one is published as far as its writer is told - the reports are the business's.
+            'status'    => $review->status === EcommerceReview::REPORTED ? EcommerceReview::PUBLISHED : $review->status,
             'rejection' => $review->status === EcommerceReview::REJECTED ? $review->rejection_reason : null,
         ];
     }

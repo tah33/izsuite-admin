@@ -69,7 +69,7 @@ class EcommerceReviewModerationTest extends TestCase
             ->assertJsonPath('data.0', [
                 'id' => $karimsTowel, 'product' => 'Tea Towel', 'rating' => 5, 'title' => null, 'excerpt' => 'Soaks up everything and dries fast.',
                 'customer' => ['name' => 'Karim Rahman', 'email' => 'karim@example.test'], 'verified' => false, 'storefront' => 'Rahman Shop', 'held_for' => null,
-                'status' => 'pending', 'at' => '2026-12-01T10:02:00+00:00',
+                'status' => 'pending', 'reports' => 0, 'at' => '2026-12-01T10:02:00+00:00',
             ])
             ->assertJsonPath('data.1.held_for', 'link')
             ->assertJsonPath('data.2.verified', true);
@@ -82,7 +82,8 @@ class EcommerceReviewModerationTest extends TestCase
         $this->assertSame([$nadiasMug], $ids('?rating=2'));
         $this->assertSame([], $ids('?status=published'));
         $this->assertSame([$karimsTowel, $nadiasMug, $karimsMug], $ids('?status=pending&storefront_id='.$this->store->id));
-        $this->getJson(self::REVIEWS.'?status=reported')->assertUnprocessable();
+        $this->assertSame([], $ids('?status=reported'));
+        $this->getJson(self::REVIEWS.'?status=hidden')->assertUnprocessable();
 
         $this->getJson(self::REVIEWS."/{$nadiasMug}")->assertOk()->assertExactJson(['data' => [
             'id'         => $nadiasMug,
@@ -98,6 +99,7 @@ class EcommerceReviewModerationTest extends TestCase
             'held_for'   => 'link',
             'rejection'  => null,
             'moderated'  => null,
+            'reports'    => [],
         ]]);
         $this->getJson(self::REVIEWS.'/9999')->assertNotFound();
     }

@@ -125,7 +125,7 @@ class StorefrontCatalogService
         $today      = $this->today($storefront);
 
         return [
-            'sections' => $this->home->sections($storefront, $this->themeOf($storefront, $this->previews($storefront, $previewer)), $today),
+            'sections' => $this->home->sections($storefront, $this->themeOf($storefront, $this->previews($storefront, $previewer)), $today, $this->takesReviews($storefront)),
             'terms'    => $this->pricing->terms($storefront->workspace, $storefront, $today),
         ];
     }
@@ -133,7 +133,9 @@ class StorefrontCatalogService
     /**
      * Its products as $filters ask - within a collection it shows (Phase C2),
      * by its link, when they name one; by price, options and attributes
-     * (Phase C3) as StorefrontFacets passes them.
+     * (Phase C3) as StorefrontFacets passes them. From Phase I4b, while it
+     * takes reviews, each with its rating, and those rated so many stars or
+     * more when asked; otherwise a rating asked for is let go.
      *
      * @return array{products: LengthAwarePaginator, terms: array}
      */
@@ -144,12 +146,17 @@ class StorefrontCatalogService
         $collection = isset($filters['collection']) ? $this->shownCollection($storefront, $filters['collection'], $today) : null;
         $terms      = $this->pricing->terms($storefront->workspace, $storefront, $today);
         $ids        = null;
+        $ratings    = $this->takesReviews($storefront);
+
+        if (! $ratings) {
+            unset($filters['rating']);
+        }
 
         if (isset($filters['price_min']) || isset($filters['price_max']) || ! empty($filters['option']) || ! empty($filters['attribute'])) {
             $ids = $this->facets->passing($this->catalog->listingsWithin($storefront, $filters, $today, $collection, self::FACETED), $filters, $terms);
         }
 
-        return ['products' => $this->catalog->products($storefront, $filters, $today, $perPage, $collection, $ids), 'terms' => $terms];
+        return ['products' => $this->catalog->products($storefront, $filters, $today, $perPage, $collection, $ids, $ratings), 'terms' => $terms];
     }
 
     /** Phase C3: what its products within $filters - search, category, collection, brand, stock - offer to filter by. */
@@ -214,9 +221,10 @@ class StorefrontCatalogService
     /**
      * The product at $slug, as its visitor may reach it, with its price terms
      * - and (Phase I4a) its reviews' state: none while the store takes no
-     * reviews, else its signed-in customer's own review of it, if they wrote one.
+     * reviews, else its signed-in customer's own review of it, if they wrote
+     * one, and (Phase I4b) its rating: the average and count of those shown.
      *
-     * @return array{product: CatalogProduct, terms: array, reviews: ?array{mine: ?EcommerceReview}}
+     * @return array{product: CatalogProduct, terms: array, reviews: ?array{mine: ?EcommerceReview, average: ?string, count: int}}
      */
     public function product(string $code, string $slug, ?User $previewer = null): array
     {
@@ -228,10 +236,16 @@ class StorefrontCatalogService
         return [
             'product' => $product,
             'terms'   => $this->pricing->terms($storefront->workspace, $storefront, $today),
-            'reviews' => $this->settings->forWorkspace($storefront->workspace)->product_reviews === EcommerceSetting::REVIEWS_OFF
-                ? null
-                : ['mine' => $customer ? $this->reviews->ofCustomer($product, $customer) : null],
+            'reviews' => $this->takesReviews($storefront)
+                ? ['mine' => $customer ? $this->reviews->ofCustomer($product, $customer) : null, ...$this->reviews->ratingOf($product)]
+                : null,
         ];
+    }
+
+    /** Doc 19 Phase I4a: whether $storefront's business takes product reviews - Settings → eCommerce's. */
+    private function takesReviews(Storefront $storefront): bool
+    {
+        return $this->settings->forWorkspace($storefront->workspace)->product_reviews !== EcommerceSetting::REVIEWS_OFF;
     }
 
     /**

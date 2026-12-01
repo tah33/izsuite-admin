@@ -4,6 +4,7 @@ namespace App\Models\User;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A customer's review of a product (Doc 19 section 19.34 - Phase I4a): its
@@ -17,7 +18,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *   holding a link or a word the business holds back (held_for);
  * - Published, on the product's page in every storefront that shows it;
  * - Rejected, with its reason - kept, and shown to its writer alone;
- * - Archived, taken off the product's page and kept.
+ * - Archived, taken off the product's page and kept;
+ * - from Phase I4b, Reported - published, with customers' reports the
+ *   business has not answered yet (reports()) - still shown until it keeps
+ *   it (Published again), rejects or archives it.
  *
  * Verified Purchase is not kept: it is read as the review is shown, from the
  * writer's account having a confirmed order of the product, not cancelled.
@@ -32,7 +36,13 @@ class EcommerceReview extends Model
 
     public const ARCHIVED = 'archived';
 
-    public const STATUSES = [self::PENDING, self::PUBLISHED, self::REJECTED, self::ARCHIVED];
+    /** Phase I4b: published, with reports the business has not answered yet - still shown until it does. */
+    public const REPORTED = 'reported';
+
+    public const STATUSES = [self::PENDING, self::PUBLISHED, self::REPORTED, self::REJECTED, self::ARCHIVED];
+
+    /** Phase I4b: the statuses shown on a product's page, and counted in its rating. */
+    public const SHOWN = [self::PUBLISHED, self::REPORTED];
 
     /** Why one waited for moderation though reviews are published at once. */
     public const HELD_FOR_LINK = 'link';
@@ -100,5 +110,11 @@ class EcommerceReview extends Model
     public function moderator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'moderated_by');
+    }
+
+    /** Phase I4b: customers' reports on it, open and answered. */
+    public function reports(): HasMany
+    {
+        return $this->hasMany(EcommerceReviewReport::class);
     }
 }

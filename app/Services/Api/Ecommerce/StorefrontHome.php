@@ -27,8 +27,8 @@ class StorefrontHome
         protected StorefrontThemeRepository $themes,
     ) {}
 
-    /** @return list<array> its sections, each with what it shows */
-    public function sections(Storefront $storefront, array $theme, string $today): array
+    /** @return list<array> its sections, each with what it shows - (Doc 19 Phase I4b) its products' ratings too, when $ratings */
+    public function sections(Storefront $storefront, array $theme, string $today, bool $ratings = false): array
     {
         $pictures = null;
         $shown    = null;
@@ -47,7 +47,7 @@ class StorefrontHome
             'banner'      => [...$section, 'heading' => $section['heading'] ?? $storefront->name, 'picture' => $picture($section['picture']), 'link' => $this->link($storefront, $section['link'], $collections)],
             'collections' => $this->collections($section, $collections()),
             'categories'  => ($menu = $this->catalog->menuOf($storefront))->isEmpty() ? null : [...$section, 'categories' => $menu],
-            'products'    => $this->products($storefront, $section, $today, $collections),
+            'products'    => $this->products($storefront, $section, $today, $collections, $ratings),
             'text'        => $section,
         }, $theme['home']);
 
@@ -63,7 +63,7 @@ class StorefrontHome
     }
 
     /** Its newest products, or those of a collection it shows, in its order. */
-    private function products(Storefront $storefront, array $section, string $today, \Closure $collections): ?array
+    private function products(Storefront $storefront, array $section, string $today, \Closure $collections, bool $ratings): ?array
     {
         $collection = $section['source'] === 'collection' ? $collections()->get($section['collection']) : null;
 
@@ -71,7 +71,7 @@ class StorefrontHome
             return null;
         }
 
-        $products = $this->catalog->products($storefront, $collection ? [] : ['sort' => 'newest'], $today, $section['count'], $collection)->items();
+        $products = $this->catalog->products($storefront, $collection ? [] : ['sort' => 'newest'], $today, $section['count'], $collection, null, $ratings)->items();
 
         return $products ? [...$section, 'collection' => $collection, 'products' => $products] : null;
     }

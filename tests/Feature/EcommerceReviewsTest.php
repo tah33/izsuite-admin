@@ -54,8 +54,8 @@ class EcommerceReviewsTest extends TestCase
         $this->putJson(self::SETTINGS, [...$settings, 'product_reviews' => 'always'])->assertUnprocessable()->assertJsonValidationErrors(['product_reviews' => 'Choose whether reviews are off, moderated or published at once.']);
         $this->putJson(self::SETTINGS, [...$settings, 'review_held_words' => str_repeat('a', 1001)])->assertJsonValidationErrors(['review_held_words' => 'Keep the words to 1000 characters.']);
         $this->reviewsAre('moderated')->assertJsonPath('data.product_reviews', 'moderated')->assertJsonPath('data.review_held_words', null);
-        $this->productPage(null)->assertJsonPath('data.reviews', ['mine' => null]);
-        $this->productPage($karim)->assertJsonPath('data.reviews', ['mine' => null]);
+        $this->productPage(null)->assertJsonPath('data.reviews', ['mine' => null, 'average' => null, 'count' => 0]);
+        $this->productPage($karim)->assertJsonPath('data.reviews', ['mine' => null, 'average' => null, 'count' => 0]);
 
         // Signed in, with a rating and a few words.
         $this->review(null)->assertUnauthorized()->assertJsonPath('message', 'Sign in to your account.');
@@ -87,7 +87,7 @@ class EcommerceReviewsTest extends TestCase
 
         // Waiting, it shows to its writer alone.
         $this->productPage($karim)->assertJsonPath('data.reviews.mine.status', 'pending')->assertJsonPath('data.reviews.mine.rating', 4);
-        $this->productPage(null)->assertJsonPath('data.reviews', ['mine' => null]);
+        $this->productPage(null)->assertJsonPath('data.reviews', ['mine' => null, 'average' => null, 'count' => 0]);
         $this->published()->assertOk()->assertJsonPath('data', [])->assertJsonPath('pagination.total', 0);
 
         // An account whose e-mail is not verified yet writes none.
@@ -124,8 +124,8 @@ class EcommerceReviewsTest extends TestCase
         $karimsId = EcommerceReview::query()->where('customer_name', 'Karim Rahman')->value('id');
         $rafisId  = EcommerceReview::query()->where('customer_name', 'Rafi Ahmed Chowdhury')->where('status', 'published')->value('id');
         $this->published()->assertOk()->assertJsonPath('data', [
-            ['id' => $rafisId, 'rating' => 5, 'title' => null, 'body' => 'Great for scampi nights and rubbishy weather.', 'name' => 'Rafi C.', 'verified' => false, 'on' => '2026-12-01'],
-            ['id' => $karimsId, 'rating' => 4, 'title' => 'Lovely mug', 'body' => 'Holds a big cup of tea and keeps it warm.', 'name' => 'Karim R.', 'verified' => true, 'on' => '2026-12-01'],
+            ['id' => $rafisId, 'rating' => 5, 'title' => null, 'body' => 'Great for scampi nights and rubbishy weather.', 'name' => 'Rafi C.', 'verified' => false, 'on' => '2026-12-01', 'own' => false, 'reported' => false],
+            ['id' => $karimsId, 'rating' => 4, 'title' => 'Lovely mug', 'body' => 'Holds a big cup of tea and keeps it warm.', 'name' => 'Karim R.', 'verified' => true, 'on' => '2026-12-01', 'own' => false, 'reported' => false],
         ])->assertJsonPath('pagination.total', 2);
         $this->published('tea-towel')->assertJsonPath('data', []);
         $this->productPage($karim)->assertJsonPath('data.reviews.mine.status', 'published');

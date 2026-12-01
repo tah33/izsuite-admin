@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Ecommerce;
 
 use App\Models\User\EcommerceReview;
+use App\Models\User\EcommerceReviewReport;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -40,6 +41,13 @@ class EcommerceReviewResource extends JsonResource
                 'at' => $review->moderated_at->toIso8601String(),
                 'by' => $moderator ? trim("{$moderator->first_name} {$moderator->last_name}") : null,
             ] : null,
+            // Phase I4b: its reports not answered yet, the newest first - why, their comments, who and when.
+            'reports'    => $review->reports->map(fn (EcommerceReviewReport $report) => [
+                'reason'   => $report->reason,
+                'comments' => $report->comments,
+                'by'       => $report->customerAccount?->name,
+                'at'       => $report->created_at?->toIso8601String(),
+            ])->values(),
         ];
     }
 }

@@ -11,7 +11,8 @@ use Illuminate\Support\Str;
  * A product review as the Reviews page lists it (Doc 19 Phase I4a): its
  * product, rating and title, the start of its words, its writer, Verified
  * Purchase, its storefront, when it was written, where it stands and what
- * held it back. The whole review comes from its own address.
+ * held it back - and (Phase I4b) how many reports wait for an answer. The
+ * whole review comes from its own address.
  *
  * @property EcommerceReview $resource
  */
@@ -35,6 +36,8 @@ class EcommerceReviewListResource extends JsonResource
             'storefront' => $review->storefront?->name,
             'held_for'   => $review->held_for,
             'status'     => $review->status,
+            // Phase I4b: its reports not answered yet.
+            'reports'    => (int) $review->open_reports,
             'at'         => $review->created_at?->toIso8601String(),
         ];
     }

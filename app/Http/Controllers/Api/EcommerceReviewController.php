@@ -11,7 +11,7 @@ use App\Services\Api\Ecommerce\EcommerceReviewService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** The business's product reviews (Doc 19 Phase I4a), under Moderate Reviews: the Reviews page and one review whole, each published, rejected with why, or archived. */
+/** The business's product reviews (Doc 19 Phase I4a), under Moderate Reviews: the Reviews page and one review whole, each published, rejected with why, or archived - and (Phase I4b) a reported one kept. */
 class EcommerceReviewController extends Controller
 {
     public function __construct(
@@ -61,6 +61,20 @@ class EcommerceReviewController extends Controller
             $review = $this->reviews->reject($this->currentWorkspace($request), $request->user(), $id, $request->validated('reason'));
 
             return response()->json(['message' => 'Review rejected: its writer sees why on the product\'s page.', 'data' => new EcommerceReviewResource($review)]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** Phase I4b: a reported review kept on its product's page, its reports answered. */
+    public function keep(Request $request, int $id): JsonResponse
+    {
+        try {
+            $review = $this->reviews->keep($this->currentWorkspace($request), $request->user(), $id);
+
+            return response()->json(['message' => 'Review kept: it stays on the product\'s page, and its reports are answered.', 'data' => new EcommerceReviewResource($review)]);
 
         } catch (\Throwable $e) {
             report($e);

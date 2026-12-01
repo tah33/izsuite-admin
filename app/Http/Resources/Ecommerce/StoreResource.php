@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Ecommerce;
 
 use App\Models\User\CatalogCategory;
+use App\Models\User\EcommerceSetting;
 use App\Models\User\ItemBrand;
 use App\Models\User\Storefront;
 use App\Models\User\StorefrontPage;
@@ -55,6 +56,8 @@ class StoreResource extends JsonResource
             'cookie_notice'      => $this->resource['settings']->cookie_notice ? ['text' => $this->resource['settings']->cookie_notice_text, 'privacy_policy' => $this->resource['privacy']] : null,
             // Phase H4d: whether a request for a quotation may come with files.
             'quote_files'        => (bool) $this->resource['settings']->quote_request_files,
+            // Phase I4b: whether it takes product reviews - so its shop offers to filter by their rating.
+            'reviews'            => $this->resource['settings']->product_reviews !== EcommerceSetting::REVIEWS_OFF,
         ];
     }
 }

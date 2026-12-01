@@ -6,6 +6,7 @@ use App\Models\User\CatalogCategory;
 use App\Models\User\CatalogCollection;
 use App\Models\User\CatalogProduct;
 use App\Models\User\CatalogProductVariant;
+use App\Models\User\EcommerceReview;
 use App\Models\User\Item;
 use App\Models\User\ItemBrand;
 use App\Models\User\Storefront;
@@ -50,13 +51,16 @@ class StorefrontCatalogRepository
      * among $ids when given (Phase C3: those passing the filters by price,
      * options and attributes), sorted. In a collection of products chosen by
      * hand, in its order unless sorted. Each with what its card shows - and
-     * the variants it shows.
+     * the variants it shows - and (Doc 19 Phase I4b), when $ratings, its
+     * rating: review_count and review_average of the reviews it shows.
      */
-    public function products(Storefront $storefront, array $filters, string $today, int $perPage, ?CatalogCollection $collection = null, ?array $ids = null): LengthAwarePaginator
+    public function products(Storefront $storefront, array $filters, string $today, int $perPage, ?CatalogCollection $collection = null, ?array $ids = null, bool $ratings = false): LengthAwarePaginator
     {
+        $shown = fn (Builder $reviews) => $reviews->whereIn('status', EcommerceReview::SHOWN);
         $query = $this->within($storefront, $filters, $today, $collection)
             ->select('catalog_products.*')
             ->with([...self::CARD_WITH, 'variants' => $this->shownVariants(), 'variants.item:'.self::ITEM, 'variants.item.components.component:id,sale_price'])
+            ->when($ratings, fn (Builder $query) => $query->withCount(['reviews as review_count' => $shown])->withAvg(['reviews as review_average' => $shown], 'rating'))
             ->when($ids !== null, fn (Builder $query) => $query->whereKey($ids));
 
         if ($collection && $collection->kind !== CatalogCollection::BRAND && ($filters['sort'] ?? null) === null) {
@@ -118,6 +122,12 @@ class StorefrontCatalogRepository
                     ->orWhereHas('category', fn (Builder $category) => $category->where('name', 'like', $like))));
         });
 
+        // Doc 19 Phase I4b: rated so many stars or more - the average of the reviews it shows; one without any is left out.
+        $query->when($filters['rating'] ?? null, fn (Builder $query, int|string $stars) => $query->where(
+            EcommerceReview::query()->selectRaw('avg(rating)')->whereColumn('ecommerce_reviews.catalog_product_id', 'catalog_products.id')->whereIn('status', EcommerceReview::SHOWN),
+            '>=',
+            (int) $stars,
+        ));
         $query->when($filters['category'] ?? null, fn (Builder $query, string $slug) => $query->whereHas('item.category.catalogCategory', fn (Builder $online) => $online->where('slug', Str::lower($slug))));
         $query->when($filters['brand'] ?? null, fn (Builder $query, $brand) => $query->whereHas('item', fn (Builder $item) => $item->where('brand_id', (int) $brand)));
         // In stock: its own availability - or, with variants, one of those shown.
