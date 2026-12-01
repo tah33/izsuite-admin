@@ -79,16 +79,16 @@ class PosDocumentsTest extends TestCase
         $rows = collect($this->getJson('/api/v1/documents')->assertOk()->json('data'))->keyBy('number');
 
         // Each keeps its POS order, register and session.
-        $this->assertSame(['invoices', 'sales_receipt', 'Point of Sale', 'Front Counter (R1) · S-00001'], [$rows['R1-00001']['kind'], $rows['R1-00001']['pos'], $rows['R1-00001']['source'], $rows['R1-00001']['pos_reference']]);
-        $this->assertSame(['invoices', 'invoice', 'Point of Sale', 'R1-00002 · Front Counter (R1) · S-00001'], [$rows['INV-00001']['kind'], $rows['INV-00001']['pos'], $rows['INV-00001']['source'], $rows['INV-00001']['pos_reference']]);
-        $this->assertSame(['credit-notes', 'credit_note', 'Point of Sale', 'RT-00001 · R1-00001 · Front Counter (R1) · S-00001'], [$rows['CN-00001']['kind'], $rows['CN-00001']['pos'], $rows['CN-00001']['source'], $rows['CN-00001']['pos_reference']]);
-        $this->assertSame([null, 'Sales Lite', null], [$rows['INV-00002']['pos'], $rows['INV-00002']['source'], $rows['INV-00002']['pos_reference']]);
+        $this->assertSame(['invoices', 'sales_receipt', 'Point of Sale', 'Front Counter (R1) · S-00001'], [$rows['R1-00001']['kind'], $rows['R1-00001']['pos'], $rows['R1-00001']['source'], $rows['R1-00001']['reference']]);
+        $this->assertSame(['invoices', 'invoice', 'Point of Sale', 'R1-00002 · Front Counter (R1) · S-00001'], [$rows['INV-00001']['kind'], $rows['INV-00001']['pos'], $rows['INV-00001']['source'], $rows['INV-00001']['reference']]);
+        $this->assertSame(['credit-notes', 'credit_note', 'Point of Sale', 'RT-00001 · R1-00001 · Front Counter (R1) · S-00001'], [$rows['CN-00001']['kind'], $rows['CN-00001']['pos'], $rows['CN-00001']['source'], $rows['CN-00001']['reference']]);
+        $this->assertSame([null, 'Sales Lite', null], [$rows['INV-00002']['pos'], $rows['INV-00002']['source'], $rows['INV-00002']['reference']]);
 
         // The return's refund receipt, a row of its own.
         $this->assertSame([
             'kind' => 'pos-refund-receipts', 'number' => 'RT-00001', 'document_date' => '2026-11-20', 'contact' => 'Walk-in Customer', 'source' => 'Point of Sale', 'pos' => 'refund_receipt',
-            'pos_reference' => 'R1-00001 · Front Counter (R1) · S-00001', 'status' => 'completed', 'grand_total' => '15.00', 'currency' => 'USD', 'balance_due' => null, 'actions' => [],
-        ], array_intersect_key($rows['RT-00001'], array_flip(['kind', 'number', 'document_date', 'contact', 'source', 'pos', 'pos_reference', 'status', 'grand_total', 'currency', 'balance_due', 'actions'])));
+            'reference' => 'R1-00001 · Front Counter (R1) · S-00001', 'status' => 'completed', 'grand_total' => '15.00', 'currency' => 'USD', 'balance_due' => null, 'actions' => [],
+        ], array_intersect_key($rows['RT-00001'], array_flip(['kind', 'number', 'document_date', 'contact', 'source', 'pos', 'reference', 'status', 'grand_total', 'currency', 'balance_due', 'actions'])));
     }
 
     public function test_the_point_of_sale_source_lists_pos_documents_alone(): void
@@ -104,5 +104,9 @@ class PosDocumentsTest extends TestCase
         $this->assertContains('R1-00001', $found);
         $this->assertNotContains('INV-00002', $found);
         $this->assertSame(['INV-00001', 'INV-00002', 'R1-00001'], $numbers('type=invoice'));
+
+        // The CSV names their app as the page does (Doc 19 Phase J2a).
+        $csv = $this->get('/api/v1/documents/export?source=pos')->assertOk()->streamedContent();
+        $this->assertMatchesRegularExpression('/,R1-00001,[^\n]*,"Point of Sale",/', $csv);
     }
 }

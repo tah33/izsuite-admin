@@ -5,6 +5,7 @@ namespace App\Services\Api\Documents;
 use App\Enums\DocumentType;
 use App\Enums\ExpenseStatus;
 use App\Enums\PurchaseStatus;
+use App\Models\User\EcommerceOrder;
 use App\Models\User\Expense;
 use App\Models\User\PosReturn;
 use App\Models\User\Purchase;
@@ -18,6 +19,7 @@ use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\WorkspaceApps;
 use App\Support\Csv;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -42,12 +44,18 @@ class DocumentIndexService
     /** $filters are validated (see ListDocumentsRequest). */
     public function list(Workspace $workspace, array $filters, int $perPage): LengthAwarePaginator
     {
-        return $this->documentIndexRepository->paginateFor($workspace, $this->scoped($filters), $perPage, $this->today($workspace), $this->types());
+        return $this->documentIndexRepository->paginateFor($workspace, $this->scoped($workspace, $filters), $perPage, $this->today($workspace), $this->types());
     }
 
     public function today(Workspace $workspace): string
     {
         return $this->businessCalendar->today($workspace)->toDateString();
+    }
+
+    /** The business's time zone: an online order's day is when it was placed there (Doc 19 Phase J2a). */
+    public function timezone(Workspace $workspace): string
+    {
+        return $this->businessCalendar->timezone($workspace);
     }
 
     /** The app each family's documents come from, by family: "Sales Lite", or "Sales" once it is off. */
@@ -61,25 +69,28 @@ class DocumentIndexService
             'expenses'  => $apps->row('expenses')?->app?->name ?? 'Expenses',
             // Doc 18 Phase G3: POS's sales receipts, invoices, credit notes and refund receipts.
             'pos'       => $apps->row('pos')?->app?->name ?? 'Point of Sale',
+            // Doc 19 Phase J2a: eCommerce's orders, and their invoices and credit notes.
+            'ecommerce' => $apps->row('ecommerce')?->app?->name ?? 'eCommerce',
         ];
     }
 
     /** The list as the page shows it, whole, as CSV (Doc 06 section 9: Export List). */
     public function export(Workspace $workspace, array $filters): StreamedResponse
     {
-        $today   = $this->today($workspace);
-        $sources = $this->sources($workspace);
-        $types   = $this->types();
-        $count   = $this->documentIndexRepository->countFor($workspace, $this->scoped($filters), $today, $types);
+        $today    = $this->today($workspace);
+        $sources  = $this->sources($workspace);
+        $timezone = $this->timezone($workspace);
+        $types    = $this->types();
+        $count    = $this->documentIndexRepository->countFor($workspace, $this->scoped($workspace, $filters), $today, $types);
 
         ActivityLogService::record('exported', "Exported {$count} documents", $workspace, [
             'source'  => 'api',
             'filters' => array_filter($filters, fn ($value) => $value !== null && $value !== ''),
         ]);
 
-        $rows = (function () use ($workspace, $filters, $today, $sources, $types) {
-            foreach ($this->documentIndexRepository->lazyFor($workspace, $this->scoped($filters), $today, $types) as $document) {
-                yield $this->csvRow($document, $today, $sources);
+        $rows = (function () use ($workspace, $filters, $today, $sources, $timezone, $types) {
+            foreach ($this->documentIndexRepository->lazyFor($workspace, $this->scoped($workspace, $filters), $today, $types) as $document) {
+                yield $this->csvRow($document, $today, $sources, $timezone);
             }
         })();
 
@@ -100,13 +111,19 @@ class DocumentIndexService
      * $filters kept to what the user may see (Doc 12): their locations, and
      * a search by amount only among the apps whose values they may see.
      */
-    private function scoped(array $filters): array
+    private function scoped(Workspace $workspace, array $filters): array
     {
+        $timezone = $this->timezone($workspace);
+
         return [
             ...$filters,
             'location_ids' => $this->access->locations(),
             // Doc 18 Phase G3: POS's refund receipts, for whoever may view its returns.
             'refund_receipts' => $this->access->can('pos.returns.view'),
+            // Doc 19 Phase J2a: eCommerce's orders, for whoever may view them - placed within the days asked for, in the business's time.
+            'ecommerce_orders' => $this->access->can('ecommerce.orders.view'),
+            'placed_from'  => isset($filters['date_from']) ? CarbonImmutable::parse($filters['date_from'], $timezone)->startOfDay()->utc() : null,
+            'placed_to'    => isset($filters['date_to']) ? CarbonImmutable::parse($filters['date_to'], $timezone)->endOfDay()->utc() : null,
             'values'       => ['sales' => $this->access->seesValues('sales'), 'purchases' => $this->access->seesValues('purchases'), 'expenses' => $this->access->seesValues('expenses')],
         ];
     }
@@ -117,8 +134,25 @@ class DocumentIndexService
         return $this->access->seesValues($family) ? $amount : '';
     }
 
-    private function csvRow(SalesDocument|Purchase|Expense|PosReturn $document, string $today, array $sources): array
+    private function csvRow(SalesDocument|Purchase|Expense|PosReturn|EcommerceOrder $document, string $today, array $sources, string $timezone): array
     {
+        // Doc 19 Phase J2a: an online order, by the day it was placed - its total shown, as on the Orders page.
+        if ($document instanceof EcommerceOrder) {
+            return [
+                $document->placed_at?->setTimezone($timezone)->toDateString() ?? '',
+                $document->number,
+                'eCommerce Order',
+                $document->customer['name'] ?? $document->contact?->name ?? '',
+                $sources['ecommerce'] ?? '',
+                ucwords(str_replace('_', ' ', $document->status)),
+                ucwords(str_replace('_', ' ', $document->payment_status)),
+                (string) $document->grand_total,
+                $document->currency,
+                '',
+                $document->location?->name ?? '',
+            ];
+        }
+
         // Doc 18 Phase G3: a POS return's refund receipt.
         if ($document instanceof PosReturn) {
             return [
@@ -173,7 +207,12 @@ class DocumentIndexService
             $document->number ?? 'Draft',
             $document->type->label(),
             $document->customer_snapshot['name'] ?? $document->contact?->name ?? '',
-            $sources[$document->type->family()] ?? '',
+            // As the page names it: POS's (Doc 18 Phase G3) and eCommerce's (Doc 19 Phase J2a) by their app.
+            match (true) {
+                $document->posOrder !== null || $document->posReturn !== null             => $sources['pos'] ?? '',
+                $document->ecommerceOrder !== null || $document->ecommerceRefund !== null => $sources['ecommerce'] ?? '',
+                default                                                                   => $sources[$document->type->family()] ?? '',
+            },
             ucfirst($this->salesDocumentRules->status($document, $today)),
             ucwords(str_replace('_', ' ', (string) $document->payment_status)),
             $this->shown('sales', (string) $document->grand_total),

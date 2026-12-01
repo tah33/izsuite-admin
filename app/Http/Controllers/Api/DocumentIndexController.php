@@ -26,9 +26,10 @@ class DocumentIndexController extends Controller
             $documents = $this->documentIndexService->list($workspace, $request->validated(), requested_per_page(25));
             $today     = $this->documentIndexService->today($workspace);
             $sources   = $this->documentIndexService->sources($workspace);
+            $timezone  = $this->documentIndexService->timezone($workspace);
 
             return response()->json([
-                'data'       => array_map(fn ($document) => new DocumentIndexResource($document, $today, $sources), $documents->items()),
+                'data'       => array_map(fn ($document) => new DocumentIndexResource($document, $today, $sources, $timezone), $documents->items()),
                 'pagination' => slim_pagination($documents),
             ]);
 

@@ -6,6 +6,8 @@ use App\Enums\DocumentType;
 use App\Enums\ExpenseStatus;
 use App\Enums\PurchaseStatus;
 use App\Enums\SalesDocumentStatus;
+use App\Models\User\EcommerceOrder;
+use App\Models\User\EcommerceRefund;
 use App\Models\User\Expense;
 use App\Models\Frontend\Application;
 use App\Models\User\PosReturn;
@@ -35,8 +37,8 @@ use Illuminate\Support\LazyCollection;
  */
 class DocumentIndexRepository
 {
-    /** The app families whose documents the index lists - by its source filter. */
-    public const SOURCES = ['sales', 'purchases', 'expenses', 'pos'];
+    /** The app families whose documents the index lists - by its source filter. Doc 19 Phase J2a: eCommerce's. */
+    public const SOURCES = ['sales', 'purchases', 'expenses', 'pos', 'ecommerce'];
 
     private const OFFERS = [DocumentType::Quotation->value, DocumentType::Proforma->value];
 
@@ -45,7 +47,13 @@ class DocumentIndexRepository
         // Doc 18 Phase G3: a POS sale's or return's - its order, register and session.
         'posOrder:id,sales_document_id,number,invoiced_at,pos_register_id,pos_session_id', 'posOrder.register:id,name,code', 'posOrder.session:id,number',
         'posReturn:id,number,credit_note_id,pos_order_id,pos_register_id,pos_session_id', 'posReturn.order:id,number', 'posReturn.register:id,name,code', 'posReturn.session:id,number',
+        // Doc 19 Phase J2a: an online order's invoice, or its refund's credit note - the order and its storefront, and the refund's return.
+        'ecommerceOrder:id,sales_document_id,number,storefront_id', 'ecommerceOrder.storefront:id,name',
+        'ecommerceRefund:id,credit_note_id,ecommerce_order_id,ecommerce_return_id', 'ecommerceRefund.order:id,number,storefront_id', 'ecommerceRefund.order.storefront:id,name', 'ecommerceRefund.return:id,number',
     ];
+
+    /** Doc 19 Phase J2a: an online order's - its customer, location and storefront. */
+    private const ECOMMERCE_ORDERS_WITH = ['contact:id,name', 'location:id,name', 'storefront:id,name'];
 
     /** Doc 18 Phase G3: a refund receipt's - its sale, register, session, credit note and customer. */
     private const REFUND_RECEIPTS_WITH = ['order:id,number', 'register:id,name,code', 'session:id,number', 'creditNote:id,number,document_date', 'contact:id,name', 'location:id,name'];
@@ -95,7 +103,9 @@ class DocumentIndexRepository
             in_array(DocumentType::Purchase, $types, true) && $this->wants($filters, 'purchases') ? $this->keys($this->purchases($workspace, $filters, $today), 'purchases') : null,
             in_array(DocumentType::Expense, $types, true) && $this->wants($filters, 'expenses') ? $this->keys($this->expenses($workspace, $filters, $today), 'expenses') : null,
             // Doc 18 Phase G3: POS's refund receipts.
-            ($filters['refund_receipts'] ?? false) && $this->wantsRefundReceipts($filters) ? $this->refundReceipts($workspace, $filters) : null,
+            ($filters['refund_receipts'] ?? false) && $this->wantsRecords($filters, 'pos') ? $this->refundReceipts($workspace, $filters) : null,
+            // Doc 19 Phase J2a: eCommerce's orders.
+            ($filters['ecommerce_orders'] ?? false) && $this->wantsRecords($filters, 'ecommerce') ? $this->ecommerceOrders($workspace, $filters) : null,
         ]));
 
         // Nothing asked for comes from an app with documents: an empty list, shaped like the rest.
@@ -119,8 +129,8 @@ class DocumentIndexRepository
         $credit = in_array($filters['payment_status'] ?? null, ['refunded', 'available', 'partially_applied', 'fully_applied'], true);
 
         return match ($family) {
-            // Doc 18 Phase G3: POS's sales receipts, invoices and credit notes are sales documents too.
-            'sales'     => in_array($filters['source'] ?? 'sales', ['sales', 'pos'], true)
+            // Doc 18 Phase G3: POS's sales receipts, invoices and credit notes are sales documents too - and Doc 19 Phase J2a, eCommerce's invoices and credit notes.
+            'sales'     => in_array($filters['source'] ?? 'sales', ['sales', 'pos', 'ecommerce'], true)
                 && ! in_array($type, [DocumentType::Purchase->value, DocumentType::Expense->value], true)
                 && $status !== PurchaseStatus::Recorded->value,
             'purchases' => ($filters['source'] ?? 'purchases') === 'purchases'
@@ -148,6 +158,7 @@ class DocumentIndexRepository
             'purchases' => Purchase::with(self::PURCHASES_WITH)->findMany($rows->where('family', 'purchases')->pluck('id'))->keyBy('id'),
             'expenses'  => Expense::with(self::EXPENSES_WITH)->findMany($rows->where('family', 'expenses')->pluck('id'))->keyBy('id'),
             'pos_returns' => PosReturn::with(self::REFUND_RECEIPTS_WITH)->findMany($rows->where('family', 'pos_returns')->pluck('id'))->keyBy('id'),
+            'ecommerce_orders' => EcommerceOrder::with(self::ECOMMERCE_ORDERS_WITH)->findMany($rows->where('family', 'ecommerce_orders')->pluck('id'))->keyBy('id'),
         ];
 
         return $rows->map(fn (object $row) => $loaded[$row->family][$row->id])->values();
@@ -160,6 +171,7 @@ class DocumentIndexRepository
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $this->search($query, $search, ['customer_reference', 'sales_reference'], amounts: $filters['values']['sales'] ?? false))
             ->when($filters['type'] ?? null, fn (Builder $query, string $type) => $query->where('type', $type))
             ->when(($filters['source'] ?? null) === 'pos', fn (Builder $query) => $this->fromPos($query))
+            ->when(($filters['source'] ?? null) === 'ecommerce', fn (Builder $query) => $this->fromEcommerce($query))
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $this->whereStatus($query, $status, $today))
             ->when($filters['payment_status'] ?? null, fn (Builder $query, string $status) => $query->where('payment_status', $status))
             ->when(filter_var($filters['overdue'] ?? false, FILTER_VALIDATE_BOOLEAN), fn (Builder $query) => $query
@@ -178,11 +190,49 @@ class DocumentIndexRepository
             ->orWhereIn('id', PosReturn::query()->select('credit_note_id')));
     }
 
-    /** Whether POS's refund receipts can be among what the filters ask for (Doc 18 Phase G3): no type, status or payment of the apps' own. */
-    private function wantsRefundReceipts(array $filters): bool
+    /** eCommerce's sales documents (Doc 19 Phase J2a): its orders' invoices, and its refunds' credit notes. */
+    private function fromEcommerce(Builder $query): Builder
     {
-        return in_array($filters['source'] ?? 'pos', ['pos'], true)
+        return $query->where(fn (Builder $query) => $query
+            ->whereIn('id', EcommerceOrder::query()->whereNotNull('sales_document_id')->select('sales_document_id'))
+            ->orWhereIn('id', EcommerceRefund::query()->whereNotNull('credit_note_id')->select('credit_note_id')));
+    }
+
+    /**
+     * Whether an app's records listed as documents of their own can be among
+     * what the filters ask for - POS's refund receipts (Doc 18 Phase G3),
+     * eCommerce's orders (Doc 19 Phase J2a): no source but $source, and no
+     * type, status or payment of the apps' own.
+     */
+    private function wantsRecords(array $filters, string $source): bool
+    {
+        return ($filters['source'] ?? $source) === $source
             && empty($filters['type']) && empty($filters['status']) && empty($filters['payment_status']) && ! filter_var($filters['overdue'] ?? false, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
+     * eCommerce's orders as documents of their own (Doc 19 Phase J2a), dated
+     * by when they were placed - by their number, customer or e-mail, at the
+     * user's locations, in which currency and when: the days asked for, as
+     * $filters' placed_from and placed_to give them in UTC.
+     */
+    private function ecommerceOrders(Workspace $workspace, array $filters): QueryBuilder
+    {
+        return EcommerceOrder::query()
+            ->where('workspace_id', $workspace->id)
+            ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query
+                ->where('number', 'like', "%{$search}%")
+                ->orWhere('customer_email', 'like', "%{$search}%")
+                ->orWhereHas('contact', fn (Builder $query) => $query->where('name', 'like', "%{$search}%"))))
+            ->when($filters['contact_id'] ?? null, fn (Builder $query, $id) => $query->where('contact_id', $id))
+            ->when($filters['location_id'] ?? null, fn (Builder $query, $id) => $query->where('location_id', $id))
+            ->when(($filters['location_ids'] ?? null) !== null, fn (Builder $query) => $query->whereIn('location_id', $filters['location_ids']))
+            ->when($filters['currency'] ?? null, fn (Builder $query, string $currency) => $query->where('currency', $currency))
+            ->when($filters['placed_from'] ?? null, fn (Builder $query, $from) => $query->where('placed_at', '>=', $from))
+            ->when($filters['placed_to'] ?? null, fn (Builder $query, $to) => $query->where('placed_at', '<=', $to))
+            ->select(['id', 'placed_at as document_date', 'created_at'])
+            ->selectRaw("'ecommerce_orders' as family")
+            ->toBase();
     }
 
     /**

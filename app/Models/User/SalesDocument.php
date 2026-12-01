@@ -266,6 +266,18 @@ class SalesDocument extends Model
         return $this->hasOne(PosOrder::class, 'sales_document_id');
     }
 
+    /** The online order it is the invoice of (Doc 19 Phase F2) - none for any other. */
+    public function ecommerceOrder(): HasOne
+    {
+        return $this->hasOne(EcommerceOrder::class, 'sales_document_id');
+    }
+
+    /** The online order's refund it is the credit note of (Doc 19 Phase I2a) - none for any other. */
+    public function ecommerceRefund(): HasOne
+    {
+        return $this->hasOne(EcommerceRefund::class, 'credit_note_id');
+    }
+
     /** The quotation or proforma it was converted from - or, for a credit note, the invoice it credits. */
     public function source(): BelongsTo
     {

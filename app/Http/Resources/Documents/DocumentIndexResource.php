@@ -5,6 +5,7 @@ namespace App\Http\Resources\Documents;
 use App\Enums\ExpenseStatus;
 use App\Enums\PurchaseStatus;
 use App\Http\Resources\Concerns\HidesValues;
+use App\Models\User\EcommerceOrder;
 use App\Models\User\Expense;
 use App\Models\User\PosReturn;
 use App\Models\User\Purchase;
@@ -25,7 +26,11 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * opens that record to do them. A purchase or an expense is sent nowhere;
  * an expense's contact is its payee. Expects contact, location and - for a
  * credit note - source loaded. Its total and balance are empty for a user
- * without its app's Values.
+ * without its app's Values. `reference` is what its app knows it by: a POS
+ * document's order, register and session (Doc 18 Phase G3), an online
+ * order's storefront, or its invoice's and credit note's order (Doc 19 Phase
+ * J2a) - "kind" ecommerce-orders, /ecommerce/orders/5, its day the one it was
+ * placed on in the business's $timezone.
  */
 class DocumentIndexResource extends JsonResource
 {
@@ -35,7 +40,7 @@ class DocumentIndexResource extends JsonResource
     private const VALUES = ['grand_total', 'balance_due'];
 
     /** @param  array<string, string>  $sources  the app each family comes from */
-    public function __construct($resource, private string $today, private array $sources)
+    public function __construct($resource, private string $today, private array $sources, private string $timezone = 'UTC')
     {
         parent::__construct($resource);
     }
@@ -54,7 +59,12 @@ class DocumentIndexResource extends JsonResource
             return $this->refundReceipt();
         }
 
+        if ($this->resource instanceof EcommerceOrder) {
+            return $this->onlineOrder();
+        }
+
         $rules = app(SalesDocumentRules::class);
+        $order = $this->ecommerceOrder ?? $this->ecommerceRefund?->order;
 
         return $this->hideValues('sales', [
             'id'             => $this->id,
@@ -63,10 +73,14 @@ class DocumentIndexResource extends JsonResource
             'revision'       => $this->revision,
             'document_date'  => $this->document_date,
             'contact'        => $this->customer_snapshot['name'] ?? $this->contact?->name,
-            'source'         => $this->pos() ? ($this->sources['pos'] ?? 'Point of Sale') : ($this->sources[$this->type->family()] ?? null),
-            // Doc 18 Phase G3: what it is at POS, and its POS order, register and session.
+            'source'         => match (true) {
+                $this->pos() !== null => $this->sources['pos'] ?? 'Point of Sale',
+                $order !== null       => $this->sources['ecommerce'] ?? 'eCommerce',
+                default               => $this->sources[$this->type->family()] ?? null,
+            },
+            // Doc 18 Phase G3: what it is at POS, and its POS order, register and session - or Doc 19 Phase J2a, its online order's.
             'pos'            => $this->pos(),
-            'pos_reference'  => $this->posReference(),
+            'reference'      => $this->posReference() ?? ($order ? implode(' · ', array_filter([$this->ecommerceRefund?->return?->number, $order->number, $order->storefront?->name])) : null),
             'status'         => $rules->status($this->resource, $this->today),
             'payment_status' => $this->payment_status,
             'overdue'        => $rules->overdue($this->resource, $this->today),
@@ -118,7 +132,7 @@ class DocumentIndexResource extends JsonResource
             'contact'        => $this->contact?->name,
             'source'         => $this->sources['pos'] ?? 'Point of Sale',
             'pos'            => 'refund_receipt',
-            'pos_reference'  => implode(' · ', array_filter([$this->order?->number, $this->register ? "{$this->register->name} ({$this->register->code})" : null, $this->session?->number])),
+            'reference'      => implode(' · ', array_filter([$this->order?->number, $this->register ? "{$this->register->name} ({$this->register->code})" : null, $this->session?->number])),
             'status'         => $this->refund_status,
             'payment_status' => null,
             'overdue'        => false,
@@ -129,6 +143,35 @@ class DocumentIndexResource extends JsonResource
             'actions'        => [],
             'delivery'       => [],
         ], self::VALUES);
+    }
+
+    /**
+     * An online order as a document of its own (Doc 19 Phase J2a): it opens
+     * on its page, with no actions here. Its total is shown as the Orders
+     * page shows it, to whoever may view orders.
+     */
+    private function onlineOrder(): array
+    {
+        return [
+            'id'             => $this->id,
+            'kind'           => 'ecommerce-orders',
+            'number'         => $this->number,
+            'revision'       => 0,
+            'document_date'  => $this->placed_at?->setTimezone($this->timezone)->toDateString(),
+            'contact'        => $this->customer['name'] ?? $this->contact?->name,
+            'source'         => $this->sources['ecommerce'] ?? 'eCommerce',
+            'pos'            => null,
+            'reference'      => $this->storefront?->name,
+            'status'         => $this->status,
+            'payment_status' => $this->payment_status,
+            'overdue'        => false,
+            'grand_total'    => (string) $this->grand_total,
+            'currency'       => $this->currency,
+            'balance_due'    => null,
+            'location'       => $this->location?->name,
+            'actions'        => [],
+            'delivery'       => [],
+        ];
     }
 
     private function purchase(): array
