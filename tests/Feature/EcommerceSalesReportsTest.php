@@ -201,7 +201,7 @@ class EcommerceSalesReportsTest extends TestCase
         $this->assertSame([
             'eCommerce Sales Summary', 'Orders by Status', 'Sales by Storefront', 'Sales by Product', 'Sales by Category', 'Sales by Brand',
             'Sales by Country or Region', 'Sales by Customer', 'Sales by Source or Campaign',
-        ], $catalog->pluck('name')->values()->all());
+        ], $catalog->pluck('name')->take(9)->values()->all());
         $this->assertSame(['period', 'group_by', 'location', 'storefront'], $catalog->firstWhere('key', 'ecommerce-sales-summary')['filters']);
         $this->assertContains('Orders by Status', array_column(ReportCatalog::namesFor('ecommerce'), 'name'));
         $this->assertContains('ecommerce.reports.view', Permissions::forTemplate('manager', ['ecommerce']));

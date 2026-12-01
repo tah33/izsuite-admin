@@ -109,7 +109,7 @@ abstract class EcommerceReport extends Report
     }
 
     /** A JSON column as read by the query builder - text - or as cast already. */
-    private function decoded(mixed $value): array
+    protected function decoded(mixed $value): array
     {
         return is_array($value) ? $value : (is_string($value) ? (json_decode($value, true) ?: []) : []);
     }

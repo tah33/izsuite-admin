@@ -5,6 +5,7 @@ namespace App\Repositories\User;
 use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
 use App\Models\User\SalesDocumentLine;
+use App\Models\User\SalesPayment;
 use App\Models\User\Workspace;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
@@ -17,9 +18,10 @@ use Illuminate\Support\Facades\DB;
  * orders' issued invoices and their lines - each dated as its invoice - and
  * the issued credit notes of those invoices and theirs - each dated as its
  * credit note - between two business days; and the orders placed between two
- * moments. Each with its order's storefront, location, addresses and
- * campaign, at the user's locations, narrowed to a location or storefront;
- * amounts come in the base currency, or with what turns them into it.
+ * moments, and (Phase J4a) the times their payments were marked failed. Each
+ * with its order's storefront, location, addresses and campaign, at the
+ * user's locations, narrowed to a location or storefront; amounts come in the
+ * base currency, or with what turns them into it.
  */
 class EcommerceReportRepository
 {
@@ -57,13 +59,50 @@ class EcommerceReportRepository
         return $this->lines($workspace, $filters, 'sales_documents.source_id', DocumentType::CreditNote, $from, $to);
     }
 
-    /** The orders placed between $from and $to - each where it stands now, and its total in the base currency at its own rate. */
+    /**
+     * The orders placed between $from and $to - each where it stands now, its
+     * total in the base currency at its own rate, the payment method it was
+     * placed with as it was then, how often its payment was marked failed,
+     * and (Phase J4a) what its completed payments brought in, in the base
+     * currency.
+     */
     public function placed(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
     {
+        $received = DB::table('sales_payments')
+            ->where('kind', SalesPayment::PAYMENT)
+            ->where('status', SalesPayment::COMPLETED)
+            ->groupBy('sales_document_id')
+            ->selectRaw('sales_document_id, sum(base_amount) as received');
+
         return $this->narrowed(DB::table('ecommerce_orders'), $workspace, $filters)
+            ->leftJoinSub($received, 'received', 'received.sales_document_id', '=', 'ecommerce_orders.sales_document_id')
             ->whereBetween('ecommerce_orders.placed_at', [$from, $to])
             ->orderBy('ecommerce_orders.id')
-            ->get(['ecommerce_orders.id', 'ecommerce_orders.status', 'ecommerce_orders.payment_status', 'ecommerce_orders.fulfilment_status', 'ecommerce_orders.base_grand_total']);
+            ->get([
+                'ecommerce_orders.id', 'ecommerce_orders.status', 'ecommerce_orders.payment_status', 'ecommerce_orders.fulfilment_status', 'ecommerce_orders.base_grand_total',
+                'ecommerce_orders.ecommerce_payment_method_id', 'ecommerce_orders.payment_snapshot', 'ecommerce_orders.payment_failures', 'received.received',
+            ]);
+    }
+
+    /**
+     * Each time an order's payment was marked failed between $from and $to
+     * (Phase J4a) - its method as it was then, what the order owed, why, who
+     * marked it - with its order's number and customer, and where its
+     * payment stands now.
+     */
+    public function failures(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
+    {
+        return $this->narrowed(DB::table('ecommerce_payment_failures as failures'), $workspace, $filters)
+            ->join('ecommerce_orders', 'ecommerce_orders.id', '=', 'failures.ecommerce_order_id')
+            ->leftJoin('users as markers', 'markers.id', '=', 'failures.created_by')
+            ->whereBetween('failures.created_at', [$from, $to])
+            ->orderBy('failures.created_at')
+            ->orderBy('failures.id')
+            ->get([
+                'failures.id', 'failures.created_at', 'failures.method_name', 'failures.reported', 'failures.owed', 'failures.currency', 'failures.reason',
+                'ecommerce_orders.id as order_id', 'ecommerce_orders.number as order_number', 'ecommerce_orders.customer', 'ecommerce_orders.payment_status',
+                'markers.first_name as marker_first_name', 'markers.last_name as marker_last_name',
+            ]);
     }
 
     /** The orders with their $type documents - the order's own invoice ($own id), or those whose $own source it is - issued and dated $from to $to. */

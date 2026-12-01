@@ -11,6 +11,7 @@ use App\Models\User\SalesPayment;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\EcommerceOrderRepository;
+use App\Repositories\User\EcommercePaymentFailureRepository;
 use App\Repositories\User\EcommercePaymentLinkRepository;
 use App\Repositories\User\PaymentAccountRepository;
 use App\Services\Api\Sales\RefusesConflicts;
@@ -37,7 +38,9 @@ use Illuminate\Validation\ValidationException;
  *   invoice issued, in the same transaction. Its payment status then follows
  *   the invoice (EcommerceOrderPaymentStatus): Partially Paid, then Paid;
  * - fail(): the payment marked failed, with why: the order still owed, its
- *   failures counted (Phase F4's review points out two or more);
+ *   failures counted (Phase F4's review points out two or more) - and, from
+ *   Phase J4a, each kept for Payment Failures, with its method and what the
+ *   order owed;
  * - either way the customer e-mailed - "Payment received" or "not received",
  *   never the business's why - and the order's timeline told.
  *
@@ -70,6 +73,7 @@ class EcommerceOrderPayments
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
         protected EcommercePaymentLinkRepository $paymentLinks,
+        protected EcommercePaymentFailureRepository $failures,
     ) {}
 
     /**
@@ -177,6 +181,18 @@ class EcommerceOrderPayments
                     ? "Order {$order->number} is paid already."
                     : "Part of order {$order->number} is paid: record the rest, or reverse its payment in Sales first.");
             }
+
+            // Phase J4a: kept for Payment Failures - the method it was by (the one its customer reported, or the order's), and what it owed.
+            $method = $report ? ($report->reported_method ?? []) : ($order->payment_snapshot ?? []);
+            $this->failures->create($order, [
+                'ecommerce_payment_method_id' => $report ? ($method['id'] ?? null) : $order->ecommerce_payment_method_id,
+                'method_name'                 => $method['name'] ?? null,
+                'method_type'                 => $method['type'] ?? null,
+                'reported'                    => (bool) $report,
+                'owed'                        => $this->owed($order),
+                'reason'                      => $reason,
+                'created_by'                  => $user->id,
+            ]);
 
             $this->orders->update($order, [
                 ...($waited ? ['payment_status' => EcommerceOrder::PAYMENT_FAILED] : []),

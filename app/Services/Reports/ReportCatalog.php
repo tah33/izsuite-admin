@@ -22,7 +22,10 @@ use App\Services\Reports\Crm\OverdueActivitiesReport;
 use App\Services\Reports\Crm\PerformanceReport;
 use App\Services\Reports\Crm\StageDurationReport;
 use App\Services\Reports\Crm\WinRateReport;
+use App\Services\Reports\Ecommerce\EcommerceAverageOrderReport;
 use App\Services\Reports\Ecommerce\EcommerceOrdersByStatusReport;
+use App\Services\Reports\Ecommerce\EcommercePaymentFailuresReport;
+use App\Services\Reports\Ecommerce\EcommercePaymentMethodsReport;
 use App\Services\Reports\Ecommerce\EcommerceSalesByReport;
 use App\Services\Reports\Expenses\ExpensesByCategoryReport;
 use App\Services\Reports\Expenses\ExpenseSummaryReport;
@@ -123,7 +126,7 @@ class ReportCatalog
     /** How a report with a Group By groups its rows unless told - by month for any not named. */
     public const DEFAULT_GROUPS = [
         'expenses-by-category' => 'category', 'pipeline-value' => 'stage', 'pos-sales-summary' => 'day', 'pos-average-order' => 'day',
-        'ecommerce-sales-summary' => 'day', 'ecommerce-orders-by-status' => 'order_status', 'ecommerce-sales-by-source' => 'source',
+        'ecommerce-sales-summary' => 'day', 'ecommerce-orders-by-status' => 'order_status', 'ecommerce-sales-by-source' => 'source', 'ecommerce-average-order' => 'day',
     ];
 
     /**
@@ -279,6 +282,10 @@ class ReportCatalog
         'ecommerce-sales-by-country'    => ['Sales by Country or Region', 'ecommerce', EcommerceSalesByReport::class, ['period', 'location', 'storefront'], 'Online sales less refunds for a period, before tax, by the country each order went to.', 'ecommerce_sales'],
         'ecommerce-sales-by-customer'   => ['Sales by Customer', 'ecommerce', EcommerceSalesByReport::class, ['period', 'location', 'storefront'], 'Online sales less refunds for a period, before tax, by customer - biggest first.', 'ecommerce_sales'],
         'ecommerce-sales-by-source'     => ['Sales by Source or Campaign', 'ecommerce', EcommerceSalesByReport::class, ['period', 'group_by', 'location', 'storefront'], "Online sales less refunds for a period, before tax, by the source or campaign each order's visit came from.", 'ecommerce_sales'],
+        // Phase J4a's: payments - and the average order.
+        'ecommerce-payment-methods'     => ['Payment Method Performance', 'ecommerce', EcommercePaymentMethodsReport::class, ['period', 'location', 'storefront'], 'The online orders placed in a period by the payment method chosen at checkout - how many were paid in full, what came in, and how often a payment failed.', 'ecommerce_sales'],
+        'ecommerce-payment-failures'    => ['Payment Failures', 'ecommerce', EcommercePaymentFailuresReport::class, ['period', 'location', 'storefront'], "Each time an online order's payment was marked failed in a period - its method, what it owed, why, and where its payment stands now.", 'ecommerce_sales'],
+        'ecommerce-average-order'       => ['Average Order Value', 'ecommerce', EcommerceAverageOrderReport::class, ['period', 'group_by', 'location', 'storefront'], 'What an online order comes to on average, and how many items it has - by day, week, month, storefront or location.', 'ecommerce_sales'],
     ];
 
     /**
