@@ -5,6 +5,8 @@ namespace App\Repositories\User;
 use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
 use App\Models\User\EcommerceOrder;
+use App\Models\User\EcommerceOrderLine;
+use App\Models\User\Item;
 use App\Models\User\SalesDocumentLine;
 use App\Models\User\SalesPayment;
 use App\Models\User\Workspace;
@@ -22,7 +24,8 @@ use Illuminate\Support\Facades\DB;
  * moments, and (Phase J4a) the times their payments were marked failed -
  * and (J4b) their deliveries, shipments and pickups, and discounts; and
  * (J5a) the carts abandoned and started, the returns asked for and the
- * refunds made between two moments. Each
+ * refunds made between two moments - and (J5b) the orders' digital
+ * products and services, and the product reviews written. Each
  * with its order's storefront, location, addresses and campaign, at the
  * user's locations, narrowed to a location or storefront; amounts come in the
  * base currency, or with what turns them into it.
@@ -239,6 +242,53 @@ class EcommerceReportRepository
             ]);
     }
 
+    /**
+     * The digital products and services on the orders placed between $from
+     * and $to, cancelled orders aside (Phase J5b) - each line whose item is
+     * digital or a service - with its item's way of delivering it, and its
+     * delivery once one was made (Phase G3a: made as it is delivered): how,
+     * where it stands, when it was delivered or performed, and how often it
+     * was downloaded; and its order's placing.
+     */
+    public function digitalDeliveries(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
+    {
+        $downloads = DB::table('ecommerce_order_downloads')->groupBy('ecommerce_order_delivery_id')->selectRaw('ecommerce_order_delivery_id, count(*) as downloads');
+
+        return $this->narrowed(DB::table('ecommerce_order_lines as lines'), $workspace, $filters)
+            ->join('ecommerce_orders', 'ecommerce_orders.id', '=', 'lines.ecommerce_order_id')
+            ->join('items', 'items.id', '=', 'lines.item_id')
+            ->leftJoin('ecommerce_order_deliveries as deliveries', 'deliveries.ecommerce_order_line_id', '=', 'lines.id')
+            ->leftJoinSub($downloads, 'downloads', 'downloads.ecommerce_order_delivery_id', '=', 'deliveries.id')
+            ->where('lines.kind', EcommerceOrderLine::PRODUCT)
+            ->whereIn('items.type', [Item::TYPE_DIGITAL, Item::TYPE_SERVICE])
+            ->whereBetween('ecommerce_orders.placed_at', [$from, $to])
+            ->where('ecommerce_orders.status', '!=', EcommerceOrder::CANCELLED)
+            ->orderBy('lines.id')
+            ->get([
+                'lines.id', 'lines.item_id', 'lines.title', 'items.type as item_type', 'items.delivery_method as item_method',
+                'deliveries.kind', 'deliveries.method', 'deliveries.status', 'deliveries.delivered_at', 'deliveries.performed_on', 'ecommerce_orders.placed_at', 'downloads.downloads',
+            ]);
+    }
+
+    /**
+     * The product reviews written between $from and $to (Phase J5b), at the
+     * storefronts of the user's locations and those asked for: each one's
+     * product as the catalog lists it, rating and where it stands now.
+     */
+    public function reviews(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
+    {
+        return DB::table('ecommerce_reviews')
+            ->join('catalog_products', 'catalog_products.id', '=', 'ecommerce_reviews.catalog_product_id')
+            ->leftJoin('storefronts', 'storefronts.id', '=', 'ecommerce_reviews.storefront_id')
+            ->where('ecommerce_reviews.workspace_id', $workspace->id)
+            ->when(isset($filters['location_ids']), fn ($query) => $query->whereIn('storefronts.location_id', $filters['location_ids']))
+            ->when($filters['location_id'] ?? null, fn ($query, $id) => $query->where('storefronts.location_id', $id))
+            ->when($filters['storefront_id'] ?? null, fn ($query, $id) => $query->where('ecommerce_reviews.storefront_id', $id))
+            ->whereBetween('ecommerce_reviews.created_at', [$from, $to])
+            ->orderBy('ecommerce_reviews.id')
+            ->get(['ecommerce_reviews.id', 'ecommerce_reviews.catalog_product_id', 'catalog_products.title', 'ecommerce_reviews.rating', 'ecommerce_reviews.status']);
+    }
+
     /** The business's carts, at the user's locations and the location asked for - each by its storefront's - and the storefront asked for, with its storefront (Phase J5a). */
     private function cartsAt(Workspace $workspace, array $filters): Builder
     {
@@ -291,6 +341,8 @@ class EcommerceReportRepository
                 'sales_document_lines.tax_amount', 'sales_document_lines.sales_document_id',
                 'sales_documents.subtotal', 'sales_documents.discount_total', 'sales_documents.price_tax_mode', 'sales_documents.exchange_rate',
                 'items.category_id', 'item_categories.name as category_name', 'items.brand_id', 'item_brands.name as brand_name',
+                // Phase J5b: the item's purchase price now, for the estimated margin.
+                'items.purchase_price',
             ]);
     }
 

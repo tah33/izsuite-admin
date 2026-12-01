@@ -155,7 +155,11 @@ abstract class EcommerceReport extends Report
                     'category' => ['category:'.($line->category_id ?? 0), $line->category_name ?? 'No category'],
                     'brand'    => ['brand:'.($line->brand_id ?? 0), $line->brand_name ?? 'No brand'],
                 };
-                $rows[$key] ??= ['group' => $label, 'quantity' => '0.000', 'net_sales' => '0.00', 'refunded_quantity' => '0.000', 'refunds' => '0.00', 'link' => $by === 'product' ? "/items/{$line->item_id}" : null];
+                $rows[$key] ??= [
+                    'group' => $label, 'quantity' => '0.000', 'net_sales' => '0.00', 'refunded_quantity' => '0.000', 'refunds' => '0.00', 'link' => $by === 'product' ? "/items/{$line->item_id}" : null,
+                    // Phase J5b: a product's purchase price now, for the estimated margin - no column of its own.
+                    'unit_cost' => $line->purchase_price,
+                ];
                 $net = $this->figures->lineNet($line);
 
                 if ($side === 'sold') {

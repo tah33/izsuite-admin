@@ -25,12 +25,15 @@ use App\Services\Reports\Crm\WinRateReport;
 use App\Services\Reports\Ecommerce\EcommerceAbandonedCartsReport;
 use App\Services\Reports\Ecommerce\EcommerceAverageOrderReport;
 use App\Services\Reports\Ecommerce\EcommerceCartConversionReport;
+use App\Services\Reports\Ecommerce\EcommerceDigitalDeliveryReport;
 use App\Services\Reports\Ecommerce\EcommerceDiscountsReport;
 use App\Services\Reports\Ecommerce\EcommerceFulfilmentReport;
+use App\Services\Reports\Ecommerce\EcommerceMarginReport;
 use App\Services\Reports\Ecommerce\EcommerceOrdersByStatusReport;
 use App\Services\Reports\Ecommerce\EcommercePaymentFailuresReport;
 use App\Services\Reports\Ecommerce\EcommercePaymentMethodsReport;
 use App\Services\Reports\Ecommerce\EcommerceReturnsRefundsReport;
+use App\Services\Reports\Ecommerce\EcommerceReviewsReport;
 use App\Services\Reports\Ecommerce\EcommerceSalesByReport;
 use App\Services\Reports\Ecommerce\EcommerceShippingMethodsReport;
 use App\Services\Reports\Expenses\ExpensesByCategoryReport;
@@ -133,7 +136,7 @@ class ReportCatalog
     public const DEFAULT_GROUPS = [
         'expenses-by-category' => 'category', 'pipeline-value' => 'stage', 'pos-sales-summary' => 'day', 'pos-average-order' => 'day',
         'ecommerce-sales-summary' => 'day', 'ecommerce-orders-by-status' => 'order_status', 'ecommerce-sales-by-source' => 'source', 'ecommerce-average-order' => 'day',
-        'ecommerce-fulfilment' => 'month',
+        'ecommerce-fulfilment' => 'month', 'ecommerce-digital-delivery' => 'product',
     ];
 
     /**
@@ -161,10 +164,13 @@ class ReportCatalog
     /**
      * What eCommerce's reports need (Doc 19 section 19.41): View eCommerce
      * Reports, and the view of what each counts - its orders, for its sales
-     * (Phase J3).
+     * (Phase J3) - and (Phase J5b) items' costs besides, for the margin, or
+     * Moderate Reviews, for its reviews.
      */
     private const ECOMMERCE = [
-        'ecommerce_sales' => ['ecommerce.orders.view'],
+        'ecommerce_sales'   => ['ecommerce.orders.view'],
+        'ecommerce_costs'   => ['ecommerce.orders.view', 'items.costs'],
+        'ecommerce_reviews' => ['ecommerce.reviews.moderate'],
     ];
 
     /**
@@ -301,6 +307,10 @@ class ReportCatalog
         'ecommerce-abandoned-carts'     => ['Abandoned Cart Report', 'ecommerce', EcommerceAbandonedCartsReport::class, ['period', 'location', 'storefront'], 'Each cart abandoned in a period - its customer, what it held, its recovery e-mail, and whether it was placed since.', 'ecommerce_sales'],
         'ecommerce-cart-conversion'     => ['Cart Conversion Rate', 'ecommerce', EcommerceCartConversionReport::class, ['period', 'group_by', 'location', 'storefront'], 'The carts started in a period - how many reached checkout, were abandoned, placed or recovered - by month, week, day or storefront.', 'ecommerce_sales'],
         'ecommerce-returns-refunds'     => ['Return and Refund Report', 'ecommerce', EcommerceReturnsRefundsReport::class, ['period', 'group_by', 'location', 'storefront'], 'The returns asked for and the refunds made in a period - what was asked back, credited, paid back and kept - by month, week, day, storefront, why or what was asked for.', 'ecommerce_sales'],
+        // Phase J5b's: digital delivery, reviews for those who moderate them, and the margin for those who see costs.
+        'ecommerce-digital-delivery'    => ['Digital Product Delivery', 'ecommerce', EcommerceDigitalDeliveryReport::class, ['period', 'group_by', 'location', 'storefront'], 'The digital products and services on the online orders of a period - delivered, waiting or revoked, downloads, and days to deliver - by product, how each is delivered, or month.', 'ecommerce_sales'],
+        'ecommerce-reviews'             => ['Product Review Summary', 'ecommerce', EcommerceReviewsReport::class, ['period', 'location', 'storefront'], 'The product reviews written in a period, by product - the average rating shown, and how many are shown, waiting, reported, rejected or archived.', 'ecommerce_reviews'],
+        'ecommerce-margin'              => ['Estimated Online Sales Margin', 'ecommerce', EcommerceMarginReport::class, ['period', 'location', 'storefront'], "Online sales by product less each item's cost now - an estimate, not a Profit and Loss Statement.", 'ecommerce_costs'],
     ];
 
     /**
@@ -449,7 +459,7 @@ class ReportCatalog
             'sales_deliveries', 'sales_returns' => $this->access->can(self::FULL_SALES[$needs]),
             'crm_leads', 'crm_opportunities', 'crm_activities' => $this->access->can('crm.reports.view') && $this->access->can(self::CRM[$needs]),
             'pos_sales', 'pos_returns', 'pos_taxes', 'pos_costs', 'pos_sessions', 'pos_cash' => $this->access->can('pos.reports.view') && collect(self::POS[$needs])->every(fn (string $permission) => $this->access->can($permission)),
-            'ecommerce_sales' => $this->access->can('ecommerce.reports.view') && collect(self::ECOMMERCE[$needs])->every(fn (string $permission) => $this->access->can($permission)),
+            'ecommerce_sales', 'ecommerce_costs', 'ecommerce_reviews' => $this->access->can('ecommerce.reports.view') && collect(self::ECOMMERCE[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'payables'   => $this->sees(['supplier_payments' => $purchases, 'expense_payments' => $expenses]),
             'taxes'      => $this->access->can('taxes.view') && $this->sees(['sales' => $sales, 'purchases' => $purchases, 'expenses' => $expenses]),
             // A statement for either side: a customer's, or a supplier's.
