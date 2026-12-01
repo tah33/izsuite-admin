@@ -22,12 +22,15 @@ use App\Services\Reports\Crm\OverdueActivitiesReport;
 use App\Services\Reports\Crm\PerformanceReport;
 use App\Services\Reports\Crm\StageDurationReport;
 use App\Services\Reports\Crm\WinRateReport;
+use App\Services\Reports\Ecommerce\EcommerceAbandonedCartsReport;
 use App\Services\Reports\Ecommerce\EcommerceAverageOrderReport;
+use App\Services\Reports\Ecommerce\EcommerceCartConversionReport;
 use App\Services\Reports\Ecommerce\EcommerceDiscountsReport;
 use App\Services\Reports\Ecommerce\EcommerceFulfilmentReport;
 use App\Services\Reports\Ecommerce\EcommerceOrdersByStatusReport;
 use App\Services\Reports\Ecommerce\EcommercePaymentFailuresReport;
 use App\Services\Reports\Ecommerce\EcommercePaymentMethodsReport;
+use App\Services\Reports\Ecommerce\EcommerceReturnsRefundsReport;
 use App\Services\Reports\Ecommerce\EcommerceSalesByReport;
 use App\Services\Reports\Ecommerce\EcommerceShippingMethodsReport;
 use App\Services\Reports\Expenses\ExpensesByCategoryReport;
@@ -294,6 +297,10 @@ class ReportCatalog
         'ecommerce-fulfilment'          => ['Fulfilment Performance', 'ecommerce', EcommerceFulfilmentReport::class, ['period', 'group_by', 'location', 'storefront'], 'Shipments and pickups sent in a period - how soon each went, how long it took to arrive, and whether on time - by month, week, day, location, carrier or delivery method.', 'ecommerce_sales'],
         'ecommerce-average-order'       => ['Average Order Value', 'ecommerce', EcommerceAverageOrderReport::class, ['period', 'group_by', 'location', 'storefront'], 'What an online order comes to on average, and how many items it has - by day, week, month, storefront or location.', 'ecommerce_sales'],
         'ecommerce-discounts'           => ['Discount and Promotion Usage', 'ecommerce', EcommerceDiscountsReport::class, ['period', 'location', 'storefront'], 'The discount codes and automatic discounts the online orders of a period took - how often, and what each gave.', 'ecommerce_sales'],
+        // Phase J5a's: carts, returns and refunds.
+        'ecommerce-abandoned-carts'     => ['Abandoned Cart Report', 'ecommerce', EcommerceAbandonedCartsReport::class, ['period', 'location', 'storefront'], 'Each cart abandoned in a period - its customer, what it held, its recovery e-mail, and whether it was placed since.', 'ecommerce_sales'],
+        'ecommerce-cart-conversion'     => ['Cart Conversion Rate', 'ecommerce', EcommerceCartConversionReport::class, ['period', 'group_by', 'location', 'storefront'], 'The carts started in a period - how many reached checkout, were abandoned, placed or recovered - by month, week, day or storefront.', 'ecommerce_sales'],
+        'ecommerce-returns-refunds'     => ['Return and Refund Report', 'ecommerce', EcommerceReturnsRefundsReport::class, ['period', 'group_by', 'location', 'storefront'], 'The returns asked for and the refunds made in a period - what was asked back, credited, paid back and kept - by month, week, day, storefront, why or what was asked for.', 'ecommerce_sales'],
     ];
 
     /**

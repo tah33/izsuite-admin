@@ -20,7 +20,9 @@ use Illuminate\Support\Facades\DB;
  * the issued credit notes of those invoices and theirs - each dated as its
  * credit note - between two business days; and the orders placed between two
  * moments, and (Phase J4a) the times their payments were marked failed -
- * and (J4b) their deliveries, shipments and pickups, and discounts. Each
+ * and (J4b) their deliveries, shipments and pickups, and discounts; and
+ * (J5a) the carts abandoned and started, the returns asked for and the
+ * refunds made between two moments. Each
  * with its order's storefront, location, addresses and campaign, at the
  * user's locations, narrowed to a location or storefront; amounts come in the
  * base currency, or with what turns them into it.
@@ -168,6 +170,84 @@ class EcommerceReportRepository
                 'promotions.ecommerce_discount_id', 'promotions.name', 'promotions.code', 'promotions.kind', 'promotions.off',
                 'ecommerce_orders.id as order_id', 'ecommerce_orders.exchange_rate', 'ecommerce_orders.base_grand_total',
             ]);
+    }
+
+    /**
+     * The carts last abandoned between $from and $to (Phase J5a) - each with
+     * its customer as checkout learnt them, storefront, how many products it
+     * held, what it came to as last priced, its recovery e-mail, where it
+     * stands now and, once placed, its order.
+     */
+    public function abandonedCarts(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
+    {
+        $items = DB::table('ecommerce_cart_lines')->groupBy('ecommerce_cart_id')->selectRaw('ecommerce_cart_id, sum(quantity) as items');
+
+        return $this->cartsAt($workspace, $filters)
+            ->leftJoinSub($items, 'items', 'items.ecommerce_cart_id', '=', 'ecommerce_carts.id')
+            ->leftJoin('ecommerce_orders', 'ecommerce_orders.ecommerce_cart_id', '=', 'ecommerce_carts.id')
+            ->whereBetween('ecommerce_carts.abandoned_at', [$from, $to])
+            ->orderBy('ecommerce_carts.abandoned_at')
+            ->orderBy('ecommerce_carts.id')
+            ->get([
+                'ecommerce_carts.id', 'ecommerce_carts.abandoned_at', 'ecommerce_carts.customer_name', 'ecommerce_carts.customer_email', 'ecommerce_carts.marketing', 'ecommerce_carts.status',
+                'ecommerce_carts.currency', 'ecommerce_carts.grand_total', 'ecommerce_carts.recovery_sent_at', 'ecommerce_carts.converted_at', 'storefronts.name as storefront_name', 'items.items',
+                'ecommerce_orders.id as order_id', 'ecommerce_orders.number as order_number',
+            ]);
+    }
+
+    /** The carts started between $from and $to (Phase J5a), each where it stands now: reached checkout, abandoned, placed - after its recovery e-mail or not. */
+    public function cartsStarted(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
+    {
+        return $this->cartsAt($workspace, $filters)
+            ->whereBetween('ecommerce_carts.created_at', [$from, $to])
+            ->orderBy('ecommerce_carts.id')
+            ->get([
+                'ecommerce_carts.id', 'ecommerce_carts.created_at', 'ecommerce_carts.storefront_id', 'storefronts.name as storefront_name', 'ecommerce_carts.customer_email',
+                'ecommerce_carts.storefront_customer_id', 'ecommerce_carts.status', 'ecommerce_carts.abandoned_at', 'ecommerce_carts.recovery_sent_at', 'ecommerce_carts.converted_at',
+            ]);
+    }
+
+    /** The returns asked for between $from and $to (Phase J5a): each where it stands now, why, what the customer would like, its storefront and how many it asked back. */
+    public function returnsAsked(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
+    {
+        $items = DB::table('ecommerce_return_lines')->groupBy('ecommerce_return_id')->selectRaw('ecommerce_return_id, sum(quantity) as items');
+
+        return $this->narrowed(DB::table('ecommerce_returns'), $workspace, $filters)
+            ->join('ecommerce_orders', 'ecommerce_orders.id', '=', 'ecommerce_returns.ecommerce_order_id')
+            ->leftJoin('storefronts', 'storefronts.id', '=', 'ecommerce_orders.storefront_id')
+            ->leftJoinSub($items, 'items', 'items.ecommerce_return_id', '=', 'ecommerce_returns.id')
+            ->whereBetween('ecommerce_returns.created_at', [$from, $to])
+            ->orderBy('ecommerce_returns.id')
+            ->get([
+                'ecommerce_returns.id', 'ecommerce_returns.created_at', 'ecommerce_returns.status', 'ecommerce_returns.reason', 'ecommerce_returns.resolution',
+                'ecommerce_orders.storefront_id', 'storefronts.name as storefront_name', 'items.items',
+            ]);
+    }
+
+    /** The refunds made between $from and $to (Phase J5a): what each credited, paid back and kept, its order's rate and storefront, and its return's why and resolution, if it refunded one. */
+    public function refundsMade(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
+    {
+        return $this->narrowed(DB::table('ecommerce_refunds'), $workspace, $filters)
+            ->join('ecommerce_orders', 'ecommerce_orders.id', '=', 'ecommerce_refunds.ecommerce_order_id')
+            ->leftJoin('storefronts', 'storefronts.id', '=', 'ecommerce_orders.storefront_id')
+            ->leftJoin('ecommerce_returns', 'ecommerce_returns.id', '=', 'ecommerce_refunds.ecommerce_return_id')
+            ->whereBetween('ecommerce_refunds.created_at', [$from, $to])
+            ->orderBy('ecommerce_refunds.id')
+            ->get([
+                'ecommerce_refunds.id', 'ecommerce_refunds.created_at', 'ecommerce_refunds.total', 'ecommerce_refunds.refunded', 'ecommerce_refunds.kept', 'ecommerce_orders.exchange_rate',
+                'ecommerce_orders.storefront_id', 'storefronts.name as storefront_name', 'ecommerce_returns.reason', 'ecommerce_returns.resolution',
+            ]);
+    }
+
+    /** The business's carts, at the user's locations and the location asked for - each by its storefront's - and the storefront asked for, with its storefront (Phase J5a). */
+    private function cartsAt(Workspace $workspace, array $filters): Builder
+    {
+        return DB::table('ecommerce_carts')
+            ->join('storefronts', 'storefronts.id', '=', 'ecommerce_carts.storefront_id')
+            ->where('ecommerce_carts.workspace_id', $workspace->id)
+            ->when(isset($filters['location_ids']), fn ($query) => $query->whereIn('storefronts.location_id', $filters['location_ids']))
+            ->when($filters['location_id'] ?? null, fn ($query, $id) => $query->where('storefronts.location_id', $id))
+            ->when($filters['storefront_id'] ?? null, fn ($query, $id) => $query->where('ecommerce_carts.storefront_id', $id));
     }
 
     /** The orders with their $type documents - the order's own invoice ($own id), or those whose $own source it is - issued and dated $from to $to. */
