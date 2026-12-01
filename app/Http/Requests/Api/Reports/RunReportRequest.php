@@ -6,6 +6,8 @@ use App\Enums\TaxTreatment;
 use App\Services\Reports\Crm\ActivityReport;
 use App\Services\Reports\Crm\LeadReport;
 use App\Services\Reports\Crm\OpportunityReport;
+use App\Services\Reports\Ecommerce\EcommerceOrdersByStatusReport;
+use App\Services\Reports\Ecommerce\EcommerceSalesByReport;
 use App\Services\Reports\Expenses\ExpensesByCategoryReport;
 use App\Services\Reports\Pos\PosAverageOrderReport;
 use App\Services\Reports\Pos\PosSalesByReport;
@@ -35,7 +37,8 @@ class RunReportRequest extends FormRequest
      * the one rate a Tax Summary row opens Tax Details for, and the side a
      * Contact Statement shows: customer or supplier - and (Doc 17 Phase H)
      * for CRM's reports a sales team, an owner, a lead source, a pipeline and
-     * a stage - and (Doc 18 Phase H1) for POS's a register and a cashier.
+     * a stage - and (Doc 18 Phase H1) for POS's a register and a cashier - and
+     * (Doc 19 Phase J3) for eCommerce's a storefront.
      */
     public function rules(): array
     {
@@ -44,7 +47,11 @@ class RunReportRequest extends FormRequest
             'date_from'           => ['nullable', 'required_with:date_to', 'date_format:Y-m-d'],
             'date_to'             => ['nullable', 'required_with:date_from', 'date_format:Y-m-d', 'after_or_equal:date_from'],
             'as_of'               => ['nullable', 'date_format:Y-m-d'],
-            'group_by'            => ['nullable', Rule::in(array_keys([...SalesSummaryReport::GROUPS, ...PurchaseSummaryReport::GROUPS, ...ExpensesByCategoryReport::GROUPS, ...QuotationReport::GROUPS, ...OrderBacklogReport::GROUPS, ...DeliveryPerformanceReport::GROUPS, ...ReturnsReport::GROUPS, ...LeadReport::GROUPS, ...OpportunityReport::GROUPS, ...ActivityReport::GROUPS, ...PosSalesByReport::GROUPS, ...PosAverageOrderReport::GROUPS]))],
+            'group_by'            => ['nullable', Rule::in(array_keys([
+                ...SalesSummaryReport::GROUPS, ...PurchaseSummaryReport::GROUPS, ...ExpensesByCategoryReport::GROUPS, ...QuotationReport::GROUPS, ...OrderBacklogReport::GROUPS,
+                ...DeliveryPerformanceReport::GROUPS, ...ReturnsReport::GROUPS, ...LeadReport::GROUPS, ...OpportunityReport::GROUPS, ...ActivityReport::GROUPS,
+                ...PosSalesByReport::GROUPS, ...PosAverageOrderReport::GROUPS, ...EcommerceSalesByReport::GROUPS, ...EcommerceOrdersByStatusReport::GROUPS,
+            ]))],
             'location_id'         => ['nullable', 'integer'],
             'contact_id'          => ['nullable', 'integer'],
             'currency'            => ['nullable', 'string', 'size:3'],
@@ -63,6 +70,7 @@ class RunReportRequest extends FormRequest
             'stage_id'            => ['nullable', 'integer'],
             'register_id'         => ['nullable', 'integer'],
             'cashier_id'          => ['nullable', 'integer'],
+            'storefront_id'       => ['nullable', 'integer'],
         ];
     }
 

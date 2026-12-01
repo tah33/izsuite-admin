@@ -15,6 +15,7 @@ use App\Repositories\User\ItemRepository;
 use App\Repositories\User\PaymentAccountRepository;
 use App\Repositories\User\PosRegisterRepository;
 use App\Repositories\User\PosReportRepository;
+use App\Repositories\User\StorefrontRepository;
 use App\Services\Documents\DocumentFormat;
 use App\Services\Documents\DocumentTemplates;
 use App\Services\Documents\GotenbergClient;
@@ -54,6 +55,7 @@ class ReportService
         protected WorkspaceAccess $access,
         protected PosRegisterRepository $posRegisterRepository,
         protected PosReportRepository $posReportRepository,
+        protected StorefrontRepository $storefrontRepository,
     ) {}
 
     public function catalog(Workspace $workspace): array
@@ -70,7 +72,7 @@ class ReportService
     /** The report as CSV: its columns, its rows, then its totals - plain numbers, for a spreadsheet. */
     public function csv(Workspace $workspace, string $key, array $input): StreamedResponse
     {
-        [$key, $table] = $this->built($workspace, $key, $input);
+        [$key, $table] = $this->built($workspace, $key, $input, true);
 
         $this->logged($workspace, $table, 'CSV');
 
@@ -83,7 +85,7 @@ class ReportService
     /** @return array{0: string, 1: string} the report as an Excel workbook - CSV's columns and rows, in typed cells - and its file name */
     public function xlsx(Workspace $workspace, string $key, array $input): array
     {
-        [$key, $table] = $this->built($workspace, $key, $input);
+        [$key, $table] = $this->built($workspace, $key, $input, true);
 
         $this->logged($workspace, $table, 'Excel');
 
@@ -116,10 +118,16 @@ class ReportService
         return ["{$key}-{$this->reportPeriod->today($workspace)}.pdf", $this->gotenbergClient->pdf($html, count($table->columns) > 8 ? "{$paper}_landscape" : $paper, $footer)];
     }
 
-    /** @return array{0: string, 1: ReportTable} the report's own key - a key it had before gives the one it has now - and the report */
-    private function built(Workspace $workspace, string $key, array $input): array
+    /**
+     * @return array{0: string, 1: ReportTable} the report's own key - a key it had before gives the one it has now - and
+     *                                         the report; $exported as CSV or Excel, eCommerce's only for whoever may
+     *                                         export its data (Doc 19 Phase J3)
+     */
+    private function built(Workspace $workspace, string $key, array $input, bool $exported = false): array
     {
         $entry = $this->reportCatalog->find($workspace, $key);
+
+        abort_if($exported && ! $this->reportCatalog->exportable($entry['key']), 403, WorkspaceAccess::REFUSED);
 
         // Its own name and key, for one that is another grouped one way (Doc 16 Phase H2a) or one of a class's several (Doc 17 Phase H1).
         return [$entry['key'], app($entry['class'])->build($workspace, [...$this->filters($workspace, $entry['key'], $input), 'report_name' => $entry['name'], 'report_key' => $entry['key']])];
@@ -140,7 +148,8 @@ class ReportService
      * the business's own. CRM's reports (Doc 17 Phase H) also take a sales
      * team, an owner, a lead source, a pipeline and a stage - ids of another
      * business find nothing - and count what the signed-in user sees; POS's
-     * (Doc 18 Phase H1) a register and a cashier, at the user's locations.
+     * (Doc 18 Phase H1) a register and a cashier, at the user's locations;
+     * eCommerce's (Doc 19 Phase J3) a storefront at the user's locations.
      */
     private function filters(Workspace $workspace, string $key, array $input): array
     {
@@ -169,6 +178,7 @@ class ReportService
             'stage_id'            => $input['stage_id'] ?? null,
             'register_id'         => $input['register_id'] ?? null,
             'cashier_id'          => $input['cashier_id'] ?? null,
+            'storefront_id'       => $input['storefront_id'] ?? null,
             'user'                => $this->access->user(),
             'week_start'          => $workspace->weekStartDay(),
             'date_format'         => $workspace->date_format,
@@ -181,7 +191,7 @@ class ReportService
 
         $max = self::MAX_PERIODS[$filters['group_by']] ?? null;
 
-        if (in_array($key, ['sales-summary', 'purchase-summary', 'pos-sales-summary', 'pos-sales-by-day', 'pos-average-order'], true) && $max && count($this->reportPeriod->buckets($from, $to, $filters['group_by'])) >= $max) {
+        if (in_array($key, ['sales-summary', 'purchase-summary', 'pos-sales-summary', 'pos-sales-by-day', 'pos-average-order', 'ecommerce-sales-summary'], true) && $max && count($this->reportPeriod->buckets($from, $to, $filters['group_by'])) >= $max) {
             throw ValidationException::withMessages(['group_by' => 'That range is too long to show '.($filters['group_by'] === 'day' ? 'day by day' : 'week by week').'. Group it by month instead.']);
         }
 
@@ -223,6 +233,12 @@ class ReportService
         if ($filters['cashier_id']) {
             $filters['cashier'] = $this->posReportRepository->cashiers($workspace, $filters['location_ids'])->firstWhere('id', (int) $filters['cashier_id'])
                 ?? throw ValidationException::withMessages(['cashier_id' => 'Choose one of your cashiers.']);
+        }
+
+        // eCommerce's (Doc 19 Phase J3): a storefront at the user's locations.
+        if ($filters['storefront_id']) {
+            $filters['storefront'] = $this->storefrontRepository->findFor($workspace, (int) $filters['storefront_id'], $filters['location_ids'])
+                ?? throw ValidationException::withMessages(['storefront_id' => 'Choose one of your storefronts.']);
         }
 
         if ($filters['payment_account_id'] || $key === 'account-transactions') {

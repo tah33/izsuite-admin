@@ -177,6 +177,8 @@ final class Permissions
         'ecommerce.discounts' => ['Discounts', 'ecommerce', ['manage' => 'Manage Discounts']],
         // Phase I4a: the Reviews page - publishing, rejecting and archiving customers' product reviews.
         'ecommerce.reviews' => ['Reviews', 'ecommerce', ['moderate' => 'Moderate Reviews']],
+        // Phase J3: eCommerce's reports on the Reports page, each with the view of what it counts besides - and their data taken away as CSV or Excel.
+        'ecommerce.reports' => ['eCommerce Reports', 'ecommerce', ['view' => 'View eCommerce Reports', 'export' => 'Export eCommerce Data']],
         'ecommerce.settings' => ['eCommerce Settings', 'ecommerce', self::APP_SETTINGS],
     ];
 
@@ -293,6 +295,9 @@ final class Permissions
         'ecommerce.discounts.manage' => ['ecommerce.store.view'],
         // Phase I4a: the Reviews page sits in eCommerce too.
         'ecommerce.reviews.moderate' => ['ecommerce.store.view'],
+        // Phase J3: eCommerce's reports are on the Reports page - and their data leaves with Reports' Export too.
+        'ecommerce.reports.view'     => ['reports.view', 'ecommerce.store.view'],
+        'ecommerce.reports.export'   => ['reports.export'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],

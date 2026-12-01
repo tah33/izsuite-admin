@@ -153,6 +153,8 @@ final class RoutePermissions
             'api.reports.excel'    => 'reports.export',
             // Doc 18 Phase H1: what POS's reports can be narrowed to.
             'api.reports.pos-choices' => 'pos.reports.view',
+            // Doc 19 Phase J3.
+            'api.reports.ecommerce-choices' => 'ecommerce.reports.view',
 
             // Settings (Doc 11): what forms pick from is open to every member.
             'api.business-settings.show'                       => self::MEMBER,

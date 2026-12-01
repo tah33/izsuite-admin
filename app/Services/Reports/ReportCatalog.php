@@ -22,6 +22,8 @@ use App\Services\Reports\Crm\OverdueActivitiesReport;
 use App\Services\Reports\Crm\PerformanceReport;
 use App\Services\Reports\Crm\StageDurationReport;
 use App\Services\Reports\Crm\WinRateReport;
+use App\Services\Reports\Ecommerce\EcommerceOrdersByStatusReport;
+use App\Services\Reports\Ecommerce\EcommerceSalesByReport;
 use App\Services\Reports\Expenses\ExpensesByCategoryReport;
 use App\Services\Reports\Expenses\ExpenseSummaryReport;
 use App\Services\Reports\Pos\PosAverageOrderReport;
@@ -77,11 +79,15 @@ use App\Services\User\Apps\WorkspaceApps;
  * while it is on (Doc 16 section 16.26); CRM's while it is on (Doc 17 section
  * 17.29) - its leads', opportunities' and activities' (Phases H1 to H3) -
  * the lead reports while the business uses leads; POS's while the business
- * has its records (Doc 18 section 18.36). Each only for a
+ * has its records (Doc 18 section 18.36); eCommerce's while the business has
+ * its records (Doc 19 section 19.41). Each only for a
  * role that may see what it shows, values included (PARTS) - the tax reports
  * with Tax Information too, the account's with its balances, CRM's with View
  * CRM Reports and the view of what each counts (CRM), POS's with View POS
- * Reports and the view of what each counts (POS); another is not found.
+ * Reports and the view of what each counts (POS), eCommerce's with View
+ * eCommerce Reports and the view of what each counts (ECOMMERCE) - and
+ * eCommerce's exported only with Export eCommerce Data (exportable()); another
+ * is not found.
  */
 class ReportCatalog
 {
@@ -94,6 +100,7 @@ class ReportCatalog
         'accounts'  => 'Payment Accounts',
         'crm'       => 'CRM',
         'pos'       => 'Point of Sale',
+        'ecommerce' => 'eCommerce',
     ];
 
     /** Keys a report was known by before, and the report each is now. */
@@ -108,10 +115,16 @@ class ReportCatalog
         // Doc 18 Phase H1: POS Sales Summary, each grouped one way.
         'pos-sales-by-location' => 'location', 'pos-sales-by-register' => 'register', 'pos-sales-by-cashier' => 'cashier', 'pos-sales-by-salesperson' => 'salesperson',
         'pos-sales-by-item' => 'item', 'pos-sales-by-category' => 'category', 'pos-sales-by-brand' => 'brand', 'pos-sales-by-hour' => 'hour', 'pos-sales-by-day' => 'day',
+        // Doc 19 Phase J3: eCommerce Sales Summary, each grouped one way - Sales by Source or Campaign by either of two (DEFAULT_GROUPS).
+        'ecommerce-sales-by-storefront' => 'storefront', 'ecommerce-sales-by-product' => 'product', 'ecommerce-sales-by-category' => 'category',
+        'ecommerce-sales-by-brand' => 'brand', 'ecommerce-sales-by-country' => 'country', 'ecommerce-sales-by-customer' => 'customer',
     ];
 
     /** How a report with a Group By groups its rows unless told - by month for any not named. */
-    public const DEFAULT_GROUPS = ['expenses-by-category' => 'category', 'pipeline-value' => 'stage', 'pos-sales-summary' => 'day', 'pos-average-order' => 'day'];
+    public const DEFAULT_GROUPS = [
+        'expenses-by-category' => 'category', 'pipeline-value' => 'stage', 'pos-sales-summary' => 'day', 'pos-average-order' => 'day',
+        'ecommerce-sales-summary' => 'day', 'ecommerce-orders-by-status' => 'order_status', 'ecommerce-sales-by-source' => 'source',
+    ];
 
     /**
      * What CRM's reports need (Doc 17 section 17.29): CRM on, View CRM
@@ -133,6 +146,15 @@ class ReportCatalog
         'pos_costs'   => ['pos.orders.view', 'items.costs'],
         'pos_sessions' => ['pos.sessions.view'],
         'pos_cash'    => ['pos.cash.view'],
+    ];
+
+    /**
+     * What eCommerce's reports need (Doc 19 section 19.41): View eCommerce
+     * Reports, and the view of what each counts - its orders, for its sales
+     * (Phase J3).
+     */
+    private const ECOMMERCE = [
+        'ecommerce_sales' => ['ecommerce.orders.view'],
     ];
 
     /**
@@ -247,6 +269,16 @@ class ReportCatalog
         'pos-sessions'             => ['Session Summary', 'pos', PosSessionsReport::class, ['period', 'location', 'register', 'cashier'], 'The sessions opened in a period - what each took, the cash it should have held, what was counted, and the difference.', 'pos_sessions'],
         'pos-cash-movements'       => ['Cash Movement Report', 'pos', PosCashMovementsReport::class, ['period', 'location', 'register', 'cashier'], 'Cash put into and taken out of the drawers in a period - each kind, where it went, why, and who approved it.', 'pos_cash'],
         'pos-cash-variances'       => ['Cash Variance Report', 'pos', PosCashVariancesReport::class, ['period', 'location', 'register', 'cashier'], 'Sessions closed over or short in a period, why, and who approved the difference.', 'pos_sessions'],
+        // eCommerce's (Doc 19 Phase J3): its orders' issued invoices less their credit notes, at the user's locations - and its orders by where they stand.
+        'ecommerce-sales-summary'       => ['eCommerce Sales Summary', 'ecommerce', EcommerceSalesByReport::class, ['period', 'group_by', 'location', 'storefront'], "Online orders' invoices less their refunds for a period - by day, week, month, storefront, location, country, customer, source, campaign, product, category or brand.", 'ecommerce_sales'],
+        'ecommerce-orders-by-status'    => ['Orders by Status', 'ecommerce', EcommerceOrdersByStatusReport::class, ['period', 'group_by', 'location', 'storefront'], 'The online orders placed in a period by where each stands now - its order, payment or delivery status.', 'ecommerce_sales'],
+        'ecommerce-sales-by-storefront' => ['Sales by Storefront', 'ecommerce', EcommerceSalesByReport::class, ['period', 'location'], 'Online sales less refunds for a period, before tax, by storefront.', 'ecommerce_sales'],
+        'ecommerce-sales-by-product'    => ['Sales by Product', 'ecommerce', EcommerceSalesByReport::class, ['period', 'location', 'storefront'], 'The products sold online for a period, less those refunded - quantities and sales before tax.', 'ecommerce_sales'],
+        'ecommerce-sales-by-category'   => ['Sales by Category', 'ecommerce', EcommerceSalesByReport::class, ['period', 'location', 'storefront'], "Online sales of products less refunds for a period, before tax, by each item's category now.", 'ecommerce_sales'],
+        'ecommerce-sales-by-brand'      => ['Sales by Brand', 'ecommerce', EcommerceSalesByReport::class, ['period', 'location', 'storefront'], "Online sales of products less refunds for a period, before tax, by each item's brand now.", 'ecommerce_sales'],
+        'ecommerce-sales-by-country'    => ['Sales by Country or Region', 'ecommerce', EcommerceSalesByReport::class, ['period', 'location', 'storefront'], 'Online sales less refunds for a period, before tax, by the country each order went to.', 'ecommerce_sales'],
+        'ecommerce-sales-by-customer'   => ['Sales by Customer', 'ecommerce', EcommerceSalesByReport::class, ['period', 'location', 'storefront'], 'Online sales less refunds for a period, before tax, by customer - biggest first.', 'ecommerce_sales'],
+        'ecommerce-sales-by-source'     => ['Sales by Source or Campaign', 'ecommerce', EcommerceSalesByReport::class, ['period', 'group_by', 'location', 'storefront'], "Online sales less refunds for a period, before tax, by the source or campaign each order's visit came from.", 'ecommerce_sales'],
     ];
 
     /**
@@ -301,6 +333,8 @@ class ReportCatalog
             ...array_fill_keys(array_keys(self::POS), $apps->hasHistory('pos')),
             // Taxes Collected while taxes are on, or sales kept tax (Phase H2).
             'pos_taxes'         => $apps->hasHistory('pos') && ($workspace->usesTaxes() || $this->salesReportRepository->hasTaxHistory($workspace)),
+            // eCommerce's (Doc 19 section 19.41): while the business has its records.
+            ...array_fill_keys(array_keys(self::ECOMMERCE), $apps->hasHistory('ecommerce')),
         ];
         $entries = [];
 
@@ -330,9 +364,16 @@ class ReportCatalog
         $names = [];
 
         foreach (self::REPORTS as [$name, , , , , $needs]) {
-            // The full Sales app's own count as Sales', marked as the full edition's (Doc 16 Phase H2a); CRM's as CRM's (Doc 17 Phase H1), POS's as POS's (Doc 18 Phase H1).
+            // The full Sales app's own count as Sales', marked as the full edition's (Doc 16 Phase H2a); CRM's as CRM's (Doc 17 Phase H1), POS's as POS's (Doc 18 Phase H1),
+            // eCommerce's as eCommerce's (Doc 19 Phase J3).
             $edition = array_key_exists($needs ?? '', self::FULL_SALES) ? 'full' : null;
-            $needs   = $edition ? 'sales' : (array_key_exists($needs ?? '', self::CRM) ? 'crm' : (array_key_exists($needs ?? '', self::POS) ? 'pos' : $needs));
+            $needs   = match (true) {
+                $edition !== null                             => 'sales',
+                array_key_exists($needs ?? '', self::CRM)       => 'crm',
+                array_key_exists($needs ?? '', self::POS)       => 'pos',
+                array_key_exists($needs ?? '', self::ECOMMERCE) => 'ecommerce',
+                default                                       => $needs,
+            };
 
             if ($needs === $family || in_array($needs, $shared, true)) {
                 $names[] = ['name' => $name, 'shared' => $needs !== $family, 'edition' => $edition];
@@ -351,6 +392,16 @@ class ReportCatalog
         abort_unless($entry && ! $entry['link'], 404, 'There is no such report, or its app is not on.');
 
         return [...$entry, 'class' => self::REPORTS[$key][2]];
+    }
+
+    /**
+     * Whether the signed-in user may take report $key's data away as CSV or
+     * Excel, besides Reports' Export: eCommerce's only with Export eCommerce
+     * Data (Doc 19 section 19.42 - Phase J3). Its PDF is printing it.
+     */
+    public function exportable(string $key): bool
+    {
+        return (self::REPORTS[self::ALIASES[$key] ?? $key][1] ?? null) !== 'ecommerce' || $this->access->can('ecommerce.reports.export');
     }
 
     /**
@@ -376,6 +427,7 @@ class ReportCatalog
             'sales_deliveries', 'sales_returns' => $this->access->can(self::FULL_SALES[$needs]),
             'crm_leads', 'crm_opportunities', 'crm_activities' => $this->access->can('crm.reports.view') && $this->access->can(self::CRM[$needs]),
             'pos_sales', 'pos_returns', 'pos_taxes', 'pos_costs', 'pos_sessions', 'pos_cash' => $this->access->can('pos.reports.view') && collect(self::POS[$needs])->every(fn (string $permission) => $this->access->can($permission)),
+            'ecommerce_sales' => $this->access->can('ecommerce.reports.view') && collect(self::ECOMMERCE[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'payables'   => $this->sees(['supplier_payments' => $purchases, 'expense_payments' => $expenses]),
             'taxes'      => $this->access->can('taxes.view') && $this->sees(['sales' => $sales, 'purchases' => $purchases, 'expenses' => $expenses]),
             // A statement for either side: a customer's, or a supplier's.

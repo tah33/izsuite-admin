@@ -7,6 +7,7 @@ use App\Repositories\User\ExpenseReportRepository;
 use App\Repositories\User\PosReportRepository;
 use App\Repositories\User\PurchaseReportRepository;
 use App\Repositories\User\SalesReportRepository;
+use App\Services\Reports\Concerns\GroupsByPeriod;
 use App\Services\Reports\Report;
 use App\Services\Reports\ReportPeriod;
 use App\Services\Reports\SalesFigures;
@@ -23,11 +24,11 @@ use Carbon\CarbonImmutable;
  */
 abstract class PosReport extends Report
 {
+    // Its rows by period, every one of the range, or biggest first; and each one's average order.
+    use GroupsByPeriod;
+
     /** The note every POS report about sales ends with. */
     protected const ONCE = 'Completed POS sales count once - held, pending and cancelled orders never - each in the base currency at its own rate, and their returns take off what they credit.';
-
-    /** The groupings by period: every one of the range shows, a quiet one too. */
-    protected const PERIODS = ['day', 'week', 'month'];
 
     public function __construct(
         SalesReportRepository $sales,
@@ -92,38 +93,6 @@ abstract class PosReport extends Report
             'cashier'     => ['cashier:'.($record->cashier_id ?? 0), $this->person($record->cashier_first_name, $record->cashier_last_name), 0],
             'salesperson' => ['salesperson:'.($record->salesperson_id ?? 0), $record->salesperson_id ? $this->person($record->salesperson_first_name, $record->salesperson_last_name) : 'No salesperson', 0],
         };
-    }
-
-    /** Grouped by period, a row for each of the range - $blank with its label and where it sorts; none otherwise. */
-    protected function periodRows(array $filters, string $by, array $blank): array
-    {
-        if (! in_array($by, self::PERIODS, true)) {
-            return [];
-        }
-
-        $rows = [];
-
-        foreach ($this->period->buckets($filters['from'], $filters['to'], $by, $filters['week_start'] ?? null) as $key) {
-            $rows[$key] = ['group' => $this->period->label($key, $by, $filters['date_format'] ?? null), 'order' => $key, ...$blank];
-        }
-
-        return $rows;
-    }
-
-    /** Periods and hours in their order; any other group by $by - biggest first - then by name. */
-    protected function sorted(array $rows, string $by, string $biggest): array
-    {
-        uasort($rows, fn (array $a, array $b) => in_array($by, [...self::PERIODS, 'hour'], true)
-            ? $a['order'] <=> $b['order']
-            : (bccomp((string) $b[$biggest], (string) $a[$biggest], 2) ?: strcmp($a['group'], $b['group'])));
-
-        return array_values(array_map(fn (array $row) => array_diff_key($row, ['order' => true]), $rows));
-    }
-
-    /** $total over $count, to the cent - none of no orders. */
-    protected function averaged(string $total, int|string $count): ?string
-    {
-        return bccomp((string) $count, '0', 3) > 0 ? Decimal::round(bcdiv($total, (string) $count, 4)) : null;
     }
 
     /** @return array{0: CarbonImmutable, 1: CarbonImmutable} the first and last moments of the period's business days, in UTC (Phase H2) */
