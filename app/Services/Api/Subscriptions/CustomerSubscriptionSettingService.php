@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Services\Api\Subscriptions;
+
+use App\Models\User\CustomerSubscriptionSetting;
+use App\Models\User\Workspace;
+use App\Repositories\User\CustomerSubscriptionSettingRepository;
+use App\Services\Shared\ActivityLogService;
+use App\Support\SettingChanges;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
+
+/**
+ * Settings → Customer Subscriptions (Doc 20 section 20.33 - Phase A1): the
+ * prefix of the subscriptions' numbers (in capitals), and what a new plan
+ * starts with - its billing interval and timing. Settings never saved read as
+ * their defaults. Each save is logged with what it changed.
+ */
+class CustomerSubscriptionSettingService
+{
+    /** What the settings form saves. */
+    private const SAVED = ['subscription_prefix', 'default_interval_count', 'default_interval_unit', 'default_timing'];
+
+    public function __construct(
+        protected CustomerSubscriptionSettingRepository $settings,
+    ) {}
+
+    public function show(Workspace $workspace): CustomerSubscriptionSetting
+    {
+        return $this->settings->forWorkspace($workspace);
+    }
+
+    /** $data is validated (see SaveCustomerSubscriptionSettingsRequest). */
+    public function save(Workspace $workspace, array $data): CustomerSubscriptionSetting
+    {
+        $fields                        = Arr::only($data, self::SAVED);
+        $fields['subscription_prefix'] = Str::upper(trim($fields['subscription_prefix']));
+
+        $settings = $this->settings->save($workspace, $fields);
+
+        ActivityLogService::record('updated', 'Updated the Customer Subscriptions settings', $workspace, ['source' => 'api', 'changes' => SettingChanges::of($settings)]);
+
+        return $settings;
+    }
+}

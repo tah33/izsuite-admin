@@ -6,6 +6,7 @@ use App\Services\Shared\EditConflicts;
 use App\Models\User\Item;
 use App\Models\User\Workspace;
 use App\Repositories\Shared\RecordAuthorRepository;
+use App\Repositories\User\CustomerPlanRepository;
 use App\Repositories\User\EcommerceOrderRepository;
 use App\Repositories\User\ItemRepository;
 use App\Repositories\User\PurchaseRepository;
@@ -28,6 +29,7 @@ class ItemService
         protected WorkspaceSequence $workspaceSequence,
         protected RecordAuthorRepository $recordAuthorRepository,
         protected EcommerceOrderRepository $ecommerceOrderRepository,
+        protected CustomerPlanRepository $customerPlanRepository,
     ) {}
 
     /** The brand is searched and filtered only while the business uses brands (Doc 04 section 7). */
@@ -184,6 +186,13 @@ class ItemService
         if ($this->ecommerceOrderRepository->usesItem($item)) {
             throw new HttpResponseException(response()->json([
                 'message' => 'This item is on online orders, so it cannot be deleted. Deactivate it instead.',
+            ], 409));
+        }
+
+        // Doc 20 Phase A1: a subscription plan keeps what it bills.
+        if ($this->customerPlanRepository->usesItem($item)) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'This item is on subscription plans, so it cannot be deleted. Deactivate it instead.',
             ], 409));
         }
 

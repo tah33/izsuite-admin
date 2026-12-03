@@ -103,6 +103,8 @@ use App\Http\Controllers\Api\StorefrontThemeController;
 use App\Http\Controllers\Api\CatalogPictureController;
 use App\Http\Controllers\Api\EcommerceCatalogController;
 use App\Http\Controllers\Api\EcommerceSettingController;
+use App\Http\Controllers\Api\CustomerPlanController;
+use App\Http\Controllers\Api\CustomerSubscriptionSettingController;
 use App\Http\Controllers\Api\EcommerceCustomerEmailController;
 use App\Http\Controllers\Api\EcommerceOverviewController;
 use App\Http\Controllers\Api\StoreAccountNotificationController;
@@ -493,6 +495,13 @@ Route::prefix('v1')->group(function () {
             Route::post('/payment-methods', [EcommercePaymentMethodController::class, 'store'])->middleware('idempotent')->name('api.business-settings.ecommerce.payment-methods.store');
             Route::put('/payment-methods/{id}', [EcommercePaymentMethodController::class, 'update'])->whereNumber('id')->name('api.business-settings.ecommerce.payment-methods.update');
             Route::delete('/payment-methods/{id}', [EcommercePaymentMethodController::class, 'destroy'])->whereNumber('id')->name('api.business-settings.ecommerce.payment-methods.destroy');
+        });
+
+        // Settings → Customer Subscriptions (Doc 20 Phase A1): the subscriptions'
+        // numbering and what a new plan starts with - there while Subscriptions is on.
+        Route::middleware('app:subscriptions')->prefix('subscriptions')->group(function () {
+            Route::get('/', [CustomerSubscriptionSettingController::class, 'show'])->name('api.business-settings.subscriptions.show');
+            Route::put('/', [CustomerSubscriptionSettingController::class, 'update'])->name('api.business-settings.subscriptions.update');
         });
 
         // Settings > CRM (Doc 17 Phase A1): the mode, and the lead sources,
@@ -1539,6 +1548,22 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:crm', 'access'])->prefix('crm/emails')->group(function () {
         Route::get('/draft/{kind}/{id}', [CrmEmailController::class, 'draft'])->where('kind', 'lead|opportunity|contact')->whereNumber('id')->name('api.crm.emails.draft');
         Route::post('/', [CrmEmailController::class, 'store'])->middleware(['throttle:30,1', 'idempotent'])->name('api.crm.emails.store');
+    });
+
+    /* --------------------------------------------------------
+     | Customer Subscriptions (Doc 20): its plans (Phase A1) - the Plans
+     | page, what a new plan starts with, one plan and one of its versions,
+     | and a plan made, changed, moved between its statuses or deleted.
+     | -------------------------------------------------------- */
+    Route::middleware(['auth:sanctum', 'workspace:required', 'app:subscriptions', 'access'])->prefix('subscriptions/plans')->group(function () {
+        Route::get('/', [CustomerPlanController::class, 'index'])->name('api.subscriptions.plans.index');
+        Route::get('/defaults', [CustomerPlanController::class, 'defaults'])->name('api.subscriptions.plans.defaults');
+        Route::post('/', [CustomerPlanController::class, 'store'])->middleware('idempotent')->name('api.subscriptions.plans.store');
+        Route::get('/{id}', [CustomerPlanController::class, 'show'])->whereNumber('id')->name('api.subscriptions.plans.show');
+        Route::put('/{id}', [CustomerPlanController::class, 'update'])->whereNumber('id')->name('api.subscriptions.plans.update');
+        Route::post('/{id}/status', [CustomerPlanController::class, 'status'])->whereNumber('id')->name('api.subscriptions.plans.status');
+        Route::delete('/{id}', [CustomerPlanController::class, 'destroy'])->whereNumber('id')->name('api.subscriptions.plans.destroy');
+        Route::get('/{id}/versions/{version}', [CustomerPlanController::class, 'version'])->whereNumber(['id', 'version'])->name('api.subscriptions.plans.versions.show');
     });
 
     /* ----------------------------------------------------------

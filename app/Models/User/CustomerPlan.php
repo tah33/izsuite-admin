@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Models\User;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * A subscription plan a business sells to its customers (Doc 20 sections
+ * 20.5 to 20.8 - Phase A1): a code unique in the business, a name and public
+ * description, a currency, a billing interval - so many days, weeks, months
+ * or years (20.6) - billed in advance or in arrears, payment terms, notes and
+ * terms, and its lines (CustomerPlanLine): items at a fixed price each
+ * period, or at a price per unit of the subscription's quantity. Its billing
+ * model follows from its lines: Fixed Price, Per-Unit Quantity, or Hybrid
+ * when they mix (20.7). Its amount is what one period comes to, its lines at
+ * their starting quantities, before tax.
+ *
+ * Draft, Active, Inactive or Archived: only an Active plan takes new
+ * subscriptions, and making one Inactive or archiving it cancels none. Once a
+ * plan has been active (activated_at) its changes are versioned
+ * (CustomerPlanVersion), its currency stays, and it is never deleted.
+ *
+ * Apart from izSuite's own package plans (App\Models\Billing\Plan): a
+ * business's customers never see those (20.2).
+ */
+class CustomerPlan extends Model
+{
+    public const DRAFT = 'draft';
+
+    public const ACTIVE = 'active';
+
+    public const INACTIVE = 'inactive';
+
+    public const ARCHIVED = 'archived';
+
+    public const STATUSES = [self::DRAFT, self::ACTIVE, self::INACTIVE, self::ARCHIVED];
+
+    public const UNIT_DAY = 'day';
+
+    public const UNIT_WEEK = 'week';
+
+    public const UNIT_MONTH = 'month';
+
+    public const UNIT_YEAR = 'year';
+
+    /** Each unit with the most of it an interval may be. */
+    public const UNITS = [self::UNIT_DAY => 366, self::UNIT_WEEK => 104, self::UNIT_MONTH => 60, self::UNIT_YEAR => 10];
+
+    public const IN_ADVANCE = 'advance';
+
+    public const IN_ARREARS = 'arrears';
+
+    public const TIMINGS = [self::IN_ADVANCE, self::IN_ARREARS];
+
+    public const FIXED = 'fixed';
+
+    public const PER_UNIT = 'per_unit';
+
+    public const HYBRID = 'hybrid';
+
+    /** A plan's billing models; its lines' are all but Hybrid. */
+    public const MODELS = [self::FIXED, self::PER_UNIT, self::HYBRID];
+
+    protected $fillable = [
+        'code',
+        'name',
+        'description',
+        'status',
+        'billing_model',
+        'currency',
+        'interval_count',
+        'interval_unit',
+        'timing',
+        'payment_terms',
+        'notes',
+        'amount',
+        'version',
+        'activated_at',
+        'created_by',
+        'updated_by',
+    ];
+
+    protected $attributes = [
+        'status'         => self::DRAFT,
+        'billing_model'  => self::FIXED,
+        'interval_count' => 1,
+        'interval_unit'  => self::UNIT_MONTH,
+        'timing'         => self::IN_ADVANCE,
+        'amount'         => '0.00',
+        'version'        => 1,
+    ];
+
+    protected $casts = [
+        'interval_count' => 'integer',
+        'payment_terms'  => 'integer',
+        'amount'         => 'decimal:2',
+        'version'        => 'integer',
+        'activated_at'   => 'datetime',
+    ];
+
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
+    }
+
+    public function lines(): HasMany
+    {
+        return $this->hasMany(CustomerPlanLine::class)->orderBy('position')->orderBy('id');
+    }
+
+    /** Newest first. */
+    public function versions(): HasMany
+    {
+        return $this->hasMany(CustomerPlanVersion::class)->orderByDesc('version');
+    }
+
+    /** Whether it has ever been active: then it is versioned, keeps its currency, and is archived rather than deleted. */
+    public function hasBeenActive(): bool
+    {
+        return $this->activated_at !== null;
+    }
+
+    /** Fixed Price or Per-Unit Quantity when its lines are all one, Hybrid when they mix (20.7). */
+    public static function modelOf(array $lineModels): string
+    {
+        $models = array_values(array_unique($lineModels));
+
+        return count($models) === 1 ? $models[0] : self::HYBRID;
+    }
+
+    /** "Monthly", "Quarterly", "Every 2 weeks" (20.6). */
+    public static function intervalLabel(int $count, string $unit): string
+    {
+        return match ("{$count} {$unit}") {
+            '1 day'   => 'Daily',
+            '1 week'  => 'Weekly',
+            '1 month' => 'Monthly',
+            '3 month' => 'Quarterly',
+            '6 month' => 'Every six months',
+            '1 year'  => 'Yearly',
+            default   => "Every {$count} {$unit}s",
+        };
+    }
+}

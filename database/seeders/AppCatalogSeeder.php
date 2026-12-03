@@ -36,7 +36,7 @@ class AppCatalogSeeder extends Seeder
             'crm'              => ['CRM', 'contact', null, 'available', true, 'Leads, deals and the pipeline that turns them into customers.'],
             'pos'              => ['Point of Sale', 'scan-barcode', null, 'available', true, 'Sell over the counter, with receipts and cash sessions.'],
             'ecommerce'        => ['eCommerce', 'shopping-cart', null, 'available', false, 'An online store that shares your items and stock.'],
-            'subscriptions'    => ['Subscriptions', 'repeat', null, 'coming_soon', false, 'Recurring plans and automatic invoicing.'],
+            'subscriptions'    => ['Subscriptions', 'repeat', null, 'available', false, 'Recurring plans and automatic invoicing.'],
             'marketing'        => ['Marketing', 'megaphone', null, 'coming_soon', false, 'Campaigns and audiences built from your contacts.'],
             'loyalty'          => ['Loyalty', 'gift', null, 'coming_soon', false, 'Points and rewards for returning customers.'],
             'business-profile' => ['Digital Business Profile', 'id-card', null, 'coming_soon', true, 'A public page for your business.'],
@@ -128,6 +128,16 @@ class AppCatalogSeeder extends Seeder
                 'Online sales on the Dashboard and in the reports',
             ],
         ],
+        'subscriptions' => [
+            'Recurring plans for what you sell again and again - memberships, services, software, boxes - and the subscriptions your customers take, invoiced through your Sales invoices on schedule, on the same customers, items, taxes and payment accounts as the rest of izSuite. Each issued invoice counts once, in Sales and the reports.',
+            [
+                'Plans with a code, billed daily to yearly or every so many days, weeks, months or years',
+                'Billed in advance or in arrears, at a fixed price or per unit',
+                'Plans kept as drafts, active, inactive or archived',
+                'Every change to a plan kept as a version',
+                'Subscriptions numbered your way',
+            ],
+        ],
         'sales_lite' => [
             'Everything a small business needs to quote, invoice and get paid: documents numbered your way, in your template and currency, shared as PDFs, by e-mail or by secure link.',
             [
@@ -165,6 +175,7 @@ class AppCatalogSeeder extends Seeder
         'inventory'     => ['purchases' => 'lite'],
         'pos'           => ['sales' => 'lite'],
         'ecommerce'     => ['sales' => 'lite'],
+        'subscriptions' => ['sales' => 'lite'],
         'warehouses'    => ['inventory' => 'lite'],
         'barcode'       => ['inventory' => 'lite'],
         'manufacturing' => ['inventory' => 'lite'],
@@ -242,6 +253,8 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'ecommerce', 'Discounts', 'tag', '/ecommerce/discounts', 'lite', null],
         // Phase I4a: its product reviews, last as 19.3 lists them.
         ['apps', 'ecommerce', 'Reviews', 'star', '/ecommerce/reviews', 'lite', null],
+        // Customer Subscriptions (Doc 20), in 20.3's order as each phase adds its own: Phase A1 its plans.
+        ['apps', 'subscriptions', 'Plans', 'layers', '/subscriptions/plans', 'lite', null],
         ['apps', 'inventory', 'Stock', 'boxes', '/inventory/stock', 'lite', null],
         ['apps', 'inventory', 'Adjustments', 'sliders-horizontal', '/inventory/adjustments', 'lite', null],
 
@@ -292,6 +305,7 @@ class AppCatalogSeeder extends Seeder
         '/ecommerce/messages'       => 'ecommerce.orders.view',
         '/ecommerce/discounts'   => 'ecommerce.discounts.manage',
         '/ecommerce/reviews'     => 'ecommerce.reviews.moderate',
+        '/subscriptions/plans'   => 'subscriptions.subscriptions.view',
         '/purchases'          => 'purchases.purchases.view',
         '/purchases/payments' => 'purchases.payments.view',
         '/expenses'           => 'expenses.expenses.view',

@@ -180,6 +180,12 @@ final class Permissions
         // Phase J3: eCommerce's reports on the Reports page, each with the view of what it counts besides - and their data taken away as CSV or Excel.
         'ecommerce.reports' => ['eCommerce Reports', 'ecommerce', ['view' => 'View eCommerce Reports', 'export' => 'Export eCommerce Data']],
         'ecommerce.settings' => ['eCommerce Settings', 'ecommerce', self::APP_SETTINGS],
+
+        // Customer Subscriptions (Doc 20 section 20.37): each phase adds its own - Phase A1 viewing the app, its plans and
+        // their prices, and Settings → Customer Subscriptions.
+        'subscriptions.subscriptions' => ['Subscriptions', 'subscriptions', ['view' => 'View Subscriptions']],
+        'subscriptions.plans'         => ['Plans', 'subscriptions', ['manage' => 'Manage Plans', 'pricing' => 'Manage Pricing']],
+        'subscriptions.settings'      => ['Customer Subscriptions Settings', 'subscriptions', self::APP_SETTINGS],
     ];
 
     /**
@@ -298,6 +304,10 @@ final class Permissions
         // Phase J3: eCommerce's reports are on the Reports page - and their data leaves with Reports' Export too.
         'ecommerce.reports.view'     => ['reports.view', 'ecommerce.store.view'],
         'ecommerce.reports.export'   => ['reports.export'],
+        // Doc 20 Phase A1: a plan is made of items; its prices are set with its other terms.
+        'subscriptions.plans.manage'    => ['subscriptions.subscriptions.view', 'items.view'],
+        'subscriptions.plans.pricing'   => ['subscriptions.plans.manage'],
+        'subscriptions.settings.manage' => ['settings.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],

@@ -403,6 +403,18 @@ class Workspace extends Model
         return $this->hasOne(EcommerceSetting::class);
     }
 
+    /** Settings → Customer Subscriptions (Doc 20 Phase A1). */
+    public function customerSubscriptionSetting(): HasOne
+    {
+        return $this->hasOne(CustomerSubscriptionSetting::class);
+    }
+
+    /** The subscription plans it sells to its customers (Doc 20 Phase A1). */
+    public function customerPlans(): HasMany
+    {
+        return $this->hasMany(CustomerPlan::class);
+    }
+
     /** Its online storefronts (Doc 19 Phase A1). */
     public function storefronts(): HasMany
     {

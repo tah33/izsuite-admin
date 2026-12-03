@@ -201,6 +201,9 @@ final class RoutePermissions
             // Doc 19 Phase A1: Settings → eCommerce.
             'api.business-settings.ecommerce.show'             => 'ecommerce.settings.manage',
             'api.business-settings.ecommerce.update'           => 'ecommerce.settings.manage',
+            // Doc 20 Phase A1: Settings → Customer Subscriptions.
+            'api.business-settings.subscriptions.show'         => 'subscriptions.settings.manage',
+            'api.business-settings.subscriptions.update'       => 'subscriptions.settings.manage',
             // Doc 19 Phase I5: the customer e-mails, with the rest of Settings → eCommerce.
             'api.business-settings.ecommerce.customer-emails.show'   => 'ecommerce.settings.manage',
             'api.business-settings.ecommerce.customer-emails.update' => 'ecommerce.settings.manage',
@@ -572,6 +575,16 @@ final class RoutePermissions
             'api.ecommerce.reviews.archive'              => 'ecommerce.reviews.moderate',
             // Phase I4b: a reported review kept, its reports answered.
             'api.ecommerce.reviews.keep'                 => 'ecommerce.reviews.moderate',
+            // Doc 20 Phase A1: subscription plans - seen with View Subscriptions, kept under Manage Plans
+            // (their prices under Manage Pricing besides: CustomerPlanService).
+            'api.subscriptions.plans.index'         => 'subscriptions.subscriptions.view',
+            'api.subscriptions.plans.show'          => 'subscriptions.subscriptions.view',
+            'api.subscriptions.plans.versions.show' => 'subscriptions.subscriptions.view',
+            'api.subscriptions.plans.defaults'      => 'subscriptions.plans.manage',
+            'api.subscriptions.plans.store'         => 'subscriptions.plans.manage',
+            'api.subscriptions.plans.update'        => 'subscriptions.plans.manage',
+            'api.subscriptions.plans.status'        => 'subscriptions.plans.manage',
+            'api.subscriptions.plans.destroy'       => 'subscriptions.plans.manage',
             // Doc 18 Phase A2: POS registers.
             'api.pos.registers.index'   => 'pos.registers.view',
             'api.pos.registers.options' => 'pos.registers.manage',
