@@ -27,6 +27,8 @@ class SalesDocumentLine extends Model
         'source_line_id',
         // A deduction of this deposit invoice (Doc 16 Phase D2): a negative line of a later invoice of its order.
         'deposit_invoice_id',
+        // The subscription's billing period it bills (Doc 20 Phase C1) - and through it, the subscription.
+        'customer_subscription_period_id',
         // The price list and rule that priced it (Doc 16 Phase F1).
         'price_list_id',
         'price_list_rule_id',
@@ -58,6 +60,7 @@ class SalesDocumentLine extends Model
     protected $casts = [
         'source_line_id'  => 'integer',
         'deposit_invoice_id' => 'integer',
+        'customer_subscription_period_id' => 'integer',
         'price_list_id'      => 'integer',
         'price_list_rule_id' => 'integer',
         'position'        => 'integer',
@@ -93,6 +96,12 @@ class SalesDocumentLine extends Model
     public function priceList(): BelongsTo
     {
         return $this->belongsTo(PriceList::class);
+    }
+
+    /** The subscription's billing period it bills (Doc 20 Phase C1). */
+    public function subscriptionPeriod(): BelongsTo
+    {
+        return $this->belongsTo(CustomerSubscriptionPeriod::class, 'customer_subscription_period_id');
     }
 
     public function item(): BelongsTo

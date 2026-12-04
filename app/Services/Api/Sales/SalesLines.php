@@ -50,6 +50,8 @@ class SalesLines
                 'source_line_id' => isset($line['source_line_id']) ? (int) $line['source_line_id'] : null,
                 // A deduction of a deposit invoice (Doc 16 Phase D2); SalesOrderDeposits checks it.
                 'deposit_invoice_id' => isset($line['deposit_invoice_id']) ? (int) $line['deposit_invoice_id'] : null,
+                // The subscription's billing period it bills (Doc 20 Phase C1) - SalesDocumentService keeps only its document's own.
+                'customer_subscription_period_id' => isset($line['subscription_period_id']) ? (int) $line['subscription_period_id'] : null,
                 // The price list and rule that priced it (Doc 16 Phase F1) - checked as the business's by SaveSalesDocumentRequest.
                 'price_list_id'      => isset($line['price_list_id'], $line['price_list_rule_id']) ? (int) $line['price_list_id'] : null,
                 'price_list_rule_id' => isset($line['price_list_id'], $line['price_list_rule_id']) ? (int) $line['price_list_rule_id'] : null,

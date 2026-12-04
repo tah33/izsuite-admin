@@ -108,6 +108,7 @@ use App\Http\Controllers\Api\CustomerSubscriptionSettingController;
 use App\Http\Controllers\Api\CustomerUsageMetricController;
 use App\Http\Controllers\Api\CustomerSubscriptionController;
 use App\Http\Controllers\Api\CustomerSubscriptionAttachmentController;
+use App\Http\Controllers\Api\CustomerSubscriptionInvoiceController;
 use App\Http\Controllers\Api\EcommerceCustomerEmailController;
 use App\Http\Controllers\Api\EcommerceOverviewController;
 use App\Http\Controllers\Api\StoreAccountNotificationController;
@@ -1592,6 +1593,16 @@ Route::prefix('v1')->group(function () {
         Route::get('/{id}/attachments', [CustomerSubscriptionAttachmentController::class, 'index'])->whereNumber('id')->name('api.subscriptions.subscriptions.attachments.index');
         Route::post('/{id}/attachments', [CustomerSubscriptionAttachmentController::class, 'store'])->whereNumber('id')->name('api.subscriptions.subscriptions.attachments.store');
         Route::delete('/{id}/attachments/{fileId}', [CustomerSubscriptionAttachmentController::class, 'destroy'])->whereNumber(['id', 'fileId'])->name('api.subscriptions.subscriptions.attachments.destroy');
+        // Phase C1: its recurring invoices, and its next period invoiced now under Generate Invoices.
+        Route::get('/{id}/invoices', [CustomerSubscriptionInvoiceController::class, 'forSubscription'])->whereNumber('id')->name('api.subscriptions.subscriptions.invoices');
+        Route::post('/{id}/invoice-now', [CustomerSubscriptionInvoiceController::class, 'invoiceNow'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.subscriptions.invoice-now');
+    });
+
+    // Recurring invoices (Doc 20 Phase C1): the Recurring Invoices page, and a period invoiced again - its draft
+    // deleted or its invoice voided - under Generate Invoices.
+    Route::middleware(['auth:sanctum', 'workspace:required', 'app:subscriptions', 'access'])->prefix('subscriptions/recurring-invoices')->group(function () {
+        Route::get('/', [CustomerSubscriptionInvoiceController::class, 'index'])->name('api.subscriptions.recurring-invoices.index');
+        Route::post('/{id}/invoice-again', [CustomerSubscriptionInvoiceController::class, 'invoiceAgain'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.recurring-invoices.again');
     });
 
     /* ----------------------------------------------------------

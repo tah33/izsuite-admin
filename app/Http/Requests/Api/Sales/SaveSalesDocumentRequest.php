@@ -158,6 +158,8 @@ class SaveSalesDocumentRequest extends FormRequest
             'lines.*.source_line_id' => ['nullable', 'integer'],
             // A deduction of a deposit invoice (Doc 16 Phase D2): the one line whose price is negative.
             'lines.*.deposit_invoice_id' => ['nullable', 'integer'],
+            // The subscription's billing period a recurring invoice's line bills, kept through a draft's review (Doc 20 Phase C1).
+            'lines.*.subscription_period_id' => ['nullable', 'integer'],
             // Why the discount goes past what the user's role gives (Doc 16 Phase F2).
             'discount_reason'            => ['nullable', 'string', 'max:500'],
             // The price list and rule that priced it (Doc 16 Phase F1): the business's own.

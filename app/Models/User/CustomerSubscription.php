@@ -172,6 +172,12 @@ class CustomerSubscription extends Model
         return $this->hasMany(CustomerSubscriptionLine::class)->orderBy('is_addon')->orderBy('position')->orderBy('id');
     }
 
+    /** Phase C1: its billing periods that have come to be invoiced, the latest first. */
+    public function periods(): HasMany
+    {
+        return $this->hasMany(CustomerSubscriptionPeriod::class)->orderByDesc('sequence');
+    }
+
     public function isDraft(): bool
     {
         return $this->status === self::DRAFT;

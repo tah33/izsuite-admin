@@ -82,6 +82,30 @@ class DocumentEmailService
         return $this->salesDocumentRepository->loadShown($document);
     }
 
+    /**
+     * Doc 20 Phase C1: an issued $document e-mailed as a subscription's
+     * schedule issues it - Settings → Email's words for its kind, to its
+     * customer's address, its secure link made where the words ask for one -
+     * queued as any, sent by no one. Returns where it went: none when the
+     * customer has no e-mail address.
+     */
+    public function sendAutomatically(Workspace $workspace, SalesDocument $document): ?string
+    {
+        $to = $this->documentEmailText->customer($document)['email'] ?? null;
+
+        if (! filled($to)) {
+            return null;
+        }
+
+        $template = $this->emailSettingRepository->forWorkspace($workspace)->template($document->type->value);
+        $link     = str_contains($template['subject'].$template['body'], '{document_link}') ? $this->documentLinks->ensure($workspace, $document, null) : null;
+
+        $this->queue($workspace, $document, null, DocumentEmail::DOCUMENT, ['to' => $to, ...$template],
+            $this->documentEmailText->forDocument($workspace, $document, $link ? $this->documentLinks->url($link) : ''));
+
+        return $to;
+    }
+
     public function receiptDraft(Workspace $workspace, int $id): array
     {
         $payment = $this->receipt($workspace, $id);
@@ -139,15 +163,15 @@ class DocumentEmailService
         ];
     }
 
-    /** The email written down as queued, and handed to the queue with its text filled in. */
-    private function queue(Workspace $workspace, Model $record, User $user, string $kind, array $data, array $values): void
+    /** The email written down as queued - $user none for one sent automatically - and handed to the queue with its text filled in. */
+    private function queue(Workspace $workspace, Model $record, ?User $user, string $kind, array $data, array $values): void
     {
         $email = $this->documentEmailRepository->create($workspace, $record, [
             'kind'    => $kind,
             'to'      => $data['to'],
             'cc'      => $data['cc'] ?? [],
             'subject' => mb_substr($this->documentEmailText->fill($data['subject'], $values), 0, 255),
-            'sent_by' => $user->id,
+            'sent_by' => $user?->id,
         ]);
 
         SendDocumentEmail::dispatch($email->id, $this->documentEmailText->fill($data['body'], $values));

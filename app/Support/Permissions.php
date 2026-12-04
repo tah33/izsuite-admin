@@ -182,8 +182,10 @@ final class Permissions
         'ecommerce.settings' => ['eCommerce Settings', 'ecommerce', self::APP_SETTINGS],
 
         // Customer Subscriptions (Doc 20 section 20.37): each phase adds its own - Phase A1 viewing the app, its plans and
-        // their prices, and Settings → Customer Subscriptions; Phase B1 making subscriptions and activating them; B2 an active one's details.
+        // their prices, and Settings → Customer Subscriptions; Phase B1 making subscriptions and activating them; B2 an active one's details;
+        // C1 recurring invoices made by hand.
         'subscriptions.subscriptions' => ['Subscriptions', 'subscriptions', ['view' => 'View Subscriptions', 'create' => 'Create Subscriptions', 'activate' => 'Activate Subscriptions', 'edit' => 'Edit Active Subscriptions']],
+        'subscriptions.invoices'      => ['Recurring Invoices', 'subscriptions', ['generate' => 'Generate Invoices']],
         'subscriptions.plans'         => ['Plans', 'subscriptions', ['manage' => 'Manage Plans', 'pricing' => 'Manage Pricing']],
         'subscriptions.settings'      => ['Customer Subscriptions Settings', 'subscriptions', self::APP_SETTINGS],
     ];
@@ -313,6 +315,8 @@ final class Permissions
         'subscriptions.subscriptions.activate' => ['subscriptions.subscriptions.view'],
         // Phase B2: an active subscription's details - its terms as activated.
         'subscriptions.subscriptions.edit'     => ['subscriptions.subscriptions.view'],
+        // Phase C1: a subscription's invoice made by hand, as the schedule makes it.
+        'subscriptions.invoices.generate'      => ['subscriptions.subscriptions.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],

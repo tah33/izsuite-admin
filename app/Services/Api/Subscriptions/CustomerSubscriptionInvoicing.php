@@ -1,0 +1,280 @@
+<?php
+
+namespace App\Services\Api\Subscriptions;
+
+use App\Enums\DocumentType;
+use App\Enums\SalesDocumentStatus;
+use App\Exceptions\SubscriptionInvoiceRefused;
+use App\Models\User\Contact;
+use App\Models\User\CustomerPlan;
+use App\Models\User\CustomerSubscription;
+use App\Models\User\CustomerSubscriptionLine;
+use App\Models\User\CustomerSubscriptionPeriod;
+use App\Models\User\Item;
+use App\Models\User\SalesDocument;
+use App\Models\User\TaxRate;
+use App\Models\User\User;
+use App\Models\User\Workspace;
+use App\Repositories\User\SalesDocumentRepository;
+use App\Repositories\User\SalesSettingRepository;
+use App\Repositories\User\TaxRateRepository;
+use App\Services\Api\BusinessSetup\ExchangeRateService;
+use App\Services\Api\Sales\SalesDocumentService;
+use App\Services\Api\Sales\SalesLines;
+use App\Services\Api\Sales\SalesSnapshots;
+use App\Services\Documents\DocumentNumbers;
+use App\Services\Documents\DocumentTemplates;
+use App\Services\User\Apps\WorkspaceApps;
+use App\Support\Decimal;
+use Carbon\CarbonImmutable;
+use Closure;
+
+/**
+ * A subscription's invoice for one billing period (Doc 20 section 20.13 -
+ * Phase C1): one of the business's Sales invoices, made by Subscriptions
+ * (its source app), so it counts as a sale once issued, by its date.
+ *
+ * - Dated the business's day it is made, due by its payment terms - the
+ *   subscription's, else its customer's, else Settings → Sales' - for its
+ *   customer, at its location, in its currency at the business's rate for
+ *   that day (none: refused until there is one), with its salesperson, team
+ *   and own billing address. Its reference is the subscription's number,
+ *   the customer's reference theirs; Settings → Sales' notes and terms, as a
+ *   new invoice has them.
+ * - Its lines are the subscription's lines and recurring add-ons, as they
+ *   were activated - a tiered line in its portions, each at its tier's price
+ *   and each flat fee its own (CustomerPlanPricing::portions()) - and, on its
+ *   first period, its one-time add-ons. Metered usage is billed by its usage
+ *   (Phase F). Each line names its period and keeps it, and through it the
+ *   subscription (20.13).
+ * - Its tax is worked out on the day, as a new sales line takes it: none
+ *   while taxes are off; the customer's tax treatment's rate; else the
+ *   item's own sales tax while it is in effect, else the business's default.
+ * - The subscription's discount comes off the lines that take it, shared
+ *   over them as an amount each - its percentage of what they come to, or
+ *   its amount - so the invoice comes to what the subscription says, before
+ *   tax.
+ * - A draft for review, or issued - numbered, with the business, customer
+ *   and template as issuing keeps them. Nothing is kept of one that fails:
+ *   it is made inside the transaction that keeps its period.
+ */
+class CustomerSubscriptionInvoicing
+{
+    public function __construct(
+        protected SalesDocumentRepository $salesDocuments,
+        protected SalesSettingRepository $salesSettings,
+        protected SalesDocumentService $documents,
+        protected SalesLines $salesLines,
+        protected SalesSnapshots $snapshots,
+        protected DocumentTemplates $templates,
+        protected DocumentNumbers $documentNumbers,
+        protected ExchangeRateService $exchangeRates,
+        protected TaxRateRepository $taxRates,
+        protected CustomerPlanPricing $pricing,
+    ) {}
+
+    /**
+     * $subscription's invoice for $period, dated $today: issued when $issue,
+     * else a draft - none when the period has nothing to bill. $user made it
+     * by hand; none, the schedule.
+     *
+     * @throws SubscriptionInvoiceRefused when it cannot be made as things are
+     */
+    public function make(Workspace $workspace, CustomerSubscription $subscription, CustomerSubscriptionPeriod $period, string $today, bool $issue, ?User $user): ?SalesDocument
+    {
+        $rows = $this->discounted($subscription, $this->rows($workspace, $subscription, $period, $this->taxFor($workspace, $subscription->contact, $today)));
+
+        if ($rows === []) {
+            return null;
+        }
+
+        $rate = $this->exchangeRates->rateOn($workspace, $subscription->currency, $today)
+            ?? throw new SubscriptionInvoiceRefused("There is no exchange rate for {$subscription->currency} on {$this->day($workspace, $today)}. Add it in Settings → Currencies, and the invoice is made on the schedule's next run.");
+
+        $settings = $this->salesSettings->forWorkspace($workspace);
+        $terms    = (int) ($subscription->payment_terms ?? $subscription->contact?->customer_payment_terms ?? $settings->payment_terms);
+        $header   = [
+            'type'               => DocumentType::Invoice,
+            'status'             => SalesDocumentStatus::Draft,
+            'contact_id'         => $subscription->contact_id,
+            'location_id'        => $subscription->location_id,
+            'document_date'      => $today,
+            'due_date'           => CarbonImmutable::parse($today)->addDays($terms)->toDateString(),
+            'payment_terms'      => $terms,
+            'currency'           => $subscription->currency,
+            'exchange_rate'      => $rate,
+            ...$this->exchangeRates->originOf($workspace, $subscription->currency, $today, $rate),
+            'price_tax_mode'     => $workspace->price_tax_mode,
+            'tax_rounding'       => $workspace->tax_rounding,
+            'customer_reference' => $subscription->customer_reference,
+            'sales_reference'    => $subscription->number,
+            'salesperson_id'     => $subscription->salesperson_id,
+            'sales_team_id'      => $subscription->sales_team_id,
+            'billing_address'    => $subscription->billing_address,
+            'notes'              => $settings->notes,
+            'terms'              => $settings->terms,
+            'internal_notes'     => "Made by Subscriptions for {$subscription->number}, billing period {$this->reference($subscription, $period)}: {$this->days($workspace, $period)}.",
+            'created_by'         => $user?->id,
+            'updated_by'         => $user?->id,
+        ];
+
+        [$totals, $lines] = $this->documents->totals($header, $this->salesLines->rows($workspace, $rows));
+
+        $invoice = $this->salesDocuments->createMadeBy($workspace, [...$header, ...$totals], WorkspaceApps::for($workspace)->row('subscriptions')?->app_id);
+        $this->salesDocuments->replaceLines($invoice, array_map(fn (array $line) => [...$line, 'source_line_id' => null, 'customer_subscription_period_id' => $period->id], $lines));
+
+        return $issue ? $this->issue($workspace, $invoice, $today, $user) : $invoice;
+    }
+
+    /** "SUB-00001/3": the subscription's number and the period's, from 1 - its billing reference (20.12). */
+    public function reference(CustomerSubscription $subscription, CustomerSubscriptionPeriod $period): string
+    {
+        return "{$subscription->number}/".($period->sequence + 1);
+    }
+
+    /** "04 Dec 2026 to 03 Jan 2027", in the business's own date format. */
+    public function days(Workspace $workspace, CustomerSubscriptionPeriod $period): string
+    {
+        return $this->day($workspace, $period->starts_on->toDateString()).' to '.$this->day($workspace, $period->ends_on->toDateString());
+    }
+
+    /** Numbered and issued, with the business, its customer and the template as they are now - as Sales issues a draft. */
+    private function issue(Workspace $workspace, SalesDocument $invoice, string $today, ?User $user): SalesDocument
+    {
+        $this->salesDocuments->loadParties($invoice);
+
+        $this->salesDocuments->update($invoice, [
+            'number'            => $this->documentNumbers->next(
+                $workspace,
+                DocumentType::Invoice,
+                CarbonImmutable::parse($today),
+                fn (string $number) => $this->salesDocuments->numberTaken($workspace, DocumentType::Invoice, $number),
+                $invoice->location_id,
+            ),
+            'issued_at'         => now(),
+            'business_snapshot' => $this->snapshots->business($workspace, $invoice->location, $invoice->currency),
+            'customer_snapshot' => $this->snapshots->customerOf($invoice),
+            'template_snapshot' => $this->templates->snapshot($workspace, DocumentType::Invoice),
+            'status'            => SalesDocumentStatus::Issued,
+            'payment_status'    => bccomp((string) $invoice->grand_total, '0', 2) > 0 ? SalesDocument::PAYMENT_UNPAID : 'paid',
+            'balance_due'       => $invoice->grand_total,
+            'updated_by'        => $user?->id,
+        ]);
+
+        return $invoice;
+    }
+
+    /**
+     * The invoice's lines as SalesLines takes them - its lines, then its
+     * add-ons, in their order - each with whether the subscription's
+     * discount applies to it (discountable, taken off before SalesLines).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function rows(Workspace $workspace, CustomerSubscription $subscription, CustomerSubscriptionPeriod $period, Closure $taxFor): array
+    {
+        $rows = [];
+        $when = "{$this->reference($subscription, $period)}: {$this->days($workspace, $period)}";
+
+        foreach ($subscription->lines->concat($subscription->addons) as $line) {
+            $once = $line->billing_model === CustomerPlan::ONE_TIME;
+
+            // Metered usage is billed by its usage (Phase F); a one-time add-on on its first invoice alone.
+            if ($line->billing_model === CustomerPlan::METERED || ($once && $period->sequence > 0)) {
+                continue;
+            }
+
+            foreach ($this->pricing->portions($line->billing_model, (string) $line->quantity, (string) $line->unit_price, $line->tiers ?? []) as $part) {
+                $rows[] = [
+                    'item_id'      => $line->item_id,
+                    'name'         => $line->item?->name ?? $line->description ?? $subscription->number,
+                    'description'  => implode("\n", array_filter([$line->description, $this->tierWords($line, $part), $once ? "{$subscription->number}: once" : $when])),
+                    'quantity'     => $part['quantity'],
+                    'unit'         => $part['flat_fee'] ? null : $line->item?->unit,
+                    'unit_price'   => $part['unit_price'],
+                    'tax_rate_id'  => $line->item ? $taxFor($line->item) : null,
+                    'discountable' => $line->discountable && ! $once,
+                ];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * $rows with the subscription's discount off those that take it: its
+     * percentage of what they come to, or its amount (never more), shared
+     * over them by what each comes to, to the cent.
+     */
+    private function discounted(CustomerSubscription $subscription, array $rows): array
+    {
+        $taking = array_keys(array_filter($rows, fn (array $row) => $row['discountable']));
+        $each   = array_map(fn (int $key) => Decimal::round(bcmul($rows[$key]['quantity'], $rows[$key]['unit_price'], 6)), $taking);
+        $base   = Decimal::sum($each);
+
+        if ($subscription->discount_type && ! Decimal::isZero($base)) {
+            $off = $subscription->discount_type === CustomerSubscription::PERCENT
+                ? Decimal::round(bcdiv(bcmul($base, (string) $subscription->discount_value, 6), '100', 6))
+                : Decimal::min(Decimal::round((string) $subscription->discount_value), $base);
+
+            foreach (Decimal::shares($off, $each) as $at => $share) {
+                if (! Decimal::isZero($share)) {
+                    $rows[$taking[$at]] = [...$rows[$taking[$at]], 'discount_type' => 'amount', 'discount_value' => $share];
+                }
+            }
+        }
+
+        return array_map(fn (array $row) => array_diff_key($row, ['discountable' => true]), $rows);
+    }
+
+    /** A tiered line's portion in words, as its plan shows its tiers: "Over 10, up to 20", "Flat fee, over 20". None for any other line. */
+    private function tierWords(CustomerSubscriptionLine $line, array $part): ?string
+    {
+        if ($part['tier'] === null) {
+            return null;
+        }
+
+        $tiers  = array_values($line->tiers ?? []);
+        $at     = $part['tier'];
+        $plain  = fn (?string $number) => $number === null ? null : (str_contains($number, '.') ? rtrim(rtrim($number, '0'), '.') : $number);
+        $before = $at > 0 ? $plain((string) ($tiers[$at - 1]['up_to'] ?? '')) : null;
+        $upTo   = $plain(isset($tiers[$at]['up_to']) ? (string) $tiers[$at]['up_to'] : null);
+        $range  = match (true) {
+            $upTo === null && $before === null => 'any quantity',
+            $upTo === null                     => "over {$before}",
+            $before === null                   => "up to {$upTo}",
+            default                            => "over {$before}, up to {$upTo}",
+        };
+
+        return $part['flat_fee'] ? "Flat fee, {$range}" : ucfirst($range);
+    }
+
+    /** What gives the tax rate a line of an item takes for $contact on $date (PosPricing's and the Sales form's rule). */
+    private function taxFor(Workspace $workspace, ?Contact $contact, string $date): Closure
+    {
+        if (! $workspace->usesTaxes()) {
+            return fn (Item $item) => null;
+        }
+
+        $treatment = $contact?->salesTaxTreatment();
+
+        if ($treatment) {
+            $id = $this->taxRates->forSalesWithTreatment($workspace, $treatment, $date)?->id;
+
+            return fn (Item $item) => $id;
+        }
+
+        $usable  = $this->taxRates->getFor($workspace)
+            ->filter(fn (TaxRate $rate) => $rate->is_active && $rate->for_sales && $rate->effective_from <= $date && (! $rate->effective_to || $rate->effective_to >= $date))
+            ->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $default = $this->taxRates->defaultFor($workspace, TaxRate::SALES);
+        $none    = $default && in_array((int) $default->id, $usable, true) ? (int) $default->id : null;
+
+        return fn (Item $item) => $item->sales_tax_id !== null && in_array((int) $item->sales_tax_id, $usable, true) ? (int) $item->sales_tax_id : $none;
+    }
+
+    private function day(Workspace $workspace, string $day): string
+    {
+        return date($workspace->date_format ?: 'd M Y', strtotime($day));
+    }
+}

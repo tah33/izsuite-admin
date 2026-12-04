@@ -158,4 +158,56 @@ class CustomerSubscriptionRepository
     {
         return CustomerSubscription::query()->where('contact_id', $contact->id)->exists();
     }
+
+    /**
+     * Phase C1: the businesses with an active subscription due to be
+     * invoiced by $upTo - the latest "today" any business can have, as each
+     * keeps its own.
+     *
+     * @return list<int>
+     */
+    public function billableWorkspaceIds(string $upTo): array
+    {
+        return CustomerSubscription::query()
+            ->where('status', CustomerSubscription::ACTIVE)
+            ->where('next_invoice_date', '<=', $upTo)
+            ->distinct()
+            ->orderBy('workspace_id')
+            ->pluck('workspace_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /**
+     * $workspace's active subscriptions due to be invoiced by its $today, the
+     * longest due first - wherever they are: the schedule sees every location.
+     *
+     * @return list<int>
+     */
+    public function dueIn(Workspace $workspace, string $today): array
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('status', CustomerSubscription::ACTIVE)
+            ->where('next_invoice_date', '<=', $today)
+            ->orderBy('next_invoice_date')
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /**
+     * Its subscription $id, held until the transaction ends - so the schedule
+     * and someone invoicing it by hand never bill it at once - with what its
+     * invoices are made from: its customer, location, lines and their items.
+     */
+    public function lockForBilling(Workspace $workspace, int $id): ?CustomerSubscription
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->lockForUpdate()
+            ->with(['contact', 'location:id,name,is_active', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id'])
+            ->find($id);
+    }
 }

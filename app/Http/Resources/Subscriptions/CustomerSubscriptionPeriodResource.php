@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Http\Resources\Subscriptions;
+
+use App\Http\Resources\Concerns\HidesValues;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * A subscription's billing period and the invoice made for it (Doc 20 Phase
+ * C1), as the Recurring Invoices page and a subscription's Invoices list it:
+ * its number (its reference is its subscription's number and this), days,
+ * billing day, how it stands and why, and its invoice - none once its draft
+ * was deleted. Its subscription and customer only where they are read with
+ * it (the Recurring Invoices page). The invoice's amounts are Sales values
+ * (Doc 12 section 14).
+ */
+class CustomerSubscriptionPeriodResource extends JsonResource
+{
+    use HidesValues;
+
+    public function toArray(Request $request): array
+    {
+        $invoice = $this->invoice;
+
+        return [
+            'id'           => $this->id,
+            'number'       => $this->sequence + 1,
+            'subscription' => $this->whenLoaded('subscription', fn () => [
+                'id'       => $this->subscription->id,
+                'number'   => $this->subscription->number,
+                'customer' => $this->subscription->contact?->name,
+            ]),
+            'starts_on'    => $this->starts_on?->toDateString(),
+            'ends_on'      => $this->ends_on?->toDateString(),
+            'bill_on'      => $this->bill_on?->toDateString(),
+            'status'       => $this->status,
+            'invoiced_on'  => $this->invoiced_on?->toDateString(),
+            'late'         => $this->late,
+            'sent_as'      => $this->sent_as,
+            'note'         => $this->note,
+            'made_by'      => $this->whenLoaded('maker', fn () => $this->maker?->name),
+            'invoice'      => $invoice ? $this->hideValues('sales', [
+                'id'             => $invoice->id,
+                'number'         => $invoice->number,
+                'status'         => $invoice->status->value,
+                'payment_status' => $invoice->payment_status,
+                'currency'       => $invoice->currency,
+                'grand_total'    => $invoice->grand_total,
+                'balance_due'    => $invoice->balance_due,
+            ], ['grand_total', 'balance_due']) : null,
+        ];
+    }
+}

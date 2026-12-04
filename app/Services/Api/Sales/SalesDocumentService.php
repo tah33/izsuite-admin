@@ -106,8 +106,8 @@ class SalesDocumentService
             [$totals, $rows] = $this->totals($header, $lines);
 
             $document = $this->salesDocumentRepository->create($workspace, [...$header, ...$totals]);
-            // Made here, it comes from nothing: its lines link to none.
-            $this->salesDocumentRepository->replaceLines($document, array_map(fn (array $row) => [...$row, 'source_line_id' => null], $rows));
+            // Made here, it comes from nothing: its lines link to none - nor to a subscription's period (Doc 20 Phase C1).
+            $this->salesDocumentRepository->replaceLines($document, array_map(fn (array $row) => [...$row, 'source_line_id' => null, 'customer_subscription_period_id' => null], $rows));
 
             return $document;
         });
@@ -146,7 +146,7 @@ class SalesDocumentService
             $this->salesPricingChecks->check($workspace, $header, $lines, $document);
 
             [$totals, $rows] = $this->totals([...$header, ...$document->only(['price_tax_mode', 'tax_rounding'])], $lines);
-            $rows = $this->sourceLinks($document, $rows);
+            $rows = $this->subscriptionLinks($document, $this->sourceLinks($document, $rows));
 
             $this->salesDocumentRepository->update($document, [...$header, ...$totals]);
 
@@ -221,6 +221,18 @@ class SalesDocumentService
      * through an edit - an invoice's to its sales order's, which count what it
      * bills (Doc 16 Phase B2). A link to any other line is dropped.
      */
+    /**
+     * A recurring invoice's draft reviewed (Doc 20 Phase C1): each line keeps
+     * the subscription's billing period it bills - one its lines bill
+     * already; any other is none.
+     */
+    private function subscriptionLinks(SalesDocument $document, array $rows): array
+    {
+        $own = $this->salesDocumentRepository->subscriptionPeriodIdsOf($document);
+
+        return array_map(fn (array $row) => [...$row, 'customer_subscription_period_id' => in_array($row['customer_subscription_period_id'] ?? null, $own, true) ? $row['customer_subscription_period_id'] : null], $rows);
+    }
+
     private function sourceLinks(SalesDocument $document, array $rows): array
     {
         $linked  = array_values(array_filter(array_column($rows, 'source_line_id')));

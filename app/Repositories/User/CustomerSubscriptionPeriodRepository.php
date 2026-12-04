@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Repositories\User;
+
+use App\Enums\SalesDocumentStatus;
+use App\Models\User\CustomerSubscription;
+use App\Models\User\CustomerSubscriptionPeriod;
+use App\Models\User\Workspace;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Customer subscriptions' billing periods and the invoices made for them
+ * (Doc 20 Phase C1): each one a business's, seen at the locations the user
+ * may see - its subscription's.
+ */
+class CustomerSubscriptionPeriodRepository
+{
+    /** What a listed period shows of its invoice. */
+    private const INVOICE = 'invoice:id,number,status,payment_status,currency,grand_total,balance_due';
+
+    /**
+     * The Recurring Invoices page, the latest billing day first: searched by
+     * subscription number, customer or invoice number; filtered by how it
+     * stands (standing()) and whether it was made late - at $locationIds
+     * (null: every one).
+     */
+    public function paginateFor(Workspace $workspace, array $filters, int $perPage, ?array $locationIds): LengthAwarePaginator
+    {
+        return CustomerSubscriptionPeriod::query()
+            ->where('workspace_id', $workspace->id)
+            ->whereHas('subscription', fn (Builder $query) => $query->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds)))
+            ->with(['subscription:id,number,contact_id', 'subscription.contact:id,name', self::INVOICE, 'maker:id,first_name,last_name'])
+            ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query
+                ->whereHas('subscription', fn (Builder $query) => $query->where('number', 'like', "%{$search}%")
+                    ->orWhereHas('contact', fn (Builder $query) => $query->where('name', 'like', "%{$search}%")))
+                ->orWhereHas('invoice', fn (Builder $query) => $query->where('number', 'like', "%{$search}%"))))
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $this->standing($query, $status))
+            ->when($filters['late'] ?? false, fn (Builder $query) => $query->where('late', true))
+            ->orderByDesc('bill_on')
+            ->orderByDesc('id')
+            ->paginate($perPage);
+    }
+
+    /** $subscription's own, the latest first. */
+    public function paginateOf(CustomerSubscription $subscription, int $perPage): LengthAwarePaginator
+    {
+        return $subscription->periods()->with([self::INVOICE, 'maker:id,first_name,last_name'])->paginate($perPage);
+    }
+
+    public function findFor(Workspace $workspace, int $id, ?array $locationIds): ?CustomerSubscriptionPeriod
+    {
+        return CustomerSubscriptionPeriod::query()
+            ->where('workspace_id', $workspace->id)
+            ->whereHas('subscription', fn (Builder $query) => $query->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds)))
+            ->find($id);
+    }
+
+    /** $subscription's latest period - the one invoiced last, or failed - none before its first. */
+    public function latestOf(CustomerSubscription $subscription): ?CustomerSubscriptionPeriod
+    {
+        return $subscription->periods()->first();
+    }
+
+    public function findBySequence(CustomerSubscription $subscription, int $sequence): ?CustomerSubscriptionPeriod
+    {
+        return CustomerSubscriptionPeriod::query()->where('customer_subscription_id', $subscription->id)->where('sequence', $sequence)->first();
+    }
+
+    /** Its period $sequence as $data says - made, or the one it has (a failed one tried again). */
+    public function save(CustomerSubscription $subscription, int $sequence, array $data): CustomerSubscriptionPeriod
+    {
+        $period = $this->findBySequence($subscription, $sequence) ?? new CustomerSubscriptionPeriod(['customer_subscription_id' => $subscription->id, 'sequence' => $sequence]);
+
+        $period->workspace_id = $subscription->workspace_id;
+        $period->fill($data)->save();
+
+        return $period;
+    }
+
+    public function update(CustomerSubscriptionPeriod $period, array $data): CustomerSubscriptionPeriod
+    {
+        $period->update($data);
+
+        return $period;
+    }
+
+    public function loadShown(CustomerSubscriptionPeriod $period): CustomerSubscriptionPeriod
+    {
+        return $period->load(['subscription:id,number,contact_id', 'subscription.contact:id,name', self::INVOICE, 'maker:id,first_name,last_name']);
+    }
+
+    /**
+     * How it stands: review - its invoice a draft; issued - its invoice
+     * issued; void - its invoice voided, or its draft deleted; failed; or
+     * nothing - nothing to bill.
+     */
+    private function standing(Builder $query, string $status): Builder
+    {
+        return match ($status) {
+            'review' => $query->where('status', CustomerSubscriptionPeriod::INVOICED)->whereHas('invoice', fn (Builder $query) => $query->where('status', SalesDocumentStatus::Draft->value)),
+            'issued' => $query->where('status', CustomerSubscriptionPeriod::INVOICED)->whereHas('invoice', fn (Builder $query) => $query->whereNotIn('status', [SalesDocumentStatus::Draft->value, SalesDocumentStatus::Void->value])),
+            'void'   => $query->where('status', CustomerSubscriptionPeriod::INVOICED)->where(fn (Builder $query) => $query->whereNull('sales_document_id')
+                ->orWhereHas('invoice', fn (Builder $query) => $query->where('status', SalesDocumentStatus::Void->value))),
+            default  => $query->where('status', $status),
+        };
+    }
+}

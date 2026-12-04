@@ -29,11 +29,11 @@ class DocumentLinks
         protected SalesSettingRepository $salesSettingRepository,
     ) {}
 
-    /** $document's working link: the one it has, or a new one. */
-    public function ensure(Workspace $workspace, SalesDocument $document, User $user): DocumentLink
+    /** $document's working link: the one it has, or a new one - made by $user, or by none for an e-mail sent automatically (Doc 20 Phase C1). */
+    public function ensure(Workspace $workspace, SalesDocument $document, ?User $user): DocumentLink
     {
         return $this->documentLinkRepository->activeFor($document)
-            ?? $this->documentLinkRepository->create($workspace, $document, ['token' => $this->token(), 'created_by' => $user->id, 'expires_at' => $this->expiry($workspace)]);
+            ?? $this->documentLinkRepository->create($workspace, $document, ['token' => $this->token(), 'created_by' => $user?->id, 'expires_at' => $this->expiry($workspace)]);
     }
 
     /**

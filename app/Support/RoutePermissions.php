@@ -603,6 +603,11 @@ final class RoutePermissions
             'api.subscriptions.subscriptions.attachments.index'   => 'subscriptions.subscriptions.view',
             'api.subscriptions.subscriptions.attachments.store'   => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],
             'api.subscriptions.subscriptions.attachments.destroy' => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],
+            // Phase C1: recurring invoices - seen under View, made by hand under Generate Invoices.
+            'api.subscriptions.subscriptions.invoices'       => 'subscriptions.subscriptions.view',
+            'api.subscriptions.subscriptions.invoice-now'    => 'subscriptions.invoices.generate',
+            'api.subscriptions.recurring-invoices.index'     => 'subscriptions.subscriptions.view',
+            'api.subscriptions.recurring-invoices.again'     => 'subscriptions.invoices.generate',
             // Doc 18 Phase A2: POS registers.
             'api.pos.registers.index'   => 'pos.registers.view',
             'api.pos.registers.options' => 'pos.registers.manage',

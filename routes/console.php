@@ -55,3 +55,5 @@ Schedule::command('ecommerce:expire-carts')->hourly()->withoutOverlapping();
 
 // Storefront carts whose customer is known, unused past Settings → eCommerce's hours, abandoned (Doc 19 Phase H3a).
 Schedule::command('ecommerce:abandon-carts')->hourly()->withoutOverlapping();
+// Customer subscriptions' recurring invoices whose day has come, each business by its own today (Doc 20 Phase C1).
+Schedule::command('customer-subscriptions:invoice')->hourly()->withoutOverlapping();

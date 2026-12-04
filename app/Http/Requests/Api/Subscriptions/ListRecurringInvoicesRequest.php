@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Http\Requests\Api\Subscriptions;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/**
+ * The Recurring Invoices page's filters (Doc 20 Phase C1): its search by
+ * subscription number, customer or invoice number; how a period stands -
+ * review (its invoice a draft), issued, void (voided, or its draft deleted),
+ * failed or nothing (nothing to bill); and made late.
+ */
+class ListRecurringInvoicesRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    public function rules(): array
+    {
+        return [
+            'search' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', Rule::in(['review', 'issued', 'void', 'failed', 'nothing'])],
+            'late'   => ['nullable', 'boolean'],
+        ];
+    }
+}

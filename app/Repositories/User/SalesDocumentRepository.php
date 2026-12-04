@@ -124,6 +124,12 @@ class SalesDocumentRepository
         return $document->load(['lines', 'contact', 'location:id,name', 'source:id,type,number', 'posOrder:id,sales_document_id,number']);
     }
 
+    /** With its customer and its location whole - what issuing keeps of them (Doc 20 Phase C1's recurring invoices). */
+    public function loadParties(SalesDocument $document): SalesDocument
+    {
+        return $document->load(['contact', 'location']);
+    }
+
     /** Its lines with the rates their taxes came from, as those are now. */
     public function loadLineTaxes(SalesDocument $document): SalesDocument
     {
@@ -193,6 +199,17 @@ class SalesDocumentRepository
         $document->save();
 
         return $document;
+    }
+
+    /**
+     * The subscriptions' billing periods its lines bill (Doc 20 Phase C1).
+     *
+     * @return list<int>
+     */
+    public function subscriptionPeriodIdsOf(SalesDocument $document): array
+    {
+        // Unordered: MySQL refuses DISTINCT ordered by a column it does not select.
+        return $document->lines()->reorder()->whereNotNull('customer_subscription_period_id')->distinct()->pluck('customer_subscription_period_id')->map(fn ($id) => (int) $id)->all();
     }
 
     /** Its lines' ids, by position. */

@@ -26,6 +26,8 @@ class SalesDocumentLineResource extends JsonResource
             'source_line_id'  => $this->source_line_id,
             // The deposit invoice it deducts (Doc 16 Phase D2).
             'deposit_invoice_id' => $this->deposit_invoice_id,
+            // The subscription's billing period it bills (Doc 20 Phase C1), kept as a draft is reviewed.
+            'subscription_period_id' => $this->customer_subscription_period_id,
             // The price list and rule that priced it, kept as they were (Doc 16 Phase F1).
             'price_list_id'      => $this->price_list_id,
             'price_list_rule_id' => $this->price_list_rule_id,
