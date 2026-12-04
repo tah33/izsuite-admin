@@ -8,10 +8,11 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * A plan's page (Doc 20 Phase A1): its form - its lines with their items'
- * names, and whether each item is still active - whether it has been active
- * (then its currency stays, and it is archived rather than deleted), and its
- * versions, newest first, each with who made it and what it charged.
+ * A plan's page (Doc 20 Phases A1 and A2): its form - its lines and add-ons
+ * with their items' names, whether each item is still active, a metered
+ * one's usage metric and unit, and a tiered one's tiers - whether it has been
+ * active (then its currency stays, and it is archived rather than deleted),
+ * and its versions, newest first, each with who made it and what it charged.
  */
 class CustomerPlanResource extends JsonResource
 {
@@ -33,16 +34,8 @@ class CustomerPlanResource extends JsonResource
             'amount'          => $this->amount,
             'version'         => $this->version,
             'has_been_active' => $this->hasBeenActive(),
-            'lines'           => $this->lines->map(fn (CustomerPlanLine $line) => [
-                'id'            => $line->id,
-                'item_id'       => $line->item_id,
-                'item'          => $line->item?->name,
-                'item_active'   => (bool) $line->item?->is_active,
-                'description'   => $line->description,
-                'billing_model' => $line->billing_model,
-                'quantity'      => $line->quantity,
-                'unit_price'    => $line->unit_price,
-            ])->values()->all(),
+            'lines'           => $this->lines->map(fn (CustomerPlanLine $line) => $this->line($line))->values()->all(),
+            'addons'          => $this->addons->map(fn (CustomerPlanLine $line) => $this->line($line))->values()->all(),
             'versions'        => $this->versions->map(fn (CustomerPlanVersion $version) => [
                 'version'        => $version->version,
                 'made_at'        => $version->created_at?->toIso8601String(),
@@ -53,6 +46,26 @@ class CustomerPlanResource extends JsonResource
                 'interval_unit'  => $version->snapshot['interval_unit'] ?? null,
                 'timing'         => $version->snapshot['timing'] ?? null,
             ])->values()->all(),
+        ];
+    }
+
+    private function line(CustomerPlanLine $line): array
+    {
+        return [
+            'id'                => $line->id,
+            'item_id'           => $line->item_id,
+            'item'              => $line->item?->name,
+            'item_active'       => (bool) $line->item?->is_active,
+            'description'       => $line->description,
+            'billing_model'     => $line->billing_model,
+            'usage_metric_id'   => $line->usage_metric_id,
+            'usage_metric'      => $line->usageMetric?->name,
+            'usage_unit'        => $line->usageMetric?->unit,
+            'quantity'          => $line->quantity,
+            'included_quantity' => $line->included_quantity,
+            'unit_price'        => $line->unit_price,
+            'tiers'             => $line->tiers ?? [],
+            'discountable'      => $line->discountable,
         ];
     }
 }

@@ -5,7 +5,11 @@ namespace App\Http\Resources\Subscriptions;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** One version of a plan (Doc 20 Phase A1): who made it and when, and the plan's terms and lines as they were. */
+/**
+ * One version of a plan (Doc 20 Phases A1 and A2): who made it and when, and
+ * the plan's terms, lines and add-ons as they were. A version kept before
+ * Phase A2 has no add-ons, and its lines no tiers or usage.
+ */
 class CustomerPlanVersionResource extends JsonResource
 {
     public function toArray(Request $request): array
@@ -27,14 +31,25 @@ class CustomerPlanVersionResource extends JsonResource
             'notes'          => $snapshot['notes'] ?? null,
             'billing_model'  => $snapshot['billing_model'] ?? null,
             'amount'         => $snapshot['amount'] ?? null,
-            'lines'          => array_map(fn (array $line) => [
-                'item'          => $line['item'] ?? null,
-                'description'   => $line['description'] ?? null,
-                'billing_model' => $line['billing_model'] ?? null,
-                'quantity'      => $line['quantity'] ?? null,
-                'unit_price'    => $line['unit_price'] ?? null,
-                'amount'        => $line['amount'] ?? null,
-            ], $snapshot['lines'] ?? []),
+            'lines'          => array_map(fn (array $line) => $this->line($line), $snapshot['lines'] ?? []),
+            'addons'         => array_map(fn (array $line) => $this->line($line), $snapshot['addons'] ?? []),
+        ];
+    }
+
+    private function line(array $line): array
+    {
+        return [
+            'item'              => $line['item'] ?? null,
+            'description'       => $line['description'] ?? null,
+            'billing_model'     => $line['billing_model'] ?? null,
+            'usage_metric'      => $line['usage_metric'] ?? null,
+            'usage_unit'        => $line['usage_unit'] ?? null,
+            'quantity'          => $line['quantity'] ?? null,
+            'included_quantity' => $line['included_quantity'] ?? null,
+            'unit_price'        => $line['unit_price'] ?? null,
+            'tiers'             => $line['tiers'] ?? [],
+            'discountable'      => $line['discountable'] ?? true,
+            'amount'            => $line['amount'] ?? null,
         ];
     }
 }

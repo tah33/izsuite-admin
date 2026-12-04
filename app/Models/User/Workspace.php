@@ -415,6 +415,12 @@ class Workspace extends Model
         return $this->hasMany(CustomerPlan::class);
     }
 
+    /** What its plans' metered lines measure (Doc 20 Phase A2). */
+    public function customerUsageMetrics(): HasMany
+    {
+        return $this->hasMany(CustomerUsageMetric::class);
+    }
+
     /** Its online storefronts (Doc 19 Phase A1). */
     public function storefronts(): HasMany
     {

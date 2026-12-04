@@ -3,7 +3,9 @@
 namespace App\Services\Api\Subscriptions;
 
 use App\Models\User\CustomerPlan;
+use App\Models\User\CustomerPlanLine;
 use App\Models\User\CustomerPlanVersion;
+use App\Models\User\Item;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\CustomerPlanRepository;
@@ -20,18 +22,21 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Subscription plans (Doc 20 sections 20.5 to 20.8 - Phase A1): made, as a
- * draft or active; changed while not archived; made active, inactive,
+ * Subscription plans (Doc 20 sections 20.5 to 20.8 - Phases A1 and A2): made,
+ * as a draft or active; changed while not archived; made active, inactive,
  * archived and restored; deleted only while never active.
  *
  * A plan's code is unique in the business, in capitals. Its billing model
  * follows from its lines, and its amount is what one period comes to, its
- * lines at their starting quantities. A new line needs an active item.
+ * lines at their starting quantities - metered usage and add-ons aside. A
+ * new line or add-on needs an active item, and a metered one an active usage
+ * metric.
  *
  * Prices are set by a member who may Manage Pricing. Without it, a member
  * who may Manage Plans makes and changes plans with their items' sales
- * prices: a line they add takes its item's, the prices a plan has stay, and
- * a plan of theirs is in the base currency.
+ * prices: a line they add takes its item's, the prices a plan has stay -
+ * tiers with them - a line is not made tiered, nor a tiered line otherwise,
+ * and a plan of theirs is in the base currency.
  *
  * Once a plan has been active it is versioned (20.5): its first version is
  * kept as it is first made active, and each change after that alters its
@@ -55,10 +60,19 @@ class CustomerPlanService
         CustomerPlan::ARCHIVED => [CustomerPlan::INACTIVE => 'restored as inactive'],
     ];
 
+    /** A version's line as Phase A1 kept it, without what Phase A2 adds: the same terms as these. */
+    private const LINE_DEFAULTS = ['usage_metric_id' => null, 'included_quantity' => null, 'tiers' => [], 'discountable' => true];
+
+    /** A version's line's names, which may change apart from the plan. */
+    private const NAMES = ['item', 'usage_metric', 'usage_unit'];
+
+    private const TIERS_PRICED = 'Its tiers are set by someone who may manage pricing.';
+
     public function __construct(
         protected CustomerPlanRepository $plans,
         protected CustomerSubscriptionSettingRepository $settings,
         protected WorkspaceAccess $access,
+        protected CustomerPlanPricing $pricing,
     ) {}
 
     public function list(Workspace $workspace, array $filters, int $perPage): LengthAwarePaginator
@@ -101,10 +115,11 @@ class CustomerPlanService
             throw ValidationException::withMessages(['currency' => 'A plan in another currency is priced by someone who may manage pricing.']);
         }
 
-        $lines  = $this->lines($workspace, $data['lines'], collect(), $canPrice);
+        $lines  = $this->lines($workspace, $data['lines'], 'lines', collect(), $canPrice);
+        $addons = $this->lines($workspace, $data['addons'] ?? [], 'addons', collect(), $canPrice);
         $active = ($data['status'] ?? CustomerPlan::DRAFT) === CustomerPlan::ACTIVE;
 
-        $plan = DB::transaction(function () use ($workspace, $user, $fields, $lines, $active) {
+        $plan = DB::transaction(function () use ($workspace, $user, $fields, $lines, $addons, $active) {
             $plan = $this->plans->create($workspace, [
                 ...$fields, ...$this->totals($lines),
                 'status'       => $active ? CustomerPlan::ACTIVE : CustomerPlan::DRAFT,
@@ -112,7 +127,7 @@ class CustomerPlanService
                 'created_by'   => $user->id,
                 'updated_by'   => $user->id,
             ]);
-            $this->plans->replaceLines($plan, $lines);
+            $this->plans->replaceLines($plan, [...$lines, ...$addons]);
 
             if ($active) {
                 $this->plans->addVersion($plan, $plan->version, $this->snapshot($plan), $user->id);
@@ -151,12 +166,14 @@ class CustomerPlanService
                 : 'A plan\'s currency is changed by someone who may manage pricing.']);
         }
 
-        $lines   = $this->lines($workspace, $data['lines'], $this->plans->linesOf($plan), $canPrice);
+        $saved   = $this->plans->linesOf($plan);
+        $lines   = $this->lines($workspace, $data['lines'], 'lines', $saved, $canPrice);
+        $addons  = $this->lines($workspace, $data['addons'] ?? [], 'addons', $saved, $canPrice);
         $version = null;
 
-        DB::transaction(function () use ($plan, $user, $fields, $lines, &$version) {
+        DB::transaction(function () use ($plan, $user, $fields, $lines, $addons, &$version) {
             $this->plans->update($plan, [...$fields, ...$this->totals($lines), 'updated_by' => $user->id]);
-            $this->plans->replaceLines($plan, $lines);
+            $this->plans->replaceLines($plan, [...$lines, ...$addons]);
 
             if ($plan->hasBeenActive()) {
                 $version = $this->nextVersion($plan, $user);
@@ -169,10 +186,10 @@ class CustomerPlanService
     }
 
     /**
-     * Made active (a new line's items active), inactive, archived or restored
-     * (as inactive) - each only from where it may (MOVES). First made active,
-     * a plan's first version is kept. Making it inactive or archiving it
-     * cancels no subscription (20.5).
+     * Made active (its items and usage metrics active), inactive, archived or
+     * restored (as inactive) - each only from where it may (MOVES). First
+     * made active, a plan's first version is kept. Making it inactive or
+     * archiving it cancels no subscription (20.5).
      *
      * @return array{0: CustomerPlan, 1: string} the plan, and what was done to it
      */
@@ -186,11 +203,7 @@ class CustomerPlanService
         }
 
         if ($status === CustomerPlan::ACTIVE) {
-            $inactive = $plan->lines->first(fn ($line) => ! $line->item?->is_active);
-
-            if ($inactive) {
-                $this->refuse("{$inactive->item?->name} is inactive. Make it active, or take it off the plan, first.");
-            }
+            $this->checkActive($plan->lines->concat($plan->addons));
         }
 
         DB::transaction(function () use ($plan, $user, $status) {
@@ -222,7 +235,7 @@ class CustomerPlanService
         ActivityLogService::record('deleted', "Deleted plan {$this->named($plan)}", $plan, ['source' => 'api']);
     }
 
-    /** One of its versions, with its terms and lines as they were. */
+    /** One of its versions, with its terms, lines and add-ons as they were. */
     public function version(Workspace $workspace, int $id, int $version): CustomerPlanVersion
     {
         return $this->plans->findVersion($this->find($workspace, $id), $version) ?? abort(404, 'Version not found.');
@@ -252,67 +265,155 @@ class CustomerPlanService
         }
     }
 
+    /** Refused while an item or usage metric of $lines is inactive. */
+    private function checkActive(Collection $lines): void
+    {
+        $item   = $lines->first(fn (CustomerPlanLine $line) => ! $line->item?->is_active);
+        $metric = $lines->first(fn (CustomerPlanLine $line) => $line->usageMetric !== null && ! $line->usageMetric->is_active);
+
+        if ($item || $metric) {
+            $this->refuse(($item ? $item->item?->name : $metric->usageMetric->name).' is inactive. Make it active, or take it off the plan, first.');
+        }
+    }
+
     /**
-     * The lines to save, in order: a line kept with its item keeps its price
-     * without Manage Pricing; a new one - or one given another item - needs
-     * an active item, and takes its item's sales price without it.
+     * The lines or add-ons to save, in order - $kind is which, and where
+     * their errors go. A line kept with its item keeps its price, without
+     * Manage Pricing - and its tiers, while its billing model stays tiered as
+     * it was. A new one, or one given another item, needs an active item, and
+     * takes its item's sales price without it. A metered line's usage metric
+     * is active when put on it.
      *
      * @param  list<array<string, mixed>>  $sent
-     * @param  Collection<int, \App\Models\User\CustomerPlanLine>  $saved  the plan's lines by id
+     * @param  Collection<int, CustomerPlanLine>  $saved  the plan's lines and add-ons by id
      * @return list<array<string, mixed>>
      */
-    private function lines(Workspace $workspace, array $sent, Collection $saved, bool $canPrice): array
+    private function lines(Workspace $workspace, array $sent, string $kind, Collection $saved, bool $canPrice): array
     {
-        $items = $this->plans->itemsFor($workspace, array_map(fn (array $line) => (int) $line['item_id'], $sent));
-        $lines = [];
+        $items   = $this->plans->itemsFor($workspace, array_map(fn (array $line) => (int) $line['item_id'], $sent));
+        $metrics = $this->plans->metricsFor($workspace, array_values(array_filter(array_map(fn (array $line) => (int) ($line['usage_metric_id'] ?? 0), $sent))));
+        $lines   = [];
 
         foreach (array_values($sent) as $index => $line) {
-            $item = $items[(int) $line['item_id']];
-            $kept = isset($line['id']) ? $saved->get((int) $line['id']) : null;
-            $same = $kept !== null && (int) $kept->item_id === (int) $item->id;
+            $at      = "{$kind}.{$index}";
+            $item    = $items[(int) $line['item_id']];
+            $model   = $line['billing_model'];
+            $kept    = isset($line['id']) ? $saved->get((int) $line['id']) : null;
+            $same    = $kept !== null && (int) $kept->item_id === (int) $item->id;
+            $metered = $model === CustomerPlan::METERED;
+            $tiered  = in_array($model, CustomerPlanLine::TIERED, true);
 
             if (! $same && ! $item->is_active) {
-                throw ValidationException::withMessages(["lines.{$index}.item_id" => "{$item->name} is inactive."]);
+                throw ValidationException::withMessages(["{$at}.item_id" => "{$item->name} is inactive."]);
             }
 
-            $price = match (true) {
-                $canPrice => $line['unit_price'] ?? null,
-                $same     => $kept->unit_price,
-                default   => $item->sale_price,
-            };
+            $metric = $metered ? $metrics[(int) $line['usage_metric_id']] : null;
 
-            if ($price === null || $price === '') {
-                throw ValidationException::withMessages(["lines.{$index}.unit_price" => $canPrice
-                    ? 'Enter its price.'
-                    : "{$item->name} has no sales price. Someone who may manage pricing has to price this line."]);
+            if ($metric && ! $metric->is_active && (int) $kept?->usage_metric_id !== (int) $metric->id) {
+                throw ValidationException::withMessages(["{$at}.usage_metric_id" => "{$metric->name} is inactive."]);
+            }
+
+            // Without Manage Pricing a line's tiers stay as they are: no line is made tiered, nor a tiered one otherwise.
+            $wasTiered = $same && in_array($kept->billing_model, CustomerPlanLine::TIERED, true);
+
+            if (! $canPrice && ($tiered || $wasTiered) && ! ($same && $kept->billing_model === $model)) {
+                throw ValidationException::withMessages(["{$at}.billing_model" => self::TIERS_PRICED]);
             }
 
             $lines[] = [
-                'id'            => $kept?->id,
-                'item_id'       => $item->id,
-                'description'   => trim((string) ($line['description'] ?? '')) ?: null,
-                'billing_model' => $line['billing_model'],
-                'quantity'      => Decimal::round(Decimal::of($line['quantity']), 3),
-                'unit_price'    => Decimal::round(Decimal::of($price), 2),
-                'position'      => $index + 1,
+                'id'                => $kept?->id,
+                'is_addon'          => $kind === 'addons',
+                'item_id'           => $item->id,
+                'description'       => trim((string) ($line['description'] ?? '')) ?: null,
+                'billing_model'     => $model,
+                'usage_metric_id'   => $metric?->id,
+                'quantity'          => $metered ? '0.000' : Decimal::round(Decimal::of($line['quantity']), 3),
+                'included_quantity' => $metered ? Decimal::round(Decimal::of($line['included_quantity'] ?? '0'), 3) : null,
+                'unit_price'        => $tiered ? '0.00' : $this->price($line, $kept, $same, $item, $canPrice, $at),
+                'tiers'             => $tiered ? ($canPrice ? $this->tiers($line['tiers'], $at) : $kept->tiers) : null,
+                'discountable'      => (bool) ($line['discountable'] ?? true),
+                'position'          => $index + 1,
             ];
         }
 
         return $lines;
     }
 
-    /** Its billing model and amount from $lines (20.7). */
+    /** An untiered line's price: as typed under Manage Pricing; without it, the kept line's, or its item's sales price. */
+    private function price(array $line, ?CustomerPlanLine $kept, bool $same, Item $item, bool $canPrice, string $at): string
+    {
+        $price = match (true) {
+            $canPrice => $line['unit_price'] ?? null,
+            $same     => $kept->unit_price,
+            default   => $item->sale_price,
+        };
+
+        if ($price === null || $price === '') {
+            throw ValidationException::withMessages(["{$at}.unit_price" => $canPrice
+                ? 'Enter its price.'
+                : "{$item->name} has no sales price. Someone who may manage pricing has to price this line."]);
+        }
+
+        return Decimal::round(Decimal::of($price), 2);
+    }
+
+    /**
+     * A tiered line's tiers as typed, as kept: in order, each but the last
+     * up to more than the one before, the last for everything above, each
+     * with its price per unit and a flat fee (none: 0).
+     *
+     * @return list<array{up_to: ?string, unit_price: string, flat_fee: string}>
+     */
+    private function tiers(array $sent, string $at): array
+    {
+        $sent  = array_values($sent);
+        $last  = count($sent) - 1;
+        $from  = null;
+        $tiers = [];
+
+        foreach ($sent as $index => $tier) {
+            $upTo  = ($tier['up_to'] ?? '') === '' ? null : Decimal::round(Decimal::of($tier['up_to']), 3);
+            $price = $tier['unit_price'] ?? '';
+            $error = match (true) {
+                $index === $last && $upTo !== null                         => ['up_to', 'The last tier has no limit: it takes everything above the one before.'],
+                $index < $last && $upTo === null                           => ['up_to', 'Enter the quantity this tier goes up to.'],
+                $upTo !== null && $from !== null && bccomp($upTo, $from, 3) <= 0 => ['up_to', 'More than the tier before goes up to ('.$this->plain($from).').'],
+                $price === '' || $price === null                           => ['unit_price', 'Enter its price.'],
+                default                                                    => null,
+            };
+
+            if ($error) {
+                throw ValidationException::withMessages(["{$at}.tiers.{$index}.{$error[0]}" => $error[1]]);
+            }
+
+            $tiers[] = ['up_to' => $upTo, 'unit_price' => Decimal::round(Decimal::of($price), 2), 'flat_fee' => Decimal::round(Decimal::of($tier['flat_fee'] ?? '0'), 2)];
+            $from    = $upTo;
+        }
+
+        return $tiers;
+    }
+
+    /** "10" for "10.000", "2.5" for "2.500". */
+    private function plain(string $number): string
+    {
+        return str_contains($number, '.') ? rtrim(rtrim($number, '0'), '.') : $number;
+    }
+
+    /** Its billing model and amount from its $lines (20.7), metered usage aside. */
     private function totals(array $lines): array
     {
         return [
             'billing_model' => CustomerPlan::modelOf(array_column($lines, 'billing_model')),
-            'amount'        => Decimal::sum(array_map(fn (array $line) => $this->lineAmount($line['quantity'], $line['unit_price']), $lines)),
+            'amount'        => Decimal::sum(array_map(fn (array $line) => $this->lineAmount($line) ?? '0', $lines)),
         ];
     }
 
-    private function lineAmount(string $quantity, string $unitPrice): string
+    /** What a line comes to each period at its quantity - none for metered usage, known only from its records. */
+    private function lineAmount(array $line): ?string
     {
-        return Decimal::round(bcmul($quantity, $unitPrice, 6), 2);
+        return $line['billing_model'] === CustomerPlan::METERED
+            ? null
+            : $this->pricing->amount($line['billing_model'], (string) $line['quantity'], (string) $line['unit_price'], $line['tiers'] ?? []);
     }
 
     /** A new version when the plan's terms are not its newest version's - its number, or null for none. */
@@ -334,13 +435,18 @@ class CustomerPlanService
     }
 
     /**
-     * A snapshot's terms, to compare: its lines' item names aside, as an item may be renamed - and each of its objects'
-     * keys sorted, as MySQL keeps a JSON object's keys in an order of its own: a version read back is not in the order
-     * it was written.
+     * A snapshot's terms, to compare: its lines' and add-ons' names aside, as
+     * an item or usage metric may be renamed, with what a version kept before
+     * Phase A2 had none of as it is on a line without it - and each of its
+     * objects' keys sorted, as MySQL keeps a JSON object's keys in an order of
+     * its own: a version read back is not in the order it was written.
      */
     private function terms(array $snapshot): array
     {
-        $snapshot['lines'] = array_map(fn (array $line) => Arr::except($line, 'item'), $snapshot['lines'] ?? []);
+        $line = fn (array $line) => Arr::except([...self::LINE_DEFAULTS, ...$line], self::NAMES);
+
+        $snapshot['lines']  = array_map($line, $snapshot['lines'] ?? []);
+        $snapshot['addons'] = array_map($line, $snapshot['addons'] ?? []);
 
         return $this->keysSorted($snapshot);
     }
@@ -361,10 +467,10 @@ class CustomerPlanService
         return $value;
     }
 
-    /** The plan's terms and lines as they are now: a version's snapshot (CustomerPlanVersion). */
+    /** The plan's terms, lines and add-ons as they are now: a version's snapshot (CustomerPlanVersion). */
     private function snapshot(CustomerPlan $plan): array
     {
-        $plan->load('lines.item:id,name');
+        $plan->load(['lines.item:id,name', 'lines.usageMetric:id,name,unit', 'addons.item:id,name', 'addons.usageMetric:id,name,unit']);
 
         return [
             'code'           => $plan->code,
@@ -378,15 +484,31 @@ class CustomerPlanService
             'notes'          => $plan->notes,
             'billing_model'  => $plan->billing_model,
             'amount'         => (string) $plan->amount,
-            'lines'          => $plan->lines->map(fn ($line) => [
-                'item_id'       => (int) $line->item_id,
-                'item'          => $line->item?->name,
-                'description'   => $line->description,
-                'billing_model' => $line->billing_model,
-                'quantity'      => (string) $line->quantity,
-                'unit_price'    => (string) $line->unit_price,
-                'amount'        => $this->lineAmount((string) $line->quantity, (string) $line->unit_price),
-            ])->values()->all(),
+            'lines'          => $plan->lines->map(fn (CustomerPlanLine $line) => $this->snapshotLine($line))->values()->all(),
+            'addons'         => $plan->addons->map(fn (CustomerPlanLine $line) => $this->snapshotLine($line))->values()->all(),
+        ];
+    }
+
+    private function snapshotLine(CustomerPlanLine $line): array
+    {
+        $fields = [
+            'billing_model' => $line->billing_model,
+            'quantity'      => (string) $line->quantity,
+            'unit_price'    => (string) $line->unit_price,
+            'tiers'         => $line->tiers ?? [],
+        ];
+
+        return [
+            'item_id'           => (int) $line->item_id,
+            'item'              => $line->item?->name,
+            'description'       => $line->description,
+            'usage_metric_id'   => $line->usage_metric_id === null ? null : (int) $line->usage_metric_id,
+            'usage_metric'      => $line->usageMetric?->name,
+            'usage_unit'        => $line->usageMetric?->unit,
+            'included_quantity' => $line->included_quantity === null ? null : (string) $line->included_quantity,
+            'discountable'      => $line->discountable,
+            ...$fields,
+            'amount'            => $this->lineAmount($fields),
         ];
     }
 

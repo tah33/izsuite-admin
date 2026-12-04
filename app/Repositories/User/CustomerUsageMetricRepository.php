@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Repositories\User;
+
+use App\Models\User\CustomerUsageMetric;
+use App\Models\User\Workspace;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+
+/**
+ * Settings → Customer Subscriptions' usage metrics (Doc 20 Phase A2) belong
+ * to one business: every lookup is scoped to it.
+ */
+class CustomerUsageMetricRepository
+{
+    /** Every one, by name, each with whether a plan's line meters by it (in_use). */
+    public function listFor(Workspace $workspace): Collection
+    {
+        return CustomerUsageMetric::query()->where('workspace_id', $workspace->id)->withExists('planLines as in_use')->orderBy('name')->orderBy('id')->get();
+    }
+
+    public function findFor(Workspace $workspace, int $id): ?CustomerUsageMetric
+    {
+        return CustomerUsageMetric::query()->where('workspace_id', $workspace->id)->find($id);
+    }
+
+    /** Made for the business, so its workspace is never read from $data. */
+    public function create(Workspace $workspace, array $data): CustomerUsageMetric
+    {
+        $metric               = new CustomerUsageMetric($data);
+        $metric->workspace_id = $workspace->id;
+        $metric->save();
+
+        return $metric;
+    }
+
+    public function update(CustomerUsageMetric $metric, array $data): CustomerUsageMetric
+    {
+        $metric->update($data);
+
+        return $metric;
+    }
+
+    public function delete(CustomerUsageMetric $metric): void
+    {
+        $metric->delete();
+    }
+
+    /** $metric with whether a plan's line meters by it (in_use). */
+    public function withUse(CustomerUsageMetric $metric): CustomerUsageMetric
+    {
+        return $metric->loadExists('planLines as in_use');
+    }
+
+    public function inUse(CustomerUsageMetric $metric): bool
+    {
+        return $metric->planLines()->exists();
+    }
+
+    public function codeTaken(Workspace $workspace, string $code, ?int $except = null): bool
+    {
+        return CustomerUsageMetric::query()->where('workspace_id', $workspace->id)->where('code', $code)->when($except, fn (Builder $query, int $id) => $query->whereKeyNot($id))->exists();
+    }
+}

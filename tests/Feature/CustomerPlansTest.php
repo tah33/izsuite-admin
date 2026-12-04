@@ -187,7 +187,7 @@ class CustomerPlansTest extends TestCase
         $this->assertSame(['Basic Yearly', 'Gold Monthly', 'Seats Quarterly'], array_column($this->getJson(self::PLANS)->assertOk()->json('data'), 'name'));
         $this->getJson(self::PLANS.'?search=gold')->assertOk()->assertJsonPath('data', [[
             'id' => $gold['id'], 'code' => 'GOLD-M', 'name' => 'Gold Monthly', 'status' => 'draft', 'billing_model' => 'hybrid', 'currency' => 'USD',
-            'interval_count' => 1, 'interval_unit' => 'month', 'timing' => 'advance', 'amount' => '150.00', 'version' => 1,
+            'interval_count' => 1, 'interval_unit' => 'month', 'timing' => 'advance', 'amount' => '150.00', 'has_usage' => false, 'version' => 1,
         ]])->assertJsonPath('pagination.total', 1);
         $this->assertSame(['Seats Quarterly'], array_column($this->getJson(self::PLANS.'?billing_model=per_unit')->assertOk()->json('data'), 'name'));
         $this->assertSame([], $this->getJson(self::PLANS.'?status=active')->assertOk()->json('data'));
@@ -233,7 +233,11 @@ class CustomerPlansTest extends TestCase
         $this->assertTrue(ActivityLog::query()->where('description', 'Updated plan "Gold" (GOLD-M), now version 2')->exists());
         $this->getJson(self::PLANS."/{$plan['id']}/versions/1")->assertOk()
             ->assertJsonPath('data.amount', '150.00')
-            ->assertJsonPath('data.lines.1', ['item' => 'Cloud Seat', 'description' => 'Per seat, per month', 'billing_model' => 'per_unit', 'quantity' => '5.000', 'unit_price' => '10.00', 'amount' => '50.00']);
+            ->assertJsonPath('data.lines.1', [
+                'item' => 'Cloud Seat', 'description' => 'Per seat, per month', 'billing_model' => 'per_unit', 'usage_metric' => null, 'usage_unit' => null,
+                'quantity' => '5.000', 'included_quantity' => null, 'unit_price' => '10.00', 'tiers' => [], 'discountable' => true, 'amount' => '50.00',
+            ])
+            ->assertJsonPath('data.addons', []);
         $this->getJson(self::PLANS."/{$plan['id']}/versions/2")->assertOk()->assertJsonPath('data.lines.1.unit_price', '12.00');
         $this->getJson(self::PLANS."/{$plan['id']}/versions/3")->assertNotFound();
 

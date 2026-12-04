@@ -8,14 +8,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A subscription plan a business sells to its customers (Doc 20 sections
- * 20.5 to 20.8 - Phase A1): a code unique in the business, a name and public
- * description, a currency, a billing interval - so many days, weeks, months
- * or years (20.6) - billed in advance or in arrears, payment terms, notes and
- * terms, and its lines (CustomerPlanLine): items at a fixed price each
- * period, or at a price per unit of the subscription's quantity. Its billing
- * model follows from its lines: Fixed Price, Per-Unit Quantity, or Hybrid
- * when they mix (20.7). Its amount is what one period comes to, its lines at
- * their starting quantities, before tax.
+ * 20.5 to 20.8 - Phases A1 and A2): a code unique in the business, a name and
+ * public description, a currency, a billing interval - so many days, weeks,
+ * months or years (20.6) - billed in advance or in arrears, payment terms,
+ * notes and terms, its lines (CustomerPlanLine) - items at a fixed price each
+ * period, at a price per unit of the subscription's quantity, priced by
+ * graduated or volume tiers, or metered by usage - and its add-ons, the
+ * extras a customer may take. Its billing model follows from its lines: their
+ * one model, or Hybrid when they mix (20.7). Its amount is what one period
+ * comes to, its lines at their starting quantities, before tax - usage and
+ * add-ons aside.
  *
  * Draft, Active, Inactive or Archived: only an Active plan takes new
  * subscriptions, and making one Inactive or archiving it cancels none. Once a
@@ -58,10 +60,19 @@ class CustomerPlan extends Model
 
     public const PER_UNIT = 'per_unit';
 
+    public const GRADUATED = 'graduated';
+
+    public const VOLUME = 'volume';
+
+    public const METERED = 'metered';
+
     public const HYBRID = 'hybrid';
 
+    /** Charged once: an add-on's only (CustomerPlanLine::ADDON_MODELS). */
+    public const ONE_TIME = 'one_time';
+
     /** A plan's billing models; its lines' are all but Hybrid. */
-    public const MODELS = [self::FIXED, self::PER_UNIT, self::HYBRID];
+    public const MODELS = [self::FIXED, self::PER_UNIT, self::GRADUATED, self::VOLUME, self::METERED, self::HYBRID];
 
     protected $fillable = [
         'code',
@@ -105,9 +116,22 @@ class CustomerPlan extends Model
         return $this->belongsTo(Workspace::class);
     }
 
+    /** What it bills (20.8), its add-ons aside. */
     public function lines(): HasMany
     {
-        return $this->hasMany(CustomerPlanLine::class)->orderBy('position')->orderBy('id');
+        return $this->hasMany(CustomerPlanLine::class)->where('is_addon', false)->orderBy('position')->orderBy('id');
+    }
+
+    /** The extras a customer may take with it (20.8). */
+    public function addons(): HasMany
+    {
+        return $this->hasMany(CustomerPlanLine::class)->where('is_addon', true)->orderBy('position')->orderBy('id');
+    }
+
+    /** Its lines, then its add-ons. */
+    public function allLines(): HasMany
+    {
+        return $this->hasMany(CustomerPlanLine::class)->orderBy('is_addon')->orderBy('position')->orderBy('id');
     }
 
     /** Newest first. */
@@ -122,7 +146,7 @@ class CustomerPlan extends Model
         return $this->activated_at !== null;
     }
 
-    /** Fixed Price or Per-Unit Quantity when its lines are all one, Hybrid when they mix (20.7). */
+    /** Its lines' one billing model - Fixed Price, Per-Unit Quantity, Graduated, Volume or Metered Usage - or Hybrid when they mix (20.7). */
     public static function modelOf(array $lineModels): string
     {
         $models = array_values(array_unique($lineModels));

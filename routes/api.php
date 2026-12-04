@@ -105,6 +105,7 @@ use App\Http\Controllers\Api\EcommerceCatalogController;
 use App\Http\Controllers\Api\EcommerceSettingController;
 use App\Http\Controllers\Api\CustomerPlanController;
 use App\Http\Controllers\Api\CustomerSubscriptionSettingController;
+use App\Http\Controllers\Api\CustomerUsageMetricController;
 use App\Http\Controllers\Api\EcommerceCustomerEmailController;
 use App\Http\Controllers\Api\EcommerceOverviewController;
 use App\Http\Controllers\Api\StoreAccountNotificationController;
@@ -1564,6 +1565,14 @@ Route::prefix('v1')->group(function () {
         Route::post('/{id}/status', [CustomerPlanController::class, 'status'])->whereNumber('id')->name('api.subscriptions.plans.status');
         Route::delete('/{id}', [CustomerPlanController::class, 'destroy'])->whereNumber('id')->name('api.subscriptions.plans.destroy');
         Route::get('/{id}/versions/{version}', [CustomerPlanController::class, 'version'])->whereNumber(['id', 'version'])->name('api.subscriptions.plans.versions.show');
+    });
+
+    // Usage metrics (Doc 20 Phase A2): listed for Settings → Customer Subscriptions and for a plan's metered lines, kept in the settings.
+    Route::middleware(['auth:sanctum', 'workspace:required', 'app:subscriptions', 'access'])->prefix('subscriptions/usage-metrics')->group(function () {
+        Route::get('/', [CustomerUsageMetricController::class, 'index'])->name('api.subscriptions.usage-metrics.index');
+        Route::post('/', [CustomerUsageMetricController::class, 'store'])->middleware('idempotent')->name('api.subscriptions.usage-metrics.store');
+        Route::put('/{id}', [CustomerUsageMetricController::class, 'update'])->whereNumber('id')->name('api.subscriptions.usage-metrics.update');
+        Route::delete('/{id}', [CustomerUsageMetricController::class, 'destroy'])->whereNumber('id')->name('api.subscriptions.usage-metrics.destroy');
     });
 
     /* ----------------------------------------------------------

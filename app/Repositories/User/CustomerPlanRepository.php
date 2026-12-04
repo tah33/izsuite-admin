@@ -5,6 +5,7 @@ namespace App\Repositories\User;
 use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerPlanLine;
 use App\Models\User\CustomerPlanVersion;
+use App\Models\User\CustomerUsageMetric;
 use App\Models\User\Item;
 use App\Models\User\Workspace;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -13,29 +14,36 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 
 /**
- * Subscription plans (Doc 20 Phase A1) belong to one business: every lookup
- * is scoped to it, so another business's plan is simply not found.
+ * Subscription plans (Doc 20 Phases A1 and A2) belong to one business: every
+ * lookup is scoped to it, so another business's plan is simply not found.
  */
 class CustomerPlanRepository
 {
-    private const SHOWN_WITH = ['lines.item:id,name,is_active', 'versions.creator:id,first_name,last_name'];
+    private const SHOWN_WITH = [
+        'lines.item:id,name,is_active', 'lines.usageMetric:id,name,unit,is_active',
+        'addons.item:id,name,is_active', 'addons.usageMetric:id,name,unit,is_active',
+        'versions.creator:id,first_name,last_name',
+    ];
 
     /**
      * The Plans page, by name: searched by name or code, filtered by status -
-     * every one but the archived when none is asked for.
+     * every one but the archived when none is asked for - each with whether
+     * a line of it is metered.
      */
     public function paginateFor(Workspace $workspace, array $filters, int $perPage): LengthAwarePaginator
     {
         $status = $filters['status'] ?? null;
 
         return CustomerPlan::query()
+            ->select(['id', 'code', 'name', 'status', 'billing_model', 'currency', 'interval_count', 'interval_unit', 'timing', 'amount', 'version'])
+            ->withExists(['lines as has_usage' => fn (Builder $query) => $query->where('billing_model', CustomerPlan::METERED)])
             ->where('workspace_id', $workspace->id)
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query->where('name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%")))
             ->when($status, fn (Builder $query) => $query->where('status', $status), fn (Builder $query) => $query->where('status', '!=', CustomerPlan::ARCHIVED))
             ->when($filters['billing_model'] ?? null, fn (Builder $query, string $model) => $query->where('billing_model', $model))
             ->orderBy('name')
             ->orderBy('id')
-            ->paginate($perPage, ['id', 'code', 'name', 'status', 'billing_model', 'currency', 'interval_count', 'interval_unit', 'timing', 'amount', 'version']);
+            ->paginate($perPage);
     }
 
     public function findFor(Workspace $workspace, int $id): ?CustomerPlan
@@ -66,38 +74,37 @@ class CustomerPlanRepository
     }
 
     /**
-     * Its lines as given. A line sent with its id is changed where it is;
-     * another is added, and the plan's others go.
+     * Its lines and add-ons as given. One sent with its id is changed where
+     * it is - a line may become an add-on, or an add-on a line - another is
+     * added, and the plan's others go.
      *
      * @param  list<array<string, mixed>>  $lines
      */
     public function replaceLines(CustomerPlan $plan, array $lines): void
     {
-        $kept = $plan->lines()->whereIn('id', array_filter(array_column($lines, 'id')))->pluck('id')->all();
-        $used = [];
+        $saved = $plan->allLines()->whereIn('id', array_filter(array_column($lines, 'id')))->get()->keyBy('id');
 
-        $plan->lines()->whereNotIn('id', $kept)->delete();
+        $plan->allLines()->whereNotIn('id', $saved->keys()->all())->delete();
 
         foreach ($lines as $line) {
             $id     = $line['id'] ?? null;
             $fields = Arr::except($line, 'id');
 
-            // An id sent twice is the first one's; the second is added.
-            if (in_array($id, $kept, true) && ! isset($used[$id])) {
-                $used[$id] = true;
-                $plan->lines()->whereKey($id)->update($fields);
+            // An id sent twice is the first one's; the second is added. Saved as a model, its tiers are cast.
+            if ($id !== null && $saved->has($id)) {
+                $saved->pull($id)->update($fields);
             } else {
-                $plan->lines()->create($fields);
+                $plan->allLines()->create($fields);
             }
         }
 
-        $plan->unsetRelation('lines');
+        $plan->unsetRelation('lines')->unsetRelation('addons')->unsetRelation('allLines');
     }
 
-    /** Its lines by id, as saved now: what a line sent back with its id had. */
+    /** Its lines and add-ons by id, as saved now: what one sent back with its id had. */
     public function linesOf(CustomerPlan $plan): Collection
     {
-        return $plan->lines()->get()->keyBy('id');
+        return $plan->allLines()->get()->keyBy('id');
     }
 
     public function delete(CustomerPlan $plan): void
@@ -119,6 +126,17 @@ class CustomerPlanRepository
     public function itemsFor(Workspace $workspace, array $ids): Collection
     {
         return Item::query()->where('workspace_id', $workspace->id)->whereIn('id', $ids)->get(['id', 'name', 'is_active', 'usage', 'sale_price'])->keyBy('id');
+    }
+
+    /**
+     * The business's usage metrics among $ids, by id, with their names and
+     * whether each is active.
+     *
+     * @param  list<int>  $ids
+     */
+    public function metricsFor(Workspace $workspace, array $ids): Collection
+    {
+        return CustomerUsageMetric::query()->where('workspace_id', $workspace->id)->whereIn('id', $ids)->get(['id', 'name', 'is_active'])->keyBy('id');
     }
 
     public function addVersion(CustomerPlan $plan, int $version, array $snapshot, ?int $userId): CustomerPlanVersion

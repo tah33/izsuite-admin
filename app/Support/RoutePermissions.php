@@ -585,6 +585,11 @@ final class RoutePermissions
             'api.subscriptions.plans.update'        => 'subscriptions.plans.manage',
             'api.subscriptions.plans.status'        => 'subscriptions.plans.manage',
             'api.subscriptions.plans.destroy'       => 'subscriptions.plans.manage',
+            // Doc 20 Phase A2: usage metrics - read for a plan's metered lines and the settings, kept in the settings.
+            'api.subscriptions.usage-metrics.index'   => ['subscriptions.subscriptions.view', 'subscriptions.settings.manage'],
+            'api.subscriptions.usage-metrics.store'   => 'subscriptions.settings.manage',
+            'api.subscriptions.usage-metrics.update'  => 'subscriptions.settings.manage',
+            'api.subscriptions.usage-metrics.destroy' => 'subscriptions.settings.manage',
             // Doc 18 Phase A2: POS registers.
             'api.pos.registers.index'   => 'pos.registers.view',
             'api.pos.registers.options' => 'pos.registers.manage',
