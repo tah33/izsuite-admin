@@ -36,6 +36,10 @@ use Throwable;
  * - once its transaction is over, its invoice e-mailed where its
  *   subscription says so - once, however many periods it bills - and told
  *   in the Activity Log.
+ *
+ * Phase D2a: where its partial days are invoiced on their own
+ * (CustomerSubscriptionProration), they come first, on their first day - a
+ * row of their own, kind partial - then its first period.
  */
 class CustomerSubscriptionPeriods
 {
@@ -47,11 +51,28 @@ class CustomerSubscriptionPeriods
         protected CustomerSubscriptionInvoicing $invoicing,
         protected DocumentEmailService $emails,
         protected BusinessCalendar $calendar,
+        protected CustomerSubscriptionProration $proration,
     ) {}
 
-    /** @return array{sequence: int, starts_on: string, ends_on: string, bill_on: string} $subscription's next period: the one after its last invoiced - its failed one tried again - from 0 */
+    /**
+     * $subscription's next period: the one after its last invoiced - its
+     * failed one tried again - from 0. Phase D2a: its partial days first,
+     * where they are invoiced on their own.
+     *
+     * @return array{kind: string, sequence: ?int, starts_on: string, ends_on: string, bill_on: string}
+     */
     public function next(CustomerSubscription $subscription): array
     {
+        if ($this->proration->billsAlone($subscription)) {
+            $partial = $this->periods->partialOf($subscription);
+
+            if ($partial === null || $partial->status === CustomerSubscriptionPeriod::FAILED) {
+                $days = $this->proration->partial($subscription);
+
+                return ['kind' => CustomerSubscriptionPeriod::PARTIAL, 'sequence' => null, 'starts_on' => $days['starts_on'], 'ends_on' => $days['ends_on'], 'bill_on' => $days['starts_on']];
+            }
+        }
+
         $last = $this->periods->latestOf($subscription);
 
         return $this->at($subscription, match (true) {
@@ -61,12 +82,13 @@ class CustomerSubscriptionPeriods
         });
     }
 
-    /** @return array{sequence: int, starts_on: string, ends_on: string, bill_on: string} period $sequence's days and billing day */
+    /** @return array{kind: string, sequence: int, starts_on: string, ends_on: string, bill_on: string} period $sequence's days and billing day */
     public function at(CustomerSubscription $subscription, int $sequence): array
     {
         [$anchor, $count, $unit] = [$subscription->anchor_date->toDateString(), $subscription->interval_count, $subscription->interval_unit];
 
         return [
+            'kind'      => CustomerSubscriptionPeriod::PERIOD,
             'sequence'  => $sequence,
             'starts_on' => $this->schedule->periodStart($anchor, $count, $unit, $sequence)->toDateString(),
             'ends_on'   => $this->schedule->periodStart($anchor, $count, $unit, $sequence + 1)->subDay()->toDateString(),
@@ -74,10 +96,10 @@ class CustomerSubscriptionPeriods
         ];
     }
 
-    /** The day the period after $sequence is billed: $subscription's next invoice, once $sequence is billed. */
-    public function billOnAfter(CustomerSubscription $subscription, int $sequence): string
+    /** The day the period after $sequence is billed: $subscription's next invoice, once $sequence is billed - its first period's after its partial days (none). */
+    public function billOnAfter(CustomerSubscription $subscription, ?int $sequence): string
     {
-        return $this->at($subscription, $sequence + 1)['bill_on'];
+        return $this->at($subscription, $sequence === null ? 0 : $sequence + 1)['bill_on'];
     }
 
     /** Whether period $at was missed: its day passed, after its subscription was activated. */
@@ -96,9 +118,9 @@ class CustomerSubscriptionPeriods
     /** Period $at of $subscription kept as it is invoiced, inside the transaction holding the subscription: its invoice comes next. */
     public function begin(CustomerSubscription $subscription, array $at, string $today, bool $late, ?User $user): CustomerSubscriptionPeriod
     {
-        $kept = $this->periods->findBySequence($subscription, $at['sequence']);
+        $kept = $this->periods->findAt($subscription, $at);
 
-        return $this->periods->save($subscription, $at['sequence'], [
+        return $this->periods->save($subscription, $at, [
             ...$at,
             'status'            => CustomerSubscriptionPeriod::INVOICED,
             'sales_document_id' => null,
@@ -120,7 +142,7 @@ class CustomerSubscriptionPeriods
                 'sent_as'           => $draft ? CustomerSubscriptionPeriod::SENT_DRAFT : CustomerSubscriptionPeriod::SENT_ISSUED,
                 'note'              => $draft && $period->late && $subscription->invoice_method !== CustomerSubscription::INVOICE_DRAFT ? 'Made as a draft for review: its day was missed.' : null,
             ]
-            : ['status' => CustomerSubscriptionPeriod::NOTHING, 'note' => 'Nothing to bill: its lines are billed by their usage.']);
+            : ['status' => CustomerSubscriptionPeriod::NOTHING, 'note' => $period->isPartial() ? 'Nothing to bill: its lines are billed by their usage, or come to nothing for these days.' : 'Nothing to bill: its lines are billed by their usage.']);
     }
 
     /**
@@ -137,14 +159,14 @@ class CustomerSubscriptionPeriods
 
         return DB::transaction(function () use ($workspace, $subscriptionId, $at, $e, $user) {
             $subscription = $this->subscriptions->lockForBilling($workspace, $subscriptionId);
-            $kept         = $this->periods->findBySequence($subscription, $at['sequence']);
+            $kept         = $this->periods->findAt($subscription, $at);
 
             if ($kept && $kept->status !== CustomerSubscriptionPeriod::FAILED) {
                 return $kept;
             }
 
             $why    = Str::limit($e instanceof SubscriptionInvoiceRefused ? $e->getMessage() : 'Something went wrong making its invoice. It is tried again on the schedule\'s next run.', 497);
-            $period = $this->periods->save($subscription, $at['sequence'], [
+            $period = $this->periods->save($subscription, $at, [
                 ...$at,
                 'status'            => CustomerSubscriptionPeriod::FAILED,
                 'sales_document_id' => null,

@@ -34,6 +34,7 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             'missed_invoices'        => ['sometimes', Rule::in(CustomerSubscriptionSetting::MISSED_RULES)],
             'consolidate_invoices'   => ['sometimes', 'boolean'],
             'trial_notice_days'      => ['sometimes', 'integer', 'min:0', 'max:30'],
+            'default_proration'      => ['sometimes', Rule::in(CustomerPlan::PRORATIONS)],
         ];
     }
 
@@ -46,6 +47,7 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             'default_timing'         => 'timing',
             'default_invoice_method' => 'invoices',
             'missed_invoices'        => 'missed invoices',
+            'default_proration'      => 'proration',
         ];
     }
 

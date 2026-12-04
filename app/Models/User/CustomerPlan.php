@@ -27,6 +27,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * be billed, and whether a trial's one-time charges are invoiced as it
  * starts, on an invoice of their own, or with the first invoice after it.
  *
+ * Phase D2a: its proration policy (20.17) - how a subscription on it is
+ * billed for a change partway through a billing period, so far its start:
+ * not at all, at once, on its next invoice, or from its next renewal.
+ *
  * Draft, Active, Inactive or Archived: only an Active plan takes new
  * subscriptions, and making one Inactive or archiving it cancels none. Once a
  * plan has been active (activated_at) its changes are versioned
@@ -89,6 +93,22 @@ class CustomerPlan extends Model
     /** The longest trial, in days. */
     public const MAX_TRIAL_DAYS = 365;
 
+    /**
+     * Phase D2a: its proration policy (20.17). None: no proration. Immediate:
+     * charged or credited at once, on an invoice of its own. Next invoice:
+     * the adjustment added to the next invoice. Next renewal: the change
+     * applied from the next renewal, so nothing is prorated.
+     */
+    public const PRORATE_NONE = 'none';
+
+    public const PRORATE_IMMEDIATE = 'immediate';
+
+    public const PRORATE_NEXT_INVOICE = 'next_invoice';
+
+    public const PRORATE_NEXT_RENEWAL = 'next_renewal';
+
+    public const PRORATIONS = [self::PRORATE_NONE, self::PRORATE_IMMEDIATE, self::PRORATE_NEXT_INVOICE, self::PRORATE_NEXT_RENEWAL];
+
     /** A plan's billing models; its lines' are all but Hybrid. */
     public const MODELS = [self::FIXED, self::PER_UNIT, self::GRADUATED, self::VOLUME, self::METERED, self::HYBRID];
 
@@ -107,6 +127,7 @@ class CustomerPlan extends Model
         'trial_days',
         'trial_auto_convert',
         'trial_charges',
+        'proration',
         'amount',
         'one_time_amount',
         'version',
@@ -126,6 +147,7 @@ class CustomerPlan extends Model
         'trial_days'     => 0,
         'trial_auto_convert' => true,
         'trial_charges'  => self::TRIAL_CHARGES_AFTER,
+        'proration'      => self::PRORATE_NONE,
         'version'        => 1,
     ];
 

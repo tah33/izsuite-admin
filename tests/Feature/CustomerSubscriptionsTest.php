@@ -185,7 +185,7 @@ class CustomerSubscriptionsTest extends TestCase
             ->assertJsonPath('data.addons.1.description', 'Extra Support')
             ->assertJsonPath('data.schedule', [
                 'period_start' => $today->toDateString(), 'period_end' => $today->addMonthNoOverflow()->subDay()->toDateString(),
-                'first_invoice_date' => $today->toDateString(), 'next_invoice_date' => $today->toDateString(), 'unbilled_from' => null, 'unbilled_until' => null,
+                'first_invoice_date' => $today->toDateString(), 'next_invoice_date' => $today->toDateString(), 'unbilled_from' => null, 'unbilled_until' => null, 'partial' => null,
             ])
             ->assertJsonPath('data.activated_at', null)
             ->json('data');
@@ -284,14 +284,16 @@ class CustomerSubscriptionsTest extends TestCase
         $this->putJson(self::SUBSCRIPTIONS."/{$sub['id']}", $this->form($sub))->assertStatus(409)->assertJsonPath('message', 'SUB-00001 is active: it keeps the terms it was activated on.');
         $this->deleteJson(self::SUBSCRIPTIONS."/{$sub['id']}")->assertStatus(409)->assertJsonPath('message', 'SUB-00001 has been activated, so it is kept.');
 
-        // Activated at once, its agreement confirmed; anchored later, the days before it are not billed.
+        // Activated at once, its agreement confirmed; anchored later, the days before it are prorated on its first invoice - a new plan's policy to start with (Phase D2a).
         $this->subscribe(['status' => 'active'])->assertUnprocessable()->assertJsonValidationErrors(['agreed']);
         $anchor = $this->today()->addDays(10);
         $this->subscribe(['status' => 'active', 'agreed' => true, 'anchor_date' => $anchor->toDateString()])->assertCreated()
             // The one refused took no number.
             ->assertJsonPath('message', 'Subscription SUB-00002 added and activated.')
             ->assertJsonPath('data.agreement', null)
-            ->assertJsonPath('data.schedule.unbilled_until', $anchor->subDay()->toDateString())
+            ->assertJsonPath('data.schedule.unbilled_until', null)
+            ->assertJsonPath('data.schedule.partial.ends_on', $anchor->subDay()->toDateString())
+            ->assertJsonPath('data.schedule.partial.bill_on', $anchor->toDateString())
             ->assertJsonPath('data.schedule.first_invoice_date', $anchor->toDateString())
             ->assertJsonPath('data.schedule.next_invoice_date', $anchor->toDateString());
 

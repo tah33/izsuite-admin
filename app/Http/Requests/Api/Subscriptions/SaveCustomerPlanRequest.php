@@ -59,6 +59,8 @@ class SaveCustomerPlanRequest extends FormRequest
             'trial_days'         => ['sometimes', 'integer', 'min:0', 'max:'.CustomerPlan::MAX_TRIAL_DAYS],
             'trial_auto_convert' => ['sometimes', 'boolean'],
             'trial_charges'      => ['sometimes', Rule::in(CustomerPlan::TRIAL_CHARGES)],
+            // Phase D2a: none sent, a new plan takes the settings', a plan changed keeps its own.
+            'proration'          => ['sometimes', Rule::in(CustomerPlan::PRORATIONS)],
             'lines'          => ['required', 'array', 'min:1', 'max:50'],
             ...$this->lineRules('lines', CustomerPlanLine::ADDON_MODELS),
             // None sent: none.

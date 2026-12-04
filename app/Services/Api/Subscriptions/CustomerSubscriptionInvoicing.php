@@ -65,6 +65,12 @@ use Closure;
  *   saying what it is (a setup fee…) - on its first period's invoice, or,
  *   where its trial started with them invoiced, on that invoice alone
  *   ("SUB-00001/Setup"), never again by the schedule (20.16).
+ * - Phase D2a: a subscription started partway through a billing period has
+ *   its partial days, to its anchor, prorated (CustomerSubscriptionProration).
+ *   Each recurring line is prorated on a line of its own, saying its days, on
+ *   one of two invoices: the partial days' own ("SUB-00001/Partial"), which
+ *   is its first invoice and so bills its one-time charges, or its first
+ *   period's. Its discount comes off them as their own.
  */
 class CustomerSubscriptionInvoicing
 {
@@ -79,6 +85,7 @@ class CustomerSubscriptionInvoicing
         protected ExchangeRateService $exchangeRates,
         protected TaxRateRepository $taxRates,
         protected CustomerPlanPricing $pricing,
+        protected CustomerSubscriptionProration $proration,
     ) {}
 
     /**
@@ -113,7 +120,12 @@ class CustomerSubscriptionInvoicing
         $billing = [];
 
         foreach ($parts as [$subscription, $period]) {
-            foreach ($this->discounted($subscription, $this->rows($workspace, $subscription, $period, $taxFor)) as $row) {
+            $own = [
+                ...$this->discounted($subscription, $this->rows($workspace, $subscription, $period, $taxFor)),
+                ...$this->prorated($workspace, $subscription, $period, $taxFor),
+            ];
+
+            foreach ($own as $row) {
                 $rows[]    = $row;
                 $billing[] = $period->id;
             }
@@ -194,9 +206,11 @@ class CustomerSubscriptionInvoicing
         if (count($parts) === 1) {
             [$subscription, $period] = $parts[0];
 
-            return $period->isSetup()
-                ? "Made by Subscriptions for {$subscription->number}'s one-time charges ({$this->reference($subscription, $period)}), as its trial started: {$this->days($workspace, $period)}."
-                : "Made by Subscriptions for {$subscription->number}, billing period {$this->reference($subscription, $period)}: {$this->days($workspace, $period)}.";
+            return match (true) {
+                $period->isSetup()   => "Made by Subscriptions for {$subscription->number}'s one-time charges ({$this->reference($subscription, $period)}), as its trial started: {$this->days($workspace, $period)}.",
+                $period->isPartial() => "Made by Subscriptions for {$subscription->number}'s days before its billing anchor ({$this->reference($subscription, $period)}), prorated: {$this->days($workspace, $period)}.",
+                default              => "Made by Subscriptions for {$subscription->number}, billing period {$this->reference($subscription, $period)}: {$this->days($workspace, $period)}.",
+            };
         }
 
         return 'Made by Subscriptions for '.count($parts).' billing periods, combined: '
@@ -238,19 +252,18 @@ class CustomerSubscriptionInvoicing
      */
     private function rows(Workspace $workspace, CustomerSubscription $subscription, CustomerSubscriptionPeriod $period, Closure $taxFor): array
     {
-        $rows = [];
-        $when = "{$this->reference($subscription, $period)}: {$this->days($workspace, $period)}";
-
-        $setup = $period->isSetup();
+        $rows  = [];
+        $when  = "{$this->reference($subscription, $period)}: {$this->days($workspace, $period)}";
+        $first = $this->billsOnce($subscription, $period);
 
         foreach ($subscription->lines->concat($subscription->addons) as $line) {
             $once = $line->billing_model === CustomerPlan::ONE_TIME;
 
-            // Metered usage is billed by its usage (Phase F); a one-time line on its first invoice alone - or its trial's, its setup.
+            // A one-time line on its first invoice alone; a trial's setup, or its partial days, bill no period in full; metered usage is billed by its usage (Phase F).
             $skip = match (true) {
-                $setup                                         => ! $once,
+                $once                                          => ! $first,
+                ! $period->isPeriod()                          => true,
                 $line->billing_model === CustomerPlan::METERED => true,
-                $once                                          => $period->sequence > 0 || $this->chargedAsTrialStarted($subscription),
                 default                                        => false,
             };
 
@@ -275,6 +288,78 @@ class CustomerSubscriptionInvoicing
         return $rows;
     }
 
+    /**
+     * Phase D2a: its partial days prorated, on $period's invoice when it
+     * bills them - their own, or its first period's where they are added to
+     * it - each recurring line on a line of its own, saying its days, its
+     * discount off them as their own. None for any other.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function prorated(Workspace $workspace, CustomerSubscription $subscription, CustomerSubscriptionPeriod $period, Closure $taxFor): array
+    {
+        $bills = $period->isPartial() || ($period->isPeriod() && $period->sequence === 0 && $this->proration->billsWithFirst($subscription));
+        $days  = $bills ? $this->proration->partial($subscription) : null;
+
+        if ($days === null) {
+            return [];
+        }
+
+        $amounts = $this->proration->amounts($subscription, $days);
+        $words   = "{$subscription->number}: prorated, {$this->day($workspace, $days['starts_on'])} to {$this->day($workspace, $days['ends_on'])}";
+        $every   = lcfirst(CustomerPlan::intervalLabel($subscription->interval_count, $subscription->interval_unit));
+        $rows    = [];
+
+        foreach ($subscription->lines->concat($subscription->addons) as $line) {
+            $amount = $amounts[$line->id] ?? null;
+
+            if ($amount === null || Decimal::isZero($amount)) {
+                continue;
+            }
+
+            $rows[] = [
+                'item_id'      => $line->item_id,
+                'name'         => $line->item?->name ?? $line->description ?? $subscription->number,
+                'description'  => implode("\n", array_filter([$line->description, "{$days['days']} of {$days['of_days']} days of {$this->eachPeriod($subscription, $line)} {$every}", $words])),
+                'quantity'     => '1',
+                'unit'         => null,
+                'unit_price'   => $amount,
+                'tax_rate_id'  => $line->item ? $taxFor($line->item) : null,
+                'discountable' => $line->discountable,
+            ];
+        }
+
+        return $this->discounted($subscription, $rows, $days);
+    }
+
+    /** "3 at USD 10.00, USD 30.00": what a prorated line comes to each period - its quantity where it is priced by it. */
+    private function eachPeriod(CustomerSubscription $subscription, CustomerSubscriptionLine $line): string
+    {
+        $money    = fn (string $amount) => "{$subscription->currency} ".number_format((float) $amount, 2);
+        $quantity = rtrim(rtrim((string) $line->quantity, '0'), '.');
+
+        return match ($line->billing_model) {
+            CustomerPlan::PER_UNIT                        => "{$quantity} at {$money((string) $line->unit_price)}, {$money((string) $line->amount)}",
+            CustomerPlan::GRADUATED, CustomerPlan::VOLUME => "{$quantity} by its tiers, {$money((string) $line->amount)}",
+            default                                       => $money((string) $line->amount),
+        };
+    }
+
+    /**
+     * Whether $period's invoice bills its one-time lines: its first invoice.
+     * That is its trial's setup, where they were invoiced as its trial
+     * started; else (Phase D2a) its partial days', where those are billed on
+     * their own; else its first period's.
+     */
+    private function billsOnce(CustomerSubscription $subscription, CustomerSubscriptionPeriod $period): bool
+    {
+        return match (true) {
+            $this->chargedAsTrialStarted($subscription) => $period->isSetup(),
+            $this->proration->billsAlone($subscription) => $period->isPartial(),
+            default                                     => $period->isPeriod() && $period->sequence === 0,
+        };
+    }
+
     /** Phase D1: whether its one-time lines were invoiced as its trial started, on an invoice of their own. */
     private function chargedAsTrialStarted(CustomerSubscription $subscription): bool
     {
@@ -289,20 +374,18 @@ class CustomerSubscriptionInvoicing
 
     /**
      * $rows with the subscription's discount off those that take it: its
-     * percentage of what they come to, or its amount (never more), shared
-     * over them by what each comes to, to the cent.
+     * percentage of what they come to, or its amount (never more) - for
+     * $partial's days, prorated alike (Phase D2a) - shared over them by what
+     * each comes to, to the cent.
      */
-    private function discounted(CustomerSubscription $subscription, array $rows): array
+    private function discounted(CustomerSubscription $subscription, array $rows, ?array $partial = null): array
     {
         $taking = array_keys(array_filter($rows, fn (array $row) => $row['discountable']));
         $each   = array_map(fn (int $key) => Decimal::round(bcmul($rows[$key]['quantity'], $rows[$key]['unit_price'], 6)), $taking);
         $base   = Decimal::sum($each);
+        $off    = $this->proration->off($subscription, $base, $partial);
 
-        if ($subscription->discount_type && ! Decimal::isZero($base)) {
-            $off = $subscription->discount_type === CustomerSubscription::PERCENT
-                ? Decimal::round(bcdiv(bcmul($base, (string) $subscription->discount_value, 6), '100', 6))
-                : Decimal::min(Decimal::round((string) $subscription->discount_value), $base);
-
+        if (! Decimal::isZero($off)) {
             foreach (Decimal::shares($off, $each) as $at => $share) {
                 if (! Decimal::isZero($share)) {
                     $rows[$taking[$at]] = [...$rows[$taking[$at]], 'discount_type' => 'amount', 'discount_value' => $share];

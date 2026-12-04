@@ -87,10 +87,22 @@ class CustomerSubscriptionPeriodRepository
         return CustomerSubscriptionPeriod::query()->where('customer_subscription_id', $subscription->id)->where('kind', CustomerSubscriptionPeriod::PERIOD)->where('sequence', $sequence)->first();
     }
 
-    /** Its period $sequence as $data says - made, or the one it has (a failed one tried again). */
-    public function save(CustomerSubscription $subscription, int $sequence, array $data): CustomerSubscriptionPeriod
+    /** Phase D2a: its partial days' row, invoiced on their own - none yet. */
+    public function partialOf(CustomerSubscription $subscription): ?CustomerSubscriptionPeriod
     {
-        $period = $this->findBySequence($subscription, $sequence) ?? new CustomerSubscriptionPeriod(['customer_subscription_id' => $subscription->id, 'sequence' => $sequence]);
+        return CustomerSubscriptionPeriod::query()->where('customer_subscription_id', $subscription->id)->where('kind', CustomerSubscriptionPeriod::PARTIAL)->first();
+    }
+
+    /** Its row for $at (CustomerSubscriptionPeriods::at()): a period by its number, or (Phase D2a) its partial days'. */
+    public function findAt(CustomerSubscription $subscription, array $at): ?CustomerSubscriptionPeriod
+    {
+        return $at['kind'] === CustomerSubscriptionPeriod::PARTIAL ? $this->partialOf($subscription) : $this->findBySequence($subscription, $at['sequence']);
+    }
+
+    /** Its row for $at as $data says - made, or the one it has (a failed one tried again). */
+    public function save(CustomerSubscription $subscription, array $at, array $data): CustomerSubscriptionPeriod
+    {
+        $period = $this->findAt($subscription, $at) ?? new CustomerSubscriptionPeriod(['customer_subscription_id' => $subscription->id, 'kind' => $at['kind'], 'sequence' => $at['sequence']]);
 
         $period->workspace_id = $subscription->workspace_id;
         $period->fill($data)->save();

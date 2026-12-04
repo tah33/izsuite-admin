@@ -32,6 +32,7 @@ class CustomerPlanVersionResource extends JsonResource
             'trial_days'     => $snapshot['trial_days'] ?? 0,
             'trial_auto_convert' => $snapshot['trial_auto_convert'] ?? true,
             'trial_charges'  => $snapshot['trial_charges'] ?? 'after',
+            'proration'      => $snapshot['proration'] ?? 'none',
             'billing_model'  => $snapshot['billing_model'] ?? null,
             'amount'         => $snapshot['amount'] ?? null,
             'one_time_amount' => $snapshot['one_time_amount'] ?? '0.00',

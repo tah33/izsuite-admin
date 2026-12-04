@@ -34,6 +34,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Then made active - by hand, or as it ends when its plan converts trials
  * and the customer agreed to be billed (agreed_at) - or Expired; a trial
  * cancelled is Cancelled. Its history keeps each step (events).
+ *
+ * Phase D2a: its proration policy, as its plan version had it (20.17) -
+ * whether the days from its start, or its trial's end, to its anchor are
+ * billed: prorated on an invoice of their own, or with its first period's.
  */
 class CustomerSubscription extends Model
 {
@@ -102,6 +106,7 @@ class CustomerSubscription extends Model
         'trial_end_date',
         'trial_auto_convert',
         'trial_charges',
+        'proration',
         'interval_count',
         'interval_unit',
         'timing',
@@ -139,6 +144,7 @@ class CustomerSubscription extends Model
         'amount'             => '0.00',
         'trial_auto_convert' => true,
         'trial_charges'      => CustomerPlan::TRIAL_CHARGES_AFTER,
+        'proration'          => CustomerPlan::PRORATE_NONE,
     ];
 
     protected $casts = [
@@ -235,7 +241,7 @@ class CustomerSubscription extends Model
     /** Phase C1: its billing periods that have come to be invoiced, the latest first. */
     public function periods(): HasMany
     {
-        return $this->hasMany(CustomerSubscriptionPeriod::class)->orderByDesc('sequence');
+        return $this->hasMany(CustomerSubscriptionPeriod::class)->orderByDesc('sequence')->orderByDesc('id');
     }
 
     public function isDraft(): bool

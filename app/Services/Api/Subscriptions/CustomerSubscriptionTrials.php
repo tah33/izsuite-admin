@@ -46,6 +46,8 @@ use Throwable;
  *   on its anchor where that is a later day within a period. Under Cancel
  *   Immediately: cancelled, with why - nothing is ever invoiced for it.
  * - Each step is kept in its history, and in the Activity Log.
+ * - Phase D2a: billed from its trial's end, its days from then to its anchor
+ *   are prorated as its policy says (CustomerSubscriptionProration).
  */
 class CustomerSubscriptionTrials
 {
@@ -63,6 +65,7 @@ class CustomerSubscriptionTrials
         protected EmailSettingService $emailSettingService,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
+        protected CustomerSubscriptionProration $proration,
     ) {}
 
     /**
@@ -84,7 +87,7 @@ class CustomerSubscriptionTrials
             'trial_started_by'  => $user->id,
             'agreed_at'         => $agreed ? now() : null,
             'agreement'         => $agreed ? (trim((string) $agreement) ?: null) : null,
-            'next_invoice_date' => $this->firstInvoiceDate($subscription, $subscription->anchor_date->toDateString()),
+            'next_invoice_date' => $this->proration->firstBillOn($subscription),
             'updated_by'        => $user->id,
         ]);
 
@@ -163,7 +166,7 @@ class CustomerSubscriptionTrials
                 'status'            => CustomerSubscription::ACTIVE,
                 'trial_end_date'    => $end,
                 'anchor_date'       => $anchor,
-                'next_invoice_date' => $this->firstInvoiceDate($subscription, $anchor),
+                'next_invoice_date' => $this->proration->firstBillOn((clone $subscription)->fill(['trial_end_date' => $end, 'anchor_date' => $anchor])),
                 'activated_at'      => now(),
                 'activated_by'      => $user->id,
                 'activation_source' => CustomerSubscription::SOURCE_TRIAL,
@@ -358,11 +361,6 @@ class CustomerSubscriptionTrials
         return "Dear {$subscription->contact?->name},\n\nYour trial of {$subscription->plan?->name} (subscription {$subscription->number}) ends on {$day}.\n\n{$then}\n\n{$sender}";
     }
 
-    /** The day its first invoice is due from $anchor: its first period's billing day. */
-    private function firstInvoiceDate(CustomerSubscription $subscription, string $anchor): string
-    {
-        return $this->schedule->invoiceDate($anchor, $subscription->interval_count, $subscription->interval_unit, $subscription->timing, 0)->toDateString();
-    }
 
     private function find(Workspace $workspace, int $id): CustomerSubscription
     {

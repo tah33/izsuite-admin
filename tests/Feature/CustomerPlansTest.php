@@ -108,9 +108,9 @@ class CustomerPlansTest extends TestCase
 
         $this->getJson(self::SETTINGS)->assertOk()->assertExactJson(['data' => [
             'subscription_prefix' => 'SUB-', 'default_interval_count' => 1, 'default_interval_unit' => 'month', 'default_timing' => 'advance', 'default_invoice_method' => 'draft',
-            'missed_invoices' => 'as_set', 'consolidate_invoices' => false, 'trial_notice_days' => 3,
+            'missed_invoices' => 'as_set', 'consolidate_invoices' => false, 'trial_notice_days' => 3, 'default_proration' => 'next_invoice',
         ]]);
-        $this->getJson(self::PLANS.'/defaults')->assertOk()->assertExactJson(['data' => ['currency' => 'USD', 'interval_count' => 1, 'interval_unit' => 'month', 'timing' => 'advance', 'trial_days' => 0, 'trial_auto_convert' => true, 'trial_charges' => 'after']]);
+        $this->getJson(self::PLANS.'/defaults')->assertOk()->assertExactJson(['data' => ['currency' => 'USD', 'interval_count' => 1, 'interval_unit' => 'month', 'timing' => 'advance', 'trial_days' => 0, 'trial_auto_convert' => true, 'trial_charges' => 'after', 'proration' => 'next_invoice']]);
 
         $this->putJson(self::SETTINGS, ['subscription_prefix' => ' mem/ ', 'default_interval_count' => 3, 'default_interval_unit' => 'month', 'default_timing' => 'arrears'])->assertOk()
             ->assertJsonPath('message', 'Customer Subscriptions settings saved.')
@@ -119,7 +119,7 @@ class CustomerPlansTest extends TestCase
         $this->assertTrue(ActivityLog::query()->where('description', 'Updated the Customer Subscriptions settings')->exists());
 
         // A new plan starts with them.
-        $this->getJson(self::PLANS.'/defaults')->assertOk()->assertExactJson(['data' => ['currency' => 'USD', 'interval_count' => 3, 'interval_unit' => 'month', 'timing' => 'arrears', 'trial_days' => 0, 'trial_auto_convert' => true, 'trial_charges' => 'after']]);
+        $this->getJson(self::PLANS.'/defaults')->assertOk()->assertExactJson(['data' => ['currency' => 'USD', 'interval_count' => 3, 'interval_unit' => 'month', 'timing' => 'arrears', 'trial_days' => 0, 'trial_auto_convert' => true, 'trial_charges' => 'after', 'proration' => 'next_invoice']]);
 
         $this->putJson(self::SETTINGS, ['subscription_prefix' => 'SUB #', 'default_interval_count' => 11, 'default_interval_unit' => 'year', 'default_timing' => 'later'])->assertUnprocessable()
             ->assertJsonValidationErrors(['subscription_prefix' => 'Use letters, digits, dashes and slashes.', 'default_interval_count', 'default_timing']);

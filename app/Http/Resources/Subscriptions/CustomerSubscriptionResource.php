@@ -44,6 +44,7 @@ class CustomerSubscriptionResource extends JsonResource
             'trial_end_date'     => $this->trial_end_date?->toDateString(),
             'trial_auto_convert' => $this->trial_auto_convert,
             'trial_charges'      => $this->trial_charges,
+            'proration'          => $this->proration,
             'trial_started_at'   => $this->trial_started_at?->toIso8601String(),
             'trial_started_by'   => $this->trialStarter ? trim("{$this->trialStarter->first_name} {$this->trialStarter->last_name}") : null,
             'trial_notice'       => $this->trial_notice,

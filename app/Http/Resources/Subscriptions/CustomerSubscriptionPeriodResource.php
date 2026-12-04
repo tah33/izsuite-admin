@@ -26,9 +26,9 @@ class CustomerSubscriptionPeriodResource extends JsonResource
 
         return [
             'id'           => $this->id,
-            // Phase D1: none for a trial's one-time charges - its reference "SUB-00001/Setup".
+            // Phase D1: none for a trial's one-time charges - its reference "SUB-00001/Setup" - and (D2a) for partial days, "SUB-00001/Partial".
             'kind'         => $this->kind,
-            'number'       => $this->isSetup() ? null : $this->sequence + 1,
+            'number'       => $this->isPeriod() ? $this->sequence + 1 : null,
             'subscription' => $this->whenLoaded('subscription', fn () => [
                 'id'       => $this->subscription->id,
                 'number'   => $this->subscription->number,

@@ -24,6 +24,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Phase D1: a trial's one-time charges invoiced as it starts are a row of
  * their own (kind setup): no number, its reference "SUB-00001/Setup", its days
  * the trial's, its invoice made as its periods' are, and again the same way.
+ *
+ * Phase D2a: under a policy that charges them at once, the days from a
+ * subscription's start, or its trial's end, to its anchor are a row of their
+ * own too (kind partial): no number, its reference "SUB-00001/Partial", billed
+ * on their first day by the schedule, as a period is, before its first.
  */
 class CustomerSubscriptionPeriod extends Model
 {
@@ -47,6 +52,9 @@ class CustomerSubscriptionPeriod extends Model
     public const PERIOD = 'period';
 
     public const SETUP = 'setup';
+
+    /** Phase D2a: the days before its anchor, prorated on an invoice of their own. */
+    public const PARTIAL = 'partial';
 
     protected $fillable = [
         'customer_subscription_id',
@@ -103,20 +111,35 @@ class CustomerSubscriptionPeriod extends Model
         return $this->hasMany(SalesDocumentLine::class, 'customer_subscription_period_id');
     }
 
-    /** "SUB-00001/3": its subscription's number and its own, from 1 - "SUB-00001/Setup" for a trial's one-time charges. */
+    /** "SUB-00001/3": its subscription's number and its own, from 1 - "SUB-00001/Setup" for a trial's one-time charges, "SUB-00001/Partial" for the days before its anchor. */
     public function reference(): string
     {
         return "{$this->subscription?->number}/{$this->label()}";
     }
 
-    /** "3", its number from 1 - or "Setup". */
+    /** "3", its number from 1 - or "Setup", or "Partial". */
     public function label(): string
     {
-        return $this->isSetup() ? 'Setup' : (string) ($this->sequence + 1);
+        return match ($this->kind) {
+            self::SETUP   => 'Setup',
+            self::PARTIAL => 'Partial',
+            default       => (string) ($this->sequence + 1),
+        };
+    }
+
+    /** A billing period of its schedule's, numbered - not a setup's or partial days' row. */
+    public function isPeriod(): bool
+    {
+        return $this->kind === self::PERIOD;
     }
 
     public function isSetup(): bool
     {
         return $this->kind === self::SETUP;
+    }
+
+    public function isPartial(): bool
+    {
+        return $this->kind === self::PARTIAL;
     }
 }

@@ -5,7 +5,7 @@ namespace App\Http\Resources\Subscriptions;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** What a new plan's form starts with (Doc 20 Phase A1): the base currency, and the settings' interval and timing. */
+/** What a new plan's form starts with (Doc 20 Phase A1): the base currency, and the settings' interval and timing - and (Phase D2a) proration. */
 class CustomerPlanDefaultsResource extends JsonResource
 {
     public function toArray(Request $request): array
@@ -18,6 +18,7 @@ class CustomerPlanDefaultsResource extends JsonResource
             'trial_days'     => $this->resource['trial_days'],
             'trial_auto_convert' => $this->resource['trial_auto_convert'],
             'trial_charges'  => $this->resource['trial_charges'],
+            'proration'      => $this->resource['proration'],
         ];
     }
 }

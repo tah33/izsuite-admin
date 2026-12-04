@@ -404,8 +404,8 @@ class CustomerSubscriptionTrialsTest extends TestCase
         $this->postJson(self::SUBSCRIPTIONS."/{$late['id']}/activate", ['agreed' => true])->assertStatus(409)
             ->assertJsonPath('message', 'Its trial would have ended on '.$today->subDays(6)->format('d M Y').'. Change its trial\'s end, or take its trial off, first.');
 
-        // Billed from its anchor after its trial: those days are not billed.
+        // Billed from its anchor after its trial: those days are prorated on its first invoice - a new plan's policy to start with (Phase D2a).
         $anchored = $draft(['trial_end_date' => $today->addDays(14)->toDateString(), 'anchor_date' => $today->addDays(20)->toDateString()])->assertCreated()->json('data');
-        $this->assertSame([$today->addDays(14)->toDateString(), $today->addDays(19)->toDateString()], [$anchored['schedule']['unbilled_from'], $anchored['schedule']['unbilled_until']]);
+        $this->assertSame([null, $today->addDays(14)->toDateString(), $today->addDays(19)->toDateString(), $today->addDays(20)->toDateString()], [$anchored['schedule']['unbilled_from'], $anchored['schedule']['partial']['starts_on'], $anchored['schedule']['partial']['ends_on'], $anchored['schedule']['partial']['bill_on']]);
     }
 }

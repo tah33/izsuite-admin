@@ -43,6 +43,10 @@ use Illuminate\Validation\ValidationException;
  * terms makes the next - so a subscription keeps the version it was
  * activated on (Phase B). Its currency stays, and it is archived, never
  * deleted.
+ *
+ * Phase D2a: its proration policy (20.17), kept in each version like its
+ * other terms - a new plan's from Settings → Customer Subscriptions, unless
+ * it is given. A version kept before had none: no proration, as it billed.
  */
 class CustomerPlanService
 {
@@ -50,7 +54,7 @@ class CustomerPlanService
 
     public const PRICING = 'subscriptions.plans.pricing';
 
-    private const FIELDS = ['code', 'name', 'description', 'currency', 'interval_count', 'interval_unit', 'timing', 'payment_terms', 'notes', 'trial_days', 'trial_auto_convert', 'trial_charges'];
+    private const FIELDS = ['code', 'name', 'description', 'currency', 'interval_count', 'interval_unit', 'timing', 'payment_terms', 'notes', 'trial_days', 'trial_auto_convert', 'trial_charges', 'proration'];
 
     /** Phase D1: a plan's trial as one saved before it - or sent without it - has it: none. */
     private const TRIAL_DEFAULTS = ['trial_days' => 0, 'trial_auto_convert' => true, 'trial_charges' => CustomerPlan::TRIAL_CHARGES_AFTER];
@@ -104,6 +108,7 @@ class CustomerPlanService
             'interval_unit'  => $settings->default_interval_unit,
             'timing'         => $settings->default_timing,
             ...self::TRIAL_DEFAULTS,
+            'proration'      => $settings->default_proration,
         ];
     }
 
@@ -112,6 +117,9 @@ class CustomerPlanService
     {
         $canPrice = $this->access->allows($user, $workspace, self::PRICING);
         $fields   = $this->fields($data);
+
+        // Phase D2a: none given, the settings' - a plan changed keeps its own.
+        $fields['proration'] ??= $this->settings->forWorkspace($workspace)->default_proration;
 
         $this->checkCode($workspace, $fields['code']);
 
@@ -468,7 +476,7 @@ class CustomerPlanService
             ...$line,
         ], self::NAMES);
 
-        $snapshot           = [...self::TRIAL_DEFAULTS, 'one_time_amount' => '0.00', ...$snapshot];
+        $snapshot           = [...self::TRIAL_DEFAULTS, 'proration' => CustomerPlan::PRORATE_NONE, 'one_time_amount' => '0.00', ...$snapshot];
         $snapshot['lines']  = array_map($line, $snapshot['lines'] ?? []);
         $snapshot['addons'] = array_map($line, $snapshot['addons'] ?? []);
 
@@ -509,6 +517,7 @@ class CustomerPlanService
             'trial_days'     => $plan->trial_days,
             'trial_auto_convert' => $plan->trial_auto_convert,
             'trial_charges'  => $plan->trial_charges,
+            'proration'      => $plan->proration,
             'billing_model'  => $plan->billing_model,
             'amount'         => (string) $plan->amount,
             'one_time_amount' => (string) $plan->one_time_amount,

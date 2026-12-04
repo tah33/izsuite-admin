@@ -58,6 +58,11 @@ use Illuminate\Validation\ValidationException;
  * billed after it optional; its anchor is on its trial's end or within a
  * period after it. Its plan version's one-time lines come with it (20.16).
  * Each activation is kept in its history.
+ *
+ * Phase D2a: its proration policy as its plan version had it (20.17), for
+ * the days from its start, or its trial's end, to its anchor
+ * (CustomerSubscriptionProration). Where they are invoiced on their own, its
+ * first invoice is due on their first day.
  */
 class CustomerSubscriptionService
 {
@@ -93,6 +98,7 @@ class CustomerSubscriptionService
         protected SalesTeamRepository $teams,
         protected CustomerSubscriptionEventRepository $events,
         protected CustomerSubscriptionTrials $trials,
+        protected CustomerSubscriptionProration $proration,
     ) {}
 
     public function list(Workspace $workspace, array $filters, int $perPage): LengthAwarePaginator
@@ -129,14 +135,18 @@ class CustomerSubscriptionService
      * today falls in - the first, before it starts - when it is first
      * invoiced and next invoiced, and the last day before its anchor while
      * those days, from its start - or its trial's end - are not billed.
+     * Phase D2a: billed, those days prorated instead (partial) - when, and
+     * what they come to before tax.
      *
-     * @return array{period_start: string, period_end: string, first_invoice_date: string, next_invoice_date: string, unbilled_from: ?string, unbilled_until: ?string}
+     * @return array{period_start: string, period_end: string, first_invoice_date: string, next_invoice_date: string, unbilled_from: ?string, unbilled_until: ?string, partial: ?array}
      */
     public function schedule(Workspace $workspace, CustomerSubscription $subscription): array
     {
-        $anchor = $subscription->anchor_date->toDateString();
-        $start  = $subscription->trial_end_date?->toDateString() ?? $subscription->start_date->toDateString();
-        $first  = $this->schedule->invoiceDate($anchor, $subscription->interval_count, $subscription->interval_unit, $subscription->timing, 0)->toDateString();
+        $anchor  = $subscription->anchor_date->toDateString();
+        $start   = $subscription->trial_end_date?->toDateString() ?? $subscription->start_date->toDateString();
+        $first   = $this->proration->firstBillOn($subscription);
+        $partial = $this->proration->shown($subscription);
+        $free    = $anchor > $start && $partial === null;
 
         [, $from, $to] = $this->schedule->periodOn($anchor, $subscription->interval_count, $subscription->interval_unit, $this->today($workspace)->toDateString());
 
@@ -145,8 +155,9 @@ class CustomerSubscriptionService
             'period_end'         => $to->toDateString(),
             'first_invoice_date' => $first,
             'next_invoice_date'  => $subscription->next_invoice_date?->toDateString() ?? $first,
-            'unbilled_from'      => $anchor > $start ? $start : null,
-            'unbilled_until'     => $anchor > $start ? CarbonImmutable::parse($anchor)->subDay()->toDateString() : null,
+            'unbilled_from'      => $free ? $start : null,
+            'unbilled_until'     => $free ? CarbonImmutable::parse($anchor)->subDay()->toDateString() : null,
+            'partial'            => $partial,
         ];
     }
 
@@ -347,8 +358,6 @@ class CustomerSubscriptionService
 
         $this->fail('agreed', $agreed ? null : 'Confirm the customer has agreed to it.');
 
-        $first = $this->schedule->invoiceDate($subscription->anchor_date->toDateString(), $subscription->interval_count, $subscription->interval_unit, $subscription->timing, 0);
-
         $this->subscriptions->update($subscription, [
             'status'            => CustomerSubscription::ACTIVE,
             'activated_at'      => now(),
@@ -356,7 +365,7 @@ class CustomerSubscriptionService
             'activation_source' => CustomerSubscription::SOURCE_MANUAL,
             'agreement'         => trim((string) $agreement) ?: null,
             'agreed_at'         => now(),
-            'next_invoice_date' => $first->toDateString(),
+            'next_invoice_date' => $this->proration->firstBillOn($subscription),
             'updated_by'        => $user->id,
         ]);
         $this->events->record($subscription, CustomerSubscriptionEvent::ACTIVATED, CustomerSubscription::DRAFT, $this->today($workspace)->toDateString(),
@@ -450,6 +459,8 @@ class CustomerSubscriptionService
             'trial_end_date'   => $trialEnd,
             'trial_auto_convert' => (bool) ($snapshot['trial_auto_convert'] ?? true),
             'trial_charges'    => $snapshot['trial_charges'] ?? CustomerPlan::TRIAL_CHARGES_AFTER,
+            // Phase D2a: a version kept before had none - no proration, as it billed.
+            'proration'        => $snapshot['proration'] ?? CustomerPlan::PRORATE_NONE,
             'interval_count'   => $count,
             'interval_unit'    => $unit,
             'timing'           => $snapshot['timing'] ?? $plan->timing,

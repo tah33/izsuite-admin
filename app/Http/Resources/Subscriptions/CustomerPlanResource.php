@@ -34,6 +34,7 @@ class CustomerPlanResource extends JsonResource
             'trial_days'      => $this->trial_days,
             'trial_auto_convert' => $this->trial_auto_convert,
             'trial_charges'   => $this->trial_charges,
+            'proration'       => $this->proration,
             'amount'          => $this->amount,
             'one_time_amount' => $this->one_time_amount,
             'version'         => $this->version,
