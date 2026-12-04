@@ -1,0 +1,36 @@
+<?php
+
+namespace App\Http\Resources\Subscriptions;
+
+use App\Models\User\CustomerPlan;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * What a subscription's form starts from (Doc 20 Phase B1): the plans it may
+ * take - each with its status, currency, interval, timing, current version
+ * and payment terms - how a new subscription's invoices are made, and the
+ * business's today.
+ */
+class CustomerSubscriptionOptionsResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        return [
+            'plans'          => $this->resource['plans']->map(fn (CustomerPlan $plan) => [
+                'id'             => $plan->id,
+                'code'           => $plan->code,
+                'name'           => $plan->name,
+                'status'         => $plan->status,
+                'currency'       => $plan->currency,
+                'interval_count' => $plan->interval_count,
+                'interval_unit'  => $plan->interval_unit,
+                'timing'         => $plan->timing,
+                'version'        => $plan->version,
+                'payment_terms'  => $plan->payment_terms,
+            ])->values()->all(),
+            'invoice_method' => $this->resource['invoice_method'],
+            'today'          => $this->resource['today'],
+        ];
+    }
+}

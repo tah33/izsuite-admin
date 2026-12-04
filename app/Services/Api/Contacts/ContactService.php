@@ -33,6 +33,7 @@ class ContactService
         protected \App\Repositories\User\CrmEmailRepository $crmEmailRepository,
         protected \App\Repositories\User\MarketingConsentRepository $marketingConsentRepository,
         protected \App\Repositories\User\EcommerceOrderRepository $ecommerceOrderRepository,
+        protected \App\Repositories\User\CustomerSubscriptionRepository $customerSubscriptionRepository,
     ) {}
 
     /** The tax ID is searched only while the business uses taxes (Doc 03 section 3). */
@@ -206,6 +207,13 @@ class ContactService
         if ($this->ecommerceOrderRepository->usesContact($contact)) {
             throw new HttpResponseException(response()->json([
                 'message' => 'This contact has online orders, so it cannot be deleted. Deactivate it instead.',
+            ], 409));
+        }
+
+        // Doc 20 Phase B1: a subscription is always a customer's.
+        if ($this->customerSubscriptionRepository->usesContact($contact)) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'This contact has subscriptions, so it cannot be deleted. Deactivate it instead.',
             ], 409));
         }
 

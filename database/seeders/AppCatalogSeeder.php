@@ -253,8 +253,9 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'ecommerce', 'Discounts', 'tag', '/ecommerce/discounts', 'lite', null],
         // Phase I4a: its product reviews, last as 19.3 lists them.
         ['apps', 'ecommerce', 'Reviews', 'star', '/ecommerce/reviews', 'lite', null],
-        // Customer Subscriptions (Doc 20), in 20.3's order as each phase adds its own: Phase A1 its plans.
+        // Customer Subscriptions (Doc 20), in 20.3's order as each phase adds its own: Phase A1 its plans, Phase B1 its subscriptions.
         ['apps', 'subscriptions', 'Plans', 'layers', '/subscriptions/plans', 'lite', null],
+        ['apps', 'subscriptions', 'Subscriptions', 'repeat', '/subscriptions', 'lite', null],
         ['apps', 'inventory', 'Stock', 'boxes', '/inventory/stock', 'lite', null],
         ['apps', 'inventory', 'Adjustments', 'sliders-horizontal', '/inventory/adjustments', 'lite', null],
 
@@ -306,6 +307,7 @@ class AppCatalogSeeder extends Seeder
         '/ecommerce/discounts'   => 'ecommerce.discounts.manage',
         '/ecommerce/reviews'     => 'ecommerce.reviews.moderate',
         '/subscriptions/plans'   => 'subscriptions.subscriptions.view',
+        '/subscriptions'         => 'subscriptions.subscriptions.view',
         '/purchases'          => 'purchases.purchases.view',
         '/purchases/payments' => 'purchases.payments.view',
         '/expenses'           => 'expenses.expenses.view',

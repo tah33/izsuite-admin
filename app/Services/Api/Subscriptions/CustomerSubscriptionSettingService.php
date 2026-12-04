@@ -11,15 +11,16 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 /**
- * Settings → Customer Subscriptions (Doc 20 section 20.33 - Phase A1): the
- * prefix of the subscriptions' numbers (in capitals), and what a new plan
- * starts with - its billing interval and timing. Settings never saved read as
- * their defaults. Each save is logged with what it changed.
+ * Settings → Customer Subscriptions (Doc 20 section 20.33 - Phases A1 and
+ * B1): the prefix of the subscriptions' numbers (in capitals), what a new
+ * plan starts with - its billing interval and timing - and how a new
+ * subscription's invoices are made. Settings never saved read as their
+ * defaults. Each save is logged with what it changed.
  */
 class CustomerSubscriptionSettingService
 {
     /** What the settings form saves. */
-    private const SAVED = ['subscription_prefix', 'default_interval_count', 'default_interval_unit', 'default_timing'];
+    private const SAVED = ['subscription_prefix', 'default_interval_count', 'default_interval_unit', 'default_timing', 'default_invoice_method'];
 
     public function __construct(
         protected CustomerSubscriptionSettingRepository $settings,

@@ -70,6 +70,11 @@ class CustomerUsageMetricService
             $this->refuse("A plan meters {$metric->name}, so it is kept. Make it inactive instead.");
         }
 
+        // Doc 20 Phase B1: a subscription keeps its plan version's metric after the plan has moved on.
+        if ($this->metrics->onSubscriptions($metric)) {
+            $this->refuse("A subscription meters {$metric->name}, so it is kept. Make it inactive instead.");
+        }
+
         $this->metrics->delete($metric);
 
         ActivityLogService::record('deleted', "Deleted usage metric {$this->named($metric)}", $metric, ['source' => 'api']);

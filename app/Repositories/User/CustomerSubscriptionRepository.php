@@ -1,0 +1,159 @@
+<?php
+
+namespace App\Repositories\User;
+
+use App\Models\User\Contact;
+use App\Models\User\CustomerPlan;
+use App\Models\User\CustomerSubscription;
+use App\Models\User\CustomerUsageMetric;
+use App\Models\User\Item;
+use App\Models\User\Location;
+use App\Models\User\Workspace;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
+
+/**
+ * Customer subscriptions (Doc 20 Phase B1) belong to one business, each at
+ * one of its locations: every lookup is scoped to the business, and to the
+ * locations the user may see, so another's subscription is simply not found.
+ */
+class CustomerSubscriptionRepository
+{
+    private const SHOWN_WITH = [
+        'contact:id,name,is_active',
+        'plan:id,code,name,status,version',
+        'location:id,name,is_active',
+        'activator:id,first_name,last_name',
+        'lines.item:id,name,is_active', 'lines.usageMetric:id,name,unit,is_active',
+        'addons.item:id,name,is_active', 'addons.usageMetric:id,name,unit,is_active',
+    ];
+
+    /**
+     * The Subscriptions page, newest first: searched by number, customer or
+     * plan, filtered by status and plan, at $locationIds (null: every one) -
+     * each with whether a line of it is metered.
+     */
+    public function paginateFor(Workspace $workspace, array $filters, int $perPage, ?array $locationIds): LengthAwarePaginator
+    {
+        return CustomerSubscription::query()
+            ->select(['id', 'number', 'contact_id', 'customer_plan_id', 'currency', 'status', 'interval_count', 'interval_unit', 'amount', 'next_invoice_date'])
+            ->withExists(['lines as has_usage' => fn (Builder $query) => $query->where('billing_model', CustomerPlan::METERED)])
+            ->with(['contact:id,name', 'plan:id,code,name'])
+            ->where('workspace_id', $workspace->id)
+            ->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds))
+            ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query
+                ->where('number', 'like', "%{$search}%")
+                ->orWhereHas('contact', fn (Builder $query) => $query->where('name', 'like', "%{$search}%"))
+                ->orWhereHas('plan', fn (Builder $query) => $query->where('name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"))))
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
+            ->when($filters['plan_id'] ?? null, fn (Builder $query, int|string $plan) => $query->where('customer_plan_id', (int) $plan))
+            ->orderByDesc('id')
+            ->paginate($perPage);
+    }
+
+    public function findFor(Workspace $workspace, int $id, ?array $locationIds): ?CustomerSubscription
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds))
+            ->with(self::SHOWN_WITH)
+            ->find($id);
+    }
+
+    public function loadShown(CustomerSubscription $subscription): CustomerSubscription
+    {
+        return $subscription->load(self::SHOWN_WITH);
+    }
+
+    /** Made for the business, so its workspace is never read from $data. */
+    public function create(Workspace $workspace, array $data): CustomerSubscription
+    {
+        $subscription               = new CustomerSubscription($data);
+        $subscription->workspace_id = $workspace->id;
+        $subscription->save();
+
+        return $subscription;
+    }
+
+    public function update(CustomerSubscription $subscription, array $data): CustomerSubscription
+    {
+        $subscription->update($data);
+
+        return $subscription;
+    }
+
+    /**
+     * Its lines and add-ons as given, in place of the ones it had: a draft's
+     * are made again from its plan version each time it is saved.
+     *
+     * @param  list<array<string, mixed>>  $lines
+     */
+    public function replaceLines(CustomerSubscription $subscription, array $lines): void
+    {
+        $subscription->allLines()->delete();
+
+        foreach ($lines as $line) {
+            $subscription->allLines()->create(Arr::except($line, 'id'));
+        }
+
+        $subscription->unsetRelation('lines')->unsetRelation('addons')->unsetRelation('allLines');
+    }
+
+    public function delete(CustomerSubscription $subscription): void
+    {
+        $subscription->delete();
+    }
+
+    /**
+     * The plans a new subscription may take - the active ones, by name - and
+     * $keep, the one a draft has, whatever its status now.
+     */
+    public function plansFor(Workspace $workspace, ?int $keep = null): Collection
+    {
+        return CustomerPlan::query()
+            ->where('workspace_id', $workspace->id)
+            ->where(fn (Builder $query) => $query->where('status', CustomerPlan::ACTIVE)->when($keep, fn (Builder $query, int $id) => $query->orWhere('id', $id)))
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get(['id', 'code', 'name', 'status', 'currency', 'interval_count', 'interval_unit', 'timing', 'version', 'payment_terms']);
+    }
+
+    public function planFor(Workspace $workspace, int $id): ?CustomerPlan
+    {
+        return CustomerPlan::query()->where('workspace_id', $workspace->id)->find($id);
+    }
+
+    public function contactFor(Workspace $workspace, int $id): ?Contact
+    {
+        return Contact::query()->where('workspace_id', $workspace->id)->find($id, ['id', 'name', 'role', 'is_active', 'merged_into_id', 'customer_payment_terms']);
+    }
+
+    public function locationFor(Workspace $workspace, int $id): ?Location
+    {
+        return Location::query()->where('workspace_id', $workspace->id)->find($id, ['id', 'name', 'is_active']);
+    }
+
+    /** The items among $ids, by id, with whether each is active. */
+    public function itemsFor(Workspace $workspace, array $ids): Collection
+    {
+        return Item::query()->where('workspace_id', $workspace->id)->whereIn('id', $ids)->get(['id', 'name', 'is_active'])->keyBy('id');
+    }
+
+    /** The usage metrics among $ids, by id, with whether each is active. */
+    public function metricsFor(Workspace $workspace, array $ids): Collection
+    {
+        return CustomerUsageMetric::query()->where('workspace_id', $workspace->id)->whereIn('id', $ids)->get(['id', 'name', 'is_active'])->keyBy('id');
+    }
+
+    public function usesItem(Item $item): bool
+    {
+        return CustomerSubscription::query()->whereHas('allLines', fn (Builder $query) => $query->where('item_id', $item->id))->exists();
+    }
+
+    public function usesContact(Contact $contact): bool
+    {
+        return CustomerSubscription::query()->where('contact_id', $contact->id)->exists();
+    }
+}

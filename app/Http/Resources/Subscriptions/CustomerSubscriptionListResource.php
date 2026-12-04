@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Http\Resources\Subscriptions;
+
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/** A row of the Subscriptions page (Doc 20 Phase B1): its customer and plan, what each period comes to - with usage on top or not - and when it is next invoiced. */
+class CustomerSubscriptionListResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        return [
+            'id'                => $this->id,
+            'number'            => $this->number,
+            'customer'          => $this->contact?->name,
+            'plan'              => $this->plan ? "{$this->plan->name} ({$this->plan->code})" : null,
+            'status'            => $this->status,
+            'currency'          => $this->currency,
+            'interval_count'    => $this->interval_count,
+            'interval_unit'     => $this->interval_unit,
+            'amount'            => $this->amount,
+            'has_usage'         => (bool) $this->has_usage,
+            'next_invoice_date' => $this->next_invoice_date?->toDateString(),
+        ];
+    }
+}

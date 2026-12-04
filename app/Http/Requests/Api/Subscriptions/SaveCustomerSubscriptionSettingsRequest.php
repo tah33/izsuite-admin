@@ -3,13 +3,15 @@
 namespace App\Http\Requests\Api\Subscriptions;
 
 use App\Models\User\CustomerPlan;
+use App\Models\User\CustomerSubscription;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Settings → Customer Subscriptions (Doc 20 Phase A1): the prefix of the
- * subscriptions' numbers, and what a new plan starts with - its billing
- * interval (so many days, weeks, months or years) and timing.
+ * Settings → Customer Subscriptions (Doc 20 Phases A1 and B1): the prefix of
+ * the subscriptions' numbers, what a new plan starts with - its billing
+ * interval (so many days, weeks, months or years) and timing - and how a new
+ * subscription's invoices are made (none sent: as it was).
  */
 class SaveCustomerSubscriptionSettingsRequest extends FormRequest
 {
@@ -25,6 +27,7 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             'default_interval_unit'  => ['required', Rule::in(array_keys(CustomerPlan::UNITS))],
             'default_interval_count' => ['required', 'integer', 'min:1', 'max:'.(CustomerPlan::UNITS[$this->input('default_interval_unit')] ?? 366)],
             'default_timing'         => ['required', Rule::in(CustomerPlan::TIMINGS)],
+            'default_invoice_method' => ['sometimes', Rule::in(CustomerSubscription::INVOICE_METHODS)],
         ];
     }
 
@@ -35,6 +38,7 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             'default_interval_unit'  => 'interval',
             'default_interval_count' => 'interval',
             'default_timing'         => 'timing',
+            'default_invoice_method' => 'invoices',
         ];
     }
 

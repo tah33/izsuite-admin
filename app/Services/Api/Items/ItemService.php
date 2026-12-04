@@ -7,6 +7,7 @@ use App\Models\User\Item;
 use App\Models\User\Workspace;
 use App\Repositories\Shared\RecordAuthorRepository;
 use App\Repositories\User\CustomerPlanRepository;
+use App\Repositories\User\CustomerSubscriptionRepository;
 use App\Repositories\User\EcommerceOrderRepository;
 use App\Repositories\User\ItemRepository;
 use App\Repositories\User\PurchaseRepository;
@@ -30,6 +31,7 @@ class ItemService
         protected RecordAuthorRepository $recordAuthorRepository,
         protected EcommerceOrderRepository $ecommerceOrderRepository,
         protected CustomerPlanRepository $customerPlanRepository,
+        protected CustomerSubscriptionRepository $customerSubscriptionRepository,
     ) {}
 
     /** The brand is searched and filtered only while the business uses brands (Doc 04 section 7). */
@@ -193,6 +195,13 @@ class ItemService
         if ($this->customerPlanRepository->usesItem($item)) {
             throw new HttpResponseException(response()->json([
                 'message' => 'This item is on subscription plans, so it cannot be deleted. Deactivate it instead.',
+            ], 409));
+        }
+
+        // Doc 20 Phase B1: a subscription keeps what its plan version billed, after the plan has moved on.
+        if ($this->customerSubscriptionRepository->usesItem($item)) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'This item is on customer subscriptions, so it cannot be deleted. Deactivate it instead.',
             ], 409));
         }
 

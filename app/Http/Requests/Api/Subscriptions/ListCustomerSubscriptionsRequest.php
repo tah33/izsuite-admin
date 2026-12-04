@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Http\Requests\Api\Subscriptions;
+
+use App\Models\User\CustomerSubscription;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/** The Subscriptions page's filters (Doc 20 Phase B1): its search by number, customer or plan, its status and plan. */
+class ListCustomerSubscriptionsRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    public function rules(): array
+    {
+        return [
+            'search'  => ['nullable', 'string', 'max:100'],
+            'status'  => ['nullable', Rule::in(CustomerSubscription::STATUSES)],
+            'plan_id' => ['nullable', 'integer'],
+        ];
+    }
+}

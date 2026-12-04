@@ -13,10 +13,10 @@ use Illuminate\Database\Eloquent\Collection;
  */
 class CustomerUsageMetricRepository
 {
-    /** Every one, by name, each with whether a plan's line meters by it (in_use). */
+    /** Every one, by name, each with whether a plan's line meters by it (in_use) and a subscription's (on_subscriptions). */
     public function listFor(Workspace $workspace): Collection
     {
-        return CustomerUsageMetric::query()->where('workspace_id', $workspace->id)->withExists('planLines as in_use')->orderBy('name')->orderBy('id')->get();
+        return CustomerUsageMetric::query()->where('workspace_id', $workspace->id)->withExists(['planLines as in_use', 'subscriptionLines as on_subscriptions'])->orderBy('name')->orderBy('id')->get();
     }
 
     public function findFor(Workspace $workspace, int $id): ?CustomerUsageMetric
@@ -46,15 +46,20 @@ class CustomerUsageMetricRepository
         $metric->delete();
     }
 
-    /** $metric with whether a plan's line meters by it (in_use). */
+    /** $metric with whether a plan's line meters by it (in_use) and a subscription's (on_subscriptions). */
     public function withUse(CustomerUsageMetric $metric): CustomerUsageMetric
     {
-        return $metric->loadExists('planLines as in_use');
+        return $metric->loadExists(['planLines as in_use', 'subscriptionLines as on_subscriptions']);
     }
 
     public function inUse(CustomerUsageMetric $metric): bool
     {
         return $metric->planLines()->exists();
+    }
+
+    public function onSubscriptions(CustomerUsageMetric $metric): bool
+    {
+        return $metric->subscriptionLines()->exists();
     }
 
     public function codeTaken(Workspace $workspace, string $code, ?int $except = null): bool

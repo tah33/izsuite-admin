@@ -106,6 +106,7 @@ use App\Http\Controllers\Api\EcommerceSettingController;
 use App\Http\Controllers\Api\CustomerPlanController;
 use App\Http\Controllers\Api\CustomerSubscriptionSettingController;
 use App\Http\Controllers\Api\CustomerUsageMetricController;
+use App\Http\Controllers\Api\CustomerSubscriptionController;
 use App\Http\Controllers\Api\EcommerceCustomerEmailController;
 use App\Http\Controllers\Api\EcommerceOverviewController;
 use App\Http\Controllers\Api\StoreAccountNotificationController;
@@ -1573,6 +1574,18 @@ Route::prefix('v1')->group(function () {
         Route::post('/', [CustomerUsageMetricController::class, 'store'])->middleware('idempotent')->name('api.subscriptions.usage-metrics.store');
         Route::put('/{id}', [CustomerUsageMetricController::class, 'update'])->whereNumber('id')->name('api.subscriptions.usage-metrics.update');
         Route::delete('/{id}', [CustomerUsageMetricController::class, 'destroy'])->whereNumber('id')->name('api.subscriptions.usage-metrics.destroy');
+    });
+
+    // Customer subscriptions (Doc 20 Phase B1): the Subscriptions page, what a subscription's form starts from,
+    // one subscription, one made as a draft or activated at once, and a draft changed, activated or deleted.
+    Route::middleware(['auth:sanctum', 'workspace:required', 'app:subscriptions', 'access'])->prefix('subscriptions/subscriptions')->group(function () {
+        Route::get('/', [CustomerSubscriptionController::class, 'index'])->name('api.subscriptions.subscriptions.index');
+        Route::get('/options', [CustomerSubscriptionController::class, 'options'])->name('api.subscriptions.subscriptions.options');
+        Route::post('/', [CustomerSubscriptionController::class, 'store'])->middleware('idempotent')->name('api.subscriptions.subscriptions.store');
+        Route::get('/{id}', [CustomerSubscriptionController::class, 'show'])->whereNumber('id')->name('api.subscriptions.subscriptions.show');
+        Route::put('/{id}', [CustomerSubscriptionController::class, 'update'])->whereNumber('id')->name('api.subscriptions.subscriptions.update');
+        Route::post('/{id}/activate', [CustomerSubscriptionController::class, 'activate'])->whereNumber('id')->name('api.subscriptions.subscriptions.activate');
+        Route::delete('/{id}', [CustomerSubscriptionController::class, 'destroy'])->whereNumber('id')->name('api.subscriptions.subscriptions.destroy');
     });
 
     /* ----------------------------------------------------------

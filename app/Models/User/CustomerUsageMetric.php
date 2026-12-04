@@ -40,4 +40,10 @@ class CustomerUsageMetric extends Model
     {
         return $this->hasMany(CustomerPlanLine::class, 'usage_metric_id');
     }
+
+    /** The subscriptions' lines and add-ons metered by it (Doc 20 Phase B1), kept after their plan has moved on. */
+    public function subscriptionLines(): HasMany
+    {
+        return $this->hasMany(CustomerSubscriptionLine::class, 'usage_metric_id');
+    }
 }
