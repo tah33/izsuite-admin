@@ -19,6 +19,9 @@ class CustomerSubscriptionPeriodRepository
     /** What a listed period shows of its invoice. */
     private const INVOICE = 'invoice:id,number,status,payment_status,currency,grand_total,balance_due';
 
+    /** Phase C2: the periods a combined invoice bills besides - each by its subscription's number and its own. */
+    private const SHARING = ['invoice.subscriptionPeriods:id,sales_document_id,customer_subscription_id,sequence', 'invoice.subscriptionPeriods.subscription:id,number'];
+
     /**
      * The Recurring Invoices page, the latest billing day first: searched by
      * subscription number, customer or invoice number; filtered by how it
@@ -30,7 +33,7 @@ class CustomerSubscriptionPeriodRepository
         return CustomerSubscriptionPeriod::query()
             ->where('workspace_id', $workspace->id)
             ->whereHas('subscription', fn (Builder $query) => $query->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds)))
-            ->with(['subscription:id,number,contact_id', 'subscription.contact:id,name', self::INVOICE, 'maker:id,first_name,last_name'])
+            ->with(['subscription:id,number,contact_id', 'subscription.contact:id,name', self::INVOICE, ...self::SHARING, 'maker:id,first_name,last_name'])
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query
                 ->whereHas('subscription', fn (Builder $query) => $query->where('number', 'like', "%{$search}%")
                     ->orWhereHas('contact', fn (Builder $query) => $query->where('name', 'like', "%{$search}%")))
@@ -45,7 +48,7 @@ class CustomerSubscriptionPeriodRepository
     /** $subscription's own, the latest first. */
     public function paginateOf(CustomerSubscription $subscription, int $perPage): LengthAwarePaginator
     {
-        return $subscription->periods()->with([self::INVOICE, 'maker:id,first_name,last_name'])->paginate($perPage);
+        return $subscription->periods()->with([self::INVOICE, ...self::SHARING, 'maker:id,first_name,last_name'])->paginate($perPage);
     }
 
     public function findFor(Workspace $workspace, int $id, ?array $locationIds): ?CustomerSubscriptionPeriod
@@ -87,7 +90,7 @@ class CustomerSubscriptionPeriodRepository
 
     public function loadShown(CustomerSubscriptionPeriod $period): CustomerSubscriptionPeriod
     {
-        return $period->load(['subscription:id,number,contact_id', 'subscription.contact:id,name', self::INVOICE, 'maker:id,first_name,last_name']);
+        return $period->load(['subscription:id,number,contact_id', 'subscription.contact:id,name', self::INVOICE, ...self::SHARING, 'maker:id,first_name,last_name']);
     }
 
     /**

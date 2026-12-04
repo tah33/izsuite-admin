@@ -210,4 +210,10 @@ class CustomerSubscriptionRepository
             ->with(['contact', 'location:id,name,is_active', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id'])
             ->find($id);
     }
+
+    /** Phase C2: its subscription $id with its customer, read - not held - to tell which can share an invoice. */
+    public function billingOf(Workspace $workspace, int $id): ?CustomerSubscription
+    {
+        return CustomerSubscription::query()->where('workspace_id', $workspace->id)->with('contact')->find($id);
+    }
 }

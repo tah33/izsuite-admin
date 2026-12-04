@@ -1,0 +1,216 @@
+<?php
+
+namespace App\Services\Api\Subscriptions;
+
+use App\Exceptions\SubscriptionInvoiceRefused;
+use App\Models\User\CustomerSubscription;
+use App\Models\User\CustomerSubscriptionPeriod;
+use App\Models\User\CustomerSubscriptionSetting;
+use App\Models\User\SalesDocument;
+use App\Models\User\User;
+use App\Models\User\Workspace;
+use App\Repositories\User\CustomerSubscriptionPeriodRepository;
+use App\Repositories\User\CustomerSubscriptionRepository;
+use App\Repositories\User\CustomerSubscriptionSettingRepository;
+use App\Services\Api\Sales\DocumentEmailService;
+use App\Services\Shared\ActivityLogService;
+use App\Services\Shared\BusinessCalendar;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * A subscription's billing periods as the schedule reckons and keeps them
+ * (Doc 20 Phases C1 and C2), whether invoiced one by one
+ * (CustomerSubscriptionBilling) or combined (CustomerSubscriptionCombining):
+ *
+ * - which comes next - the one after the last invoiced, a failed one again -
+ *   with its days and billing day, and the day the one after it is billed;
+ * - whether it was missed: its day passed after its subscription was
+ *   activated - one due before is billed as it is activated, not missed;
+ * - whether its invoice is a draft: as its subscription says, or a missed
+ *   one's as the catch-up rule says;
+ * - kept as it is invoiced, then with its invoice - Nothing to Bill when no
+ *   line of the invoice bills it;
+ * - a failure kept on it, with why, outside the transaction that failed;
+ * - once its transaction is over, its invoice e-mailed where its
+ *   subscription says so - once, however many periods it bills - and told
+ *   in the Activity Log.
+ */
+class CustomerSubscriptionPeriods
+{
+    public function __construct(
+        protected CustomerSubscriptionRepository $subscriptions,
+        protected CustomerSubscriptionPeriodRepository $periods,
+        protected CustomerSubscriptionSettingRepository $settings,
+        protected CustomerSubscriptionSchedule $schedule,
+        protected CustomerSubscriptionInvoicing $invoicing,
+        protected DocumentEmailService $emails,
+        protected BusinessCalendar $calendar,
+    ) {}
+
+    /** @return array{sequence: int, starts_on: string, ends_on: string, bill_on: string} $subscription's next period: the one after its last invoiced - its failed one tried again - from 0 */
+    public function next(CustomerSubscription $subscription): array
+    {
+        $last = $this->periods->latestOf($subscription);
+
+        return $this->at($subscription, match (true) {
+            $last === null                                       => 0,
+            $last->status === CustomerSubscriptionPeriod::FAILED => $last->sequence,
+            default                                              => $last->sequence + 1,
+        });
+    }
+
+    /** @return array{sequence: int, starts_on: string, ends_on: string, bill_on: string} period $sequence's days and billing day */
+    public function at(CustomerSubscription $subscription, int $sequence): array
+    {
+        [$anchor, $count, $unit] = [$subscription->anchor_date->toDateString(), $subscription->interval_count, $subscription->interval_unit];
+
+        return [
+            'sequence'  => $sequence,
+            'starts_on' => $this->schedule->periodStart($anchor, $count, $unit, $sequence)->toDateString(),
+            'ends_on'   => $this->schedule->periodStart($anchor, $count, $unit, $sequence + 1)->subDay()->toDateString(),
+            'bill_on'   => $this->schedule->invoiceDate($anchor, $count, $unit, $subscription->timing, $sequence)->toDateString(),
+        ];
+    }
+
+    /** The day the period after $sequence is billed: $subscription's next invoice, once $sequence is billed. */
+    public function billOnAfter(CustomerSubscription $subscription, int $sequence): string
+    {
+        return $this->at($subscription, $sequence + 1)['bill_on'];
+    }
+
+    /** Whether period $at was missed: its day passed, after its subscription was activated. */
+    public function late(Workspace $workspace, CustomerSubscription $subscription, array $at, string $today): bool
+    {
+        return $at['bill_on'] < $today && $at['bill_on'] >= $this->activatedOn($workspace, $subscription);
+    }
+
+    /** Whether its invoice is a draft for review: as its subscription says, or - missed - as the catch-up rule says. */
+    public function asDraft(Workspace $workspace, CustomerSubscription $subscription, bool $late): bool
+    {
+        return $subscription->invoice_method === CustomerSubscription::INVOICE_DRAFT
+            || ($late && $this->settings->forWorkspace($workspace)->missed_invoices === CustomerSubscriptionSetting::MISSED_DRAFT);
+    }
+
+    /** Period $at of $subscription kept as it is invoiced, inside the transaction holding the subscription: its invoice comes next. */
+    public function begin(CustomerSubscription $subscription, array $at, string $today, bool $late, ?User $user): CustomerSubscriptionPeriod
+    {
+        $kept = $this->periods->findBySequence($subscription, $at['sequence']);
+
+        return $this->periods->save($subscription, $at['sequence'], [
+            ...$at,
+            'status'            => CustomerSubscriptionPeriod::INVOICED,
+            'sales_document_id' => null,
+            'invoiced_on'       => $today,
+            'late'              => $late,
+            'sent_as'           => null,
+            'note'              => null,
+            'attempts'          => ($kept?->attempts ?? 0) + 1,
+            'made_by'           => $user?->id,
+        ]);
+    }
+
+    /** $period kept with its invoice - a draft, or issued - or, $invoice none, as Nothing to Bill. */
+    public function finish(CustomerSubscription $subscription, CustomerSubscriptionPeriod $period, ?SalesDocument $invoice, bool $draft): CustomerSubscriptionPeriod
+    {
+        return $this->periods->update($period, $invoice
+            ? [
+                'sales_document_id' => $invoice->id,
+                'sent_as'           => $draft ? CustomerSubscriptionPeriod::SENT_DRAFT : CustomerSubscriptionPeriod::SENT_ISSUED,
+                'note'              => $draft && $period->late && $subscription->invoice_method !== CustomerSubscription::INVOICE_DRAFT ? 'Made as a draft for review: its day was missed.' : null,
+            ]
+            : ['status' => CustomerSubscriptionPeriod::NOTHING, 'note' => 'Nothing to bill: its lines are billed by their usage.']);
+    }
+
+    /**
+     * Period $at kept as failed, with why - outside the transaction that
+     * failed, which kept nothing - and in the Activity Log the first time,
+     * or when why changes. One made meanwhile is left as it is. $reported:
+     * the error is reported already - a combined invoice's, once for all.
+     */
+    public function failed(Workspace $workspace, int $subscriptionId, array $at, Throwable $e, ?User $user, bool $reported = false): ?CustomerSubscriptionPeriod
+    {
+        if (! $reported && ! $e instanceof SubscriptionInvoiceRefused) {
+            report($e);
+        }
+
+        return DB::transaction(function () use ($workspace, $subscriptionId, $at, $e, $user) {
+            $subscription = $this->subscriptions->lockForBilling($workspace, $subscriptionId);
+            $kept         = $this->periods->findBySequence($subscription, $at['sequence']);
+
+            if ($kept && $kept->status !== CustomerSubscriptionPeriod::FAILED) {
+                return $kept;
+            }
+
+            $why    = Str::limit($e instanceof SubscriptionInvoiceRefused ? $e->getMessage() : 'Something went wrong making its invoice. It is tried again on the schedule\'s next run.', 497);
+            $period = $this->periods->save($subscription, $at['sequence'], [
+                ...$at,
+                'status'            => CustomerSubscriptionPeriod::FAILED,
+                'sales_document_id' => null,
+                'invoiced_on'       => null,
+                'late'              => $this->late($workspace, $subscription, $at, $this->calendar->today($workspace)->toDateString()),
+                'sent_as'           => null,
+                'note'              => $why,
+                'attempts'          => ($kept?->attempts ?? 0) + 1,
+                'made_by'           => $user?->id,
+            ]);
+
+            if ($kept?->note !== $why) {
+                ActivityLogService::record('updated', "Could not make the invoice for subscription {$this->invoicing->reference($subscription, $period)}: {$why}", $subscription, ['source' => $user ? 'api' : 'system']);
+            }
+
+            return $period;
+        });
+    }
+
+    /**
+     * Once their transaction is over: $periods' invoice - one, however many
+     * periods it bills - e-mailed to its customer where their subscription
+     * says so (each period's note saying why not, when the customer has no
+     * address), and in the Activity Log. $again: how a period invoiced again
+     * is told.
+     *
+     * @param  non-empty-list<CustomerSubscriptionPeriod>  $periods  one invoice's - or one period with nothing to bill
+     * @return non-empty-list<CustomerSubscriptionPeriod>
+     */
+    public function sent(Workspace $workspace, array $periods, ?string $again): array
+    {
+        $first        = $periods[0];
+        $subscription = $first->subscription;
+        $invoice      = $first->invoice;
+        $emailed      = null;
+
+        if ($invoice && $first->sent_as === CustomerSubscriptionPeriod::SENT_ISSUED && $subscription->invoice_method === CustomerSubscription::INVOICE_ISSUE_EMAIL) {
+            $queued = true;
+
+            try {
+                $emailed = $this->emails->sendAutomatically($workspace, $invoice);
+            } catch (Throwable $e) {
+                report($e);
+                $queued = false;
+            }
+
+            $periods = array_map(fn (CustomerSubscriptionPeriod $period) => $this->periods->update($period, $emailed
+                ? ['sent_as' => CustomerSubscriptionPeriod::SENT_EMAILED]
+                : ['note' => $queued ? "Issued, not e-mailed: {$subscription->contact?->name} has no e-mail address." : 'Issued, but its e-mail could not be queued: e-mail it from its page in Sales.']), $periods);
+        }
+
+        $what  = implode(' and ', array_map(fn (CustomerSubscriptionPeriod $period) => "{$this->invoicing->reference($period->subscription, $period)} ({$this->invoicing->days($workspace, $period)})", $periods));
+        $whose = (count($periods) > 1 ? 'subscriptions ' : 'subscription ').$what;
+
+        ActivityLogService::record($invoice ? 'created' : 'updated', match (true) {
+            $invoice === null   => "Nothing to bill for {$whose}: its lines are billed by their usage",
+            $invoice->isDraft() => ($again ? "{$again}: m" : 'M')."ade a draft invoice for {$whose}, for review",
+            default             => ($again ? "{$again}: i" : 'I')."ssued invoice {$invoice->number} for {$whose}".($emailed ? " and e-mailed it to {$emailed}" : ''),
+        }.($first->late ? (count($periods) > 1 ? ' - their day was missed' : ' - its day was missed') : ''), $invoice ?? $subscription, ['source' => $first->made_by ? 'api' : 'system']);
+
+        return $periods;
+    }
+
+    /** The business's day $subscription was activated. */
+    private function activatedOn(Workspace $workspace, CustomerSubscription $subscription): string
+    {
+        return $subscription->activated_at?->setTimezone($this->calendar->timezone($workspace))->toDateString() ?? '';
+    }
+}

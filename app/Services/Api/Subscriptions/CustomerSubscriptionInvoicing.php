@@ -57,6 +57,9 @@ use Closure;
  * - A draft for review, or issued - numbered, with the business, customer
  *   and template as issuing keeps them. Nothing is kept of one that fails:
  *   it is made inside the transaction that keeps its period.
+ * - Phase C2: one invoice may bill several subscriptions' periods, combined
+ *   (makeFor()) - its reference each of their numbers, each line its own
+ *   period, each subscription's discount on its own lines (20.14).
  */
 class CustomerSubscriptionInvoicing
 {
@@ -82,38 +85,65 @@ class CustomerSubscriptionInvoicing
      */
     public function make(Workspace $workspace, CustomerSubscription $subscription, CustomerSubscriptionPeriod $period, string $today, bool $issue, ?User $user): ?SalesDocument
     {
-        $rows = $this->discounted($subscription, $this->rows($workspace, $subscription, $period, $this->taxFor($workspace, $subscription->contact, $today)));
+        return $this->makeFor($workspace, [[$subscription, $period]], $today, $issue, $user);
+    }
+
+    /**
+     * Phase C2: one invoice for $parts, each a subscription and its period -
+     * one customer's, billed the same day and alike in all its invoice's
+     * header holds (CustomerSubscriptionBilling combines them so; the first's
+     * details stand for all) - its lines each subscription's in turn, each
+     * with its own discount and keeping its own period (20.14). None when
+     * none of them has anything to bill.
+     *
+     * @param  non-empty-list<array{0: CustomerSubscription, 1: CustomerSubscriptionPeriod}>  $parts
+     *
+     * @throws SubscriptionInvoiceRefused when it cannot be made as things are
+     */
+    public function makeFor(Workspace $workspace, array $parts, string $today, bool $issue, ?User $user): ?SalesDocument
+    {
+        $first   = $parts[0][0];
+        $taxFor  = $this->taxFor($workspace, $first->contact, $today);
+        $rows    = [];
+        $billing = [];
+
+        foreach ($parts as [$subscription, $period]) {
+            foreach ($this->discounted($subscription, $this->rows($workspace, $subscription, $period, $taxFor)) as $row) {
+                $rows[]    = $row;
+                $billing[] = $period->id;
+            }
+        }
 
         if ($rows === []) {
             return null;
         }
 
-        $rate = $this->exchangeRates->rateOn($workspace, $subscription->currency, $today)
-            ?? throw new SubscriptionInvoiceRefused("There is no exchange rate for {$subscription->currency} on {$this->day($workspace, $today)}. Add it in Settings → Currencies, and the invoice is made on the schedule's next run.");
+        $rate = $this->exchangeRates->rateOn($workspace, $first->currency, $today)
+            ?? throw new SubscriptionInvoiceRefused("There is no exchange rate for {$first->currency} on {$this->day($workspace, $today)}. Add it in Settings → Currencies, and the invoice is made on the schedule's next run.");
 
         $settings = $this->salesSettings->forWorkspace($workspace);
-        $terms    = (int) ($subscription->payment_terms ?? $subscription->contact?->customer_payment_terms ?? $settings->payment_terms);
+        $terms    = $this->termsOf($workspace, $first);
         $header   = [
             'type'               => DocumentType::Invoice,
             'status'             => SalesDocumentStatus::Draft,
-            'contact_id'         => $subscription->contact_id,
-            'location_id'        => $subscription->location_id,
+            'contact_id'         => $first->contact_id,
+            'location_id'        => $first->location_id,
             'document_date'      => $today,
             'due_date'           => CarbonImmutable::parse($today)->addDays($terms)->toDateString(),
             'payment_terms'      => $terms,
-            'currency'           => $subscription->currency,
+            'currency'           => $first->currency,
             'exchange_rate'      => $rate,
-            ...$this->exchangeRates->originOf($workspace, $subscription->currency, $today, $rate),
+            ...$this->exchangeRates->originOf($workspace, $first->currency, $today, $rate),
             'price_tax_mode'     => $workspace->price_tax_mode,
             'tax_rounding'       => $workspace->tax_rounding,
-            'customer_reference' => $subscription->customer_reference,
-            'sales_reference'    => $subscription->number,
-            'salesperson_id'     => $subscription->salesperson_id,
-            'sales_team_id'      => $subscription->sales_team_id,
-            'billing_address'    => $subscription->billing_address,
+            'customer_reference' => $first->customer_reference,
+            'sales_reference'    => $this->salesReference($parts),
+            'salesperson_id'     => $first->salesperson_id,
+            'sales_team_id'      => $first->sales_team_id,
+            'billing_address'    => $first->billing_address,
             'notes'              => $settings->notes,
             'terms'              => $settings->terms,
-            'internal_notes'     => "Made by Subscriptions for {$subscription->number}, billing period {$this->reference($subscription, $period)}: {$this->days($workspace, $period)}.",
+            'internal_notes'     => $this->madeFor($workspace, $parts),
             'created_by'         => $user?->id,
             'updated_by'         => $user?->id,
         ];
@@ -121,9 +151,15 @@ class CustomerSubscriptionInvoicing
         [$totals, $lines] = $this->documents->totals($header, $this->salesLines->rows($workspace, $rows));
 
         $invoice = $this->salesDocuments->createMadeBy($workspace, [...$header, ...$totals], WorkspaceApps::for($workspace)->row('subscriptions')?->app_id);
-        $this->salesDocuments->replaceLines($invoice, array_map(fn (array $line) => [...$line, 'source_line_id' => null, 'customer_subscription_period_id' => $period->id], $lines));
+        $this->salesDocuments->replaceLines($invoice, array_map(fn (array $line, int $period) => [...$line, 'source_line_id' => null, 'customer_subscription_period_id' => $period], $lines, $billing));
 
         return $issue ? $this->issue($workspace, $invoice, $today, $user) : $invoice;
+    }
+
+    /** What $subscription's invoices are due in: its own payment terms, else its customer's, else Settings → Sales'. */
+    public function termsOf(Workspace $workspace, CustomerSubscription $subscription): int
+    {
+        return (int) ($subscription->payment_terms ?? $subscription->contact?->customer_payment_terms ?? $this->salesSettings->forWorkspace($workspace)->payment_terms);
     }
 
     /** "SUB-00001/3": the subscription's number and the period's, from 1 - its billing reference (20.12). */
@@ -136,6 +172,28 @@ class CustomerSubscriptionInvoicing
     public function days(Workspace $workspace, CustomerSubscriptionPeriod $period): string
     {
         return $this->day($workspace, $period->starts_on->toDateString()).' to '.$this->day($workspace, $period->ends_on->toDateString());
+    }
+
+    /** Its reference: "SUB-00001", or "SUB-00001, SUB-00003" once combined - "SUB-00001 and 7 more" past the 100 characters it holds. */
+    private function salesReference(array $parts): string
+    {
+        $numbers = array_values(array_unique(array_map(fn (array $part) => $part[0]->number, $parts)));
+        $all     = implode(', ', $numbers);
+
+        return mb_strlen($all) <= 100 ? $all : $numbers[0].' and '.(count($numbers) - 1).' more';
+    }
+
+    /** Its internal notes: what made it, and each billing period it bills by its reference and days. */
+    private function madeFor(Workspace $workspace, array $parts): string
+    {
+        if (count($parts) === 1) {
+            [$subscription, $period] = $parts[0];
+
+            return "Made by Subscriptions for {$subscription->number}, billing period {$this->reference($subscription, $period)}: {$this->days($workspace, $period)}.";
+        }
+
+        return 'Made by Subscriptions for '.count($parts).' billing periods, combined: '
+            .implode('; ', array_map(fn (array $part) => "{$this->reference($part[0], $part[1])}: {$this->days($workspace, $part[1])}", $parts)).'.';
     }
 
     /** Numbered and issued, with the business, its customer and the template as they are now - as Sales issues a draft. */

@@ -242,6 +242,12 @@ class SalesDocument extends Model
         return $this->hasMany(SalesDocumentLine::class)->orderBy('position')->orderBy('id');
     }
 
+    /** A recurring invoice's subscriptions' billing periods (Doc 20 Phases C1 and C2) - several, once combined. */
+    public function subscriptionPeriods(): HasMany
+    {
+        return $this->hasMany(CustomerSubscriptionPeriod::class, 'sales_document_id');
+    }
+
     /** Its earlier versions, oldest first. */
     public function revisions(): HasMany
     {

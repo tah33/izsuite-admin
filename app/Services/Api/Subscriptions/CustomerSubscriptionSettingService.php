@@ -14,14 +14,15 @@ use Illuminate\Support\Str;
  * Settings → Customer Subscriptions (Doc 20 section 20.33 - Phases A1, B1
  * and C1): the prefix of the subscriptions' numbers (in capitals), what a
  * new plan starts with - its billing interval and timing - how a new
- * subscription's invoices are made, and what a missed period's invoice is
- * made as (20.12's catch-up rule). Settings never saved read as their
+ * subscription's invoices are made, what a missed period's invoice is made
+ * as (20.12's catch-up rule), and whether a customer's subscriptions billed
+ * the same day share one invoice (20.14). Settings never saved read as their
  * defaults. Each save is logged with what it changed.
  */
 class CustomerSubscriptionSettingService
 {
     /** What the settings form saves. */
-    private const SAVED = ['subscription_prefix', 'default_interval_count', 'default_interval_unit', 'default_timing', 'default_invoice_method', 'missed_invoices'];
+    private const SAVED = ['subscription_prefix', 'default_interval_count', 'default_interval_unit', 'default_timing', 'default_invoice_method', 'missed_invoices', 'consolidate_invoices'];
 
     public function __construct(
         protected CustomerSubscriptionSettingRepository $settings,

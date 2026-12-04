@@ -12,8 +12,9 @@ use Illuminate\Validation\Rule;
  * Settings → Customer Subscriptions (Doc 20 Phases A1, B1 and C1): the prefix
  * of the subscriptions' numbers, what a new plan starts with - its billing
  * interval (so many days, weeks, months or years) and timing - how a new
- * subscription's invoices are made, and what a missed period's invoice is
- * made as (each of the last two, none sent: as it was).
+ * subscription's invoices are made, what a missed period's invoice is made
+ * as, and whether a customer's subscriptions billed the same day share one
+ * invoice (each of the last three, none sent: as it was).
  */
 class SaveCustomerSubscriptionSettingsRequest extends FormRequest
 {
@@ -31,6 +32,7 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             'default_timing'         => ['required', Rule::in(CustomerPlan::TIMINGS)],
             'default_invoice_method' => ['sometimes', Rule::in(CustomerSubscription::INVOICE_METHODS)],
             'missed_invoices'        => ['sometimes', Rule::in(CustomerSubscriptionSetting::MISSED_RULES)],
+            'consolidate_invoices'   => ['sometimes', 'boolean'],
         ];
     }
 

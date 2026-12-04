@@ -5,7 +5,7 @@ namespace App\Http\Resources\Subscriptions;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** Settings → Customer Subscriptions (Doc 20 Phases A1, B1 and C1), as its form shows and saves them. */
+/** Settings → Customer Subscriptions (Doc 20 Phases A1 to C2), as its form shows and saves them. */
 class CustomerSubscriptionSettingsResource extends JsonResource
 {
     public function toArray(Request $request): array
@@ -17,6 +17,7 @@ class CustomerSubscriptionSettingsResource extends JsonResource
             'default_timing'         => $this->default_timing,
             'default_invoice_method' => $this->default_invoice_method,
             'missed_invoices'        => $this->missed_invoices,
+            'consolidate_invoices'   => (bool) $this->consolidate_invoices,
         ];
     }
 }
