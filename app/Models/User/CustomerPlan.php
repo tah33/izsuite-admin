@@ -19,6 +19,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * comes to, its lines at their starting quantities, before tax - usage and
  * add-ons aside.
  *
+ * Phase D1: its one-time lines - a setup, activation or installation fee, an
+ * initial product charge or another one-time charge (20.16) - are charged
+ * once, never in its amount or billing model: their total is its one-time
+ * amount. Its trial (20.15): so many days (none: no trial), whether a
+ * subscription is made active as its trial ends when the customer agreed to
+ * be billed, and whether a trial's one-time charges are invoiced as it
+ * starts, on an invoice of their own, or with the first invoice after it.
+ *
  * Draft, Active, Inactive or Archived: only an Active plan takes new
  * subscriptions, and making one Inactive or archiving it cancels none. Once a
  * plan has been active (activated_at) its changes are versioned
@@ -71,6 +79,16 @@ class CustomerPlan extends Model
     /** Charged once: an add-on's only (CustomerPlanLine::ADDON_MODELS). */
     public const ONE_TIME = 'one_time';
 
+    /** Phase D1: when a trial's one-time charges are invoiced - with the first invoice after it, or as it starts. */
+    public const TRIAL_CHARGES_AFTER = 'after';
+
+    public const TRIAL_CHARGES_START = 'start';
+
+    public const TRIAL_CHARGES = [self::TRIAL_CHARGES_AFTER, self::TRIAL_CHARGES_START];
+
+    /** The longest trial, in days. */
+    public const MAX_TRIAL_DAYS = 365;
+
     /** A plan's billing models; its lines' are all but Hybrid. */
     public const MODELS = [self::FIXED, self::PER_UNIT, self::GRADUATED, self::VOLUME, self::METERED, self::HYBRID];
 
@@ -86,7 +104,11 @@ class CustomerPlan extends Model
         'timing',
         'payment_terms',
         'notes',
+        'trial_days',
+        'trial_auto_convert',
+        'trial_charges',
         'amount',
+        'one_time_amount',
         'version',
         'activated_at',
         'created_by',
@@ -100,6 +122,10 @@ class CustomerPlan extends Model
         'interval_unit'  => self::UNIT_MONTH,
         'timing'         => self::IN_ADVANCE,
         'amount'         => '0.00',
+        'one_time_amount' => '0.00',
+        'trial_days'     => 0,
+        'trial_auto_convert' => true,
+        'trial_charges'  => self::TRIAL_CHARGES_AFTER,
         'version'        => 1,
     ];
 
@@ -107,6 +133,9 @@ class CustomerPlan extends Model
         'interval_count' => 'integer',
         'payment_terms'  => 'integer',
         'amount'         => 'decimal:2',
+        'one_time_amount' => 'decimal:2',
+        'trial_days'     => 'integer',
+        'trial_auto_convert' => 'boolean',
         'version'        => 'integer',
         'activated_at'   => 'datetime',
     ];

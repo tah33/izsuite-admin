@@ -7,12 +7,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Settings → Customer Subscriptions (Doc 20 section 20.33 - Phases A1, B1,
- * C1 and C2): the prefix of the subscriptions' numbers (SUB-00001), what a
- * new plan starts with - its billing interval and timing - how a new
+ * C1, C2 and D1): the prefix of the subscriptions' numbers (SUB-00001), what
+ * a new plan starts with - its billing interval and timing - how a new
  * subscription's invoices are made, what a missed period's invoice is made as
- * (the catch-up rule, 20.12), and whether a customer's subscriptions billed
- * the same day share one invoice (20.14). Settings never saved read as these
- * defaults.
+ * (the catch-up rule, 20.12), whether a customer's subscriptions billed the
+ * same day share one invoice (20.14), and how many days before a trial ends
+ * its customer is told so (20.15; 0: not told). Settings never saved read as
+ * these defaults.
  */
 class CustomerSubscriptionSetting extends Model
 {
@@ -32,6 +33,7 @@ class CustomerSubscriptionSetting extends Model
         'default_invoice_method',
         'missed_invoices',
         'consolidate_invoices',
+        'trial_notice_days',
     ];
 
     protected $attributes = [
@@ -42,11 +44,13 @@ class CustomerSubscriptionSetting extends Model
         'default_invoice_method' => CustomerSubscription::INVOICE_DRAFT,
         'missed_invoices'        => self::MISSED_AS_SET,
         'consolidate_invoices'   => false,
+        'trial_notice_days'      => 3,
     ];
 
     protected $casts = [
         'default_interval_count' => 'integer',
         'consolidate_invoices'   => 'boolean',
+        'trial_notice_days'      => 'integer',
     ];
 
     public function workspace(): BelongsTo

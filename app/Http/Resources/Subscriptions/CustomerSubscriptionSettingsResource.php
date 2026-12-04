@@ -18,6 +18,7 @@ class CustomerSubscriptionSettingsResource extends JsonResource
             'default_invoice_method' => $this->default_invoice_method,
             'missed_invoices'        => $this->missed_invoices,
             'consolidate_invoices'   => (bool) $this->consolidate_invoices,
+            'trial_notice_days'      => (int) $this->trial_notice_days,
         ];
     }
 }

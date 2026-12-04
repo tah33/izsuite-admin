@@ -27,6 +27,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * source), how the customer agreed, and the plan version agreed, and sets the
  * day its first recurring invoice is due. A draft can be deleted; an active
  * subscription is kept - its details changed, its terms as activated.
+ *
+ * Phase D1 (20.15): a draft with a trial is started rather than activated -
+ * Trialing until the day its trial ends (trial_end_date), billed nothing
+ * meanwhile but, where its plan says so, its one-time charges as it starts.
+ * Then made active - by hand, or as it ends when its plan converts trials
+ * and the customer agreed to be billed (agreed_at) - or Expired; a trial
+ * cancelled is Cancelled. Its history keeps each step (events).
  */
 class CustomerSubscription extends Model
 {
@@ -36,7 +43,15 @@ class CustomerSubscription extends Model
 
     public const ACTIVE = 'active';
 
-    public const STATUSES = [self::DRAFT, self::ACTIVE];
+    /** Phase D1: in its trial (20.15). */
+    public const TRIALING = 'trialing';
+
+    /** Phase D1: its trial ended without being made active. */
+    public const EXPIRED = 'expired';
+
+    public const CANCELLED = 'cancelled';
+
+    public const STATUSES = [self::DRAFT, self::TRIALING, self::ACTIVE, self::EXPIRED, self::CANCELLED];
 
     /** How its recurring invoices are made (20.13): a draft for review, issued, or issued and e-mailed. */
     public const INVOICE_DRAFT = 'draft';
@@ -52,6 +67,14 @@ class CustomerSubscription extends Model
 
     /** Made by hand on the Subscriptions page. */
     public const SOURCE_MANUAL = 'manual';
+
+    /** Phase D1: made active from its trial - by hand, or as it ended. */
+    public const SOURCE_TRIAL = 'trial';
+
+    /** Phase D1: how its trial-ending notice went - e-mailed, or not, its customer having no address. */
+    public const NOTICE_EMAILED = 'emailed';
+
+    public const NOTICE_NO_EMAIL = 'no_email';
 
     /** The workspace_sequences counter its numbers come from. */
     public const NUMBER_SEQUENCE = 'customer_subscription';
@@ -76,6 +99,9 @@ class CustomerSubscription extends Model
         'status',
         'start_date',
         'anchor_date',
+        'trial_end_date',
+        'trial_auto_convert',
+        'trial_charges',
         'interval_count',
         'interval_unit',
         'timing',
@@ -93,6 +119,14 @@ class CustomerSubscription extends Model
         'activated_by',
         'activation_source',
         'agreement',
+        'agreed_at',
+        'trial_started_at',
+        'trial_started_by',
+        'trial_notice',
+        'trial_notice_at',
+        'ended_at',
+        'ended_by',
+        'end_reason',
         'created_by',
         'updated_by',
     ];
@@ -103,6 +137,8 @@ class CustomerSubscription extends Model
         'payment_collection' => self::COLLECT_MANUAL,
         'discount_amount'    => '0.00',
         'amount'             => '0.00',
+        'trial_auto_convert' => true,
+        'trial_charges'      => CustomerPlan::TRIAL_CHARGES_AFTER,
     ];
 
     protected $casts = [
@@ -115,6 +151,12 @@ class CustomerSubscription extends Model
         'amount'            => 'decimal:2',
         'start_date'        => 'date:Y-m-d',
         'anchor_date'       => 'date:Y-m-d',
+        'trial_end_date'    => 'date:Y-m-d',
+        'trial_auto_convert' => 'boolean',
+        'agreed_at'         => 'datetime',
+        'trial_started_at'  => 'datetime',
+        'trial_notice_at'   => 'datetime',
+        'ended_at'          => 'datetime',
         'next_invoice_date' => 'date:Y-m-d',
         'activated_at'      => 'datetime',
     ];
@@ -154,6 +196,24 @@ class CustomerSubscription extends Model
         return $this->belongsTo(User::class, 'activated_by');
     }
 
+    /** Phase D1: who started its trial. */
+    public function trialStarter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'trial_started_by');
+    }
+
+    /** Phase D1: who cancelled it - none for the schedule, which expires a trial. */
+    public function ender(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'ended_by');
+    }
+
+    /** Phase D1: its history, the latest first. */
+    public function events(): HasMany
+    {
+        return $this->hasMany(CustomerSubscriptionEvent::class)->orderByDesc('id');
+    }
+
     /** What it bills each period, from its plan version's lines. */
     public function lines(): HasMany
     {
@@ -181,5 +241,16 @@ class CustomerSubscription extends Model
     public function isDraft(): bool
     {
         return $this->status === self::DRAFT;
+    }
+
+    public function isTrialing(): bool
+    {
+        return $this->status === self::TRIALING;
+    }
+
+    /** Phase D1: Expired or Cancelled - kept as it ended, billed no more. */
+    public function hasEnded(): bool
+    {
+        return in_array($this->status, [self::EXPIRED, self::CANCELLED], true);
     }
 }

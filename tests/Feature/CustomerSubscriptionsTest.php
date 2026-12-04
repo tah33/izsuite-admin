@@ -185,7 +185,7 @@ class CustomerSubscriptionsTest extends TestCase
             ->assertJsonPath('data.addons.1.description', 'Extra Support')
             ->assertJsonPath('data.schedule', [
                 'period_start' => $today->toDateString(), 'period_end' => $today->addMonthNoOverflow()->subDay()->toDateString(),
-                'first_invoice_date' => $today->toDateString(), 'next_invoice_date' => $today->toDateString(), 'unbilled_until' => null,
+                'first_invoice_date' => $today->toDateString(), 'next_invoice_date' => $today->toDateString(), 'unbilled_from' => null, 'unbilled_until' => null,
             ])
             ->assertJsonPath('data.activated_at', null)
             ->json('data');
@@ -194,7 +194,7 @@ class CustomerSubscriptionsTest extends TestCase
         // The list: newest first, searched and filtered.
         $this->getJson(self::SUBSCRIPTIONS)->assertOk()->assertJsonPath('data', [[
             'id' => $sub['id'], 'number' => 'SUB-00001', 'customer' => 'Karim Rahman', 'plan' => 'Gold (GOLD)', 'status' => 'draft', 'currency' => 'USD',
-            'interval_count' => 1, 'interval_unit' => 'month', 'amount' => '220.00', 'has_usage' => false, 'next_invoice_date' => null,
+            'interval_count' => 1, 'interval_unit' => 'month', 'amount' => '220.00', 'has_usage' => false, 'next_invoice_date' => null, 'trial_end_date' => null,
         ]])->assertJsonPath('pagination.total', 1);
         $this->getJson(self::SUBSCRIPTIONS.'?search=karim')->assertOk()->assertJsonCount(1, 'data');
         $this->getJson(self::SUBSCRIPTIONS.'?search=00001')->assertOk()->assertJsonCount(1, 'data');

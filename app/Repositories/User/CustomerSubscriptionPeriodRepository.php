@@ -20,7 +20,7 @@ class CustomerSubscriptionPeriodRepository
     private const INVOICE = 'invoice:id,number,status,payment_status,currency,grand_total,balance_due';
 
     /** Phase C2: the periods a combined invoice bills besides - each by its subscription's number and its own. */
-    private const SHARING = ['invoice.subscriptionPeriods:id,sales_document_id,customer_subscription_id,sequence', 'invoice.subscriptionPeriods.subscription:id,number'];
+    private const SHARING = ['invoice.subscriptionPeriods:id,sales_document_id,customer_subscription_id,kind,sequence', 'invoice.subscriptionPeriods.subscription:id,number'];
 
     /**
      * The Recurring Invoices page, the latest billing day first: searched by
@@ -59,15 +59,32 @@ class CustomerSubscriptionPeriodRepository
             ->find($id);
     }
 
-    /** $subscription's latest period - the one invoiced last, or failed - none before its first. */
+    /** $subscription's latest period - the one invoiced last, or failed - none before its first: its trial's one-time charges are not one. */
     public function latestOf(CustomerSubscription $subscription): ?CustomerSubscriptionPeriod
     {
-        return $subscription->periods()->first();
+        return $subscription->periods()->where('kind', CustomerSubscriptionPeriod::PERIOD)->first();
+    }
+
+    /** Its row $id - read again under its subscription's lock. */
+    public function findOf(CustomerSubscription $subscription, int $id): ?CustomerSubscriptionPeriod
+    {
+        return CustomerSubscriptionPeriod::query()->where('customer_subscription_id', $subscription->id)->find($id);
+    }
+
+    /** Phase D1: its trial's one-time charges as they are invoiced as it starts - a row of their own, with no number. */
+    public function saveSetup(CustomerSubscription $subscription, array $data): CustomerSubscriptionPeriod
+    {
+        $period = new CustomerSubscriptionPeriod(['customer_subscription_id' => $subscription->id, 'kind' => CustomerSubscriptionPeriod::SETUP, 'sequence' => null]);
+
+        $period->workspace_id = $subscription->workspace_id;
+        $period->fill($data)->save();
+
+        return $period;
     }
 
     public function findBySequence(CustomerSubscription $subscription, int $sequence): ?CustomerSubscriptionPeriod
     {
-        return CustomerSubscriptionPeriod::query()->where('customer_subscription_id', $subscription->id)->where('sequence', $sequence)->first();
+        return CustomerSubscriptionPeriod::query()->where('customer_subscription_id', $subscription->id)->where('kind', CustomerSubscriptionPeriod::PERIOD)->where('sequence', $sequence)->first();
     }
 
     /** Its period $sequence as $data says - made, or the one it has (a failed one tried again). */

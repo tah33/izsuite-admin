@@ -26,7 +26,9 @@ class CustomerSubscriptionPeriodResource extends JsonResource
 
         return [
             'id'           => $this->id,
-            'number'       => $this->sequence + 1,
+            // Phase D1: none for a trial's one-time charges - its reference "SUB-00001/Setup".
+            'kind'         => $this->kind,
+            'number'       => $this->isSetup() ? null : $this->sequence + 1,
             'subscription' => $this->whenLoaded('subscription', fn () => [
                 'id'       => $this->subscription->id,
                 'number'   => $this->subscription->number,
@@ -43,7 +45,7 @@ class CustomerSubscriptionPeriodResource extends JsonResource
             'made_by'      => $this->whenLoaded('maker', fn () => $this->maker?->name),
             // Phase C2: the other periods its combined invoice bills - "SUB-00003/2" - none on an invoice of its own.
             'with'         => $invoice?->relationLoaded('subscriptionPeriods')
-                ? $invoice->subscriptionPeriods->reject(fn ($period) => $period->id === $this->id)->map(fn ($period) => "{$period->subscription?->number}/".($period->sequence + 1))->values()->all()
+                ? $invoice->subscriptionPeriods->reject(fn ($period) => $period->id === $this->id)->map(fn ($period) => "{$period->subscription?->number}/{$period->label()}")->values()->all()
                 : [],
             'invoice'      => $invoice ? $this->hideValues('sales', [
                 'id'             => $invoice->id,

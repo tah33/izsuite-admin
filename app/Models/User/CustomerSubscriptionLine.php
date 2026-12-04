@@ -23,6 +23,7 @@ class CustomerSubscriptionLine extends Model
         'item_id',
         'description',
         'billing_model',
+        'charge_kind',
         'usage_metric_id',
         'quantity',
         'included_quantity',

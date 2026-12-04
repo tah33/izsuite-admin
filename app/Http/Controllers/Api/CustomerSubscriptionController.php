@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Subscriptions\ActivateCustomerSubscriptionRequest;
+use App\Http\Requests\Api\Subscriptions\CancelCustomerSubscriptionTrialRequest;
+use App\Http\Requests\Api\Subscriptions\ConvertCustomerSubscriptionTrialRequest;
 use App\Http\Requests\Api\Subscriptions\ListCustomerSubscriptionsRequest;
 use App\Http\Requests\Api\Subscriptions\SaveCustomerSubscriptionRequest;
 use App\Http\Requests\Api\Subscriptions\UpdateCustomerSubscriptionDetailsRequest;
@@ -77,7 +79,11 @@ class CustomerSubscriptionController extends Controller
             $subscription = $this->subscriptionService->create($workspace, $request->user(), $request->validated());
 
             return response()->json([
-                'message' => $subscription->status === CustomerSubscription::ACTIVE ? "Subscription {$subscription->number} added and activated." : "Subscription {$subscription->number} added as a draft.",
+                'message' => match ($subscription->status) {
+                    CustomerSubscription::ACTIVE   => "Subscription {$subscription->number} added and activated.",
+                    CustomerSubscription::TRIALING => "Subscription {$subscription->number} added, and its trial started.",
+                    default                        => "Subscription {$subscription->number} added as a draft.",
+                },
                 'data'    => $this->shown($workspace, $subscription),
             ], 201);
 
@@ -119,9 +125,42 @@ class CustomerSubscriptionController extends Controller
     {
         try {
             $workspace    = $this->currentWorkspace($request);
-            $subscription = $this->subscriptionService->activate($workspace, $id, $request->user(), $request->validated('agreement'));
+            $subscription = $this->subscriptionService->activate($workspace, $id, $request->user(), (bool) $request->validated('agreed', false), $request->validated('agreement'));
 
-            return response()->json(['message' => "Subscription {$subscription->number} activated.", 'data' => $this->shown($workspace, $subscription)]);
+            return response()->json([
+                'message' => $subscription->isTrialing() ? "The trial of subscription {$subscription->number} started." : "Subscription {$subscription->number} activated.",
+                'data'    => $this->shown($workspace, $subscription),
+            ]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** Phase D1: a subscription in its trial made active now, the customer's agreement confirmed. */
+    public function convert(ConvertCustomerSubscriptionTrialRequest $request, int $id): JsonResponse
+    {
+        try {
+            $workspace    = $this->currentWorkspace($request);
+            $subscription = $this->subscriptionService->convert($workspace, $id, $request->user(), $request->validated('agreement'));
+
+            return response()->json(['message' => "Subscription {$subscription->number} is active.", 'data' => $this->shown($workspace, $subscription)]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** Phase D1: a trial cancelled, with why. */
+    public function cancel(CancelCustomerSubscriptionTrialRequest $request, int $id): JsonResponse
+    {
+        try {
+            $workspace    = $this->currentWorkspace($request);
+            $subscription = $this->subscriptionService->cancelTrial($workspace, $id, $request->user(), $request->validated('reason'));
+
+            return response()->json(['message' => "Subscription {$subscription->number} cancelled.", 'data' => $this->shown($workspace, $subscription)]);
 
         } catch (\Throwable $e) {
             report($e);

@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Models\User;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * A step in a customer subscription's history (Doc 20 Phase D1): activated,
+ * its trial started, made active from its trial (converted), expired as its
+ * trial ended, or cancelled - from which status to which, the business's day
+ * it took effect, a note of how, and who did it (none: the schedule). Kept
+ * as it happened: the trial conversion history 20.15 asks for, and the base
+ * for later phases' plan changes, pauses and cancellations.
+ */
+class CustomerSubscriptionEvent extends Model
+{
+    public const ACTIVATED = 'activated';
+
+    public const TRIAL_STARTED = 'trial_started';
+
+    public const CONVERTED = 'converted';
+
+    public const EXPIRED = 'expired';
+
+    public const CANCELLED = 'cancelled';
+
+    protected $fillable = [
+        'customer_subscription_id',
+        'event',
+        'from_status',
+        'to_status',
+        'effective_on',
+        'note',
+        'user_id',
+    ];
+
+    protected $casts = [
+        'effective_on' => 'date:Y-m-d',
+    ];
+
+    public function subscription(): BelongsTo
+    {
+        return $this->belongsTo(CustomerSubscription::class, 'customer_subscription_id');
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+}

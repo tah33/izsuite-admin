@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Subscriptions;
 
+use App\Models\User\CustomerSubscriptionEvent;
 use App\Models\User\CustomerSubscriptionLine;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -39,6 +40,18 @@ class CustomerSubscriptionResource extends JsonResource
             'currency'           => $this->currency,
             'start_date'         => $this->start_date?->toDateString(),
             'anchor_date'        => $this->anchor_date?->toDateString(),
+            // Phase D1: its trial, and how it ended.
+            'trial_end_date'     => $this->trial_end_date?->toDateString(),
+            'trial_auto_convert' => $this->trial_auto_convert,
+            'trial_charges'      => $this->trial_charges,
+            'trial_started_at'   => $this->trial_started_at?->toIso8601String(),
+            'trial_started_by'   => $this->trialStarter ? trim("{$this->trialStarter->first_name} {$this->trialStarter->last_name}") : null,
+            'trial_notice'       => $this->trial_notice,
+            'trial_notice_at'    => $this->trial_notice_at?->toIso8601String(),
+            'agreed_at'          => $this->agreed_at?->toIso8601String(),
+            'ended_at'           => $this->ended_at?->toIso8601String(),
+            'ended_by'           => $this->ender ? trim("{$this->ender->first_name} {$this->ender->last_name}") : null,
+            'end_reason'         => $this->end_reason,
             'interval_count'     => $this->interval_count,
             'interval_unit'      => $this->interval_unit,
             'timing'             => $this->timing,
@@ -57,6 +70,16 @@ class CustomerSubscriptionResource extends JsonResource
             'agreement'          => $this->agreement,
             'lines'              => $this->lines->map(fn (CustomerSubscriptionLine $line) => $this->line($line))->values()->all(),
             'addons'             => $this->addons->map(fn (CustomerSubscriptionLine $line) => $this->line($line))->values()->all(),
+            'history'            => $this->events->map(fn (CustomerSubscriptionEvent $event) => [
+                'id'           => $event->id,
+                'event'        => $event->event,
+                'from_status'  => $event->from_status,
+                'to_status'    => $event->to_status,
+                'effective_on' => $event->effective_on?->toDateString(),
+                'note'         => $event->note,
+                'by'           => $event->user ? trim("{$event->user->first_name} {$event->user->last_name}") : null,
+                'at'           => $event->created_at?->toIso8601String(),
+            ])->values()->all(),
         ];
     }
 
@@ -67,6 +90,7 @@ class CustomerSubscriptionResource extends JsonResource
             'item'              => $line->item?->name,
             'description'       => $line->description,
             'billing_model'     => $line->billing_model,
+            'charge_kind'       => $line->charge_kind,
             'usage_metric'      => $line->usageMetric?->name,
             'usage_unit'        => $line->usageMetric?->unit,
             'quantity'          => $line->quantity,

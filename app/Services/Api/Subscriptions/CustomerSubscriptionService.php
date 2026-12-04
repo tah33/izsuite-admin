@@ -5,11 +5,14 @@ namespace App\Services\Api\Subscriptions;
 use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerPlanLine;
 use App\Models\User\CustomerSubscription;
+use App\Models\User\CustomerSubscriptionEvent;
 use App\Models\User\CustomerSubscriptionLine;
+use App\Models\User\CustomerSubscriptionPeriod;
 use App\Models\User\SalesDocument;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\CustomerPlanRepository;
+use App\Repositories\User\CustomerSubscriptionEventRepository;
 use App\Repositories\User\CustomerSubscriptionRepository;
 use App\Repositories\User\CustomerSubscriptionSettingRepository;
 use App\Repositories\User\SalesTeamRepository;
@@ -48,6 +51,13 @@ use Illuminate\Validation\ValidationException;
  * took, the location, the start, and that its items and usage metrics are
  * active, and keeps who did it, when, from where, how the customer agreed
  * and the plan version - setting the day its first recurring invoice is due.
+ *
+ * Phase D1: a draft may have a trial (20.15) - to the day it ends, as its
+ * plan version had it to start with - and is then started rather than
+ * activated (CustomerSubscriptionTrials), the customer's agreement to be
+ * billed after it optional; its anchor is on its trial's end or within a
+ * period after it. Its plan version's one-time lines come with it (20.16).
+ * Each activation is kept in its history.
  */
 class CustomerSubscriptionService
 {
@@ -58,6 +68,9 @@ class CustomerSubscriptionService
     public const ACTIVATE = 'subscriptions.subscriptions.activate';
 
     public const EDIT = 'subscriptions.subscriptions.edit';
+
+    /** Phase D1: a trial cancelled (20.37's Cancel Immediately). */
+    public const CANCEL = 'subscriptions.subscriptions.cancel';
 
     /** What an active subscription's details are: changed apart from its terms. */
     private const DETAILS = ['invoice_method', 'payment_terms', 'customer_reference', 'notes', 'salesperson_id', 'sales_team_id', 'billing_address'];
@@ -78,6 +91,8 @@ class CustomerSubscriptionService
         protected WorkspaceSequence $sequence,
         protected BusinessCalendar $calendar,
         protected SalesTeamRepository $teams,
+        protected CustomerSubscriptionEventRepository $events,
+        protected CustomerSubscriptionTrials $trials,
     ) {}
 
     public function list(Workspace $workspace, array $filters, int $perPage): LengthAwarePaginator
@@ -113,14 +128,14 @@ class CustomerSubscriptionService
      * Its schedule as its page shows it (20.12): the period the business's
      * today falls in - the first, before it starts - when it is first
      * invoiced and next invoiced, and the last day before its anchor while
-     * those days, from its start, are not billed.
+     * those days, from its start - or its trial's end - are not billed.
      *
-     * @return array{period_start: string, period_end: string, first_invoice_date: string, next_invoice_date: string, unbilled_until: ?string}
+     * @return array{period_start: string, period_end: string, first_invoice_date: string, next_invoice_date: string, unbilled_from: ?string, unbilled_until: ?string}
      */
     public function schedule(Workspace $workspace, CustomerSubscription $subscription): array
     {
         $anchor = $subscription->anchor_date->toDateString();
-        $start  = $subscription->start_date->toDateString();
+        $start  = $subscription->trial_end_date?->toDateString() ?? $subscription->start_date->toDateString();
         $first  = $this->schedule->invoiceDate($anchor, $subscription->interval_count, $subscription->interval_unit, $subscription->timing, 0)->toDateString();
 
         [, $from, $to] = $this->schedule->periodOn($anchor, $subscription->interval_count, $subscription->interval_unit, $this->today($workspace)->toDateString());
@@ -130,6 +145,7 @@ class CustomerSubscriptionService
             'period_end'         => $to->toDateString(),
             'first_invoice_date' => $first,
             'next_invoice_date'  => $subscription->next_invoice_date?->toDateString() ?? $first,
+            'unbilled_from'      => $anchor > $start ? $start : null,
             'unbilled_until'     => $anchor > $start ? CarbonImmutable::parse($anchor)->subDay()->toDateString() : null,
         ];
     }
@@ -145,7 +161,8 @@ class CustomerSubscriptionService
 
         [$fields, $lines] = $this->terms($workspace, $user, $data, null);
 
-        $subscription = DB::transaction(function () use ($workspace, $user, $data, $fields, $lines, $activate) {
+        $setup        = null;
+        $subscription = DB::transaction(function () use ($workspace, $user, $data, $fields, $lines, $activate, &$setup) {
             $prefix       = $this->settings->forWorkspace($workspace)->subscription_prefix;
             $subscription = $this->subscriptions->create($workspace, [
                 ...$fields,
@@ -157,7 +174,7 @@ class CustomerSubscriptionService
             $this->subscriptions->replaceLines($subscription, $lines);
 
             if ($activate) {
-                $this->activated($workspace, $this->subscriptions->loadShown($subscription), $user, $data['agreement'] ?? null);
+                $setup = $this->activated($workspace, $this->subscriptions->loadShown($subscription), $user, (bool) ($data['agreed'] ?? false), $data['agreement'] ?? null);
             }
 
             return $subscription;
@@ -165,7 +182,12 @@ class CustomerSubscriptionService
 
         $subscription = $this->subscriptions->loadShown($subscription->refresh());
 
-        ActivityLogService::record('created', "Added subscription {$this->named($subscription)}".($activate ? ', active' : ', as a draft'), $subscription, ['source' => 'api']);
+        ActivityLogService::record('created', "Added subscription {$this->named($subscription)}".match ($subscription->status) {
+            CustomerSubscription::ACTIVE   => ', active',
+            CustomerSubscription::TRIALING => ", in its trial to {$this->dayOf($workspace, $subscription->trial_end_date->toDateString())}",
+            default                        => ', as a draft',
+        }, $subscription, ['source' => 'api']);
+        $this->trials->started($workspace, $setup);
 
         return $subscription;
     }
@@ -176,7 +198,11 @@ class CustomerSubscriptionService
         $subscription = $this->find($workspace, $id);
 
         if (! $subscription->isDraft()) {
-            $this->refuse("{$subscription->number} is active: it keeps the terms it was activated on.");
+            $this->refuse(match (true) {
+                $subscription->isTrialing() => "{$subscription->number} is in its trial: it keeps the terms it was started on.",
+                $subscription->hasEnded()   => "{$subscription->number} has ended: it is kept as it was.",
+                default                     => "{$subscription->number} is active: it keeps the terms it was activated on.",
+            });
         }
 
         [$fields, $lines] = $this->terms($workspace, $user, $data, $subscription);
@@ -199,11 +225,16 @@ class CustomerSubscriptionService
      * Subscriptions: how its invoices are made, its payment terms, salesperson
      * and team, billing address, reference and notes - its terms as they
      * were activated. Logged with what changed. $data is validated (see
-     * UpdateCustomerSubscriptionDetailsRequest).
+     * UpdateCustomerSubscriptionDetailsRequest). Phase D1: one in its trial
+     * too, not one that has ended.
      */
     public function updateDetails(Workspace $workspace, int $id, User $user, array $data): CustomerSubscription
     {
         $subscription = $this->find($workspace, $id);
+
+        if ($subscription->hasEnded()) {
+            $this->refuse("{$subscription->number} has ended: it is kept as it was.");
+        }
 
         if ($subscription->isDraft()) {
             $this->refuse("{$subscription->number} is a draft: change it in its form.");
@@ -239,18 +270,35 @@ class CustomerSubscriptionService
         return "subscription {$subscription->number}";
     }
 
-    /** A draft activated (20.11), the customer's agreement confirmed - $agreement is how they agreed. */
-    public function activate(Workspace $workspace, int $id, User $user, ?string $agreement): CustomerSubscription
+    /**
+     * A draft activated (20.11), the customer's agreement confirmed -
+     * $agreement is how they agreed - or (Phase D1) with a trial, its trial
+     * started: the customer's agreement to be billed after it optional.
+     */
+    public function activate(Workspace $workspace, int $id, User $user, bool $agreed, ?string $agreement): CustomerSubscription
     {
         $subscription = $this->find($workspace, $id);
-
-        DB::transaction(fn () => $this->activated($workspace, $subscription, $user, $agreement));
-
+        $setup        = DB::transaction(fn () => $this->activated($workspace, $subscription, $user, $agreed, $agreement));
         $subscription = $this->subscriptions->loadShown($subscription->refresh());
 
-        ActivityLogService::record('updated', "Activated subscription {$this->named($subscription)}, on version {$subscription->plan_version}", $subscription, ['source' => 'api']);
+        ActivityLogService::record('updated', $subscription->isTrialing()
+            ? "Started the trial of subscription {$this->named($subscription)}, on version {$subscription->plan_version}, to {$this->dayOf($workspace, $subscription->trial_end_date->toDateString())}"
+            : "Activated subscription {$this->named($subscription)}, on version {$subscription->plan_version}", $subscription, ['source' => 'api']);
+        $this->trials->started($workspace, $setup);
 
         return $subscription;
+    }
+
+    /** Phase D1: a subscription in its trial made active now (CustomerSubscriptionTrials::convert()). */
+    public function convert(Workspace $workspace, int $id, User $user, ?string $agreement): CustomerSubscription
+    {
+        return $this->trials->convert($workspace, $id, $user, $agreement);
+    }
+
+    /** Phase D1: a trial cancelled, under Cancel Immediately (CustomerSubscriptionTrials::cancel()). */
+    public function cancelTrial(Workspace $workspace, int $id, User $user, string $reason): CustomerSubscription
+    {
+        return $this->trials->cancel($workspace, $id, $user, $reason);
     }
 
     /** Only a draft: an active subscription is kept. */
@@ -259,7 +307,7 @@ class CustomerSubscriptionService
         $subscription = $this->find($workspace, $id);
 
         if (! $subscription->isDraft()) {
-            $this->refuse("{$subscription->number} has been activated, so it is kept.");
+            $this->refuse("{$subscription->number} has been ".($subscription->activated_at ? 'activated' : 'started').", so it is kept.");
         }
 
         $this->subscriptions->delete($subscription);
@@ -269,26 +317,35 @@ class CustomerSubscriptionService
 
     /**
      * Checks what activation needs (20.11), then activates $subscription with
-     * its first invoice's day: refused, nothing changes.
+     * its first invoice's day - or starts its trial, returning its one-time
+     * charges' row where they are invoiced now: refused, nothing changes.
      */
-    private function activated(Workspace $workspace, CustomerSubscription $subscription, User $user, ?string $agreement): void
+    private function activated(Workspace $workspace, CustomerSubscription $subscription, User $user, bool $agreed, ?string $agreement): ?CustomerSubscriptionPeriod
     {
         $plan    = $subscription->plan;
         $contact = $subscription->contact;
 
         $refusal = match (true) {
-            ! $subscription->isDraft()                         => "{$subscription->number} is active already.",
+            ! $subscription->isDraft()                         => "{$subscription->number} is ".($subscription->isTrialing() ? 'in its trial' : $subscription->status).' already.',
             ! $contact->is_active                              => "{$contact->name} is inactive. Make them active, or choose another customer, first.",
             $plan->status !== CustomerPlan::ACTIVE             => "{$plan->name} is not active: only an active plan takes new subscriptions.",
             $plan->version !== $subscription->plan_version     => "{$plan->name} is now version {$plan->version}. Use it in this subscription, and save it, before activating.",
             ! $subscription->location->is_active               => "{$subscription->location->name} is inactive. Choose another location first.",
             $subscription->start_date->toDateString() < $this->earliestStart($workspace) => 'It starts more than '.self::DAYS_BACK.' days ago. Change its start first.',
+            $subscription->trial_end_date !== null && $subscription->trial_end_date->toDateString() <= $this->today($workspace)->toDateString()
+                                                               => 'Its trial would have ended on '.$this->dayOf($workspace, $subscription->trial_end_date->toDateString()).'. Change its trial\'s end, or take its trial off, first.',
             default                                            => $this->inactiveOn($subscription),
         };
 
         if ($refusal !== null) {
             $this->refuse($refusal);
         }
+
+        if ($subscription->trial_end_date !== null) {
+            return $this->trials->start($workspace, $subscription, $user, $agreed, $agreement);
+        }
+
+        $this->fail('agreed', $agreed ? null : 'Confirm the customer has agreed to it.');
 
         $first = $this->schedule->invoiceDate($subscription->anchor_date->toDateString(), $subscription->interval_count, $subscription->interval_unit, $subscription->timing, 0);
 
@@ -298,9 +355,14 @@ class CustomerSubscriptionService
             'activated_by'      => $user->id,
             'activation_source' => CustomerSubscription::SOURCE_MANUAL,
             'agreement'         => trim((string) $agreement) ?: null,
+            'agreed_at'         => now(),
             'next_invoice_date' => $first->toDateString(),
             'updated_by'        => $user->id,
         ]);
+        $this->events->record($subscription, CustomerSubscriptionEvent::ACTIVATED, CustomerSubscription::DRAFT, $this->today($workspace)->toDateString(),
+            $subscription->start_date->toDateString() === $this->today($workspace)->toDateString() ? null : 'Starting on '.$this->dayOf($workspace, $subscription->start_date->toDateString()).'.', $user);
+
+        return null;
     }
 
     /** "Cloud Seat is inactive…" for its first inactive item, then usage metric - or null. */
@@ -346,17 +408,26 @@ class CustomerSubscriptionService
 
         $snapshot = $this->plans->latestVersion($plan)?->snapshot ?? [];
         $start    = $data['start_date'];
-        $anchor   = $data['anchor_date'] ?? $start;
+        $trialEnd = $data['trial_end_date'] ?? null;
+        $billFrom = $trialEnd ?? $start;
+        $anchor   = $data['anchor_date'] ?? $billFrom;
         $count    = (int) ($snapshot['interval_count'] ?? $plan->interval_count);
         $unit     = $snapshot['interval_unit'] ?? $plan->interval_unit;
-        $next     = $this->schedule->periodStart($start, $count, $unit, 1)->toDateString();
+        $next     = $this->schedule->periodStart($billFrom, $count, $unit, 1)->toDateString();
+        $longest  = CarbonImmutable::parse($start)->addDays(CustomerPlan::MAX_TRIAL_DAYS)->toDateString();
 
         $this->fail('start_date', match (true) {
             $start < $this->earliestStart($workspace)                              => 'Start it no earlier than '.CarbonImmutable::parse($this->earliestStart($workspace))->format('j M Y').'.',
             $start > $this->today($workspace)->addYear()->toDateString()           => 'Start it within a year from today.',
             default                                                                => null,
         });
-        $this->fail('anchor_date', $anchor < $next ? null : 'Anchor it within one billing period of its start: before '.CarbonImmutable::parse($next)->format('j M Y').'.');
+        // Phase D1: a trial to the day it ends - a year at most - and billing from it.
+        $this->fail('trial_end_date', $trialEnd !== null && $trialEnd > $longest ? 'A trial is '.CustomerPlan::MAX_TRIAL_DAYS.' days at most: end it by '.CarbonImmutable::parse($longest)->format('j M Y').'.' : null);
+        $this->fail('anchor_date', match (true) {
+            $anchor < $billFrom => 'Anchor it on its trial\'s end or after it.',
+            $anchor >= $next    => 'Anchor it within one billing period of its '.($trialEnd ? 'trial\'s end' : 'start').': before '.CarbonImmutable::parse($next)->format('j M Y').'.',
+            default             => null,
+        });
 
         $lines    = [...$this->lines($snapshot['lines'] ?? [], $data['lines'], false), ...$this->addons($snapshot['addons'] ?? [], $data['addons'] ?? [])];
         $currency = $snapshot['currency'] ?? $plan->currency;
@@ -376,6 +447,9 @@ class CustomerSubscriptionService
             'currency'         => $currency,
             'start_date'       => $start,
             'anchor_date'      => $anchor,
+            'trial_end_date'   => $trialEnd,
+            'trial_auto_convert' => (bool) ($snapshot['trial_auto_convert'] ?? true),
+            'trial_charges'    => $snapshot['trial_charges'] ?? CustomerPlan::TRIAL_CHARGES_AFTER,
             'interval_count'   => $count,
             'interval_unit'    => $unit,
             'timing'           => $snapshot['timing'] ?? $plan->timing,
@@ -546,6 +620,7 @@ class CustomerSubscriptionService
             'item_id'           => (int) $line['item_id'],
             'description'       => $line['description'] ?? null,
             'billing_model'     => $model,
+            'charge_kind'       => $model === CustomerPlan::ONE_TIME ? ($line['charge_kind'] ?? 'other') : null,
             'usage_metric_id'   => $line['usage_metric_id'] ?? null,
             'quantity'          => $quantity,
             'included_quantity' => $metered ? (string) ($line['included_quantity'] ?? '0.000') : null,
@@ -583,6 +658,12 @@ class CustomerSubscriptionService
     private function earliestStart(Workspace $workspace): string
     {
         return $this->today($workspace)->subDays(self::DAYS_BACK)->toDateString();
+    }
+
+    /** "18 Dec 2026", in the business's own date format. */
+    private function dayOf(Workspace $workspace, string $day): string
+    {
+        return date($workspace->date_format ?: 'd M Y', strtotime($day));
     }
 
     /** "SUB-00001 for Karim Rahman on Gold Monthly (GOLD-M)", for the Activity Log. */

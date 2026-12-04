@@ -1587,6 +1587,9 @@ Route::prefix('v1')->group(function () {
         Route::get('/{id}', [CustomerSubscriptionController::class, 'show'])->whereNumber('id')->name('api.subscriptions.subscriptions.show');
         Route::put('/{id}', [CustomerSubscriptionController::class, 'update'])->whereNumber('id')->name('api.subscriptions.subscriptions.update');
         Route::post('/{id}/activate', [CustomerSubscriptionController::class, 'activate'])->whereNumber('id')->name('api.subscriptions.subscriptions.activate');
+        // Phase D1: a trial made active now, or cancelled.
+        Route::post('/{id}/convert', [CustomerSubscriptionController::class, 'convert'])->whereNumber('id')->name('api.subscriptions.subscriptions.convert');
+        Route::post('/{id}/cancel', [CustomerSubscriptionController::class, 'cancel'])->whereNumber('id')->name('api.subscriptions.subscriptions.cancel');
         Route::delete('/{id}', [CustomerSubscriptionController::class, 'destroy'])->whereNumber('id')->name('api.subscriptions.subscriptions.destroy');
         // Phase B2: an active subscription's details, and any subscription's attachments.
         Route::put('/{id}/details', [CustomerSubscriptionController::class, 'details'])->whereNumber('id')->name('api.subscriptions.subscriptions.details');

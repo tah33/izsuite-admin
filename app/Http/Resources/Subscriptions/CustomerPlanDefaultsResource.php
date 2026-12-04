@@ -15,6 +15,9 @@ class CustomerPlanDefaultsResource extends JsonResource
             'interval_count' => $this->resource['interval_count'],
             'interval_unit'  => $this->resource['interval_unit'],
             'timing'         => $this->resource['timing'],
+            'trial_days'     => $this->resource['trial_days'],
+            'trial_auto_convert' => $this->resource['trial_auto_convert'],
+            'trial_charges'  => $this->resource['trial_charges'],
         ];
     }
 }

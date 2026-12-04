@@ -21,6 +21,8 @@ class CustomerPlanListResource extends JsonResource
             'interval_unit'  => $this->interval_unit,
             'timing'         => $this->timing,
             'amount'         => $this->amount,
+            'one_time_amount' => $this->one_time_amount,
+            'trial_days'     => $this->trial_days,
             'has_usage'      => (bool) $this->has_usage,
             'version'        => $this->version,
         ];

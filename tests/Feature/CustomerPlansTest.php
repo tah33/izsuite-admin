@@ -108,9 +108,9 @@ class CustomerPlansTest extends TestCase
 
         $this->getJson(self::SETTINGS)->assertOk()->assertExactJson(['data' => [
             'subscription_prefix' => 'SUB-', 'default_interval_count' => 1, 'default_interval_unit' => 'month', 'default_timing' => 'advance', 'default_invoice_method' => 'draft',
-            'missed_invoices' => 'as_set', 'consolidate_invoices' => false,
+            'missed_invoices' => 'as_set', 'consolidate_invoices' => false, 'trial_notice_days' => 3,
         ]]);
-        $this->getJson(self::PLANS.'/defaults')->assertOk()->assertExactJson(['data' => ['currency' => 'USD', 'interval_count' => 1, 'interval_unit' => 'month', 'timing' => 'advance']]);
+        $this->getJson(self::PLANS.'/defaults')->assertOk()->assertExactJson(['data' => ['currency' => 'USD', 'interval_count' => 1, 'interval_unit' => 'month', 'timing' => 'advance', 'trial_days' => 0, 'trial_auto_convert' => true, 'trial_charges' => 'after']]);
 
         $this->putJson(self::SETTINGS, ['subscription_prefix' => ' mem/ ', 'default_interval_count' => 3, 'default_interval_unit' => 'month', 'default_timing' => 'arrears'])->assertOk()
             ->assertJsonPath('message', 'Customer Subscriptions settings saved.')
@@ -119,7 +119,7 @@ class CustomerPlansTest extends TestCase
         $this->assertTrue(ActivityLog::query()->where('description', 'Updated the Customer Subscriptions settings')->exists());
 
         // A new plan starts with them.
-        $this->getJson(self::PLANS.'/defaults')->assertOk()->assertExactJson(['data' => ['currency' => 'USD', 'interval_count' => 3, 'interval_unit' => 'month', 'timing' => 'arrears']]);
+        $this->getJson(self::PLANS.'/defaults')->assertOk()->assertExactJson(['data' => ['currency' => 'USD', 'interval_count' => 3, 'interval_unit' => 'month', 'timing' => 'arrears', 'trial_days' => 0, 'trial_auto_convert' => true, 'trial_charges' => 'after']]);
 
         $this->putJson(self::SETTINGS, ['subscription_prefix' => 'SUB #', 'default_interval_count' => 11, 'default_interval_unit' => 'year', 'default_timing' => 'later'])->assertUnprocessable()
             ->assertJsonValidationErrors(['subscription_prefix' => 'Use letters, digits, dashes and slashes.', 'default_interval_count', 'default_timing']);
@@ -188,7 +188,7 @@ class CustomerPlansTest extends TestCase
         $this->assertSame(['Basic Yearly', 'Gold Monthly', 'Seats Quarterly'], array_column($this->getJson(self::PLANS)->assertOk()->json('data'), 'name'));
         $this->getJson(self::PLANS.'?search=gold')->assertOk()->assertJsonPath('data', [[
             'id' => $gold['id'], 'code' => 'GOLD-M', 'name' => 'Gold Monthly', 'status' => 'draft', 'billing_model' => 'hybrid', 'currency' => 'USD',
-            'interval_count' => 1, 'interval_unit' => 'month', 'timing' => 'advance', 'amount' => '150.00', 'has_usage' => false, 'version' => 1,
+            'interval_count' => 1, 'interval_unit' => 'month', 'timing' => 'advance', 'amount' => '150.00', 'one_time_amount' => '0.00', 'trial_days' => 0, 'has_usage' => false, 'version' => 1,
         ]])->assertJsonPath('pagination.total', 1);
         $this->assertSame(['Seats Quarterly'], array_column($this->getJson(self::PLANS.'?billing_model=per_unit')->assertOk()->json('data'), 'name'));
         $this->assertSame([], $this->getJson(self::PLANS.'?status=active')->assertOk()->json('data'));
@@ -235,7 +235,7 @@ class CustomerPlansTest extends TestCase
         $this->getJson(self::PLANS."/{$plan['id']}/versions/1")->assertOk()
             ->assertJsonPath('data.amount', '150.00')
             ->assertJsonPath('data.lines.1', [
-                'item' => 'Cloud Seat', 'description' => 'Per seat, per month', 'billing_model' => 'per_unit', 'usage_metric' => null, 'usage_unit' => null,
+                'item' => 'Cloud Seat', 'description' => 'Per seat, per month', 'billing_model' => 'per_unit', 'charge_kind' => null, 'usage_metric' => null, 'usage_unit' => null,
                 'quantity' => '5.000', 'included_quantity' => null, 'unit_price' => '10.00', 'tiers' => [], 'discountable' => true, 'amount' => '50.00',
             ])
             ->assertJsonPath('data.addons', []);

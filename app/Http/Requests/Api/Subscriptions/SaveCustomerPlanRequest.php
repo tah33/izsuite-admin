@@ -24,6 +24,10 @@ use Illuminate\Validation\Rule;
  * includes; an add-on may be one-time. Each says whether a subscription's
  * discount applies to it. A new plan is a draft, or active at once; a plan's
  * status is changed apart. Tiers are checked in order by CustomerPlanService.
+ *
+ * Phase D1: a line may be one-time too (20.16), each one-time line or add-on
+ * of its kind; and its trial (20.15) - its days (0: none), whether it is
+ * converted as it ends, and when its one-time charges are invoiced.
  */
 class SaveCustomerPlanRequest extends FormRequest
 {
@@ -51,8 +55,12 @@ class SaveCustomerPlanRequest extends FormRequest
             'timing'         => ['required', Rule::in(CustomerPlan::TIMINGS)],
             'payment_terms'  => ['nullable', 'integer', 'min:0', 'max:'.Contact::MAX_PAYMENT_TERMS],
             'notes'          => ['nullable', 'string', 'max:5000'],
+            // Phase D1: its trial. None sent: as a new plan has it - no trial.
+            'trial_days'         => ['sometimes', 'integer', 'min:0', 'max:'.CustomerPlan::MAX_TRIAL_DAYS],
+            'trial_auto_convert' => ['sometimes', 'boolean'],
+            'trial_charges'      => ['sometimes', Rule::in(CustomerPlan::TRIAL_CHARGES)],
             'lines'          => ['required', 'array', 'min:1', 'max:50'],
-            ...$this->lineRules('lines', CustomerPlanLine::MODELS),
+            ...$this->lineRules('lines', CustomerPlanLine::ADDON_MODELS),
             // None sent: none.
             'addons'         => ['nullable', 'array', 'max:20'],
             ...$this->lineRules('addons', CustomerPlanLine::ADDON_MODELS),
@@ -72,6 +80,8 @@ class SaveCustomerPlanRequest extends FormRequest
             "{$key}.*.item_id"           => ['required', 'integer', Rule::exists(Item::class, 'id')->where('workspace_id', $workspace?->id)->whereIn('usage', [Item::USAGE_SALES, Item::USAGE_BOTH])],
             "{$key}.*.description"       => ['nullable', 'string', 'max:500'],
             "{$key}.*.billing_model"     => ['required', Rule::in($models)],
+            // Phase D1: what a one-time charge is - a setup fee… (none: Other)
+            "{$key}.*.charge_kind"       => ["exclude_unless:{$model},".CustomerPlan::ONE_TIME, 'nullable', Rule::in(array_keys(CustomerPlanLine::CHARGE_KINDS))],
             // Metered: what it meters and the usage each period includes, its quantity none of its own.
             "{$key}.*.usage_metric_id"   => ["exclude_unless:{$model},".CustomerPlan::METERED, 'required', 'integer', Rule::exists(CustomerUsageMetric::class, 'id')->where('workspace_id', $workspace?->id)],
             "{$key}.*.included_quantity" => ["exclude_unless:{$model},".CustomerPlan::METERED, 'nullable', 'numeric', 'decimal:0,3', 'min:0', self::QUANTITY],
@@ -95,6 +105,7 @@ class SaveCustomerPlanRequest extends FormRequest
                 "{$key}.*.item_id"            => 'item',
                 "{$key}.*.description"        => 'description',
                 "{$key}.*.billing_model"      => 'billing model',
+                "{$key}.*.charge_kind"        => 'kind of charge',
                 "{$key}.*.usage_metric_id"    => 'usage metric',
                 "{$key}.*.included_quantity"  => 'included usage',
                 "{$key}.*.quantity"           => 'quantity',
@@ -116,6 +127,7 @@ class SaveCustomerPlanRequest extends FormRequest
             'lines.required' => 'Add at least one product or service.',
             'lines.min'      => 'Add at least one product or service.',
             'addons.max'     => 'A plan has up to 20 add-ons.',
+            'trial_days.max' => 'A trial is '.CustomerPlan::MAX_TRIAL_DAYS.' days at most.',
         ];
 
         foreach (['lines', 'addons'] as $key) {

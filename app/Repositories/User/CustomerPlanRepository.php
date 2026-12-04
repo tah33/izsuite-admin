@@ -35,7 +35,7 @@ class CustomerPlanRepository
         $status = $filters['status'] ?? null;
 
         return CustomerPlan::query()
-            ->select(['id', 'code', 'name', 'status', 'billing_model', 'currency', 'interval_count', 'interval_unit', 'timing', 'amount', 'version'])
+            ->select(['id', 'code', 'name', 'status', 'billing_model', 'currency', 'interval_count', 'interval_unit', 'timing', 'amount', 'one_time_amount', 'trial_days', 'version'])
             ->withExists(['lines as has_usage' => fn (Builder $query) => $query->where('billing_model', CustomerPlan::METERED)])
             ->where('workspace_id', $workspace->id)
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query->where('name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%")))

@@ -50,7 +50,10 @@ class CustomerPlanService
 
     public const PRICING = 'subscriptions.plans.pricing';
 
-    private const FIELDS = ['code', 'name', 'description', 'currency', 'interval_count', 'interval_unit', 'timing', 'payment_terms', 'notes'];
+    private const FIELDS = ['code', 'name', 'description', 'currency', 'interval_count', 'interval_unit', 'timing', 'payment_terms', 'notes', 'trial_days', 'trial_auto_convert', 'trial_charges'];
+
+    /** Phase D1: a plan's trial as one saved before it - or sent without it - has it: none. */
+    private const TRIAL_DEFAULTS = ['trial_days' => 0, 'trial_auto_convert' => true, 'trial_charges' => CustomerPlan::TRIAL_CHARGES_AFTER];
 
     /** Where each status may go: from => [to => what it is called]. */
     private const MOVES = [
@@ -61,7 +64,7 @@ class CustomerPlanService
     ];
 
     /** A version's line as Phase A1 kept it, without what Phase A2 adds: the same terms as these. */
-    private const LINE_DEFAULTS = ['usage_metric_id' => null, 'included_quantity' => null, 'tiers' => [], 'discountable' => true];
+    private const LINE_DEFAULTS = ['usage_metric_id' => null, 'included_quantity' => null, 'tiers' => [], 'discountable' => true, 'charge_kind' => null];
 
     /** A version's line's names, which may change apart from the plan. */
     private const NAMES = ['item', 'usage_metric', 'usage_unit'];
@@ -100,6 +103,7 @@ class CustomerPlanService
             'interval_count' => $settings->default_interval_count,
             'interval_unit'  => $settings->default_interval_unit,
             'timing'         => $settings->default_timing,
+            ...self::TRIAL_DEFAULTS,
         ];
     }
 
@@ -326,6 +330,7 @@ class CustomerPlanService
                 'item_id'           => $item->id,
                 'description'       => trim((string) ($line['description'] ?? '')) ?: null,
                 'billing_model'     => $model,
+                'charge_kind'       => $model === CustomerPlan::ONE_TIME ? (($line['charge_kind'] ?? null) ?: 'other') : null,
                 'usage_metric_id'   => $metric?->id,
                 'quantity'          => $metered ? '0.000' : Decimal::round(Decimal::of($line['quantity']), 3),
                 'included_quantity' => $metered ? Decimal::round(Decimal::of($line['included_quantity'] ?? '0'), 3) : null,
@@ -334,6 +339,11 @@ class CustomerPlanService
                 'discountable'      => (bool) ($line['discountable'] ?? true),
                 'position'          => $index + 1,
             ];
+        }
+
+        // Phase D1: a plan bills something each period (20.5) - its one-time lines besides.
+        if ($kind === 'lines' && $lines !== [] && ! array_filter($lines, fn (array $line) => $line['billing_model'] !== CustomerPlan::ONE_TIME)) {
+            throw ValidationException::withMessages(['lines' => 'Add at least one line billed each period: a plan is not one-time charges alone.']);
         }
 
         return $lines;
@@ -399,12 +409,20 @@ class CustomerPlanService
         return str_contains($number, '.') ? rtrim(rtrim($number, '0'), '.') : $number;
     }
 
-    /** Its billing model and amount from its $lines (20.7), metered usage aside. */
+    /**
+     * Its billing model and amount from its $lines (20.7), metered usage
+     * aside - and (Phase D1) its one-time lines apart: their total is its
+     * one-time amount, in neither.
+     */
     private function totals(array $lines): array
     {
+        $once      = fn (array $line) => $line['billing_model'] === CustomerPlan::ONE_TIME;
+        $recurring = array_values(array_filter($lines, fn (array $line) => ! $once($line)));
+
         return [
-            'billing_model' => CustomerPlan::modelOf(array_column($lines, 'billing_model')),
-            'amount'        => Decimal::sum(array_map(fn (array $line) => $this->lineAmount($line) ?? '0', $lines)),
+            'billing_model'   => CustomerPlan::modelOf(array_column($recurring, 'billing_model')),
+            'amount'          => Decimal::sum(array_map(fn (array $line) => $this->lineAmount($line) ?? '0', $recurring)),
+            'one_time_amount' => Decimal::sum(array_map(fn (array $line) => (string) $this->lineAmount($line), array_values(array_filter($lines, $once)))),
         ];
     }
 
@@ -443,8 +461,14 @@ class CustomerPlanService
      */
     private function terms(array $snapshot): array
     {
-        $line = fn (array $line) => Arr::except([...self::LINE_DEFAULTS, ...$line], self::NAMES);
+        // Phase D1: a one-time add-on kept before had no kind - Other, as the migration made it.
+        $line = fn (array $line) => Arr::except([
+            ...self::LINE_DEFAULTS,
+            'charge_kind' => ($line['billing_model'] ?? null) === CustomerPlan::ONE_TIME ? 'other' : null,
+            ...$line,
+        ], self::NAMES);
 
+        $snapshot           = [...self::TRIAL_DEFAULTS, 'one_time_amount' => '0.00', ...$snapshot];
         $snapshot['lines']  = array_map($line, $snapshot['lines'] ?? []);
         $snapshot['addons'] = array_map($line, $snapshot['addons'] ?? []);
 
@@ -482,8 +506,12 @@ class CustomerPlanService
             'timing'         => $plan->timing,
             'payment_terms'  => $plan->payment_terms,
             'notes'          => $plan->notes,
+            'trial_days'     => $plan->trial_days,
+            'trial_auto_convert' => $plan->trial_auto_convert,
+            'trial_charges'  => $plan->trial_charges,
             'billing_model'  => $plan->billing_model,
             'amount'         => (string) $plan->amount,
+            'one_time_amount' => (string) $plan->one_time_amount,
             'lines'          => $plan->lines->map(fn (CustomerPlanLine $line) => $this->snapshotLine($line))->values()->all(),
             'addons'         => $plan->addons->map(fn (CustomerPlanLine $line) => $this->snapshotLine($line))->values()->all(),
         ];
@@ -493,6 +521,7 @@ class CustomerPlanService
     {
         $fields = [
             'billing_model' => $line->billing_model,
+            'charge_kind'   => $line->charge_kind,
             'quantity'      => (string) $line->quantity,
             'unit_price'    => (string) $line->unit_price,
             'tiers'         => $line->tiers ?? [],

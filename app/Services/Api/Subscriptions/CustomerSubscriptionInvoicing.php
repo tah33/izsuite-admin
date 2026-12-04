@@ -7,6 +7,7 @@ use App\Enums\SalesDocumentStatus;
 use App\Exceptions\SubscriptionInvoiceRefused;
 use App\Models\User\Contact;
 use App\Models\User\CustomerPlan;
+use App\Models\User\CustomerPlanLine;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionLine;
 use App\Models\User\CustomerSubscriptionPeriod;
@@ -60,6 +61,10 @@ use Closure;
  * - Phase C2: one invoice may bill several subscriptions' periods, combined
  *   (makeFor()) - its reference each of their numbers, each line its own
  *   period, each subscription's discount on its own lines (20.14).
+ * - Phase D1: its one-time lines - its plan's and its one-time add-ons, each
+ *   saying what it is (a setup fee…) - on its first period's invoice, or,
+ *   where its trial started with them invoiced, on that invoice alone
+ *   ("SUB-00001/Setup"), never again by the schedule (20.16).
  */
 class CustomerSubscriptionInvoicing
 {
@@ -162,10 +167,10 @@ class CustomerSubscriptionInvoicing
         return (int) ($subscription->payment_terms ?? $subscription->contact?->customer_payment_terms ?? $this->salesSettings->forWorkspace($workspace)->payment_terms);
     }
 
-    /** "SUB-00001/3": the subscription's number and the period's, from 1 - its billing reference (20.12). */
+    /** "SUB-00001/3": the subscription's number and the period's, from 1 - its billing reference (20.12); "SUB-00001/Setup" for a trial's one-time charges. */
     public function reference(CustomerSubscription $subscription, CustomerSubscriptionPeriod $period): string
     {
-        return "{$subscription->number}/".($period->sequence + 1);
+        return "{$subscription->number}/{$period->label()}";
     }
 
     /** "04 Dec 2026 to 03 Jan 2027", in the business's own date format. */
@@ -189,7 +194,9 @@ class CustomerSubscriptionInvoicing
         if (count($parts) === 1) {
             [$subscription, $period] = $parts[0];
 
-            return "Made by Subscriptions for {$subscription->number}, billing period {$this->reference($subscription, $period)}: {$this->days($workspace, $period)}.";
+            return $period->isSetup()
+                ? "Made by Subscriptions for {$subscription->number}'s one-time charges ({$this->reference($subscription, $period)}), as its trial started: {$this->days($workspace, $period)}."
+                : "Made by Subscriptions for {$subscription->number}, billing period {$this->reference($subscription, $period)}: {$this->days($workspace, $period)}.";
         }
 
         return 'Made by Subscriptions for '.count($parts).' billing periods, combined: '
@@ -234,11 +241,20 @@ class CustomerSubscriptionInvoicing
         $rows = [];
         $when = "{$this->reference($subscription, $period)}: {$this->days($workspace, $period)}";
 
+        $setup = $period->isSetup();
+
         foreach ($subscription->lines->concat($subscription->addons) as $line) {
             $once = $line->billing_model === CustomerPlan::ONE_TIME;
 
-            // Metered usage is billed by its usage (Phase F); a one-time add-on on its first invoice alone.
-            if ($line->billing_model === CustomerPlan::METERED || ($once && $period->sequence > 0)) {
+            // Metered usage is billed by its usage (Phase F); a one-time line on its first invoice alone - or its trial's, its setup.
+            $skip = match (true) {
+                $setup                                         => ! $once,
+                $line->billing_model === CustomerPlan::METERED => true,
+                $once                                          => $period->sequence > 0 || $this->chargedAsTrialStarted($subscription),
+                default                                        => false,
+            };
+
+            if ($skip) {
                 continue;
             }
 
@@ -246,7 +262,7 @@ class CustomerSubscriptionInvoicing
                 $rows[] = [
                     'item_id'      => $line->item_id,
                     'name'         => $line->item?->name ?? $line->description ?? $subscription->number,
-                    'description'  => implode("\n", array_filter([$line->description, $this->tierWords($line, $part), $once ? "{$subscription->number}: once" : $when])),
+                    'description'  => implode("\n", array_filter([$line->description, $this->tierWords($line, $part), $this->kindWords($line), $once ? "{$subscription->number}: once" : $when])),
                     'quantity'     => $part['quantity'],
                     'unit'         => $part['flat_fee'] ? null : $line->item?->unit,
                     'unit_price'   => $part['unit_price'],
@@ -257,6 +273,18 @@ class CustomerSubscriptionInvoicing
         }
 
         return $rows;
+    }
+
+    /** Phase D1: whether its one-time lines were invoiced as its trial started, on an invoice of their own. */
+    private function chargedAsTrialStarted(CustomerSubscription $subscription): bool
+    {
+        return $subscription->trial_started_at !== null && $subscription->trial_charges === CustomerPlan::TRIAL_CHARGES_START;
+    }
+
+    /** Phase D1: what a one-time line is - "Setup fee" - none for any other, or for a charge of no named kind. */
+    private function kindWords(CustomerSubscriptionLine $line): ?string
+    {
+        return $line->billing_model === CustomerPlan::ONE_TIME && $line->charge_kind !== 'other' ? (CustomerPlanLine::CHARGE_KINDS[$line->charge_kind] ?? null) : null;
     }
 
     /**

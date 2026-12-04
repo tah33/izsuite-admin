@@ -20,6 +20,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * invoice could not be made (its note says why), and nothing of it was
  * kept; the schedule tries it again each hour. Nothing: it had nothing to
  * bill - its lines are all billed by their usage (Phase F).
+ *
+ * Phase D1: a trial's one-time charges invoiced as it starts are a row of
+ * their own (kind setup): no number, its reference "SUB-00001/Setup", its days
+ * the trial's, its invoice made as its periods' are, and again the same way.
  */
 class CustomerSubscriptionPeriod extends Model
 {
@@ -39,8 +43,14 @@ class CustomerSubscriptionPeriod extends Model
 
     public const SENT_EMAILED = 'emailed';
 
+    /** Phase D1: a billing period, or a trial's one-time charges invoiced as it starts. */
+    public const PERIOD = 'period';
+
+    public const SETUP = 'setup';
+
     protected $fillable = [
         'customer_subscription_id',
+        'kind',
         'sequence',
         'starts_on',
         'ends_on',
@@ -56,6 +66,7 @@ class CustomerSubscriptionPeriod extends Model
     ];
 
     protected $attributes = [
+        'kind'     => self::PERIOD,
         'late'     => false,
         'attempts' => 0,
     ];
@@ -92,9 +103,20 @@ class CustomerSubscriptionPeriod extends Model
         return $this->hasMany(SalesDocumentLine::class, 'customer_subscription_period_id');
     }
 
-    /** "SUB-00001/3": its subscription's number and its own, from 1. */
+    /** "SUB-00001/3": its subscription's number and its own, from 1 - "SUB-00001/Setup" for a trial's one-time charges. */
     public function reference(): string
     {
-        return "{$this->subscription?->number}/".($this->sequence + 1);
+        return "{$this->subscription?->number}/{$this->label()}";
+    }
+
+    /** "3", its number from 1 - or "Setup". */
+    public function label(): string
+    {
+        return $this->isSetup() ? 'Setup' : (string) ($this->sequence + 1);
+    }
+
+    public function isSetup(): bool
+    {
+        return $this->kind === self::SETUP;
     }
 }

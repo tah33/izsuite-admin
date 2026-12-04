@@ -33,6 +33,7 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             'default_invoice_method' => ['sometimes', Rule::in(CustomerSubscription::INVOICE_METHODS)],
             'missed_invoices'        => ['sometimes', Rule::in(CustomerSubscriptionSetting::MISSED_RULES)],
             'consolidate_invoices'   => ['sometimes', 'boolean'],
+            'trial_notice_days'      => ['sometimes', 'integer', 'min:0', 'max:30'],
         ];
     }
 
@@ -52,6 +53,9 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
     {
         return [
             'subscription_prefix.regex' => 'Use letters, digits, dashes and slashes.',
+            'trial_notice_days.integer' => 'Enter whole days, from 0 to 30.',
+            'trial_notice_days.min'     => 'Enter whole days, from 0 to 30.',
+            'trial_notice_days.max'     => 'Enter whole days, from 0 to 30.',
         ];
     }
 }

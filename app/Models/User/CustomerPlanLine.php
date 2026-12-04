@@ -19,7 +19,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *   every unit by the tier the whole quantity falls in;
  * - Metered Usage: the usage of its metric recorded in the period (Phase F),
  *   over the usage it includes, at its price per unit - always in arrears;
- * - One-time, for an add-on only: a price for its quantity, charged once.
+ * - One-time: a price for its quantity, charged once - an add-on's, or
+ *   (Phase D1) a plan line's, of its kind (CHARGE_KINDS: a setup fee…).
  *
  * Whether a subscription's discount applies to it is its own (discountable).
  * Its tax is its item's.
@@ -29,8 +30,17 @@ class CustomerPlanLine extends Model
     /** A plan line's billing models (20.7). */
     public const MODELS = [CustomerPlan::FIXED, CustomerPlan::PER_UNIT, CustomerPlan::GRADUATED, CustomerPlan::VOLUME, CustomerPlan::METERED];
 
-    /** An add-on's: a plan line's, or charged once (20.8). */
+    /** An add-on's: a plan line's, or charged once (20.8) - since Phase D1 a plan line's too. */
     public const ADDON_MODELS = [...self::MODELS, CustomerPlan::ONE_TIME];
+
+    /** Phase D1: what a one-time charge is (20.16), by its key. */
+    public const CHARGE_KINDS = [
+        'setup'           => 'Setup fee',
+        'activation'      => 'Activation fee',
+        'installation'    => 'Installation fee',
+        'initial_product' => 'Initial product charge',
+        'other'           => 'One-time charge',
+    ];
 
     /** Priced by tiers. */
     public const TIERED = [CustomerPlan::GRADUATED, CustomerPlan::VOLUME];
@@ -43,6 +53,7 @@ class CustomerPlanLine extends Model
         'item_id',
         'description',
         'billing_model',
+        'charge_kind',
         'usage_metric_id',
         'quantity',
         'included_quantity',

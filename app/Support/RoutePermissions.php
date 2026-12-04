@@ -598,6 +598,8 @@ final class RoutePermissions
             'api.subscriptions.subscriptions.update'   => 'subscriptions.subscriptions.create',
             'api.subscriptions.subscriptions.destroy'  => 'subscriptions.subscriptions.create',
             'api.subscriptions.subscriptions.activate' => 'subscriptions.subscriptions.activate',
+            'api.subscriptions.subscriptions.convert'  => 'subscriptions.subscriptions.activate',
+            'api.subscriptions.subscriptions.cancel'   => 'subscriptions.subscriptions.cancel',
             // Phase B2: an active one's details under Edit; attachments - a draft's under Create, an active one's under Edit (the service tells which).
             'api.subscriptions.subscriptions.details'             => 'subscriptions.subscriptions.edit',
             'api.subscriptions.subscriptions.attachments.index'   => 'subscriptions.subscriptions.view',

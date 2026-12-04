@@ -20,7 +20,9 @@ use Illuminate\Validation\Rule;
  * and its discount - a percentage (to 100) or an amount each period.
  *
  * Made active at once, the customer's agreement is confirmed, with how they
- * agreed. CustomerSubscriptionService checks the rest.
+ * agreed - or, with a trial (Phase D1: to the day it ends, none for none), its
+ * trial started, that agreement optional. CustomerSubscriptionService checks
+ * the rest.
  */
 class SaveCustomerSubscriptionRequest extends FormRequest
 {
@@ -44,6 +46,7 @@ class SaveCustomerSubscriptionRequest extends FormRequest
             'location_id'        => ['required', 'integer', Rule::exists(Location::class, 'id')->where('workspace_id', $workspace?->id)],
             'start_date'         => ['required', 'date_format:Y-m-d'],
             'anchor_date'        => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+            'trial_end_date'     => ['nullable', 'date_format:Y-m-d', 'after:start_date'],
             'lines'              => ['required', 'array', 'min:1', 'max:50'],
             'lines.*.quantity'   => self::QUANTITY,
             'addons'             => ['nullable', 'array', 'max:20'],
@@ -52,9 +55,9 @@ class SaveCustomerSubscriptionRequest extends FormRequest
             ...$this->detailRules(),
             'discount_type'      => ['nullable', Rule::in(CustomerSubscription::DISCOUNTS)],
             'discount_value'     => ['exclude_without:discount_type', 'required', 'numeric', 'decimal:0,2', 'gt:0', $this->input('discount_type') === CustomerSubscription::PERCENT ? 'max:100' : 'max:9999999999999.99'],
-            'status'             => ['sometimes', Rule::in(CustomerSubscription::STATUSES)],
-            // Activated at once: the customer's agreement confirmed (20.11).
-            'agreed'             => ['exclude_unless:status,'.CustomerSubscription::ACTIVE, 'accepted'],
+            'status'             => ['sometimes', Rule::in([CustomerSubscription::DRAFT, CustomerSubscription::ACTIVE])],
+            // Activated at once: the customer's agreement confirmed (20.11) - for a trial, to be billed after it, optional.
+            'agreed'             => ['exclude_unless:status,'.CustomerSubscription::ACTIVE, 'boolean'],
             'agreement'          => ['nullable', 'string', 'max:255'],
         ];
     }
@@ -66,6 +69,7 @@ class SaveCustomerSubscriptionRequest extends FormRequest
             'customer_plan_id'  => 'plan',
             'location_id'       => 'location',
             'anchor_date'       => 'billing anchor',
+            'trial_end_date'    => 'trial\'s end',
             'lines.*.quantity'  => 'quantity',
             'addons.*.quantity' => 'quantity',
             'invoice_method'    => 'invoices',
@@ -80,8 +84,8 @@ class SaveCustomerSubscriptionRequest extends FormRequest
             'customer_plan_id.exists'    => 'Choose one of your plans.',
             'location_id.exists'         => 'Choose one of your locations.',
             'anchor_date.after_or_equal' => 'Anchor it on its start or after it.',
+            'trial_end_date.after'       => 'End its trial after its start.',
             'addons.*.index.distinct'    => 'An add-on is taken once.',
-            'agreed.accepted'            => 'Confirm the customer has agreed to it.',
             'discount_value.max'         => $this->input('discount_type') === CustomerSubscription::PERCENT ? 'A percentage is 100 at most.' : 'The discount must not be greater than 9999999999999.99.',
         ];
     }

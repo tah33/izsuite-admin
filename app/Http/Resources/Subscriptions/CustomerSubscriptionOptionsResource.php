@@ -29,6 +29,7 @@ class CustomerSubscriptionOptionsResource extends JsonResource
                 'timing'         => $plan->timing,
                 'version'        => $plan->version,
                 'payment_terms'  => $plan->payment_terms,
+                'trial_days'     => $plan->trial_days,
             ])->values()->all(),
             'invoice_method' => $this->resource['invoice_method'],
             'today'          => $this->resource['today'],

@@ -47,6 +47,9 @@ use Throwable;
  *   voided.
  * - Nothing is made while Subscriptions is off, or the business is shut or
  *   read-only (20.38); its periods are made, late, once it is not.
+ * - Phase D1: first each business's trials ended are made active or expired,
+ *   and those ending soon told so (CustomerSubscriptionTrials) - a trial made
+ *   active is billed in the same run. A trial is never invoiced.
  */
 class CustomerSubscriptionBilling
 {
@@ -65,6 +68,7 @@ class CustomerSubscriptionBilling
         protected CustomerSubscriptionPeriods $reckon,
         protected CustomerSubscriptionCombining $combining,
         protected CustomerSubscriptionInvoicing $invoicing,
+        protected CustomerSubscriptionTrials $trials,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
     ) {}
@@ -74,8 +78,12 @@ class CustomerSubscriptionBilling
     {
         $billed = 0;
 
-        // The furthest-ahead today any business has: its own timezone decides which are due.
-        foreach ($this->subscriptions->billableWorkspaceIds(now()->addDay()->toDateString()) as $id) {
+        // The furthest-ahead today any business has: its own timezone decides which are due - and a trial is told it ends up to a month ahead.
+        $ahead = now()->addDay();
+        $ids   = array_unique([...$this->subscriptions->billableWorkspaceIds($ahead->toDateString()), ...$this->subscriptions->trialWorkspaceIds($ahead->copy()->addDays(31)->toDateString())]);
+        sort($ids);
+
+        foreach ($ids as $id) {
             $workspace = $this->workspaces->find($id);
 
             if (! $workspace || ! $this->bills($workspace)) {
@@ -84,6 +92,13 @@ class CustomerSubscriptionBilling
 
             $today  = $this->today($workspace);
             $failed = [];
+
+            // Phase D1: trials ended first - one made active is billed below.
+            try {
+                $this->trials->run($workspace, $today);
+            } catch (Throwable $e) {
+                report($e);
+            }
 
             // Combined first, where they may be; a combined invoice that failed is tried again on the next run, combined.
             if ($this->settings->forWorkspace($workspace)->consolidate_invoices) {
@@ -134,7 +149,11 @@ class CustomerSubscriptionBilling
         $subscription = $this->find($workspace, $id);
 
         if ($subscription->status !== CustomerSubscription::ACTIVE) {
-            $this->refuse("{$subscription->number} is a draft: it is invoiced once it is active.");
+            $this->refuse(match (true) {
+                $subscription->isTrialing() => "{$subscription->number} is in its trial: it is invoiced once it is active.",
+                $subscription->hasEnded()   => "{$subscription->number} has ended: nothing more is invoiced for it.",
+                default                     => "{$subscription->number} is a draft: it is invoiced once it is active.",
+            });
         }
 
         $this->checkBills($workspace);
@@ -152,7 +171,8 @@ class CustomerSubscriptionBilling
      * Under Generate Invoices: period $id invoiced again - its draft deleted
      * in Sales, or its invoice voided - as its subscription says, on an
      * invoice of its own. An authorised adjustment (20.39): its earlier
-     * invoice, if any, stays void.
+     * invoice, if any, stays void. Not once its subscription has ended
+     * (Phase D1): a trial's one-time charges voided after it, stay so.
      */
     public function invoiceAgain(Workspace $workspace, User $user, int $id): CustomerSubscriptionPeriod
     {
@@ -162,8 +182,12 @@ class CustomerSubscriptionBilling
 
         $period = DB::transaction(function () use ($workspace, $user, $period) {
             $subscription = $this->subscriptions->lockForBilling($workspace, $period->customer_subscription_id);
-            $period       = $this->periods->findBySequence($subscription, $period->sequence);
+            $period       = $this->periods->findOf($subscription, $period->id);
             $invoice      = $period->invoice;
+
+            if ($subscription->hasEnded()) {
+                $this->refuse("{$subscription->number} has ended: nothing more is invoiced for it.");
+            }
 
             if ($period->status !== CustomerSubscriptionPeriod::INVOICED || ($invoice && $invoice->status !== SalesDocumentStatus::Void)) {
                 $this->refuse(match (true) {

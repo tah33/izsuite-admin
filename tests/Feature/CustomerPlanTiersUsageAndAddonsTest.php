@@ -292,9 +292,9 @@ class CustomerPlanTiersUsageAndAddonsTest extends TestCase
             ->assertJsonPath('data.addons.3.usage_metric', 'API Calls')
             ->json('data');
 
-        // One-time is an add-on's only; up to 20 of them.
+        // A plan is not one-time charges alone (Phase D1: a line may be one-time besides); up to 20 add-ons.
         $this->plan([['item_id' => $onboarding->id, 'billing_model' => 'one_time', 'quantity' => '1', 'unit_price' => '150']])->assertUnprocessable()
-            ->assertJsonValidationErrors(['lines.0.billing_model' => 'The selected billing model is invalid.']);
+            ->assertJsonValidationErrors(['lines' => 'Add at least one line billed each period: a plan is not one-time charges alone.']);
         $this->plan([['item_id' => $this->support->id, 'billing_model' => 'fixed', 'quantity' => '1', 'unit_price' => '50']], ['addons' => array_fill(0, 21, ['item_id' => $this->seat->id, 'billing_model' => 'fixed', 'quantity' => '1', 'unit_price' => '1'])])
             ->assertUnprocessable()->assertJsonValidationErrors(['addons' => 'A plan has up to 20 add-ons.']);
         $this->plan([['item_id' => $this->support->id, 'billing_model' => 'fixed', 'quantity' => '1', 'unit_price' => '50']], ['addons' => [['item_id' => $this->seat->id, 'billing_model' => 'volume', 'quantity' => '1', 'tiers' => [['up_to' => '5', 'unit_price' => '']]]]])
@@ -308,7 +308,7 @@ class CustomerPlanTiersUsageAndAddonsTest extends TestCase
         $this->getJson(self::PLANS."/{$plan['id']}/versions/1")->assertOk()
             ->assertJsonCount(4, 'data.addons')
             ->assertJsonPath('data.addons.1', [
-                'item' => 'Onboarding', 'description' => null, 'billing_model' => 'one_time', 'usage_metric' => null, 'usage_unit' => null,
+                'item' => 'Onboarding', 'description' => null, 'billing_model' => 'one_time', 'charge_kind' => 'other', 'usage_metric' => null, 'usage_unit' => null,
                 'quantity' => '1.000', 'included_quantity' => null, 'unit_price' => '150.00', 'tiers' => [], 'discountable' => false, 'amount' => '150.00',
             ])
             ->assertJsonPath('data.addons.3.usage_metric', 'API Calls')

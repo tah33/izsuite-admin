@@ -22,6 +22,7 @@ class CustomerSubscriptionListResource extends JsonResource
             'amount'            => $this->amount,
             'has_usage'         => (bool) $this->has_usage,
             'next_invoice_date' => $this->next_invoice_date?->toDateString(),
+            'trial_end_date'    => $this->trial_end_date?->toDateString(),
         ];
     }
 }

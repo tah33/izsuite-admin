@@ -28,6 +28,9 @@ class CustomerSubscriptionRepository
         'salesperson:id,first_name,last_name',
         'salesTeam:id,name',
         'activator:id,first_name,last_name',
+        'trialStarter:id,first_name,last_name',
+        'ender:id,first_name,last_name',
+        'events.user:id,first_name,last_name',
         'lines.item:id,name,is_active', 'lines.usageMetric:id,name,unit,is_active',
         'addons.item:id,name,is_active', 'addons.usageMetric:id,name,unit,is_active',
     ];
@@ -40,7 +43,7 @@ class CustomerSubscriptionRepository
     public function paginateFor(Workspace $workspace, array $filters, int $perPage, ?array $locationIds): LengthAwarePaginator
     {
         return CustomerSubscription::query()
-            ->select(['id', 'number', 'contact_id', 'customer_plan_id', 'currency', 'status', 'interval_count', 'interval_unit', 'amount', 'next_invoice_date'])
+            ->select(['id', 'number', 'contact_id', 'customer_plan_id', 'currency', 'status', 'interval_count', 'interval_unit', 'amount', 'next_invoice_date', 'trial_end_date'])
             ->withExists(['lines as has_usage' => fn (Builder $query) => $query->where('billing_model', CustomerPlan::METERED)])
             ->with(['contact:id,name', 'plan:id,code,name'])
             ->where('workspace_id', $workspace->id)
@@ -119,7 +122,7 @@ class CustomerSubscriptionRepository
             ->where(fn (Builder $query) => $query->where('status', CustomerPlan::ACTIVE)->when($keep, fn (Builder $query, int $id) => $query->orWhere('id', $id)))
             ->orderBy('name')
             ->orderBy('id')
-            ->get(['id', 'code', 'name', 'status', 'currency', 'interval_count', 'interval_unit', 'timing', 'version', 'payment_terms']);
+            ->get(['id', 'code', 'name', 'status', 'currency', 'interval_count', 'interval_unit', 'timing', 'version', 'payment_terms', 'trial_days']);
     }
 
     public function planFor(Workspace $workspace, int $id): ?CustomerPlan
@@ -209,6 +212,55 @@ class CustomerSubscriptionRepository
             ->lockForUpdate()
             ->with(['contact', 'location:id,name,is_active', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id'])
             ->find($id);
+    }
+
+    /**
+     * Phase D1: the businesses with a trial ending by $upTo - or told it
+     * ends that far ahead - at most a run's worth of days ahead of any
+     * business's today.
+     *
+     * @return list<int>
+     */
+    public function trialWorkspaceIds(string $upTo): array
+    {
+        return CustomerSubscription::query()
+            ->where('status', CustomerSubscription::TRIALING)
+            ->where('trial_end_date', '<=', $upTo)
+            ->distinct()
+            ->orderBy('workspace_id')
+            ->pluck('workspace_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /** @return list<int> $workspace's trials ending after $today and by $by, not yet told so - the soonest first. */
+    public function trialNoticesDue(Workspace $workspace, string $today, string $by): array
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('status', CustomerSubscription::TRIALING)
+            ->whereNull('trial_notice')
+            ->where('trial_end_date', '>', $today)
+            ->where('trial_end_date', '<=', $by)
+            ->orderBy('trial_end_date')
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /** @return list<int> $workspace's trials ended by $today - their end come - the longest ended first. */
+    public function trialsEnded(Workspace $workspace, string $today): array
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('status', CustomerSubscription::TRIALING)
+            ->where('trial_end_date', '<=', $today)
+            ->orderBy('trial_end_date')
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 
     /** Phase C2: its subscription $id with its customer, read - not held - to tell which can share an invoice. */
