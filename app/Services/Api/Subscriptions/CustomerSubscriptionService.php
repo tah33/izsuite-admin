@@ -18,6 +18,7 @@ use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Workspaces\WorkspaceSequence;
+use App\Support\Countries;
 use App\Support\Decimal;
 use App\Support\SettingChanges;
 use Carbon\CarbonImmutable;
@@ -186,8 +187,9 @@ class CustomerSubscriptionService
         });
 
         $subscription = $this->subscriptions->loadShown($subscription->refresh());
+        $changes      = $this->changes($subscription);
 
-        ActivityLogService::record('updated', "Updated subscription {$this->named($subscription)}", $subscription, ['source' => 'api']);
+        ActivityLogService::record('updated', "Updated subscription {$this->named($subscription)}", $subscription, ['source' => 'api', ...($changes ? ['changes' => $changes] : [])]);
 
         return $subscription;
     }
@@ -207,13 +209,14 @@ class CustomerSubscriptionService
             $this->refuse("{$subscription->number} is a draft: change it in its form.");
         }
 
-        $this->subscriptions->update($subscription, [...$this->details($data), 'updated_by' => $user->id]);
+        $this->subscriptions->update($subscription, [...$this->details($data, $subscription), 'updated_by' => $user->id]);
 
-        $changes = SettingChanges::of($subscription);
+        $changes = $this->changes($subscription);
 
-        if ($changes !== []) {
-            ActivityLogService::record('updated', "Updated the details of subscription {$this->named($subscription)}", $subscription, ['source' => 'api', 'changes' => $changes]);
-        }
+        // A save that changes nothing is worth no entry - nor LogApiWriteActivity's generic one.
+        $changes !== []
+            ? ActivityLogService::record('updated', "Updated the details of subscription {$this->named($subscription)}", $subscription, ['source' => 'api', 'changes' => $changes])
+            : ActivityLogService::skipForThisRequest();
 
         return $this->subscriptions->loadShown($subscription->refresh());
     }
@@ -376,7 +379,7 @@ class CustomerSubscriptionService
             'interval_count'   => $count,
             'interval_unit'    => $unit,
             'timing'           => $snapshot['timing'] ?? $plan->timing,
-            ...$this->details($data),
+            ...$this->details($data, $kept),
             'discount_type'    => $type,
             'discount_value'   => $type === null ? null : Decimal::round(Decimal::of((string) $value), 2),
             'discount_amount'  => $discount,
@@ -384,8 +387,14 @@ class CustomerSubscriptionService
         ], $lines];
     }
 
-    /** Its details as sent, trimmed: empty words as none, an address with nothing in it as none (its customer's). */
-    private function details(array $data): array
+    /**
+     * Its details as sent, trimmed: empty words as none, an address with
+     * nothing in it as none (its customer's). An address the same as $kept's,
+     * whatever the order of its parts, is left as it is: MySQL reads a JSON
+     * column back with its keys in an order of its own, and the same address
+     * in another order would be saved - and logged - as changed.
+     */
+    private function details(array $data, ?CustomerSubscription $kept): array
     {
         $details = [...array_fill_keys(self::DETAILS, null), ...Arr::only($data, self::DETAILS)];
 
@@ -396,7 +405,47 @@ class CustomerSubscriptionService
         $parts                      = array_filter(Arr::only((array) $details['billing_address'], SalesDocument::ADDRESS_PARTS), fn ($part) => filled($part));
         $details['billing_address'] = $parts ? [...array_fill_keys(SalesDocument::ADDRESS_PARTS, null), ...array_map(fn ($part) => trim((string) $part), $parts)] : null;
 
+        if ($kept !== null && $this->sortedAddress($kept->billing_address) === $this->sortedAddress($details['billing_address'])) {
+            unset($details['billing_address']);
+        }
+
         return $details;
+    }
+
+    /**
+     * What its last save changed, for the Activity Log (SettingChanges), its
+     * billing address in words - as an online order's is - rather than its
+     * parts as the database keeps them.
+     */
+    private function changes(CustomerSubscription $subscription): array
+    {
+        $before = $subscription->newInstance()->setRawAttributes($subscription->getPrevious())->billing_address;
+
+        return array_map(fn (array $change) => $change['setting'] === 'billing_address'
+            ? [...$change, 'from' => $this->addressWords($before), 'to' => $this->addressWords($subscription->billing_address)]
+            : $change, SettingChanges::of($subscription));
+    }
+
+    /** "Level 4, Gulshan Avenue, Dhaka, Bangladesh": an address's parts in order, its country by name - none, none. */
+    private function addressWords(?array $address): ?string
+    {
+        if ($address === null) {
+            return null;
+        }
+
+        $parts = array_map(fn (string $part) => $part === 'country' ? Countries::name($address[$part] ?? null) : ($address[$part] ?? null), SalesDocument::ADDRESS_PARTS);
+
+        return implode(', ', array_filter($parts, fn ($part) => filled($part)));
+    }
+
+    /** $address with its parts in one order, to compare - none, none. */
+    private function sortedAddress(?array $address): ?array
+    {
+        if ($address !== null) {
+            ksort($address);
+        }
+
+        return $address;
     }
 
     /**

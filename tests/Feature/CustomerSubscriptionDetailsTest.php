@@ -124,6 +124,15 @@ class CustomerSubscriptionDetailsTest extends TestCase
         return ['invoice_method' => 'issue', 'payment_terms' => 10, 'customer_reference' => 'PO-9', 'notes' => 'Bill the head office.', ...$fields];
     }
 
+    /** Its billing address kept with its parts the other way round, as MySQL reads a JSON column back with its keys in an order of its own. */
+    private function readInAnotherOrder(int $id): void
+    {
+        $subscription = CustomerSubscription::query()->findOrFail($id);
+        $subscription->update(['billing_address' => array_reverse($subscription->billing_address, true)]);
+
+        $this->assertSame('country', array_key_first($subscription->fresh()->billing_address));
+    }
+
     public function test_a_discount_comes_off_each_periods_charges_that_take_one(): void
     {
         // $100.00 of support taking none, 8 seats ($80.00) and 2 hours of Extra Support ($40.00) taking it - Onboarding once, aside.
@@ -176,13 +185,31 @@ class CustomerSubscriptionDetailsTest extends TestCase
             ->assertJsonPath('data.teams', [['id' => $north->id, 'name' => 'North']])
             ->assertJsonFragment(['id' => $ana->id, 'name' => $ana->name]);
 
-        $this->subscribe([
-            'salesperson_id' => $ana->id, 'sales_team_id' => $north->id,
-            'billing_address' => ['line1' => ' Level 4, Gulshan Avenue ', 'line2' => '', 'city' => 'Dhaka', 'country' => 'BD'],
+        $people = ['salesperson_id' => $ana->id, 'sales_team_id' => $north->id];
+        $draft  = $this->subscribe([
+            ...$people, 'billing_address' => ['line1' => ' Level 4, Gulshan Avenue ', 'line2' => '', 'city' => 'Dhaka', 'country' => 'BD'],
         ])->assertCreated()
             ->assertJsonPath('data.salesperson', ['id' => $ana->id, 'name' => $ana->name])
             ->assertJsonPath('data.sales_team', ['id' => $north->id, 'name' => 'North'])
-            ->assertJsonPath('data.billing_address', ['line1' => 'Level 4, Gulshan Avenue', 'line2' => null, 'city' => 'Dhaka', 'state' => null, 'postal_code' => null, 'country' => 'BD']);
+            ->assertJsonPath('data.billing_address', ['line1' => 'Level 4, Gulshan Avenue', 'line2' => null, 'city' => 'Dhaka', 'state' => null, 'postal_code' => null, 'country' => 'BD'])
+            ->json('data');
+
+        // MySQL reads a JSON column back with its keys in an order of its own: the draft saved again with the same address logs no change to it.
+        $save = fn (string $seats, string $city) => $this->putJson(self::SUBSCRIPTIONS."/{$draft['id']}", [
+            'contact_id' => $this->karim->id, 'customer_plan_id' => $this->gold['id'], 'plan_version' => 1, 'location_id' => $this->dhaka->id, 'start_date' => $draft['start_date'],
+            'lines' => [['quantity' => null], ['quantity' => $seats]], 'addons' => [], 'invoice_method' => 'draft', ...$people,
+            'billing_address' => ['line1' => 'Level 4, Gulshan Avenue', 'city' => $city, 'country' => 'BD'],
+        ])->assertOk();
+        $this->readInAnotherOrder($draft['id']);
+        $save('3', 'Dhaka')->assertJsonPath('data.billing_address.line1', 'Level 4, Gulshan Avenue');
+        $log = ActivityLog::query()->where('description', 'like', "Updated subscription {$draft['number']} %")->sole();
+        $this->assertContains('amount', array_column($log->properties['changes'], 'setting'));
+        $this->assertNotContains('billing_address', array_column($log->properties['changes'], 'setting'));
+
+        // Changed, it is logged in words.
+        $save('3', 'Chattogram');
+        $log = ActivityLog::query()->where('description', 'like', "Updated subscription {$draft['number']} %")->latest('id')->first();
+        $this->assertSame([['setting' => 'billing_address', 'from' => 'Level 4, Gulshan Avenue, Dhaka, Bangladesh', 'to' => 'Level 4, Gulshan Avenue, Chattogram, Bangladesh']], $log->properties['changes']);
 
         // An address with nothing in it is none: the customer's.
         $this->subscribe(['billing_address' => ['line1' => '', 'city' => '']])->assertCreated()->assertJsonPath('data.billing_address', null)->assertJsonPath('data.salesperson', null);
@@ -215,10 +242,15 @@ class CustomerSubscriptionDetailsTest extends TestCase
             ->assertJsonPath('data.lines.*.quantity', ['2.000', '8.000']);
         $log = ActivityLog::query()->where('description', "Updated the details of subscription {$active['number']} for Karim Rahman on Gold (GOLD)")->sole();
         $this->assertEqualsCanonicalizing(['invoice_method', 'payment_terms', 'customer_reference', 'notes', 'salesperson_id', 'billing_address'], array_column($log->properties['changes'], 'setting'));
+        // An address in words, as an online order's: its parts in order, its country by name.
+        $this->assertContains(['setting' => 'billing_address', 'from' => null, 'to' => 'House 7, Bangladesh'], $log->properties['changes']);
 
-        // Saved again unchanged: nothing logged.
+        // Saved again unchanged - its address read back in another order, as MySQL does - nothing logged.
+        $this->readInAnotherOrder($active['id']);
         $this->putJson(self::SUBSCRIPTIONS."/{$active['id']}/details", $this->details(['salesperson_id' => $ana->id, 'billing_address' => ['line1' => 'House 7', 'country' => 'BD']]))->assertOk();
         $this->assertSame(1, ActivityLog::query()->where('description', 'like', 'Updated the details of subscription%')->count());
+        // Nor LogApiWriteActivity's generic entry for the request.
+        $this->assertFalse(ActivityLog::query()->where('description', 'like', 'PUT %/details completed%')->exists());
 
         $this->putJson(self::SUBSCRIPTIONS."/{$draft['id']}/details", $this->details())->assertStatus(409)->assertJsonPath('message', "{$draft['number']} is a draft: change it in its form.");
         $this->putJson(self::SUBSCRIPTIONS."/{$active['id']}/details", $this->details(['invoice_method' => 'charge']))->assertUnprocessable()->assertJsonValidationErrors(['invoice_method']);
