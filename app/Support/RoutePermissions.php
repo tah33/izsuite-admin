@@ -593,11 +593,16 @@ final class RoutePermissions
             // Doc 20 Phase B1: customer subscriptions - drafts made, changed and deleted under Create, activated under Activate.
             'api.subscriptions.subscriptions.index'    => 'subscriptions.subscriptions.view',
             'api.subscriptions.subscriptions.show'     => 'subscriptions.subscriptions.view',
-            'api.subscriptions.subscriptions.options'  => 'subscriptions.subscriptions.create',
+            'api.subscriptions.subscriptions.options'  => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],
             'api.subscriptions.subscriptions.store'    => 'subscriptions.subscriptions.create',
             'api.subscriptions.subscriptions.update'   => 'subscriptions.subscriptions.create',
             'api.subscriptions.subscriptions.destroy'  => 'subscriptions.subscriptions.create',
             'api.subscriptions.subscriptions.activate' => 'subscriptions.subscriptions.activate',
+            // Phase B2: an active one's details under Edit; attachments - a draft's under Create, an active one's under Edit (the service tells which).
+            'api.subscriptions.subscriptions.details'             => 'subscriptions.subscriptions.edit',
+            'api.subscriptions.subscriptions.attachments.index'   => 'subscriptions.subscriptions.view',
+            'api.subscriptions.subscriptions.attachments.store'   => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],
+            'api.subscriptions.subscriptions.attachments.destroy' => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],
             // Doc 18 Phase A2: POS registers.
             'api.pos.registers.index'   => 'pos.registers.view',
             'api.pos.registers.options' => 'pos.registers.manage',

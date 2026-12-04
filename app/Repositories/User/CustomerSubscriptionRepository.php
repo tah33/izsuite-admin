@@ -25,6 +25,8 @@ class CustomerSubscriptionRepository
         'contact:id,name,is_active',
         'plan:id,code,name,status,version',
         'location:id,name,is_active',
+        'salesperson:id,first_name,last_name',
+        'salesTeam:id,name',
         'activator:id,first_name,last_name',
         'lines.item:id,name,is_active', 'lines.usageMetric:id,name,unit,is_active',
         'addons.item:id,name,is_active', 'addons.usageMetric:id,name,unit,is_active',

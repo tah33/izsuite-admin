@@ -2,30 +2,36 @@
 
 namespace App\Models\User;
 
+use App\Models\Concerns\HasFiles;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A customer's subscription to one of the business's plans (Doc 20 sections
- * 20.9 to 20.12 - Phase B1): numbered by Settings → Customer Subscriptions'
- * prefix (SUB-00001), for one customer (a contact), at one location, in its
- * plan's currency.
+ * 20.9 to 20.12 - Phases B1 and B2): numbered by Settings → Customer
+ * Subscriptions' prefix (SUB-00001), for one customer (a contact), at one
+ * location, in its plan's currency, with its salesperson and sales team, its
+ * own billing address (none: its customer's) and its attachments.
  *
  * It keeps the lines of the plan version it was made on (its lines), each
  * per-unit or tiered one at its own quantity, and the add-ons its customer
- * took (its add-ons), with the plan's interval and timing. Its amount is what
- * each period's recurring charges come to, before tax - metered usage and
- * one-time add-ons aside. It is billed from its start date; its first full
- * period starts on its billing anchor, the days before it are not billed.
+ * took (its add-ons), with the plan's interval and timing. Its discount - a
+ * percentage, or an amount each period - comes off the recurring charges that
+ * take one (discount_amount). Its amount is what each period's recurring
+ * charges come to after it, before tax - metered usage and one-time add-ons
+ * aside. It is billed from its start date; its first full period starts on
+ * its billing anchor, the days before it are not billed.
  *
  * Draft, then Active: activation keeps who did it, when, from where (its
  * source), how the customer agreed, and the plan version agreed, and sets the
  * day its first recurring invoice is due. A draft can be deleted; an active
- * subscription is kept.
+ * subscription is kept - its details changed, its terms as activated.
  */
 class CustomerSubscription extends Model
 {
+    use HasFiles;
+
     public const DRAFT = 'draft';
 
     public const ACTIVE = 'active';
@@ -50,12 +56,22 @@ class CustomerSubscription extends Model
     /** The workspace_sequences counter its numbers come from. */
     public const NUMBER_SEQUENCE = 'customer_subscription';
 
+    /** Phase B2: its discount - a percentage of each period's charges that take one, or an amount off them. */
+    public const PERCENT = 'percent';
+
+    public const AMOUNT = 'amount';
+
+    public const DISCOUNTS = [self::PERCENT, self::AMOUNT];
+
     protected $fillable = [
         'number',
         'contact_id',
         'customer_plan_id',
         'plan_version',
         'location_id',
+        'salesperson_id',
+        'sales_team_id',
+        'billing_address',
         'currency',
         'status',
         'start_date',
@@ -68,6 +84,9 @@ class CustomerSubscription extends Model
         'payment_terms',
         'customer_reference',
         'notes',
+        'discount_type',
+        'discount_value',
+        'discount_amount',
         'amount',
         'next_invoice_date',
         'activated_at',
@@ -82,6 +101,7 @@ class CustomerSubscription extends Model
         'status'             => self::DRAFT,
         'invoice_method'     => self::INVOICE_DRAFT,
         'payment_collection' => self::COLLECT_MANUAL,
+        'discount_amount'    => '0.00',
         'amount'             => '0.00',
     ];
 
@@ -89,6 +109,9 @@ class CustomerSubscription extends Model
         'plan_version'      => 'integer',
         'interval_count'    => 'integer',
         'payment_terms'     => 'integer',
+        'billing_address'   => 'array',
+        'discount_value'    => 'decimal:2',
+        'discount_amount'   => 'decimal:2',
         'amount'            => 'decimal:2',
         'start_date'        => 'date:Y-m-d',
         'anchor_date'       => 'date:Y-m-d',
@@ -109,6 +132,16 @@ class CustomerSubscription extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(CustomerPlan::class, 'customer_plan_id');
+    }
+
+    public function salesperson(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'salesperson_id');
+    }
+
+    public function salesTeam(): BelongsTo
+    {
+        return $this->belongsTo(SalesTeam::class);
     }
 
     public function location(): BelongsTo

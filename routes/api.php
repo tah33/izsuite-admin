@@ -107,6 +107,7 @@ use App\Http\Controllers\Api\CustomerPlanController;
 use App\Http\Controllers\Api\CustomerSubscriptionSettingController;
 use App\Http\Controllers\Api\CustomerUsageMetricController;
 use App\Http\Controllers\Api\CustomerSubscriptionController;
+use App\Http\Controllers\Api\CustomerSubscriptionAttachmentController;
 use App\Http\Controllers\Api\EcommerceCustomerEmailController;
 use App\Http\Controllers\Api\EcommerceOverviewController;
 use App\Http\Controllers\Api\StoreAccountNotificationController;
@@ -1586,6 +1587,11 @@ Route::prefix('v1')->group(function () {
         Route::put('/{id}', [CustomerSubscriptionController::class, 'update'])->whereNumber('id')->name('api.subscriptions.subscriptions.update');
         Route::post('/{id}/activate', [CustomerSubscriptionController::class, 'activate'])->whereNumber('id')->name('api.subscriptions.subscriptions.activate');
         Route::delete('/{id}', [CustomerSubscriptionController::class, 'destroy'])->whereNumber('id')->name('api.subscriptions.subscriptions.destroy');
+        // Phase B2: an active subscription's details, and any subscription's attachments.
+        Route::put('/{id}/details', [CustomerSubscriptionController::class, 'details'])->whereNumber('id')->name('api.subscriptions.subscriptions.details');
+        Route::get('/{id}/attachments', [CustomerSubscriptionAttachmentController::class, 'index'])->whereNumber('id')->name('api.subscriptions.subscriptions.attachments.index');
+        Route::post('/{id}/attachments', [CustomerSubscriptionAttachmentController::class, 'store'])->whereNumber('id')->name('api.subscriptions.subscriptions.attachments.store');
+        Route::delete('/{id}/attachments/{fileId}', [CustomerSubscriptionAttachmentController::class, 'destroy'])->whereNumber(['id', 'fileId'])->name('api.subscriptions.subscriptions.attachments.destroy');
     });
 
     /* ----------------------------------------------------------

@@ -7,11 +7,13 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * A subscription's page (Doc 20 Phase B1): its customer, plan and the plan
- * version it took, location and terms; its lines and the add-ons taken, each
- * with its place in the plan version; what each period comes to; its
- * schedule (CustomerSubscriptionService::schedule()); and, once active, who
- * activated it, when, from where and how the customer agreed.
+ * A subscription's page (Doc 20 Phases B1 and B2): its customer, plan and
+ * the plan version it took, location, salesperson and team, own billing
+ * address (none: its customer's) and terms; its lines and the add-ons taken,
+ * each with its place in the plan version; its discount and what each period
+ * comes to after it; its schedule (CustomerSubscriptionService::schedule());
+ * and, once active, who activated it, when, from where and how the customer
+ * agreed.
  */
 class CustomerSubscriptionResource extends JsonResource
 {
@@ -31,6 +33,9 @@ class CustomerSubscriptionResource extends JsonResource
             'plan'               => ['id' => $this->customer_plan_id, 'code' => $this->plan?->code, 'name' => $this->plan?->name],
             'plan_version'       => $this->plan_version,
             'location'           => ['id' => $this->location_id, 'name' => $this->location?->name],
+            'salesperson'        => $this->salesperson ? ['id' => $this->salesperson->id, 'name' => trim("{$this->salesperson->first_name} {$this->salesperson->last_name}")] : null,
+            'sales_team'         => $this->salesTeam ? ['id' => $this->salesTeam->id, 'name' => $this->salesTeam->name] : null,
+            'billing_address'    => $this->billing_address,
             'currency'           => $this->currency,
             'start_date'         => $this->start_date?->toDateString(),
             'anchor_date'        => $this->anchor_date?->toDateString(),
@@ -41,6 +46,9 @@ class CustomerSubscriptionResource extends JsonResource
             'payment_terms'      => $this->payment_terms,
             'customer_reference' => $this->customer_reference,
             'notes'              => $this->notes,
+            'discount_type'      => $this->discount_type,
+            'discount_value'     => $this->discount_value,
+            'discount_amount'    => $this->discount_amount,
             'amount'             => $this->amount,
             'schedule'           => $this->schedule,
             'activated_at'       => $this->activated_at?->toIso8601String(),

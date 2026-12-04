@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Subscriptions\ActivateCustomerSubscriptionRequest;
 use App\Http\Requests\Api\Subscriptions\ListCustomerSubscriptionsRequest;
 use App\Http\Requests\Api\Subscriptions\SaveCustomerSubscriptionRequest;
+use App\Http\Requests\Api\Subscriptions\UpdateCustomerSubscriptionDetailsRequest;
 use App\Http\Resources\Subscriptions\CustomerSubscriptionListResource;
 use App\Http\Resources\Subscriptions\CustomerSubscriptionOptionsResource;
 use App\Http\Resources\Subscriptions\CustomerSubscriptionResource;
@@ -16,9 +17,10 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Customer subscriptions (Doc 20 Phase B1): the Subscriptions page, what a
- * subscription's form starts from, one subscription, and one made - as a
- * draft or activated at once - a draft changed, activated or deleted.
+ * Customer subscriptions (Doc 20 Phases B1 and B2): the Subscriptions page,
+ * what a subscription's form starts from, one subscription, and one made - as
+ * a draft or activated at once - a draft changed, activated or deleted, and
+ * an active one's details changed.
  */
 class CustomerSubscriptionController extends Controller
 {
@@ -92,6 +94,20 @@ class CustomerSubscriptionController extends Controller
             $subscription = $this->subscriptionService->update($workspace, $id, $request->user(), $request->validated());
 
             return response()->json(['message' => "Subscription {$subscription->number} saved.", 'data' => $this->shown($workspace, $subscription)]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    public function details(UpdateCustomerSubscriptionDetailsRequest $request, int $id): JsonResponse
+    {
+        try {
+            $workspace    = $this->currentWorkspace($request);
+            $subscription = $this->subscriptionService->updateDetails($workspace, $id, $request->user(), $request->validated());
+
+            return response()->json(['message' => "Subscription {$subscription->number}'s details saved.", 'data' => $this->shown($workspace, $subscription)]);
 
         } catch (\Throwable $e) {
             report($e);

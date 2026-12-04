@@ -6,34 +6,42 @@ use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerPlanLine;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionLine;
+use App\Models\User\SalesDocument;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\CustomerPlanRepository;
 use App\Repositories\User\CustomerSubscriptionRepository;
 use App\Repositories\User\CustomerSubscriptionSettingRepository;
+use App\Repositories\User\SalesTeamRepository;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Workspaces\WorkspaceSequence;
 use App\Support\Decimal;
+use App\Support\SettingChanges;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Customer subscriptions (Doc 20 sections 20.9 to 20.12 - Phase B1): made by
- * hand from an active plan for a customer, as a draft or activated at once;
- * a draft changed, activated or deleted. An active subscription is kept as
- * it was activated.
+ * Customer subscriptions (Doc 20 sections 20.9 to 20.12 - Phases B1 and B2):
+ * made by hand from an active plan for a customer, as a draft or activated at
+ * once; a draft changed, activated or deleted. An active subscription keeps
+ * the terms it was activated on; its details - invoices, payment terms,
+ * salesperson and team, billing address, reference and notes - are changed
+ * under Edit Active Subscriptions.
  *
  * A subscription takes the lines and add-ons of its plan's current version -
  * each per-unit or tiered one at the quantity chosen for it, the others as
  * the plan has them - in the plan's currency, interval and timing, at one of
  * the user's locations. It starts no more than 31 days back and within a
  * year; its billing anchor, where its first full period starts, is on its
- * start or within one period after it.
+ * start or within one period after it. Its discount - a percentage, or an
+ * amount each period, off the recurring charges that take one - is given by
+ * someone who may manage pricing; without it, a draft's stays as it is.
  *
  * Activation (20.11) checks the customer, the plan and the version the draft
  * took, the location, the start, and that its items and usage metrics are
@@ -44,7 +52,14 @@ class CustomerSubscriptionService
 {
     use RefusesConflicts;
 
+    public const CREATE = 'subscriptions.subscriptions.create';
+
     public const ACTIVATE = 'subscriptions.subscriptions.activate';
+
+    public const EDIT = 'subscriptions.subscriptions.edit';
+
+    /** What an active subscription's details are: changed apart from its terms. */
+    private const DETAILS = ['invoice_method', 'payment_terms', 'customer_reference', 'notes', 'salesperson_id', 'sales_team_id', 'billing_address'];
 
     /** How far back a subscription may start: one agreed earlier and recorded late. */
     private const DAYS_BACK = 31;
@@ -61,6 +76,7 @@ class CustomerSubscriptionService
         protected WorkspaceAccess $access,
         protected WorkspaceSequence $sequence,
         protected BusinessCalendar $calendar,
+        protected SalesTeamRepository $teams,
     ) {}
 
     public function list(Workspace $workspace, array $filters, int $perPage): LengthAwarePaginator
@@ -76,9 +92,10 @@ class CustomerSubscriptionService
     /**
      * What a subscription is made from: the plans it may take - the active
      * ones, and $keepPlan, a draft's own - how a new one's invoices are made,
-     * and the business's today.
+     * the business's today, and (Phase B2) who may be named its salesperson
+     * and the sales teams switched on.
      *
-     * @return array{plans: \Illuminate\Database\Eloquent\Collection, invoice_method: string, today: string}
+     * @return array{plans: \Illuminate\Database\Eloquent\Collection, invoice_method: string, today: string, people: \Illuminate\Support\Collection, teams: \Illuminate\Database\Eloquent\Collection}
      */
     public function options(Workspace $workspace, ?int $keepPlan): array
     {
@@ -86,6 +103,8 @@ class CustomerSubscriptionService
             'plans'          => $this->subscriptions->plansFor($workspace, $keepPlan),
             'invoice_method' => $this->settings->forWorkspace($workspace)->default_invoice_method,
             'today'          => $this->today($workspace)->toDateString(),
+            'people'         => $this->teams->salespeople($workspace),
+            'teams'          => $this->teams->forWorkspace($workspace, activeOnly: true),
         ];
     }
 
@@ -123,7 +142,7 @@ class CustomerSubscriptionService
             abort(403, 'A subscription is activated by someone who may activate subscriptions.');
         }
 
-        [$fields, $lines] = $this->terms($workspace, $data);
+        [$fields, $lines] = $this->terms($workspace, $user, $data, null);
 
         $subscription = DB::transaction(function () use ($workspace, $user, $data, $fields, $lines, $activate) {
             $prefix       = $this->settings->forWorkspace($workspace)->subscription_prefix;
@@ -159,7 +178,7 @@ class CustomerSubscriptionService
             $this->refuse("{$subscription->number} is active: it keeps the terms it was activated on.");
         }
 
-        [$fields, $lines] = $this->terms($workspace, $data);
+        [$fields, $lines] = $this->terms($workspace, $user, $data, $subscription);
 
         DB::transaction(function () use ($subscription, $user, $fields, $lines) {
             $this->subscriptions->update($subscription, [...$fields, 'updated_by' => $user->id]);
@@ -171,6 +190,50 @@ class CustomerSubscriptionService
         ActivityLogService::record('updated', "Updated subscription {$this->named($subscription)}", $subscription, ['source' => 'api']);
 
         return $subscription;
+    }
+
+    /**
+     * An active subscription's details (Phase B2), under Edit Active
+     * Subscriptions: how its invoices are made, its payment terms, salesperson
+     * and team, billing address, reference and notes - its terms as they
+     * were activated. Logged with what changed. $data is validated (see
+     * UpdateCustomerSubscriptionDetailsRequest).
+     */
+    public function updateDetails(Workspace $workspace, int $id, User $user, array $data): CustomerSubscription
+    {
+        $subscription = $this->find($workspace, $id);
+
+        if ($subscription->isDraft()) {
+            $this->refuse("{$subscription->number} is a draft: change it in its form.");
+        }
+
+        $this->subscriptions->update($subscription, [...$this->details($data), 'updated_by' => $user->id]);
+
+        $changes = SettingChanges::of($subscription);
+
+        if ($changes !== []) {
+            ActivityLogService::record('updated', "Updated the details of subscription {$this->named($subscription)}", $subscription, ['source' => 'api', 'changes' => $changes]);
+        }
+
+        return $this->subscriptions->loadShown($subscription->refresh());
+    }
+
+    /**
+     * Whether $user may add or remove $subscription's attachments: a draft's
+     * under Create Subscriptions, an active one's under Edit Active
+     * Subscriptions.
+     */
+    public function authorizeFiles(Workspace $workspace, User $user, CustomerSubscription $subscription): void
+    {
+        if (! $this->access->allows($user, $workspace, $subscription->isDraft() ? self::CREATE : self::EDIT)) {
+            abort(403, $subscription->isDraft() ? 'A draft\'s files are changed by someone who may create subscriptions.' : 'An active subscription\'s files are changed by someone who may edit active subscriptions.');
+        }
+    }
+
+    /** "subscription SUB-00001", for its files' Activity Log entries. */
+    public function describe(CustomerSubscription $subscription): string
+    {
+        return "subscription {$subscription->number}";
     }
 
     /** A draft activated (20.11), the customer's agreement confirmed - $agreement is how they agreed. */
@@ -258,7 +321,7 @@ class CustomerSubscriptionService
      *
      * @return array{0: array<string, mixed>, 1: list<array<string, mixed>>}
      */
-    private function terms(Workspace $workspace, array $data): array
+    private function terms(Workspace $workspace, User $user, array $data, ?CustomerSubscription $kept): array
     {
         $contact  = $this->subscriptions->contactFor($workspace, (int) $data['contact_id']);
         $plan     = $this->subscriptions->planFor($workspace, (int) $data['customer_plan_id']);
@@ -292,26 +355,75 @@ class CustomerSubscriptionService
         });
         $this->fail('anchor_date', $anchor < $next ? null : 'Anchor it within one billing period of its start: before '.CarbonImmutable::parse($next)->format('j M Y').'.');
 
-        $lines  = $this->lines($snapshot['lines'] ?? [], $data['lines'], false);
-        $addons = $this->addons($snapshot['addons'] ?? [], $data['addons'] ?? []);
+        $lines    = [...$this->lines($snapshot['lines'] ?? [], $data['lines'], false), ...$this->addons($snapshot['addons'] ?? [], $data['addons'] ?? [])];
+        $currency = $snapshot['currency'] ?? $plan->currency;
+
+        // Its discount is given under Manage Pricing; without it, a draft's stays as it is - a new one has none.
+        [$type, $value] = $this->access->allows($user, $workspace, CustomerPlanService::PRICING)
+            ? [$data['discount_type'] ?? null, $data['discount_value'] ?? null]
+            : [$kept?->discount_type, $kept?->discount_value];
+        $gross    = $this->recurring($lines);
+        $discount = $this->discount($lines, $type, $type === null ? null : (string) $value, $currency);
 
         return [[
-            'contact_id'         => $contact->id,
-            'customer_plan_id'   => $plan->id,
-            'plan_version'       => $plan->version,
-            'location_id'        => $location->id,
-            'currency'           => $snapshot['currency'] ?? $plan->currency,
-            'start_date'         => $start,
-            'anchor_date'        => $anchor,
-            'interval_count'     => $count,
-            'interval_unit'      => $unit,
-            'timing'             => $snapshot['timing'] ?? $plan->timing,
-            'invoice_method'     => $data['invoice_method'],
-            'payment_terms'      => $data['payment_terms'] ?? null,
-            'customer_reference' => trim((string) ($data['customer_reference'] ?? '')) ?: null,
-            'notes'              => trim((string) ($data['notes'] ?? '')) ?: null,
-            'amount'             => $this->recurring([...$lines, ...$addons]),
-        ], [...$lines, ...$addons]];
+            'contact_id'       => $contact->id,
+            'customer_plan_id' => $plan->id,
+            'plan_version'     => $plan->version,
+            'location_id'      => $location->id,
+            'currency'         => $currency,
+            'start_date'       => $start,
+            'anchor_date'      => $anchor,
+            'interval_count'   => $count,
+            'interval_unit'    => $unit,
+            'timing'           => $snapshot['timing'] ?? $plan->timing,
+            ...$this->details($data),
+            'discount_type'    => $type,
+            'discount_value'   => $type === null ? null : Decimal::round(Decimal::of((string) $value), 2),
+            'discount_amount'  => $discount,
+            'amount'           => bcsub($gross, $discount, 2),
+        ], $lines];
+    }
+
+    /** Its details as sent, trimmed: empty words as none, an address with nothing in it as none (its customer's). */
+    private function details(array $data): array
+    {
+        $details = [...array_fill_keys(self::DETAILS, null), ...Arr::only($data, self::DETAILS)];
+
+        foreach (['customer_reference', 'notes'] as $words) {
+            $details[$words] = trim((string) ($details[$words] ?? '')) ?: null;
+        }
+
+        $parts                      = array_filter(Arr::only((array) $details['billing_address'], SalesDocument::ADDRESS_PARTS), fn ($part) => filled($part));
+        $details['billing_address'] = $parts ? [...array_fill_keys(SalesDocument::ADDRESS_PARTS, null), ...array_map(fn ($part) => trim((string) $part), $parts)] : null;
+
+        return $details;
+    }
+
+    /**
+     * What its discount takes off each period: a percentage of, or an amount
+     * off, its recurring charges that take a discount - none, nothing. Refused
+     * when nothing on it takes one, or the amount is more than they come to.
+     */
+    private function discount(array $lines, ?string $type, ?string $value, string $currency): string
+    {
+        if ($type === null) {
+            return '0.00';
+        }
+
+        $base = Decimal::sum(array_map(
+            fn (array $line) => $line['discountable'] && ! in_array($line['billing_model'], [CustomerPlan::METERED, CustomerPlan::ONE_TIME], true) ? (string) $line['amount'] : '0',
+            $lines,
+        ));
+
+        $this->fail('discount_value', match (true) {
+            bccomp($base, '0', 2) <= 0                                         => 'Nothing on it takes a discount.',
+            $type === CustomerSubscription::AMOUNT && bccomp($value, $base, 2) > 0 => "More than what takes a discount comes to ({$currency} {$base}).",
+            default                                                            => null,
+        });
+
+        return $type === CustomerSubscription::PERCENT
+            ? Decimal::round(bcdiv(bcmul($base, $value, 6), '100', 6), 2)
+            : Decimal::round(Decimal::of($value), 2);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\Subscriptions;
 
+use App\Http\Requests\Api\Subscriptions\Concerns\ChecksSubscriptionDetails;
 use App\Models\User\Contact;
 use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
@@ -11,18 +12,20 @@ use Illuminate\Validation\Rule;
 
 /**
  * A customer subscription made, or a draft changed (Doc 20 sections 20.9 and
- * 20.11 - Phase B1): its customer, plan - with the version the form showed -
- * and location; its start and billing anchor (none: its start); a quantity
- * for each of the plan's lines, used where the line is priced by quantity,
- * and the plan's add-ons taken, by their place among them, each with its
- * quantity where it needs one; how its invoices are made, payment terms
- * (none: the customer's), the customer's reference and notes.
+ * 20.11 - Phases B1 and B2): its customer, plan - with the version the form
+ * showed - and location; its start and billing anchor (none: its start); a
+ * quantity for each of the plan's lines, used where the line is priced by
+ * quantity, and the plan's add-ons taken, by their place among them, each
+ * with its quantity where it needs one; its details (ChecksSubscriptionDetails);
+ * and its discount - a percentage (to 100) or an amount each period.
  *
  * Made active at once, the customer's agreement is confirmed, with how they
  * agreed. CustomerSubscriptionService checks the rest.
  */
 class SaveCustomerSubscriptionRequest extends FormRequest
 {
+    use ChecksSubscriptionDetails;
+
     private const QUANTITY = ['nullable', 'numeric', 'decimal:0,3', 'gt:0', 'max:999999999.999'];
 
     public function authorize(): bool
@@ -46,10 +49,9 @@ class SaveCustomerSubscriptionRequest extends FormRequest
             'addons'             => ['nullable', 'array', 'max:20'],
             'addons.*.index'     => ['required', 'integer', 'min:0', 'distinct'],
             'addons.*.quantity'  => self::QUANTITY,
-            'invoice_method'     => ['required', Rule::in(CustomerSubscription::INVOICE_METHODS)],
-            'payment_terms'      => ['nullable', 'integer', 'min:0', 'max:'.Contact::MAX_PAYMENT_TERMS],
-            'customer_reference' => ['nullable', 'string', 'max:100'],
-            'notes'              => ['nullable', 'string', 'max:5000'],
+            ...$this->detailRules(),
+            'discount_type'      => ['nullable', Rule::in(CustomerSubscription::DISCOUNTS)],
+            'discount_value'     => ['exclude_without:discount_type', 'required', 'numeric', 'decimal:0,2', 'gt:0', $this->input('discount_type') === CustomerSubscription::PERCENT ? 'max:100' : 'max:9999999999999.99'],
             'status'             => ['sometimes', Rule::in(CustomerSubscription::STATUSES)],
             // Activated at once: the customer's agreement confirmed (20.11).
             'agreed'             => ['exclude_unless:status,'.CustomerSubscription::ACTIVE, 'accepted'],
@@ -67,6 +69,7 @@ class SaveCustomerSubscriptionRequest extends FormRequest
             'lines.*.quantity'  => 'quantity',
             'addons.*.quantity' => 'quantity',
             'invoice_method'    => 'invoices',
+            'discount_value'    => 'discount',
         ];
     }
 
@@ -79,6 +82,7 @@ class SaveCustomerSubscriptionRequest extends FormRequest
             'anchor_date.after_or_equal' => 'Anchor it on its start or after it.',
             'addons.*.index.distinct'    => 'An add-on is taken once.',
             'agreed.accepted'            => 'Confirm the customer has agreed to it.',
+            'discount_value.max'         => $this->input('discount_type') === CustomerSubscription::PERCENT ? 'A percentage is 100 at most.' : 'The discount must not be greater than 9999999999999.99.',
         ];
     }
 }
