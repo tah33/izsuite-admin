@@ -95,13 +95,14 @@ class CustomerSubscriptionCombining
     /** What its next period's invoice would hold, as one key - none while it is not active or not due. */
     private function key(Workspace $workspace, CustomerSubscription $subscription, string $today): ?string
     {
-        if ($subscription->status !== CustomerSubscription::ACTIVE || ! $subscription->next_invoice_date) {
+        if (! $subscription->isBilled() || ! $subscription->next_invoice_date) {
             return null;
         }
 
         $at = $this->reckon->next($subscription);
 
-        if ($at['bill_on'] > $today) {
+        // Phase E1: nothing from the day it is cancelled.
+        if ($at['bill_on'] > $today || $this->reckon->cancelledBy($subscription, $at)) {
             return null;
         }
 

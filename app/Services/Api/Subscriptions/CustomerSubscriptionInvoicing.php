@@ -75,7 +75,9 @@ use Closure;
  * - Phase D2b: its changes' charges (CustomerSubscriptionChangeRows) - on a
  *   change's own invoice ("SUB-00001/Change 1"), or on the next period's
  *   where they were added to it. Each invoice line keeps the subscription
- *   line it bills (customer_subscription_line_id), so a credit finds it.
+ *   line it bills (customer_subscription_line_id), so a credit finds it -
+ *   and (Phase E1) what it bills (customer_subscription_charge): its period,
+ *   partial days, a change's charge or a one-time charge.
  */
 class CustomerSubscriptionInvoicing
 {
@@ -125,6 +127,7 @@ class CustomerSubscriptionInvoicing
         $rows    = [];
         $billing = [];
         $billed  = [];
+        $charges = [];
 
         foreach ($parts as [$subscription, $period]) {
             $own = [
@@ -134,9 +137,10 @@ class CustomerSubscriptionInvoicing
             ];
 
             foreach ($own as $row) {
-                $rows[]    = Arr::except($row, 'customer_subscription_line_id');
+                $rows[]    = Arr::except($row, ['customer_subscription_line_id', 'customer_subscription_charge']);
                 $billing[] = $period->id;
                 $billed[]  = $row['customer_subscription_line_id'] ?? null;
+                $charges[] = $row['customer_subscription_charge'] ?? null;
             }
         }
 
@@ -177,7 +181,9 @@ class CustomerSubscriptionInvoicing
         [$totals, $lines] = $this->documents->totals($header, $this->salesLines->rows($workspace, $rows));
 
         $invoice = $this->salesDocuments->createMadeBy($workspace, [...$header, ...$totals], WorkspaceApps::for($workspace)->row('subscriptions')?->app_id);
-        $this->salesDocuments->replaceLines($invoice, array_map(fn (array $line, int $period, ?int $billedLine) => [...$line, 'source_line_id' => null, 'customer_subscription_period_id' => $period, 'customer_subscription_line_id' => $billedLine], $lines, $billing, $billed));
+        $this->salesDocuments->replaceLines($invoice, array_map(fn (array $line, int $period, ?int $billedLine, ?string $charge) => [
+            ...$line, 'source_line_id' => null, 'customer_subscription_period_id' => $period, 'customer_subscription_line_id' => $billedLine, 'customer_subscription_charge' => $charge,
+        ], $lines, $billing, $billed, $charges));
 
         return $issue ? $this->issue($workspace, $invoice, $today, $user) : $invoice;
     }
@@ -293,6 +299,8 @@ class CustomerSubscriptionInvoicing
                     'tax_rate_id'  => $line->item ? $taxFor($line->item) : null,
                     'discountable' => $line->discountable && ! $once,
                     'customer_subscription_line_id' => $line->id,
+                    // Phase E1: what it bills - its period, or a one-time charge.
+                    'customer_subscription_charge'  => $once ? 'once' : 'period',
                 ];
             }
         }
@@ -339,6 +347,7 @@ class CustomerSubscriptionInvoicing
                 'tax_rate_id'  => $line->item ? $taxFor($line->item) : null,
                 'discountable' => $line->discountable,
                 'customer_subscription_line_id' => $line->id,
+                'customer_subscription_charge'  => 'partial',
             ];
         }
 

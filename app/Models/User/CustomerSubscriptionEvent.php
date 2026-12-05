@@ -25,6 +25,11 @@ class CustomerSubscriptionEvent extends Model
 
     public const CANCELLED = 'cancelled';
 
+    /** Phase E1: its cancellation scheduled - at the end of its billing period, or on a day chosen - or withdrawn. */
+    public const CANCELLATION_SCHEDULED = 'cancellation_scheduled';
+
+    public const CANCELLATION_WITHDRAWN = 'cancellation_withdrawn';
+
     protected $fillable = [
         'customer_subscription_id',
         'event',

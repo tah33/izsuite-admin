@@ -102,6 +102,12 @@ class CustomerSubscriptionPeriods
         return $this->at($subscription, $sequence === null ? 0 : $sequence + 1)['bill_on'];
     }
 
+    /** Phase E1: whether $at begins on or after the day $subscription is cancelled - never billed. */
+    public function cancelledBy(CustomerSubscription $subscription, array $at): bool
+    {
+        return $subscription->cancels_on !== null && $at['starts_on'] >= $subscription->cancels_on->toDateString();
+    }
+
     /** Whether period $at was missed: its day passed, after its subscription was activated. */
     public function late(Workspace $workspace, CustomerSubscription $subscription, array $at, string $today): bool
     {

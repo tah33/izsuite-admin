@@ -88,6 +88,7 @@ class CustomerSubscriptionChangeRows
                 'discount_value' => Decimal::isZero($discount) ? null : $discount,
                 // The line it bills, while the subscription has it.
                 'customer_subscription_line_id' => $line instanceof CustomerSubscriptionLine ? $line->id : null,
+                'customer_subscription_charge'  => $charge['kind'] === CustomerSubscriptionChange::ONCE ? 'once' : 'change',
             ];
         })->values()->all();
     }

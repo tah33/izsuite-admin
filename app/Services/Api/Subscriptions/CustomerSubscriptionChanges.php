@@ -244,7 +244,12 @@ class CustomerSubscriptionChanges
     private function check(Workspace $workspace, CustomerSubscription $subscription): void
     {
         if ($subscription->status !== CustomerSubscription::ACTIVE && ! $subscription->isTrialing()) {
-            $this->refuse($subscription->isDraft() ? "{$subscription->number} is a draft: change it in its form." : "{$subscription->number} has ended: it is kept as it was.");
+            $this->refuse(match (true) {
+                $subscription->isDraft()      => "{$subscription->number} is a draft: change it in its form.",
+                // Phase E1.
+                $subscription->isCancelling() => "{$subscription->number} is to be cancelled on {$this->day($workspace, $subscription->cancels_on->toDateString())}: keep it first, to change it.",
+                default                       => "{$subscription->number} has ended: it is kept as it was.",
+            });
         }
 
         $waiting = $this->changes->scheduledOf($subscription);

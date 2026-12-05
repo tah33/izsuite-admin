@@ -31,6 +31,8 @@ class SalesDocumentLine extends Model
         'customer_subscription_period_id',
         // Phase D2b: the subscription line it bills, so a credit finds what it credits.
         'customer_subscription_line_id',
+        // Phase E1: what it bills - its period, days before its anchor, a change's charge, or a one-time charge.
+        'customer_subscription_charge',
         // The price list and rule that priced it (Doc 16 Phase F1).
         'price_list_id',
         'price_list_rule_id',

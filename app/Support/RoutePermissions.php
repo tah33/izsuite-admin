@@ -606,6 +606,10 @@ final class RoutePermissions
             'api.subscriptions.subscriptions.changes.preview'     => 'subscriptions.subscriptions.edit',
             'api.subscriptions.subscriptions.changes.store'       => 'subscriptions.subscriptions.edit',
             'api.subscriptions.subscriptions.changes.cancel'      => 'subscriptions.subscriptions.edit',
+            // Phase E1: cancelled at once or as scheduled - what it would do first - and a scheduled cancellation withdrawn.
+            'api.subscriptions.subscriptions.cancellation.preview' => ['subscriptions.subscriptions.cancel', 'subscriptions.subscriptions.schedule_cancellation'],
+            'api.subscriptions.subscriptions.cancellation.store'   => ['subscriptions.subscriptions.cancel', 'subscriptions.subscriptions.schedule_cancellation'],
+            'api.subscriptions.subscriptions.cancellation.keep'    => 'subscriptions.subscriptions.schedule_cancellation',
             'api.subscriptions.subscriptions.attachments.index'   => 'subscriptions.subscriptions.view',
             'api.subscriptions.subscriptions.attachments.store'   => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],
             'api.subscriptions.subscriptions.attachments.destroy' => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],

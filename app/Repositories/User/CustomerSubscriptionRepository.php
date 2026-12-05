@@ -37,6 +37,8 @@ class CustomerSubscriptionRepository
         // Phase D2b: its changes, with who made or cancelled them and what billed them.
         'changes.maker:id,first_name,last_name', 'changes.canceller:id,first_name,last_name',
         'changes.creditNote:id,number', 'changes.billedPeriod:id,kind,sales_document_id', 'changes.billedPeriod.invoice:id,number',
+        // Phase E1: who scheduled its cancellation, and the credit note of its unused days.
+        'cancelScheduler:id,first_name,last_name', 'cancelCreditNote:id,number',
     ];
 
     /**
@@ -47,7 +49,7 @@ class CustomerSubscriptionRepository
     public function paginateFor(Workspace $workspace, array $filters, int $perPage, ?array $locationIds): LengthAwarePaginator
     {
         return CustomerSubscription::query()
-            ->select(['id', 'number', 'contact_id', 'customer_plan_id', 'currency', 'status', 'interval_count', 'interval_unit', 'amount', 'next_invoice_date', 'trial_end_date'])
+            ->select(['id', 'number', 'contact_id', 'customer_plan_id', 'currency', 'status', 'interval_count', 'interval_unit', 'timing', 'amount', 'next_invoice_date', 'trial_end_date', 'cancels_on'])
             ->withExists(['lines as has_usage' => fn (Builder $query) => $query->where('billing_model', CustomerPlan::METERED)])
             ->with(['contact:id,name', 'plan:id,code,name'])
             ->where('workspace_id', $workspace->id)
@@ -208,7 +210,7 @@ class CustomerSubscriptionRepository
     public function billableWorkspaceIds(string $upTo): array
     {
         return CustomerSubscription::query()
-            ->where('status', CustomerSubscription::ACTIVE)
+            ->whereIn('status', [CustomerSubscription::ACTIVE, CustomerSubscription::CANCELLATION_SCHEDULED])
             ->where('next_invoice_date', '<=', $upTo)
             ->distinct()
             ->orderBy('workspace_id')
@@ -227,7 +229,7 @@ class CustomerSubscriptionRepository
     {
         return CustomerSubscription::query()
             ->where('workspace_id', $workspace->id)
-            ->where('status', CustomerSubscription::ACTIVE)
+            ->whereIn('status', [CustomerSubscription::ACTIVE, CustomerSubscription::CANCELLATION_SCHEDULED])
             ->where('next_invoice_date', '<=', $today)
             ->orderBy('next_invoice_date')
             ->orderBy('id')
@@ -248,6 +250,38 @@ class CustomerSubscriptionRepository
             ->lockForUpdate()
             ->with(['contact', 'location:id,name,is_active', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id'])
             ->find($id);
+    }
+
+    /**
+     * Phase E1: the businesses with a subscription whose cancellation day has
+     * come by $upTo - the latest "today" any business can have.
+     *
+     * @return list<int>
+     */
+    public function cancellationWorkspaceIds(string $upTo): array
+    {
+        return CustomerSubscription::query()
+            ->where('status', CustomerSubscription::CANCELLATION_SCHEDULED)
+            ->where('cancels_on', '<=', $upTo)
+            ->distinct()
+            ->orderBy('workspace_id')
+            ->pluck('workspace_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /** @return list<int> Phase E1: $workspace's subscriptions to be cancelled by its $today */
+    public function cancellationsDue(Workspace $workspace, string $today): array
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('status', CustomerSubscription::CANCELLATION_SCHEDULED)
+            ->where('cancels_on', '<=', $today)
+            ->orderBy('cancels_on')
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 
     /**

@@ -23,6 +23,9 @@ class CustomerSubscriptionListResource extends JsonResource
             'has_usage'         => (bool) $this->has_usage,
             'next_invoice_date' => $this->next_invoice_date?->toDateString(),
             'trial_end_date'    => $this->trial_end_date?->toDateString(),
+            // Phase E1: the day it is cancelled from, and its timing - whether its next invoice still comes.
+            'cancels_on'        => $this->cancels_on?->toDateString(),
+            'timing'            => $this->timing,
         ];
     }
 }

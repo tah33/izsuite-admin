@@ -55,7 +55,22 @@ class CustomerSubscription extends Model
 
     public const CANCELLED = 'cancelled';
 
-    public const STATUSES = [self::DRAFT, self::TRIALING, self::ACTIVE, self::EXPIRED, self::CANCELLED];
+    /** Phase E1: active, to be cancelled on cancels_on - at the end of its billing period, or on a day chosen (20.22). */
+    public const CANCELLATION_SCHEDULED = 'cancellation_scheduled';
+
+    public const STATUSES = [self::DRAFT, self::TRIALING, self::ACTIVE, self::CANCELLATION_SCHEDULED, self::EXPIRED, self::CANCELLED];
+
+    /** Phase E1: when it is cancelled - at once, as its billing period ends, or on a day chosen. */
+    public const CANCEL_NOW = 'now';
+
+    public const CANCEL_PERIOD_END = 'period_end';
+
+    public const CANCEL_DATE = 'date';
+
+    public const CANCEL_WHENS = [self::CANCEL_NOW, self::CANCEL_PERIOD_END, self::CANCEL_DATE];
+
+    /** Phase E1: who asked for it to be cancelled. */
+    public const REQUESTED_BY = ['customer', 'business'];
 
     /** How its recurring invoices are made (20.13): a draft for review, issued, or issued and e-mailed. */
     public const INVOICE_DRAFT = 'draft';
@@ -132,6 +147,14 @@ class CustomerSubscription extends Model
         'ended_at',
         'ended_by',
         'end_reason',
+        'cancels_on',
+        'cancel_when',
+        'cancel_reason',
+        'cancel_requested_by',
+        'cancel_credit',
+        'cancel_scheduled_by',
+        'cancel_scheduled_at',
+        'cancel_credit_note_id',
         'created_by',
         'updated_by',
     ];
@@ -163,6 +186,9 @@ class CustomerSubscription extends Model
         'trial_started_at'  => 'datetime',
         'trial_notice_at'   => 'datetime',
         'ended_at'          => 'datetime',
+        'cancels_on'        => 'date:Y-m-d',
+        'cancel_credit'     => 'boolean',
+        'cancel_scheduled_at' => 'datetime',
         'next_invoice_date' => 'date:Y-m-d',
         'activated_at'      => 'datetime',
     ];
@@ -206,6 +232,18 @@ class CustomerSubscription extends Model
     public function trialStarter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'trial_started_by');
+    }
+
+    /** Phase E1: who scheduled its cancellation. */
+    public function cancelScheduler(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancel_scheduled_by');
+    }
+
+    /** Phase E1: the credit note of its unused days, as it was cancelled. */
+    public function cancelCreditNote(): BelongsTo
+    {
+        return $this->belongsTo(SalesDocument::class, 'cancel_credit_note_id');
     }
 
     /** Phase D1: who cancelled it - none for the schedule, which expires a trial. */
@@ -258,6 +296,17 @@ class CustomerSubscription extends Model
     public function isTrialing(): bool
     {
         return $this->status === self::TRIALING;
+    }
+
+    /** Phase E1: billed by its schedule - active, or active until its cancellation. */
+    public function isBilled(): bool
+    {
+        return in_array($this->status, [self::ACTIVE, self::CANCELLATION_SCHEDULED], true);
+    }
+
+    public function isCancelling(): bool
+    {
+        return $this->status === self::CANCELLATION_SCHEDULED;
     }
 
     /** Phase D1: Expired or Cancelled - kept as it ended, billed no more. */
