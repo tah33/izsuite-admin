@@ -40,9 +40,11 @@ class CustomerSubscriptionSettingService
         $fields                        = Arr::only($data, self::SAVED);
         $fields['subscription_prefix'] = Str::upper(trim($fields['subscription_prefix']));
 
+        // What they read as before: as saved, or - never saved - their defaults, which a first save's changes are from.
+        $before   = $this->settings->forWorkspace($workspace)->only(self::SAVED);
         $settings = $this->settings->save($workspace, $fields);
 
-        ActivityLogService::record('updated', 'Updated the Customer Subscriptions settings', $workspace, ['source' => 'api', 'changes' => SettingChanges::of($settings)]);
+        ActivityLogService::record('updated', 'Updated the Customer Subscriptions settings', $workspace, ['source' => 'api', 'changes' => SettingChanges::between($before, $settings->only(self::SAVED))]);
 
         return $settings;
     }

@@ -361,7 +361,6 @@ class CustomerSubscriptionTrials
         return "Dear {$subscription->contact?->name},\n\nYour trial of {$subscription->plan?->name} (subscription {$subscription->number}) ends on {$day}.\n\n{$then}\n\n{$sender}";
     }
 
-
     private function find(Workspace $workspace, int $id): CustomerSubscription
     {
         return $this->subscriptions->findFor($workspace, $id, $this->access->locations()) ?? abort(404, 'Subscription not found.');

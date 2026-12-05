@@ -116,7 +116,12 @@ class CustomerPlansTest extends TestCase
             ->assertJsonPath('message', 'Customer Subscriptions settings saved.')
             ->assertJsonPath('data.subscription_prefix', 'MEM/')
             ->assertJsonPath('data.default_interval_count', 3);
-        $this->assertTrue(ActivityLog::query()->where('description', 'Updated the Customer Subscriptions settings')->exists());
+        // Never saved before, its changes are from the defaults it read as (Phase D2a's check found a first save logged with none).
+        $this->assertSame([
+            ['setting' => 'subscription_prefix', 'from' => 'SUB-', 'to' => 'MEM/'],
+            ['setting' => 'default_interval_count', 'from' => '1', 'to' => '3'],
+            ['setting' => 'default_timing', 'from' => 'advance', 'to' => 'arrears'],
+        ], ActivityLog::query()->where('description', 'Updated the Customer Subscriptions settings')->sole()->properties['changes']);
 
         // A new plan starts with them.
         $this->getJson(self::PLANS.'/defaults')->assertOk()->assertExactJson(['data' => ['currency' => 'USD', 'interval_count' => 3, 'interval_unit' => 'month', 'timing' => 'arrears', 'trial_days' => 0, 'trial_auto_convert' => true, 'trial_charges' => 'after', 'proration' => 'next_invoice']]);
