@@ -29,6 +29,8 @@ class SalesDocumentLine extends Model
         'deposit_invoice_id',
         // The subscription's billing period it bills (Doc 20 Phase C1) - and through it, the subscription.
         'customer_subscription_period_id',
+        // Phase D2b: the subscription line it bills, so a credit finds what it credits.
+        'customer_subscription_line_id',
         // The price list and rule that priced it (Doc 16 Phase F1).
         'price_list_id',
         'price_list_rule_id',
@@ -61,6 +63,7 @@ class SalesDocumentLine extends Model
         'source_line_id'  => 'integer',
         'deposit_invoice_id' => 'integer',
         'customer_subscription_period_id' => 'integer',
+        'customer_subscription_line_id'   => 'integer',
         'price_list_id'      => 'integer',
         'price_list_rule_id' => 'integer',
         'position'        => 'integer',

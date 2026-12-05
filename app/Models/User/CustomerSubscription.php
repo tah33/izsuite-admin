@@ -238,6 +238,12 @@ class CustomerSubscription extends Model
         return $this->hasMany(CustomerSubscriptionLine::class)->orderBy('is_addon')->orderBy('position')->orderBy('id');
     }
 
+    /** Phase D2b: its quantities and add-ons changed, the latest first. */
+    public function changes(): HasMany
+    {
+        return $this->hasMany(CustomerSubscriptionChange::class)->orderByDesc('number');
+    }
+
     /** Phase C1: its billing periods that have come to be invoiced, the latest first. */
     public function periods(): HasMany
     {

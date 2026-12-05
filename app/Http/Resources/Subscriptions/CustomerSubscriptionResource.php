@@ -71,6 +71,8 @@ class CustomerSubscriptionResource extends JsonResource
             'agreement'          => $this->agreement,
             'lines'              => $this->lines->map(fn (CustomerSubscriptionLine $line) => $this->line($line))->values()->all(),
             'addons'             => $this->addons->map(fn (CustomerSubscriptionLine $line) => $this->line($line))->values()->all(),
+            // Phase D2b: its quantities and add-ons changed, the latest first.
+            'changes'            => CustomerSubscriptionChangeResource::collection($this->changes)->resolve($request),
             'history'            => $this->events->map(fn (CustomerSubscriptionEvent $event) => [
                 'id'           => $event->id,
                 'event'        => $event->event,

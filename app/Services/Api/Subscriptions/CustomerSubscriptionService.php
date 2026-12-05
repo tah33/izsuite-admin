@@ -3,7 +3,6 @@
 namespace App\Services\Api\Subscriptions;
 
 use App\Models\User\CustomerPlan;
-use App\Models\User\CustomerPlanLine;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionEvent;
 use App\Models\User\CustomerSubscriptionLine;
@@ -83,9 +82,6 @@ class CustomerSubscriptionService
     /** How far back a subscription may start: one agreed earlier and recorded late. */
     private const DAYS_BACK = 31;
 
-    /** Priced at the quantity a subscription takes of it. */
-    private const BY_QUANTITY = [CustomerPlan::PER_UNIT, CustomerPlan::GRADUATED, CustomerPlan::VOLUME];
-
     public function __construct(
         protected CustomerSubscriptionRepository $subscriptions,
         protected CustomerPlanRepository $plans,
@@ -99,6 +95,8 @@ class CustomerSubscriptionService
         protected CustomerSubscriptionEventRepository $events,
         protected CustomerSubscriptionTrials $trials,
         protected CustomerSubscriptionProration $proration,
+        protected CustomerSubscriptionLineMaker $lineMaker,
+        protected CustomerSubscriptionChangeQuote $changeQuote,
     ) {}
 
     public function list(Workspace $workspace, array $filters, int $perPage): LengthAwarePaginator
@@ -138,7 +136,7 @@ class CustomerSubscriptionService
      * Phase D2a: billed, those days prorated instead (partial) - when, and
      * what they come to before tax.
      *
-     * @return array{period_start: string, period_end: string, first_invoice_date: string, next_invoice_date: string, unbilled_from: ?string, unbilled_until: ?string, partial: ?array}
+     * @return array{period_start: string, period_end: string, first_invoice_date: string, next_invoice_date: string, unbilled_from: ?string, unbilled_until: ?string, partial: ?array, next_renewal: ?string}
      */
     public function schedule(Workspace $workspace, CustomerSubscription $subscription): array
     {
@@ -158,6 +156,8 @@ class CustomerSubscriptionService
             'unbilled_from'      => $free ? $start : null,
             'unbilled_until'     => $free ? CarbonImmutable::parse($anchor)->subDay()->toDateString() : null,
             'partial'            => $partial,
+            // Phase D2b: the first day of its next billing period - a change made for it waits till then.
+            'next_renewal'       => $this->changeQuote->nextRenewal($subscription, $this->today($workspace)->toDateString()),
         ];
     }
 
@@ -544,10 +544,7 @@ class CustomerSubscriptionService
             return '0.00';
         }
 
-        $base = Decimal::sum(array_map(
-            fn (array $line) => $line['discountable'] && ! in_array($line['billing_model'], [CustomerPlan::METERED, CustomerPlan::ONE_TIME], true) ? (string) $line['amount'] : '0',
-            $lines,
-        ));
+        $base = $this->lineMaker->discountBase($lines);
 
         $this->fail('discount_value', match (true) {
             bccomp($base, '0', 2) <= 0                                         => 'Nothing on it takes a discount.',
@@ -611,45 +608,13 @@ class CustomerSubscriptionService
     /** One line kept from its plan version's $line (a version's snapshot line), at the place $index of it. */
     private function line(array $line, int $index, mixed $quantity, string $at, bool $addon, int $position): array
     {
-        $model   = $line['billing_model'];
-        $metered = $model === CustomerPlan::METERED;
-
-        if (in_array($model, self::BY_QUANTITY, true) && ($quantity === null || $quantity === '')) {
-            throw ValidationException::withMessages([$at => 'Enter how many it takes.']);
-        }
-
-        $quantity = match (true) {
-            $metered                                   => '0.000',
-            in_array($model, self::BY_QUANTITY, true) => Decimal::round(Decimal::of((string) $quantity), 3),
-            default                                    => (string) ($line['quantity'] ?? '1.000'),
-        };
-        $tiers = in_array($model, CustomerPlanLine::TIERED, true) ? ($line['tiers'] ?? []) : null;
-
-        return [
-            'is_addon'          => $addon,
-            'plan_position'     => $index,
-            'item_id'           => (int) $line['item_id'],
-            'description'       => $line['description'] ?? null,
-            'billing_model'     => $model,
-            'charge_kind'       => $model === CustomerPlan::ONE_TIME ? ($line['charge_kind'] ?? 'other') : null,
-            'usage_metric_id'   => $line['usage_metric_id'] ?? null,
-            'quantity'          => $quantity,
-            'included_quantity' => $metered ? (string) ($line['included_quantity'] ?? '0.000') : null,
-            'unit_price'        => (string) ($line['unit_price'] ?? '0.00'),
-            'tiers'             => $tiers,
-            'discountable'      => (bool) ($line['discountable'] ?? true),
-            'amount'            => $metered ? null : $this->pricing->amount($model, $quantity, (string) ($line['unit_price'] ?? '0'), $tiers ?? []),
-            'position'          => $position,
-        ];
+        return $this->lineMaker->make($line, $index, $quantity, $at, $addon, $position);
     }
 
     /** What each period's recurring charges come to: metered usage and one-time add-ons aside. */
     private function recurring(array $lines): string
     {
-        return Decimal::sum(array_map(
-            fn (array $line) => in_array($line['billing_model'], [CustomerPlan::METERED, CustomerPlan::ONE_TIME], true) ? '0' : (string) $line['amount'],
-            $lines,
-        ));
+        return $this->lineMaker->recurring($lines);
     }
 
     /** Refused at $field with $message - none, nothing refused. */

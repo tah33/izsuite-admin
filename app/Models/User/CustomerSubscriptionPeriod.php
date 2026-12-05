@@ -29,6 +29,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * subscription's start, or its trial's end, to its anchor are a row of their
  * own too (kind partial): no number, its reference "SUB-00001/Partial", billed
  * on their first day by the schedule, as a period is, before its first.
+ *
+ * Phase D2b: a change's charges invoiced at once are a row of their own
+ * (kind change): no number, its reference "SUB-00001/Change 1" (its change's
+ * number), its days the change's of its period, invoiced again the same way.
  */
 class CustomerSubscriptionPeriod extends Model
 {
@@ -55,6 +59,9 @@ class CustomerSubscriptionPeriod extends Model
 
     /** Phase D2a: the days before its anchor, prorated on an invoice of their own. */
     public const PARTIAL = 'partial';
+
+    /** Phase D2b: a change's charges, invoiced at once on an invoice of their own. */
+    public const CHANGE = 'change';
 
     protected $fillable = [
         'customer_subscription_id',
@@ -105,6 +112,12 @@ class CustomerSubscriptionPeriod extends Model
         return $this->belongsTo(User::class, 'made_by');
     }
 
+    /** Phase D2b: the changes whose charges its invoice billed - a change's own row, its one change. */
+    public function billedChanges(): HasMany
+    {
+        return $this->hasMany(CustomerSubscriptionChange::class, 'billed_period_id')->orderBy('number');
+    }
+
     /** The invoice lines that bill it - its invoice's, or a voided one's. */
     public function invoiceLines(): HasMany
     {
@@ -123,6 +136,7 @@ class CustomerSubscriptionPeriod extends Model
         return match ($this->kind) {
             self::SETUP   => 'Setup',
             self::PARTIAL => 'Partial',
+            self::CHANGE  => 'Change '.$this->billedChanges->first()?->number,
             default       => (string) ($this->sequence + 1),
         };
     }
@@ -141,5 +155,10 @@ class CustomerSubscriptionPeriod extends Model
     public function isPartial(): bool
     {
         return $this->kind === self::PARTIAL;
+    }
+
+    public function isChange(): bool
+    {
+        return $this->kind === self::CHANGE;
     }
 }

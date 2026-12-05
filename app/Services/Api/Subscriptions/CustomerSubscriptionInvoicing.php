@@ -28,6 +28,7 @@ use App\Services\Documents\DocumentTemplates;
 use App\Services\User\Apps\WorkspaceApps;
 use App\Support\Decimal;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Arr;
 use Closure;
 
 /**
@@ -71,6 +72,10 @@ use Closure;
  *   one of two invoices: the partial days' own ("SUB-00001/Partial"), which
  *   is its first invoice and so bills its one-time charges, or its first
  *   period's. Its discount comes off them as their own.
+ * - Phase D2b: its changes' charges (CustomerSubscriptionChangeRows) - on a
+ *   change's own invoice ("SUB-00001/Change 1"), or on the next period's
+ *   where they were added to it. Each invoice line keeps the subscription
+ *   line it bills (customer_subscription_line_id), so a credit finds it.
  */
 class CustomerSubscriptionInvoicing
 {
@@ -86,6 +91,7 @@ class CustomerSubscriptionInvoicing
         protected TaxRateRepository $taxRates,
         protected CustomerPlanPricing $pricing,
         protected CustomerSubscriptionProration $proration,
+        protected CustomerSubscriptionChangeRows $changeRows,
     ) {}
 
     /**
@@ -118,16 +124,19 @@ class CustomerSubscriptionInvoicing
         $taxFor  = $this->taxFor($workspace, $first->contact, $today);
         $rows    = [];
         $billing = [];
+        $billed  = [];
 
         foreach ($parts as [$subscription, $period]) {
             $own = [
                 ...$this->discounted($subscription, $this->rows($workspace, $subscription, $period, $taxFor)),
                 ...$this->prorated($workspace, $subscription, $period, $taxFor),
+                ...$this->changeRows->for($workspace, $subscription, $period, $taxFor),
             ];
 
             foreach ($own as $row) {
-                $rows[]    = $row;
+                $rows[]    = Arr::except($row, 'customer_subscription_line_id');
                 $billing[] = $period->id;
+                $billed[]  = $row['customer_subscription_line_id'] ?? null;
             }
         }
 
@@ -168,7 +177,7 @@ class CustomerSubscriptionInvoicing
         [$totals, $lines] = $this->documents->totals($header, $this->salesLines->rows($workspace, $rows));
 
         $invoice = $this->salesDocuments->createMadeBy($workspace, [...$header, ...$totals], WorkspaceApps::for($workspace)->row('subscriptions')?->app_id);
-        $this->salesDocuments->replaceLines($invoice, array_map(fn (array $line, int $period) => [...$line, 'source_line_id' => null, 'customer_subscription_period_id' => $period], $lines, $billing));
+        $this->salesDocuments->replaceLines($invoice, array_map(fn (array $line, int $period, ?int $billedLine) => [...$line, 'source_line_id' => null, 'customer_subscription_period_id' => $period, 'customer_subscription_line_id' => $billedLine], $lines, $billing, $billed));
 
         return $issue ? $this->issue($workspace, $invoice, $today, $user) : $invoice;
     }
@@ -209,6 +218,8 @@ class CustomerSubscriptionInvoicing
             return match (true) {
                 $period->isSetup()   => "Made by Subscriptions for {$subscription->number}'s one-time charges ({$this->reference($subscription, $period)}), as its trial started: {$this->days($workspace, $period)}.",
                 $period->isPartial() => "Made by Subscriptions for {$subscription->number}'s days before its billing anchor ({$this->reference($subscription, $period)}), prorated: {$this->days($workspace, $period)}.",
+                // Phase D2b: a change's charges invoiced at once.
+                $period->isChange()  => "Made by Subscriptions for {$subscription->number}'s change ({$this->reference($subscription, $period)}), charged at once for its days: {$this->days($workspace, $period)}.",
                 default              => "Made by Subscriptions for {$subscription->number}, billing period {$this->reference($subscription, $period)}: {$this->days($workspace, $period)}.",
             };
         }
@@ -281,6 +292,7 @@ class CustomerSubscriptionInvoicing
                     'unit_price'   => $part['unit_price'],
                     'tax_rate_id'  => $line->item ? $taxFor($line->item) : null,
                     'discountable' => $line->discountable && ! $once,
+                    'customer_subscription_line_id' => $line->id,
                 ];
             }
         }
@@ -326,6 +338,7 @@ class CustomerSubscriptionInvoicing
                 'unit_price'   => $amount,
                 'tax_rate_id'  => $line->item ? $taxFor($line->item) : null,
                 'discountable' => $line->discountable,
+                'customer_subscription_line_id' => $line->id,
             ];
         }
 

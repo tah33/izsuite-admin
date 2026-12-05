@@ -602,6 +602,10 @@ final class RoutePermissions
             'api.subscriptions.subscriptions.cancel'   => 'subscriptions.subscriptions.cancel',
             // Phase B2: an active one's details under Edit; attachments - a draft's under Create, an active one's under Edit (the service tells which).
             'api.subscriptions.subscriptions.details'             => 'subscriptions.subscriptions.edit',
+            // Phase D2b: its quantities and add-ons changed - what it comes to first - and a scheduled change cancelled.
+            'api.subscriptions.subscriptions.changes.preview'     => 'subscriptions.subscriptions.edit',
+            'api.subscriptions.subscriptions.changes.store'       => 'subscriptions.subscriptions.edit',
+            'api.subscriptions.subscriptions.changes.cancel'      => 'subscriptions.subscriptions.edit',
             'api.subscriptions.subscriptions.attachments.index'   => 'subscriptions.subscriptions.view',
             'api.subscriptions.subscriptions.attachments.store'   => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],
             'api.subscriptions.subscriptions.attachments.destroy' => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],

@@ -36,6 +36,7 @@ class CustomerSubscriptionCombining
         protected SalesDocumentRepository $salesDocuments,
         protected CustomerSubscriptionPeriods $reckon,
         protected CustomerSubscriptionInvoicing $invoicing,
+        protected CustomerSubscriptionChanges $changes,
     ) {}
 
     /**
@@ -154,6 +155,10 @@ class CustomerSubscriptionCombining
 
                 foreach ($group as $subscription) {
                     $at                     = $this->reckon->next($subscription);
+
+                    // Phase D2b: its change for this period's start made first.
+                    $this->changes->applyDue($workspace, $subscription, $at, $today, false);
+
                     $due[$subscription->id] = $at;
                     $parts[]                = [$subscription, $this->reckon->begin($subscription, $at, $today, $this->reckon->late($workspace, $subscription, $at, $today), null)];
                 }

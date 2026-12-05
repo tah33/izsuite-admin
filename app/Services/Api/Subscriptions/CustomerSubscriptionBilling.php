@@ -7,6 +7,7 @@ use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionPeriod;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Repositories\User\CustomerSubscriptionChangeRepository;
 use App\Repositories\User\CustomerSubscriptionPeriodRepository;
 use App\Repositories\User\CustomerSubscriptionRepository;
 use App\Repositories\User\CustomerSubscriptionSettingRepository;
@@ -47,6 +48,9 @@ use Throwable;
  *   voided.
  * - Nothing is made while Subscriptions is off, or the business is shut or
  *   read-only (20.38); its periods are made, late, once it is not.
+ * - Phase D2b: a change scheduled for a period's start is made just before
+ *   that period is invoiced - on its day, or as the period is invoiced ahead -
+ *   and on its day even with nothing due (CustomerSubscriptionChanges).
  * - Phase D1: first each business's trials ended are made active or expired,
  *   and those ending soon told so (CustomerSubscriptionTrials) - a trial made
  *   active is billed in the same run. A trial is never invoiced.
@@ -69,6 +73,8 @@ class CustomerSubscriptionBilling
         protected CustomerSubscriptionCombining $combining,
         protected CustomerSubscriptionInvoicing $invoicing,
         protected CustomerSubscriptionTrials $trials,
+        protected CustomerSubscriptionChanges $changes,
+        protected CustomerSubscriptionChangeRepository $changeRows,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
     ) {}
@@ -80,7 +86,7 @@ class CustomerSubscriptionBilling
 
         // The furthest-ahead today any business has: its own timezone decides which are due - and a trial is told it ends up to a month ahead.
         $ahead = now()->addDay();
-        $ids   = array_unique([...$this->subscriptions->billableWorkspaceIds($ahead->toDateString()), ...$this->subscriptions->trialWorkspaceIds($ahead->copy()->addDays(31)->toDateString())]);
+        $ids   = array_unique([...$this->subscriptions->billableWorkspaceIds($ahead->toDateString()), ...$this->subscriptions->trialWorkspaceIds($ahead->copy()->addDays(31)->toDateString()), ...$this->changeRows->dueWorkspaceIds($ahead->toDateString())]);
         sort($ids);
 
         foreach ($ids as $id) {
@@ -110,7 +116,8 @@ class CustomerSubscriptionBilling
                 }
             }
 
-            foreach ($this->subscriptions->dueIn($workspace, $today) as $subscriptionId) {
+            // Phase D2b: those with a change due too - made on its day, though nothing is invoiced.
+            foreach (array_values(array_unique([...$this->subscriptions->dueIn($workspace, $today), ...$this->changeRows->dueSubscriptionIds($workspace, $today)])) as $subscriptionId) {
                 if (in_array($subscriptionId, $failed, true)) {
                     continue;
                 }
@@ -265,6 +272,9 @@ class CustomerSubscriptionBilling
                 }
 
                 $at = $this->reckon->next($subscription);
+
+                // Phase D2b: its change for this period's start made first, so the period is billed as it then is.
+                $this->changes->applyDue($workspace, $subscription, $at, $today, $now);
 
                 if (! $now && $at['bill_on'] > $today) {
                     return null;

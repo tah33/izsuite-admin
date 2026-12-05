@@ -5,6 +5,7 @@ namespace App\Repositories\User;
 use App\Models\User\Contact;
 use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
+use App\Models\User\CustomerSubscriptionLine;
 use App\Models\User\CustomerUsageMetric;
 use App\Models\User\Item;
 use App\Models\User\Location;
@@ -33,6 +34,9 @@ class CustomerSubscriptionRepository
         'events.user:id,first_name,last_name',
         'lines.item:id,name,is_active', 'lines.usageMetric:id,name,unit,is_active',
         'addons.item:id,name,is_active', 'addons.usageMetric:id,name,unit,is_active',
+        // Phase D2b: its changes, with who made or cancelled them and what billed them.
+        'changes.maker:id,first_name,last_name', 'changes.canceller:id,first_name,last_name',
+        'changes.creditNote:id,number', 'changes.billedPeriod:id,kind,sales_document_id', 'changes.billedPeriod.invoice:id,number',
     ];
 
     /**
@@ -106,6 +110,32 @@ class CustomerSubscriptionRepository
         $subscription->unsetRelation('lines')->unsetRelation('addons')->unsetRelation('allLines');
     }
 
+    /** Phase D2b: an active subscription's line changed in place - its id kept, as its invoices' lines name it. */
+    public function updateLine(CustomerSubscriptionLine $line, array $data): CustomerSubscriptionLine
+    {
+        $line->update($data);
+
+        return $line;
+    }
+
+    /** Phase D2b: an add-on it takes from now on. */
+    public function addLine(CustomerSubscription $subscription, array $data): CustomerSubscriptionLine
+    {
+        return $subscription->allLines()->create(Arr::except($data, 'id'));
+    }
+
+    /** Phase D2b: an add-on it no longer takes - its invoices' lines keep what they billed. */
+    public function removeLine(CustomerSubscriptionLine $line): void
+    {
+        $line->delete();
+    }
+
+    /** Phase D2b: done with its lines changed - read afresh when next asked for. */
+    public function forgetLines(CustomerSubscription $subscription): void
+    {
+        $subscription->unsetRelation('lines')->unsetRelation('addons')->unsetRelation('allLines');
+    }
+
     public function delete(CustomerSubscription $subscription): void
     {
         $subscription->delete();
@@ -144,6 +174,12 @@ class CustomerSubscriptionRepository
     public function itemsFor(Workspace $workspace, array $ids): Collection
     {
         return Item::query()->where('workspace_id', $workspace->id)->whereIn('id', $ids)->get(['id', 'name', 'is_active'])->keyBy('id');
+    }
+
+    /** Phase D2b: the items among $ids, by id, as an invoice line takes them - their unit and sales tax. */
+    public function billedItemsFor(Workspace $workspace, array $ids): Collection
+    {
+        return Item::query()->where('workspace_id', $workspace->id)->whereIn('id', $ids)->get(['id', 'name', 'unit', 'sales_tax_id'])->keyBy('id');
     }
 
     /** The usage metrics among $ids, by id, with whether each is active. */
@@ -211,6 +247,19 @@ class CustomerSubscriptionRepository
             ->where('workspace_id', $workspace->id)
             ->lockForUpdate()
             ->with(['contact', 'location:id,name,is_active', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id'])
+            ->find($id);
+    }
+
+    /**
+     * Phase D2b: its subscription $id with what a change is worked out from -
+     * its plan, lines and their items - at $locationIds (null: every one).
+     */
+    public function forChanging(Workspace $workspace, int $id, ?array $locationIds): ?CustomerSubscription
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds))
+            ->with(['plan:id,workspace_id', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id'])
             ->find($id);
     }
 

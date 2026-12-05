@@ -28,7 +28,12 @@ class CustomerSubscriptionPeriodResource extends JsonResource
             'id'           => $this->id,
             // Phase D1: none for a trial's one-time charges - its reference "SUB-00001/Setup" - and (D2a) for partial days, "SUB-00001/Partial".
             'kind'         => $this->kind,
-            'number'       => $this->isPeriod() ? $this->sequence + 1 : null,
+            // Phase D2b: a change's own row, its change's number - "SUB-00001/Change 1".
+            'number'       => match (true) {
+                $this->isPeriod() => $this->sequence + 1,
+                $this->isChange() => $this->billedChanges->first()?->number,
+                default           => null,
+            },
             'subscription' => $this->whenLoaded('subscription', fn () => [
                 'id'       => $this->subscription->id,
                 'number'   => $this->subscription->number,

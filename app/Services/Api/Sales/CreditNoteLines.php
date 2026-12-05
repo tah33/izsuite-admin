@@ -62,7 +62,8 @@ class CreditNoteLines
 
     /**
      * The credit note's header discount and totals, and its line rows, for
-     * $requested lines: [{source_line_id, quantity, unit_price}].
+     * $requested lines: [{source_line_id, quantity, unit_price}] - and, made by
+     * izSuite itself, a line's own description and discount amount.
      *
      * @return array{0: array<string, mixed>, 1: list<array<string, mixed>>}
      */
@@ -78,7 +79,7 @@ class CreditNoteLines
                 throw ValidationException::withMessages(["lines.{$index}.source_line_id" => 'This line is not on the invoice.']);
             }
 
-            $rows[] = $this->row($line, $index, (string) $request['quantity'], Decimal::round((string) $request['unit_price']));
+            $rows[] = $this->row($line, $index, (string) $request['quantity'], Decimal::round((string) $request['unit_price']), $request['description'] ?? null, $request['discount'] ?? null);
         }
 
         $header = [
@@ -133,24 +134,33 @@ class CreditNoteLines
         }
     }
 
-    /** A credit note line made from invoice $line: its quantity and price, the rest as the invoice kept it. */
-    private function row(SalesDocumentLine $line, int $index, string $quantity, string $price): array
+    /**
+     * A credit note line made from invoice $line: its quantity and price, the
+     * rest as the invoice kept it. Made by izSuite itself (Doc 20 Phase D2b: a
+     * subscription's prorated credit), it may say its own $description and
+     * give its own $discountAmount - the API's request never carries either.
+     */
+    private function row(SalesDocumentLine $line, int $index, string $quantity, string $price, ?string $description = null, ?string $discountAmount = null): array
     {
         $discount = $line->discount_type && ! Decimal::isZero((string) $line->discount_value);
+        $own      = $discountAmount !== null && ! Decimal::isZero($discountAmount);
 
         return [
             'source_line_id' => $line->id,
             'position'       => $index + 1,
             'item_id'        => $line->item_id,
             'name'           => $line->name,
-            'description'    => $line->description,
+            'description'    => $description ?? $line->description,
             'quantity'       => $quantity,
             'unit'           => $line->unit,
             'unit_price'     => $price,
-            'discount_type'  => $discount ? $line->discount_type : null,
-            'discount_value' => ! $discount ? null : ($line->discount_type === 'amount'
-                ? Decimal::round(bcdiv(bcmul((string) $line->discount_value, $quantity, 10), (string) $line->quantity, 10))
-                : (string) $line->discount_value),
+            'discount_type'  => $discountAmount !== null ? ($own ? 'amount' : null) : ($discount ? $line->discount_type : null),
+            'discount_value' => match (true) {
+                $discountAmount !== null => $own ? Decimal::round($discountAmount) : null,
+                ! $discount              => null,
+                $line->discount_type === 'amount' => Decimal::round(bcdiv(bcmul((string) $line->discount_value, $quantity, 10), (string) $line->quantity, 10)),
+                default                  => (string) $line->discount_value,
+            },
             'tax_rate_id'    => $line->tax_rate_id,
             'tax_name'       => $line->tax_name,
             'tax_code'       => $line->tax_code,

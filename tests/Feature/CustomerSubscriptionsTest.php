@@ -185,7 +185,7 @@ class CustomerSubscriptionsTest extends TestCase
             ->assertJsonPath('data.addons.1.description', 'Extra Support')
             ->assertJsonPath('data.schedule', [
                 'period_start' => $today->toDateString(), 'period_end' => $today->addMonthNoOverflow()->subDay()->toDateString(),
-                'first_invoice_date' => $today->toDateString(), 'next_invoice_date' => $today->toDateString(), 'unbilled_from' => null, 'unbilled_until' => null, 'partial' => null,
+                'first_invoice_date' => $today->toDateString(), 'next_invoice_date' => $today->toDateString(), 'unbilled_from' => null, 'unbilled_until' => null, 'partial' => null, 'next_renewal' => null,
             ])
             ->assertJsonPath('data.activated_at', null)
             ->json('data');

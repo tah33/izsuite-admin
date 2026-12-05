@@ -19,6 +19,9 @@ class CustomerSubscriptionPeriodRepository
     /** What a listed period shows of its invoice. */
     private const INVOICE = 'invoice:id,number,status,payment_status,currency,grand_total,balance_due';
 
+    /** Phase D2b: a change's own row's change, for its reference "SUB-00001/Change 1". */
+    private const CHANGE = 'billedChanges:id,number,billed_period_id';
+
     /** Phase C2: the periods a combined invoice bills besides - each by its subscription's number and its own. */
     private const SHARING = ['invoice.subscriptionPeriods:id,sales_document_id,customer_subscription_id,kind,sequence', 'invoice.subscriptionPeriods.subscription:id,number'];
 
@@ -33,7 +36,7 @@ class CustomerSubscriptionPeriodRepository
         return CustomerSubscriptionPeriod::query()
             ->where('workspace_id', $workspace->id)
             ->whereHas('subscription', fn (Builder $query) => $query->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds)))
-            ->with(['subscription:id,number,contact_id', 'subscription.contact:id,name', self::INVOICE, ...self::SHARING, 'maker:id,first_name,last_name'])
+            ->with(['subscription:id,number,contact_id', 'subscription.contact:id,name', self::INVOICE, ...self::SHARING, self::CHANGE, 'maker:id,first_name,last_name'])
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query
                 ->whereHas('subscription', fn (Builder $query) => $query->where('number', 'like', "%{$search}%")
                     ->orWhereHas('contact', fn (Builder $query) => $query->where('name', 'like', "%{$search}%")))
@@ -48,7 +51,7 @@ class CustomerSubscriptionPeriodRepository
     /** $subscription's own, the latest first. */
     public function paginateOf(CustomerSubscription $subscription, int $perPage): LengthAwarePaginator
     {
-        return $subscription->periods()->with([self::INVOICE, ...self::SHARING, 'maker:id,first_name,last_name'])->paginate($perPage);
+        return $subscription->periods()->with([self::INVOICE, ...self::SHARING, self::CHANGE, 'maker:id,first_name,last_name'])->paginate($perPage);
     }
 
     public function findFor(Workspace $workspace, int $id, ?array $locationIds): ?CustomerSubscriptionPeriod
@@ -63,6 +66,16 @@ class CustomerSubscriptionPeriodRepository
     public function latestOf(CustomerSubscription $subscription): ?CustomerSubscriptionPeriod
     {
         return $subscription->periods()->where('kind', CustomerSubscriptionPeriod::PERIOD)->first();
+    }
+
+    /** Phase D2b: whether its first invoice - which bills its one-time lines - has been made: any period of it invoiced, or with nothing to bill. */
+    public function billedAny(CustomerSubscription $subscription): bool
+    {
+        return CustomerSubscriptionPeriod::query()
+            ->where('customer_subscription_id', $subscription->id)
+            ->where('kind', '!=', CustomerSubscriptionPeriod::CHANGE)
+            ->whereIn('status', [CustomerSubscriptionPeriod::INVOICED, CustomerSubscriptionPeriod::NOTHING])
+            ->exists();
     }
 
     /** Its row $id - read again under its subscription's lock. */
@@ -110,6 +123,17 @@ class CustomerSubscriptionPeriodRepository
         return $period;
     }
 
+    /** Phase D2b: a change's charges as they are invoiced at once - a row of their own, with no number. */
+    public function saveChange(CustomerSubscription $subscription, array $data): CustomerSubscriptionPeriod
+    {
+        $period = new CustomerSubscriptionPeriod(['customer_subscription_id' => $subscription->id, 'kind' => CustomerSubscriptionPeriod::CHANGE, 'sequence' => null]);
+
+        $period->workspace_id = $subscription->workspace_id;
+        $period->fill($data)->save();
+
+        return $period;
+    }
+
     public function update(CustomerSubscriptionPeriod $period, array $data): CustomerSubscriptionPeriod
     {
         $period->update($data);
@@ -119,7 +143,7 @@ class CustomerSubscriptionPeriodRepository
 
     public function loadShown(CustomerSubscriptionPeriod $period): CustomerSubscriptionPeriod
     {
-        return $period->load(['subscription:id,number,contact_id', 'subscription.contact:id,name', self::INVOICE, ...self::SHARING, 'maker:id,first_name,last_name']);
+        return $period->load(['subscription:id,number,contact_id', 'subscription.contact:id,name', self::INVOICE, ...self::SHARING, self::CHANGE, 'maker:id,first_name,last_name']);
     }
 
     /**
