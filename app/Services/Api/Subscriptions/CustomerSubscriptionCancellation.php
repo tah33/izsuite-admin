@@ -11,7 +11,6 @@ use App\Models\User\Workspace;
 use App\Repositories\User\CustomerSubscriptionChangeRepository;
 use App\Repositories\User\CustomerSubscriptionEventRepository;
 use App\Repositories\User\CustomerSubscriptionRepository;
-use App\Services\Api\Sales\CreditNoteService;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
@@ -41,7 +40,10 @@ use Throwable;
  * cancelled with it. Each step is kept in its history, and logged.
  *
  * Phase E2a: a paused one is cancelled at once - its pause kept as it was,
- * never resumed - or resumed first, to schedule its cancellation.
+ * never resumed - or resumed first, to schedule its cancellation. Phase
+ * E2c: paused with a prorated adjustment, nothing more is credited - its
+ * days from the pause were credited then; resumed, the rest of the period
+ * charged as it resumed is credited from the invoice that charged it.
  */
 class CustomerSubscriptionCancellation
 {
@@ -58,7 +60,6 @@ class CustomerSubscriptionCancellation
         protected CustomerSubscriptionCancellationCredit $credits,
         protected CustomerSubscriptionChangeQuote $quotes,
         protected CustomerSubscriptionPeriods $reckon,
-        protected CreditNoteService $creditNotes,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
     ) {}
@@ -236,8 +237,10 @@ class CustomerSubscriptionCancellation
         };
         $prorates = in_array($subscription->proration, [CustomerPlan::PRORATE_IMMEDIATE, CustomerPlan::PRORATE_NEXT_INVOICE], true);
         // Phase E2b: paused, its term extended - the days of its period from the day it was paused were kept for it: unused.
+        // Phase E2c: paused with a prorated adjustment, those were credited as it was paused - nothing more is.
         $extended = $subscription->isPaused() && $subscription->pause?->extendsTerm();
-        $unused   = $prorates ? $this->credits->quote($subscription, $extended ? $subscription->pause->paused_on->toDateString() : $cancelsOn) : null;
+        $credited = $subscription->isPaused() && $subscription->pause?->prorates();
+        $unused   = $prorates && ! $credited ? $this->credits->quote($subscription, $extended ? $subscription->pause->paused_on->toDateString() : $cancelsOn) : null;
         $credit   = $unused !== null && ($data['credit'] ?? true) ? $unused : null;
 
         if ($credit !== null && ! $this->access->allows($user, $workspace, CustomerSubscriptionChangeQuote::CREDITS)) {
@@ -258,6 +261,7 @@ class CustomerSubscriptionCancellation
             'not_offered'  => match (true) {
                 $unused !== null                                   => null,
                 ! $prorates                                        => 'policy',
+                $credited                                          => 'paused',
                 $subscription->timing === CustomerPlan::IN_ARREARS => 'arrears',
                 default                                            => 'none_unused',
             },
@@ -268,15 +272,11 @@ class CustomerSubscriptionCancellation
     /** Its credit note of $credit, issued now, made by $user. Returns its id. */
     private function credit(Workspace $workspace, CustomerSubscription $subscription, array $credit, string $today, User $user): int
     {
-        $invoice = $credit['invoice'];
-        $note    = $this->creditNotes->create($workspace, $invoice->id, $user, [
-            'document_date'  => max($today, (string) $invoice->document_date),
-            'reason'         => "Subscription {$subscription->number} cancelled: its unused days, {$credit['period']['days']} of {$credit['period']['of_days']}.",
-            'internal_notes' => "Made by Subscriptions as {$subscription->number} was cancelled: {$subscription->cancel_reason}",
-            'lines'          => array_map(fn (array $line) => array_intersect_key($line, array_flip(['source_line_id', 'quantity', 'unit_price', 'description', 'discount'])), $credit['lines']),
-        ]);
-
-        return $this->creditNotes->issue($workspace, $note->id, $user)->id;
+        return $this->credits->issue(
+            $workspace, $credit, $today, $user,
+            "Subscription {$subscription->number} cancelled: its unused days, {$credit['period']['days']} of {$credit['period']['of_days']}.",
+            "Made by Subscriptions as {$subscription->number} was cancelled: {$subscription->cancel_reason}",
+        )->id;
     }
 
     /** Its change waiting for a renewal on or after it is cancelled, cancelled with it: it would never be made. */

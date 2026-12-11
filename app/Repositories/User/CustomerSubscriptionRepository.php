@@ -7,6 +7,7 @@ use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionLine;
 use App\Models\User\CustomerSubscriptionPause;
+use App\Models\User\CustomerSubscriptionPeriod;
 use App\Models\User\CustomerUsageMetric;
 use App\Models\User\Item;
 use App\Models\User\Location;
@@ -43,8 +44,8 @@ class CustomerSubscriptionRepository
         'changes.creditNote:id,number', 'changes.billedPeriod:id,kind,sales_document_id', 'changes.billedPeriod.invoice:id,number',
         // Phase E1: who scheduled its cancellation, and the credit note of its unused days.
         'cancelScheduler:id,first_name,last_name', 'cancelCreditNote:id,number',
-        // Phase E2a: the pause it is in, with who paused it; (E2b) its billing's re-anchorings.
-        'pause.pauser:id,first_name,last_name', 'anchors',
+        // Phase E2a: the pause it is in, with who paused it; (E2b) its billing's re-anchorings; (E2c) its credit note, and its pauses' charges.
+        'pause.pauser:id,first_name,last_name', 'pause.creditNote:id,number', 'anchors', 'stoppedPauses',
     ];
 
     /**
@@ -312,6 +313,26 @@ class CustomerSubscriptionRepository
     public function loadPauses(CustomerSubscription $subscription): CustomerSubscription
     {
         return $subscription->load(['stoppedPauses', 'pause', 'anchors']);
+    }
+
+    /**
+     * Phase E2c: its pauses whose charge - the rest of a period begun while
+     * it was paused - $period's invoice bills: those it billed before (made
+     * again once voided), and, for a billing period, those waiting for its
+     * next invoice - claimed by it, inside the transaction making it, so no
+     * other invoice bills them again. The earliest first.
+     *
+     * @return Collection<int, CustomerSubscriptionPause>
+     */
+    public function claimPauseCharges(CustomerSubscription $subscription, CustomerSubscriptionPeriod $period, bool $waiting): Collection
+    {
+        if ($waiting) {
+            CustomerSubscriptionPause::query()->where('customer_subscription_id', $subscription->id)
+                ->whereNotNull('charge_days')->whereNull('charge_period_id')
+                ->update(['charge_period_id' => $period->id]);
+        }
+
+        return CustomerSubscriptionPause::query()->where('charge_period_id', $period->id)->orderBy('id')->get();
     }
 
     /**

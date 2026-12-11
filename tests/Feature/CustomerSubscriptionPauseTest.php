@@ -169,7 +169,7 @@ class CustomerSubscriptionPauseTest extends TestCase
         $this->assertSame([
             'paused_on' => '2027-01-16', 'resumes_on' => '2027-03-10', 'billing' => 'stop', 'access' => 'keep', 'still_billed' => null,
             'not_billed' => ['from' => '2027-02-01', 'until' => '2027-03-31', 'periods' => 2], 'extended' => null,
-            'next_invoice' => ['starts_on' => '2027-04-01', 'ends_on' => '2027-04-30', 'bill_on' => '2027-04-01'],
+            'next_invoice' => ['starts_on' => '2027-04-01', 'ends_on' => '2027-04-30', 'bill_on' => '2027-04-01'], 'adjustment' => null,
         ], $preview);
         $this->assertSame(['active', 0, 0], [$this->stored($sub)->status, CustomerSubscriptionPause::query()->count(), ActivityLog::query()->where('description', 'like', '%pause/preview%')->count()]);
 

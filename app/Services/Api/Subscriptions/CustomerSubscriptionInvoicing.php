@@ -10,12 +10,14 @@ use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerPlanLine;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionLine;
+use App\Models\User\CustomerSubscriptionPause;
 use App\Models\User\CustomerSubscriptionPeriod;
 use App\Models\User\Item;
 use App\Models\User\SalesDocument;
 use App\Models\User\TaxRate;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Repositories\User\CustomerSubscriptionRepository;
 use App\Repositories\User\SalesDocumentRepository;
 use App\Repositories\User\SalesSettingRepository;
 use App\Repositories\User\TaxRateRepository;
@@ -78,6 +80,12 @@ use Closure;
  *   line it bills (customer_subscription_line_id), so a credit finds it -
  *   and (Phase E1) what it bills (customer_subscription_charge): its period,
  *   partial days, a change's charge or a one-time charge.
+ * - Phase E2c: a pause's prorated adjustment - the rest of the period it
+ *   resumed in, each recurring line prorated on a line of its own, saying
+ *   its days (charge resume) - on an invoice of its own ("SUB-00001/Resumed"),
+ *   or on its next period's, which claims it. Billed in arrears, a period
+ *   paused after its first day is billed for its days not paused: each
+ *   recurring line prorated alike, saying the days paused.
  */
 class CustomerSubscriptionInvoicing
 {
@@ -94,6 +102,7 @@ class CustomerSubscriptionInvoicing
         protected CustomerPlanPricing $pricing,
         protected CustomerSubscriptionProration $proration,
         protected CustomerSubscriptionChangeRows $changeRows,
+        protected CustomerSubscriptionRepository $subscriptions,
     ) {}
 
     /**
@@ -130,10 +139,14 @@ class CustomerSubscriptionInvoicing
         $charges = [];
 
         foreach ($parts as [$subscription, $period]) {
-            $own = [
-                ...$this->discounted($subscription, $this->rows($workspace, $subscription, $period, $taxFor)),
+            // Phase E2c: billed in arrears, a period paused after its first day is billed for its days not paused.
+            $kept = $this->proration->keptDays($subscription, $period);
+            $own  = [
+                ...$this->discounted($subscription, $this->rows($workspace, $subscription, $period, $taxFor, $kept !== null)),
+                ...($kept === null ? [] : $this->kept($workspace, $subscription, $period, $kept, $taxFor)),
                 ...$this->prorated($workspace, $subscription, $period, $taxFor),
                 ...$this->changeRows->for($workspace, $subscription, $period, $taxFor),
+                ...$this->resumed($workspace, $subscription, $period, $taxFor),
             ];
 
             foreach ($own as $row) {
@@ -226,6 +239,8 @@ class CustomerSubscriptionInvoicing
                 $period->isPartial() => "Made by Subscriptions for {$subscription->number}'s days before its billing anchor ({$this->reference($subscription, $period)}), prorated: {$this->days($workspace, $period)}.",
                 // Phase D2b: a change's charges invoiced at once.
                 $period->isChange()  => "Made by Subscriptions for {$subscription->number}'s change ({$this->reference($subscription, $period)}), charged at once for its days: {$this->days($workspace, $period)}.",
+                // Phase E2c: the rest of a period, charged as it resumed from a pause.
+                $period->isResume()  => "Made by Subscriptions for {$subscription->number}'s days as it resumed ({$this->reference($subscription, $period)}), prorated: {$this->days($workspace, $period)}.",
                 default              => "Made by Subscriptions for {$subscription->number}, billing period {$this->reference($subscription, $period)}: {$this->days($workspace, $period)}.",
             };
         }
@@ -267,7 +282,7 @@ class CustomerSubscriptionInvoicing
      *
      * @return list<array<string, mixed>>
      */
-    private function rows(Workspace $workspace, CustomerSubscription $subscription, CustomerSubscriptionPeriod $period, Closure $taxFor): array
+    private function rows(Workspace $workspace, CustomerSubscription $subscription, CustomerSubscriptionPeriod $period, Closure $taxFor, bool $kept = false): array
     {
         $rows  = [];
         $when  = "{$this->reference($subscription, $period)}: {$this->days($workspace, $period)}";
@@ -277,9 +292,10 @@ class CustomerSubscriptionInvoicing
             $once = $line->billing_model === CustomerPlan::ONE_TIME;
 
             // A one-time line on its first invoice alone; a trial's setup, or its partial days, bill no period in full; metered usage is billed by its usage (Phase F).
+            // Phase E2c: nor one billed for its days not paused (kept()).
             $skip = match (true) {
                 $once                                          => ! $first,
-                ! $period->isPeriod()                          => true,
+                ! $period->isPeriod() || $kept                 => true,
                 $line->billing_model === CustomerPlan::METERED => true,
                 default                                        => false,
             };
@@ -325,8 +341,60 @@ class CustomerSubscriptionInvoicing
             return [];
         }
 
+        return $this->proratedRows($workspace, $subscription, $days, "{$subscription->number}: prorated, {$this->day($workspace, $days['starts_on'])} to {$this->day($workspace, $days['ends_on'])}", 'partial', $taxFor);
+    }
+
+    /**
+     * Phase E2c: billed in arrears, $period's recurring lines for its days
+     * not paused ($kept: CustomerSubscriptionProration::keptDays()), each on a
+     * line of its own saying its days and those paused - billing its period.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function kept(Workspace $workspace, CustomerSubscription $subscription, CustomerSubscriptionPeriod $period, array $kept, Closure $taxFor): array
+    {
+        $paused = implode(', ', array_map(fn (array $days) => "{$this->day($workspace, $days['from'])} to {$this->day($workspace, $days['until'])}", $kept['paused']));
+
+        return $this->proratedRows($workspace, $subscription, $kept, "{$this->reference($subscription, $period)}: {$this->days($workspace, $period)}, paused {$paused}", 'period', $taxFor);
+    }
+
+    /**
+     * Phase E2c: the rest of the period a pause charged as it resumed - on
+     * $period's invoice where it bills it: its own (kind resume), or, for a
+     * billing period, those waiting for its next invoice, claimed by it.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function resumed(Workspace $workspace, CustomerSubscription $subscription, CustomerSubscriptionPeriod $period, Closure $taxFor): array
+    {
+        if (! $period->isPeriod() && ! $period->isResume()) {
+            return [];
+        }
+
+        return $this->subscriptions->claimPauseCharges($subscription, $period, $period->isPeriod())
+            ->flatMap(fn (CustomerSubscriptionPause $pause) => $this->proratedRows(
+                $workspace,
+                $subscription,
+                ['days' => $pause->charge_days, 'of_days' => $pause->charge_of_days],
+                "{$subscription->number}/".($pause->charge_sequence + 1).": resumed, {$this->day($workspace, $pause->charge_from->toDateString())} to {$this->day($workspace, $pause->charge_until->toDateString())}",
+                'resume',
+                $taxFor,
+            ))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Each recurring line prorated for $days' days of its period's - a line
+     * of its own saying so and $words, billing $charge - its discount off
+     * them prorated alike (Phase D2a's rule).
+     *
+     * @param  array{days: int, of_days: int}  $days
+     * @return list<array<string, mixed>>
+     */
+    private function proratedRows(Workspace $workspace, CustomerSubscription $subscription, array $days, string $words, string $charge, Closure $taxFor): array
+    {
         $amounts = $this->proration->amounts($subscription, $days);
-        $words   = "{$subscription->number}: prorated, {$this->day($workspace, $days['starts_on'])} to {$this->day($workspace, $days['ends_on'])}";
         $every   = lcfirst(CustomerPlan::intervalLabel($subscription->interval_count, $subscription->interval_unit));
         $rows    = [];
 
@@ -347,7 +415,7 @@ class CustomerSubscriptionInvoicing
                 'tax_rate_id'  => $line->item ? $taxFor($line->item) : null,
                 'discountable' => $line->discountable,
                 'customer_subscription_line_id' => $line->id,
-                'customer_subscription_charge'  => 'partial',
+                'customer_subscription_charge'  => $charge,
             ];
         }
 

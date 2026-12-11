@@ -72,6 +72,8 @@ class CustomerSubscriptionResource extends JsonResource
                 'access'     => $this->pause->access,
                 'paused_by'  => $this->pause->pauser ? trim("{$this->pause->pauser->first_name} {$this->pause->pauser->last_name}") : null,
                 'paused_at'  => $this->pause->created_at?->toIso8601String(),
+                // Phase E2c: with a prorated adjustment, the credit note of its days from the pause - none: nothing credited.
+                'credit_note' => $this->pause->creditNote ? ['id' => $this->pause->creditNote->id, 'number' => $this->pause->creditNote->number] : null,
             ] : null,
             'interval_count'     => $this->interval_count,
             'interval_unit'      => $this->interval_unit,

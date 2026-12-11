@@ -256,10 +256,10 @@ class CustomerSubscription extends Model
         return $this->hasOne(CustomerSubscriptionPause::class)->whereNull('resumed_on')->latest('id');
     }
 
-    /** Phase E2a: its pauses whose billing was stopped - a period beginning inside one is never billed. */
+    /** Phase E2a: its pauses whose billing was stopped - (E2c) prorated as it resumed too - a period beginning inside one is never billed. */
     public function stoppedPauses(): HasMany
     {
-        return $this->hasMany(CustomerSubscriptionPause::class)->where('billing', CustomerSubscriptionPause::STOP)->orderBy('id');
+        return $this->hasMany(CustomerSubscriptionPause::class)->whereIn('billing', CustomerSubscriptionPause::STOPPING)->orderBy('id');
     }
 
     /**

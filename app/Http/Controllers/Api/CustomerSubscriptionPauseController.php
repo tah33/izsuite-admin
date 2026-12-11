@@ -31,7 +31,7 @@ class CustomerSubscriptionPauseController extends Controller
         try {
             $workspace = $this->currentWorkspace($request);
 
-            return response()->json(['data' => new CustomerSubscriptionPausePreviewResource($this->pausing->preview($workspace, $id, $request->validated()))]);
+            return response()->json(['data' => new CustomerSubscriptionPausePreviewResource($this->pausing->preview($workspace, $id, $request->user(), $request->validated()))]);
 
         } catch (\Throwable $e) {
             report($e);

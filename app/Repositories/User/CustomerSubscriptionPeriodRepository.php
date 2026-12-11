@@ -68,12 +68,12 @@ class CustomerSubscriptionPeriodRepository
         return $subscription->periods()->where('kind', CustomerSubscriptionPeriod::PERIOD)->first();
     }
 
-    /** Phase D2b: whether its first invoice - which bills its one-time lines - has been made: any period of it invoiced, or with nothing to bill. */
+    /** Phase D2b: whether its first invoice - which bills its one-time lines - has been made: any period of it invoiced, or with nothing to bill - not a change's, nor (E2c) a resume's. */
     public function billedAny(CustomerSubscription $subscription): bool
     {
         return CustomerSubscriptionPeriod::query()
             ->where('customer_subscription_id', $subscription->id)
-            ->where('kind', '!=', CustomerSubscriptionPeriod::CHANGE)
+            ->whereNotIn('kind', [CustomerSubscriptionPeriod::CHANGE, CustomerSubscriptionPeriod::RESUME])
             ->whereIn('status', [CustomerSubscriptionPeriod::INVOICED, CustomerSubscriptionPeriod::NOTHING])
             ->exists();
     }
@@ -124,9 +124,9 @@ class CustomerSubscriptionPeriodRepository
     }
 
     /** Phase D2b: a change's charges as they are invoiced at once - a row of their own, with no number. */
-    public function saveChange(CustomerSubscription $subscription, array $data): CustomerSubscriptionPeriod
+    public function saveChange(CustomerSubscription $subscription, array $data, string $kind = CustomerSubscriptionPeriod::CHANGE): CustomerSubscriptionPeriod
     {
-        $period = new CustomerSubscriptionPeriod(['customer_subscription_id' => $subscription->id, 'kind' => CustomerSubscriptionPeriod::CHANGE, 'sequence' => null]);
+        $period = new CustomerSubscriptionPeriod(['customer_subscription_id' => $subscription->id, 'kind' => $kind, 'sequence' => null]);
 
         $period->workspace_id = $subscription->workspace_id;
         $period->fill($data)->save();

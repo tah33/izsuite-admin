@@ -44,6 +44,11 @@ use Throwable;
  *   it is billed as before; as it resumes, the period it was paused in goes
  *   on for the days it had left, and its billing days move on by the days
  *   paused (its billing re-anchored, kept on the pause).
+ * - Phase E2c, a prorated adjustment (20.20's "Apply prorated adjustment"):
+ *   its billing stopped as above; as it is paused, the period it is paused
+ *   in credited from that day - billed in arrears, billed as it ends for its
+ *   days not paused - and as it resumes, the rest of the period it resumes
+ *   in charged by its plan's proration (CustomerSubscriptionPauseAdjustment).
  *
  * Only an active one is paused: not one in its trial, to be cancelled, with
  * a change waiting for its renewal - or, its billing stopped, before its
@@ -65,19 +70,20 @@ class CustomerSubscriptionPausing
         protected CustomerSubscriptionPeriodRepository $periods,
         protected CustomerSubscriptionPeriods $reckon,
         protected CustomerSubscriptionSchedule $schedule,
+        protected CustomerSubscriptionPauseAdjustment $adjustment,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
     ) {}
 
-    /** What $data would do: nothing kept. */
-    public function preview(Workspace $workspace, int $id, array $data): array
+    /** What $data would do, paused by $user: nothing kept. */
+    public function preview(Workspace $workspace, int $id, User $user, array $data): array
     {
         $subscription = $this->subscriptions->forChanging($workspace, $id, $this->access->locations()) ?? abort(404, 'Subscription not found.');
 
         // A preview changes nothing: no entry - nor LogApiWriteActivity's generic one for its POST.
         ActivityLogService::skipForThisRequest();
 
-        return $this->quote($workspace, $subscription, $data, $this->today($workspace));
+        return $this->quote($workspace, $subscription, $user, $data, $this->today($workspace));
     }
 
     /** Paused from today, as $data says. */
@@ -87,21 +93,23 @@ class CustomerSubscriptionPausing
 
         $today = $this->today($workspace);
 
-        [$subscription, $quote] = DB::transaction(function () use ($workspace, $id, $user, $data, $today) {
+        [$subscription, $quote, $told] = DB::transaction(function () use ($workspace, $id, $user, $data, $today) {
             $subscription = $this->subscriptions->lockForBilling($workspace, $id);
-            $quote        = $this->quote($workspace, $subscription, $data, $today);
+            $quote        = $this->quote($workspace, $subscription, $user, $data, $today);
 
             $this->subscriptions->update($subscription, ['status' => CustomerSubscription::PAUSED, 'updated_by' => $user->id]);
-            $this->subscriptions->createPause($subscription, [
+            $pause = $this->subscriptions->createPause($subscription, [
                 'paused_on' => $today, 'resumes_on' => $quote['resumes_on'], 'reason' => $quote['reason'],
                 'billing'   => $quote['billing'], 'access' => $quote['access'], 'paused_by' => $user->id,
             ]);
-            $this->events->record($subscription, CustomerSubscriptionEvent::PAUSED, CustomerSubscription::ACTIVE, $today, "{$quote['reason']} - {$this->terms($workspace, $quote)}", $user);
+            // Phase E2c: its adjustment as it is paused - the credit of its days from today.
+            $told = $quote['adjustment'] === null ? null : $this->adjustment->paused($workspace, $subscription, $pause, $quote['adjustment'], $today, $user);
+            $this->events->record($subscription, CustomerSubscriptionEvent::PAUSED, CustomerSubscription::ACTIVE, $today, "{$quote['reason']} - {$this->terms($workspace, $quote)}".($told ? " - {$told}." : ''), $user);
 
-            return [$subscription, $quote];
+            return [$subscription, $quote, $told];
         });
 
-        ActivityLogService::record('updated', "Paused subscription {$subscription->number}, {$this->terms($workspace, $quote)}: {$quote['reason']}", $subscription, ['source' => 'api']);
+        ActivityLogService::record('updated', "Paused subscription {$subscription->number}, {$this->terms($workspace, $quote)}".($told ? " - {$told}" : '').": {$quote['reason']}", $subscription, ['source' => 'api']);
 
         return $this->subscriptions->loadShown($subscription->refresh());
     }
@@ -142,7 +150,7 @@ class CustomerSubscriptionPausing
 
         $today = $this->today($workspace);
 
-        [$subscription, $told] = DB::transaction(function () use ($workspace, $id, $user, $today) {
+        [$subscription, [$told, $billed]] = DB::transaction(function () use ($workspace, $id, $user, $today) {
             $subscription = $this->subscriptions->lockForBilling($workspace, $id);
 
             if (! $subscription->isPaused()) {
@@ -153,6 +161,7 @@ class CustomerSubscriptionPausing
         });
 
         ActivityLogService::record('updated', "Resumed subscription {$subscription->number}{$told}", $subscription, ['source' => 'api']);
+        $this->send($workspace, $billed);
 
         return $this->subscriptions->loadShown($subscription->refresh());
     }
@@ -186,13 +195,14 @@ class CustomerSubscriptionPausing
                 return null;
             }
 
-            return [$subscription, $on, $this->back($workspace, $subscription, $on, $today, null)];
+            return [$subscription, $on, ...$this->back($workspace, $subscription, $on, $today, null)];
         });
 
         if ($resumed !== null) {
-            [$subscription, $on, $told] = $resumed;
+            [$subscription, $on, $told, $billed] = $resumed;
 
             ActivityLogService::record('updated', "Subscription {$subscription->number} resumed on {$this->day($workspace, $on)}, as expected{$told}", $subscription, ['source' => 'system']);
+            $this->send($workspace, $billed);
         }
 
         return $resumed !== null;
@@ -204,10 +214,14 @@ class CustomerSubscriptionPausing
      * paused kept as not billed, so its next invoice is the one it will
      * make. One kept as it began on $on or after - before it was resumed
      * that day - is billed after all. Phase E2b: its term extended - its
-     * billing days moved on by the days it was paused. Returns what its log
-     * entry adds: how many were not billed, or how its term was extended.
+     * billing days moved on by the days it was paused. Phase E2c: prorated -
+     * the rest of the period it resumes in charged. Returns what its log
+     * entry adds - how many were not billed, how its term was extended, or
+     * what was charged - and the charge's own invoice's row, made now.
+     *
+     * @return array{0: string, 1: ?CustomerSubscriptionPeriod}
      */
-    private function back(Workspace $workspace, CustomerSubscription $subscription, string $on, string $today, ?User $user): string
+    private function back(Workspace $workspace, CustomerSubscription $subscription, string $on, string $today, ?User $user): array
     {
         $pause = $subscription->pause;
 
@@ -234,23 +248,39 @@ class CustomerSubscriptionPausing
             }
         }
 
-        $passed = $pause->stopsBilling() ? $this->periods->countPaused($subscription, $pause->paused_on->toDateString(), $on) : 0;
-        $days   = $pause->extendsTerm() ? $this->extend($subscription, $pause, $on) : 0;
-        $shift  = $subscription->anchors->last();
+        $passed  = $pause->stopsBilling() ? $this->periods->countPaused($subscription, $pause->paused_on->toDateString(), $on) : 0;
+        $days    = $pause->extendsTerm() ? $this->extend($subscription, $pause, $on) : 0;
+        $shift   = $subscription->anchors->last();
+        // Phase E2c: the rest of the period it resumes in, charged.
+        $charged = $pause->prorates() ? $this->adjustment->resumed($workspace, $subscription, $pause, $on, $today, $user) : ['told' => null, 'billed' => null];
 
         $this->events->record($subscription, CustomerSubscriptionEvent::RESUMED, CustomerSubscription::PAUSED, $on, match (true) {
-            $passed > 0 => "Not billed while it was paused: {$this->count($passed)}.",
-            $days > 0   => "Its term extended by {$this->days($days)}: ".($shift->extended_sequence === null
+            $days > 0 => "Its term extended by {$this->days($days)}: ".($shift->extended_sequence === null
                 ? 'its next billing period begins as it resumes.'
                 : "{$subscription->number}/".($shift->extended_sequence + 1)." runs until {$this->day($workspace, $shift->anchor_on->copy()->subDay()->toDateString())}, its billing days moved on from then."),
-            default     => null,
+            default   => implode(' ', array_filter([
+                $passed > 0 ? "Not billed while it was paused: {$this->count($passed)}." : null,
+                $charged['told'] ? ucfirst($charged['told']).'.' : null,
+            ])) ?: null,
         }, $user);
 
-        return match (true) {
-            $passed > 0 => " - {$this->count($passed)} not billed while it was paused",
-            $days > 0   => " - its term extended by {$this->days($days)}, its next invoice on {$this->day($workspace, $subscription->next_invoice_date->toDateString())}",
-            default     => '',
+        $told = match (true) {
+            $days > 0 => " - its term extended by {$this->days($days)}, its next invoice on {$this->day($workspace, $subscription->next_invoice_date->toDateString())}",
+            default   => implode('', array_map(fn (string $part) => " - {$part}", array_filter([
+                $passed > 0 ? "{$this->count($passed)} not billed while it was paused" : null,
+                $charged['told'],
+            ]))),
         };
+
+        return [$told, $charged['billed']];
+    }
+
+    /** Phase E2c: the charge's own invoice, made as it resumed, e-mailed as its subscription says - once kept. */
+    private function send(Workspace $workspace, ?CustomerSubscriptionPeriod $billed): void
+    {
+        if ($billed !== null) {
+            $this->reckon->sent($workspace, [$billed->load('subscription.contact')], null);
+        }
     }
 
     /**
@@ -282,7 +312,7 @@ class CustomerSubscriptionPausing
      * while it is paused not billed, its next invoice once it resumes - or,
      * its billing continued, its next as before. Refused as things are.
      */
-    private function quote(Workspace $workspace, CustomerSubscription $subscription, array $data, string $today): array
+    private function quote(Workspace $workspace, CustomerSubscription $subscription, User $user, array $data, string $today): array
     {
         if ($subscription->status !== CustomerSubscription::ACTIVE) {
             $this->refuse(match (true) {
@@ -312,6 +342,8 @@ class CustomerSubscriptionPausing
         $this->fail('billing', $billing !== CustomerSubscriptionPause::CONTINUE && ($kept === null || $kept->status === CustomerSubscriptionPeriod::FAILED) && $first['starts_on'] >= $today
             ? "Its first billing period begins on {$this->day($workspace, $first['starts_on'])}, billed with its partial days and one-time charges: pause it once it has begun, or continue its billing meanwhile." : null);
 
+        $stops = in_array($billing, CustomerSubscriptionPause::STOPPING, true);
+
         return [
             'paused_on'  => $today,
             'resumes_on' => $resumesOn,
@@ -320,7 +352,9 @@ class CustomerSubscriptionPausing
             'access'     => $data['access'],
             ...($billing === CustomerSubscriptionPause::EXTEND
                 ? $this->extendedOutlook($subscription, $today, $resumesOn)
-                : [...$this->outlook($subscription, $today, $resumesOn, $billing === CustomerSubscriptionPause::STOP), 'extended' => null]),
+                : [...$this->outlook($subscription, $today, $resumesOn, $stops), 'extended' => null]),
+            // Phase E2c: its prorated adjustment - the credit made now, and the charge as it resumes.
+            'adjustment' => $billing === CustomerSubscriptionPause::PRORATE ? $this->adjustment->quote($workspace, $subscription, $user, $today, $resumesOn) : null,
         ];
     }
 
@@ -445,9 +479,10 @@ class CustomerSubscriptionPausing
     private function terms(Workspace $workspace, array $quote): string
     {
         return 'its '.match ($quote['billing']) {
-            CustomerSubscriptionPause::STOP   => 'billing stopped',
-            CustomerSubscriptionPause::EXTEND => 'term extended by the days it is paused',
-            default                           => 'billing continued',
+            CustomerSubscriptionPause::STOP    => 'billing stopped',
+            CustomerSubscriptionPause::EXTEND  => 'term extended by the days it is paused',
+            CustomerSubscriptionPause::PRORATE => 'billing stopped, with a prorated adjustment',
+            default                            => 'billing continued',
         }
             .', its service access '.($quote['access'] === CustomerSubscriptionPause::SUSPEND ? 'suspended' : 'kept')
             .($quote['resumes_on'] === null ? ', to be resumed by hand' : ", to resume on {$this->day($workspace, $quote['resumes_on'])}");

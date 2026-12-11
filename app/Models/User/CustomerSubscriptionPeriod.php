@@ -37,6 +37,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Phase E2a: Paused - a period that began while its subscription was paused,
  * its billing stopped (20.20): kept as not billed, with no invoice, so its
  * schedule goes on after it. It is never invoiced, again or by hand.
+ *
+ * Phase E2c: the rest of a period begun while its subscription was paused,
+ * charged at once as it resumed under a prorated adjustment, is a row of its
+ * own (kind resume): no number, its reference "SUB-00001/Resumed", its days
+ * those charged, invoiced again the same way.
  */
 class CustomerSubscriptionPeriod extends Model
 {
@@ -69,6 +74,9 @@ class CustomerSubscriptionPeriod extends Model
 
     /** Phase D2b: a change's charges, invoiced at once on an invoice of their own. */
     public const CHANGE = 'change';
+
+    /** Phase E2c: the rest of a period begun while it was paused, charged at once as it resumed. */
+    public const RESUME = 'resume';
 
     protected $fillable = [
         'customer_subscription_id',
@@ -144,6 +152,7 @@ class CustomerSubscriptionPeriod extends Model
             self::SETUP   => 'Setup',
             self::PARTIAL => 'Partial',
             self::CHANGE  => 'Change '.$this->billedChanges->first()?->number,
+            self::RESUME  => 'Resumed',
             default       => (string) ($this->sequence + 1),
         };
     }
@@ -167,5 +176,10 @@ class CustomerSubscriptionPeriod extends Model
     public function isChange(): bool
     {
         return $this->kind === self::CHANGE;
+    }
+
+    public function isResume(): bool
+    {
+        return $this->kind === self::RESUME;
     }
 }

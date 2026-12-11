@@ -5,6 +5,8 @@ namespace App\Services\Api\Subscriptions;
 use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionLine;
+use App\Models\User\CustomerSubscriptionPause;
+use App\Models\User\CustomerSubscriptionPeriod;
 use App\Support\Decimal;
 use Carbon\CarbonImmutable;
 
@@ -28,6 +30,10 @@ use Carbon\CarbonImmutable;
  * Its discount comes off as it does each period: its percentage, or its
  * amount prorated alike. Each prorated line is an invoice line of its own,
  * saying its days, and taxed as any other.
+ *
+ * Phase E2c: a pause's prorated adjustment is prorated alike - the rest of
+ * a billing period charged as it resumes (net()), and, billed in arrears,
+ * a period billed as it ends for its days not paused (keptDays()).
  */
 class CustomerSubscriptionProration
 {
@@ -154,17 +160,70 @@ class CustomerSubscriptionProration
             return null;
         }
 
-        $amounts = $this->amounts($subscription, $partial);
-        $taking  = $subscription->lines->concat($subscription->addons)
-            ->filter(fn (CustomerSubscriptionLine $line) => $line->discountable && isset($amounts[$line->id]))
-            ->map(fn (CustomerSubscriptionLine $line) => $amounts[$line->id])->all();
-        $gross   = Decimal::sum($amounts);
-
         return [
             ...$partial,
             'bill_on' => $this->billsAlone($subscription) ? $partial['starts_on'] : $this->firstPeriodBillOn($subscription),
-            'amount'  => bcsub($gross, $this->off($subscription, Decimal::sum($taking), $partial), 2),
+            'amount'  => $this->net($subscription, $partial),
         ];
+    }
+
+    /**
+     * Phase E2c: what its recurring lines come to for $days' days of their
+     * period's of_days, before tax, after its discount (prorated alike).
+     *
+     * @param  array{days: int, of_days: int}  $days
+     */
+    public function net(CustomerSubscription $subscription, array $days): string
+    {
+        $amounts = $this->amounts($subscription, $days);
+        $taking  = $subscription->lines->concat($subscription->addons)
+            ->filter(fn (CustomerSubscriptionLine $line) => $line->discountable && isset($amounts[$line->id]))
+            ->map(fn (CustomerSubscriptionLine $line) => $amounts[$line->id])->all();
+
+        return bcsub(Decimal::sum($amounts), $this->off($subscription, Decimal::sum($taking), $days), 2);
+    }
+
+    /**
+     * Phase E2c: billed in arrears, the days of billing period $period it
+     * is billed for as it ends - those not paused by a pause that applies a
+     * prorated adjustment, begun after its first day - of its own days, and
+     * those paused. None: no day of it was paused so.
+     *
+     * @return array{days: int, of_days: int, paused: list<array{from: string, until: string}>}|null
+     */
+    public function keptDays(CustomerSubscription $subscription, CustomerSubscriptionPeriod $period): ?array
+    {
+        if ($subscription->timing !== CustomerPlan::IN_ARREARS || ! $period->isPeriod()) {
+            return null;
+        }
+
+        $start  = $period->starts_on->toDateString();
+        $end    = $period->ends_on->toDateString();
+        $paused = [];
+        $days   = 0;
+
+        foreach ($subscription->stoppedPauses as $pause) {
+            /** @var CustomerSubscriptionPause $pause */
+            $from  = $pause->paused_on->toDateString();
+            $until = $pause->resumed_on === null ? $end : min($pause->resumed_on->copy()->subDay()->toDateString(), $end);
+
+            // One begun on its first day or before holds it whole - not billed; one resumed the day it was paused holds nothing.
+            if (! $pause->prorates() || $from <= $start || $from > $end || $until < $from) {
+                continue;
+            }
+
+            $paused[] = ['from' => $from, 'until' => $until];
+            $days    += (int) CarbonImmutable::parse($from)->diffInDays(CarbonImmutable::parse($until)) + 1;
+        }
+
+        if ($paused === []) {
+            return null;
+        }
+
+        // Its own days - (E2b) a period extended by a pause counts its own, not those paused.
+        [, , , $own] = $this->schedule->periodAt($subscription, $start);
+
+        return ['days' => max($own - $days, 0), 'of_days' => $own, 'paused' => $paused];
     }
 
     /** $amount for $partial's days: times the days over the period's, to the cent. */

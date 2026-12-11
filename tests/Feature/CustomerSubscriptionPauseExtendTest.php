@@ -167,7 +167,7 @@ class CustomerSubscriptionPauseExtendTest extends TestCase
         $this->assertSame([
             'paused_on' => '2027-01-16', 'resumes_on' => '2027-02-05', 'billing' => 'extend', 'access' => 'keep', 'still_billed' => null, 'not_billed' => null,
             'extended'     => ['starts_on' => '2027-01-01', 'ends_on' => '2027-01-31', 'until' => '2027-02-20', 'days' => 20],
-            'next_invoice' => ['starts_on' => '2027-02-21', 'ends_on' => '2027-03-20', 'bill_on' => '2027-02-21'],
+            'next_invoice' => ['starts_on' => '2027-02-21', 'ends_on' => '2027-03-20', 'bill_on' => '2027-02-21'], 'adjustment' => null,
         ], $preview);
         $this->assertSame(['starts_on' => '2027-01-01', 'ends_on' => '2027-01-31', 'until' => null, 'days' => null], $this->pause($sub, [], true)->assertOk()->json('data.extended'));
 
@@ -371,7 +371,7 @@ class CustomerSubscriptionPauseExtendTest extends TestCase
         $later = $this->subscribe($this->plan(), ['anchor_date' => '2027-01-10']);
         $this->pause($later)->assertStatus(422)
             ->assertJsonPath('errors.billing.0', 'Its first billing period begins on 10 Jan 2027, billed with its partial days and one-time charges: pause it once it has begun, or continue its billing meanwhile.');
-        $this->pause($later, ['billing' => 'prorate'])->assertStatus(422)->assertJsonValidationErrors('billing');
+        $this->pause($later, ['billing' => 'refund'])->assertStatus(422)->assertJsonValidationErrors('billing');
         $this->assertSame('active', CustomerSubscription::query()->findOrFail($later['id'])->status);
     }
 }
