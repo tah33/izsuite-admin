@@ -43,8 +43,8 @@ class CustomerSubscriptionRepository
         'changes.creditNote:id,number', 'changes.billedPeriod:id,kind,sales_document_id', 'changes.billedPeriod.invoice:id,number',
         // Phase E1: who scheduled its cancellation, and the credit note of its unused days.
         'cancelScheduler:id,first_name,last_name', 'cancelCreditNote:id,number',
-        // Phase E2a: the pause it is in, with who paused it.
-        'pause.pauser:id,first_name,last_name',
+        // Phase E2a: the pause it is in, with who paused it; (E2b) its billing's re-anchorings.
+        'pause.pauser:id,first_name,last_name', 'anchors',
     ];
 
     /**
@@ -255,8 +255,8 @@ class CustomerSubscriptionRepository
         return CustomerSubscription::query()
             ->where('workspace_id', $workspace->id)
             ->lockForUpdate()
-            // Phase E2a: its pauses whose billing was stopped - a period beginning inside one is not billed.
-            ->with(['contact', 'location:id,name,is_active', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id', 'stoppedPauses', 'pause'])
+            // Phase E2a: its pauses whose billing was stopped - a period beginning inside one is not billed; (E2b) its re-anchorings.
+            ->with(['contact', 'location:id,name,is_active', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id', 'stoppedPauses', 'pause', 'anchors'])
             ->find($id);
     }
 
@@ -308,10 +308,10 @@ class CustomerSubscriptionRepository
         return $pause;
     }
 
-    /** Phase E2a: its pauses read again - one just ended - inside the transaction holding it. */
+    /** Phase E2a: its pauses read again - one just ended, or (E2b) its billing just re-anchored - inside the transaction holding it. */
     public function loadPauses(CustomerSubscription $subscription): CustomerSubscription
     {
-        return $subscription->load(['stoppedPauses', 'pause']);
+        return $subscription->load(['stoppedPauses', 'pause', 'anchors']);
     }
 
     /**
@@ -355,7 +355,7 @@ class CustomerSubscriptionRepository
         return CustomerSubscription::query()
             ->where('workspace_id', $workspace->id)
             ->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds))
-            ->with(['plan:id,workspace_id', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id'])
+            ->with(['plan:id,workspace_id', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id', 'pause', 'anchors'])
             ->find($id);
     }
 
@@ -408,9 +408,9 @@ class CustomerSubscriptionRepository
             ->all();
     }
 
-    /** Phase C2: its subscription $id with its customer, read - not held - to tell which can share an invoice; (E2a) and its pauses that stopped its billing. */
+    /** Phase C2: its subscription $id with its customer, read - not held - to tell which can share an invoice; (E2a) and its pauses that stopped its billing, the one it is in, and (E2b) its re-anchorings. */
     public function billingOf(Workspace $workspace, int $id): ?CustomerSubscription
     {
-        return CustomerSubscription::query()->where('workspace_id', $workspace->id)->with(['contact', 'stoppedPauses'])->find($id);
+        return CustomerSubscription::query()->where('workspace_id', $workspace->id)->with(['contact', 'stoppedPauses', 'pause', 'anchors'])->find($id);
     }
 }

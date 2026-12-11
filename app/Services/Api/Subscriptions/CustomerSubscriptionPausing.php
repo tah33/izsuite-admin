@@ -2,6 +2,7 @@
 
 namespace App\Services\Api\Subscriptions;
 
+use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionEvent;
 use App\Models\User\CustomerSubscriptionPause;
@@ -38,6 +39,11 @@ use Throwable;
  *   again, its periods begun while it was paused kept as not billed, so its
  *   next invoice is the one it will make - for the first period beginning
  *   from then (20.20: its next billing date recalculated).
+ * - Phase E2b, its term extended (20.20's "Extend the Subscription term"):
+ *   nothing from the pause is billed while it lasts - a period begun before
+ *   it is billed as before; as it resumes, the period it was paused in goes
+ *   on for the days it had left, and its billing days move on by the days
+ *   paused (its billing re-anchored, kept on the pause).
  *
  * Only an active one is paused: not one in its trial, to be cancelled, with
  * a change waiting for its renewal - or, its billing stopped, before its
@@ -58,6 +64,7 @@ class CustomerSubscriptionPausing
         protected CustomerSubscriptionEventRepository $events,
         protected CustomerSubscriptionPeriodRepository $periods,
         protected CustomerSubscriptionPeriods $reckon,
+        protected CustomerSubscriptionSchedule $schedule,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
     ) {}
@@ -135,17 +142,17 @@ class CustomerSubscriptionPausing
 
         $today = $this->today($workspace);
 
-        [$subscription, $passed] = DB::transaction(function () use ($workspace, $id, $user, $today) {
+        [$subscription, $told] = DB::transaction(function () use ($workspace, $id, $user, $today) {
             $subscription = $this->subscriptions->lockForBilling($workspace, $id);
 
             if (! $subscription->isPaused()) {
                 $this->refuse("{$subscription->number} is not paused.");
             }
 
-            return [$subscription, $this->back($subscription, $today, $today, $user)];
+            return [$subscription, $this->back($workspace, $subscription, $today, $today, $user)];
         });
 
-        ActivityLogService::record('updated', "Resumed subscription {$subscription->number}{$this->passed($passed)}", $subscription, ['source' => 'api']);
+        ActivityLogService::record('updated', "Resumed subscription {$subscription->number}{$told}", $subscription, ['source' => 'api']);
 
         return $this->subscriptions->loadShown($subscription->refresh());
     }
@@ -179,13 +186,13 @@ class CustomerSubscriptionPausing
                 return null;
             }
 
-            return [$subscription, $on, $this->back($subscription, $on, $today, null)];
+            return [$subscription, $on, $this->back($workspace, $subscription, $on, $today, null)];
         });
 
         if ($resumed !== null) {
-            [$subscription, $on, $passed] = $resumed;
+            [$subscription, $on, $told] = $resumed;
 
-            ActivityLogService::record('updated', "Subscription {$subscription->number} resumed on {$this->day($workspace, $on)}, as expected{$this->passed($passed)}", $subscription, ['source' => 'system']);
+            ActivityLogService::record('updated', "Subscription {$subscription->number} resumed on {$this->day($workspace, $on)}, as expected{$told}", $subscription, ['source' => 'system']);
         }
 
         return $resumed !== null;
@@ -196,9 +203,11 @@ class CustomerSubscriptionPausing
      * ended then, and - its billing stopped - its periods begun while it was
      * paused kept as not billed, so its next invoice is the one it will
      * make. One kept as it began on $on or after - before it was resumed
-     * that day - is billed after all. Returns how many were not billed.
+     * that day - is billed after all. Phase E2b: its term extended - its
+     * billing days moved on by the days it was paused. Returns what its log
+     * entry adds: how many were not billed, or how its term was extended.
      */
-    private function back(CustomerSubscription $subscription, string $on, string $today, ?User $user): int
+    private function back(Workspace $workspace, CustomerSubscription $subscription, string $on, string $today, ?User $user): string
     {
         $pause = $subscription->pause;
 
@@ -226,10 +235,44 @@ class CustomerSubscriptionPausing
         }
 
         $passed = $pause->stopsBilling() ? $this->periods->countPaused($subscription, $pause->paused_on->toDateString(), $on) : 0;
+        $days   = $pause->extendsTerm() ? $this->extend($subscription, $pause, $on) : 0;
+        $shift  = $subscription->anchors->last();
 
-        $this->events->record($subscription, CustomerSubscriptionEvent::RESUMED, CustomerSubscription::PAUSED, $on, $passed > 0 ? "Not billed while it was paused: {$this->count($passed)}." : null, $user);
+        $this->events->record($subscription, CustomerSubscriptionEvent::RESUMED, CustomerSubscription::PAUSED, $on, match (true) {
+            $passed > 0 => "Not billed while it was paused: {$this->count($passed)}.",
+            $days > 0   => "Its term extended by {$this->days($days)}: ".($shift->extended_sequence === null
+                ? 'its next billing period begins as it resumes.'
+                : "{$subscription->number}/".($shift->extended_sequence + 1)." runs until {$this->day($workspace, $shift->anchor_on->copy()->subDay()->toDateString())}, its billing days moved on from then."),
+            default     => null,
+        }, $user);
 
-        return $passed;
+        return match (true) {
+            $passed > 0 => " - {$this->count($passed)} not billed while it was paused",
+            $days > 0   => " - its term extended by {$this->days($days)}, its next invoice on {$this->day($workspace, $subscription->next_invoice_date->toDateString())}",
+            default     => '',
+        };
+    }
+
+    /**
+     * Phase E2b: its term extended as it resumes on $on - its billing
+     * re-anchored by the days it was paused (extension()), kept on its pause -
+     * and its next invoice the period it then bills next. Returns how many
+     * days it was paused - none, resumed the day it was paused: nothing moves.
+     */
+    private function extend(CustomerSubscription $subscription, CustomerSubscriptionPause $pause, string $on): int
+    {
+        $from = $pause->paused_on->toDateString();
+        $days = (int) CarbonImmutable::parse($from)->diffInDays(CarbonImmutable::parse($on));
+
+        if ($days <= 0) {
+            return 0;
+        }
+
+        $this->subscriptions->updatePause($pause, $this->extension($subscription, $from, $on));
+        $this->subscriptions->loadPauses($subscription);
+        $this->subscriptions->update($subscription, ['next_invoice_date' => $this->reckon->next($subscription)['bill_on']]);
+
+        return $days;
     }
 
     /**
@@ -258,25 +301,88 @@ class CustomerSubscriptionPausing
         }
 
         $resumesOn = $data['resumes_on'] ?? null;
-        $stop      = $data['billing'] === CustomerSubscriptionPause::STOP;
+        $billing   = $data['billing'];
 
         $this->checkResumesOn($resumesOn, $today);
 
-        // Its first period carries its partial days and one-time charges: it is never passed over.
+        // Its first period carries its partial days and one-time charges: it is never passed over, nor (E2b) moved on.
         $first = $this->reckon->at($subscription, 0);
         $kept  = $this->periods->findBySequence($subscription, 0);
 
-        $this->fail('billing', $stop && ($kept === null || $kept->status === CustomerSubscriptionPeriod::FAILED) && $first['starts_on'] >= $today
+        $this->fail('billing', $billing !== CustomerSubscriptionPause::CONTINUE && ($kept === null || $kept->status === CustomerSubscriptionPeriod::FAILED) && $first['starts_on'] >= $today
             ? "Its first billing period begins on {$this->day($workspace, $first['starts_on'])}, billed with its partial days and one-time charges: pause it once it has begun, or continue its billing meanwhile." : null);
 
         return [
             'paused_on'  => $today,
             'resumes_on' => $resumesOn,
             'reason'     => trim($data['reason']),
-            'billing'    => $data['billing'],
+            'billing'    => $billing,
             'access'     => $data['access'],
-            ...$this->outlook($subscription, $today, $resumesOn, $stop),
+            ...($billing === CustomerSubscriptionPause::EXTEND
+                ? $this->extendedOutlook($subscription, $today, $resumesOn)
+                : [...$this->outlook($subscription, $today, $resumesOn, $billing === CustomerSubscriptionPause::STOP), 'extended' => null]),
         ];
+    }
+
+    /**
+     * Phase E2b: its invoices while it is paused, its term extended: its
+     * next period begun before today - in arrears, over before it - still
+     * billed; the period it is paused in, going on after it resumes for the
+     * days it has left (until and days none: resumed by hand); its next
+     * invoice once it resumes on its day.
+     */
+    private function extendedOutlook(CustomerSubscription $subscription, string $today, ?string $resumesOn): array
+    {
+        $at    = $this->reckon->next($subscription);
+        $shown = fn (array $period) => Arr::only($period, ['starts_on', 'ends_on', 'bill_on']);
+        $still = ($subscription->timing === CustomerPlan::IN_ARREARS ? $at['ends_on'] : $at['starts_on']) < $today ? $shown($at) : null;
+        // Resumed by hand, its days paused are not known yet: its period as it stands.
+        $shift = $this->extension($subscription, $today, $resumesOn ?? $today);
+        $days  = $resumesOn === null ? 0 : (int) CarbonImmutable::parse($today)->diffInDays(CarbonImmutable::parse($resumesOn));
+        $until = CarbonImmutable::parse($shift['anchor_on'])->subDay();
+        $next  = null;
+
+        if ($resumesOn !== null) {
+            // Its next invoice once it resumes: in advance, the period after the one extended; in arrears, that one, as it ends.
+            $after = (clone $subscription)->setRelation('anchors', $subscription->anchors->concat([new CustomerSubscriptionPause($shift)]));
+            $first = $shift['extended_sequence'] !== null && $subscription->timing !== CustomerPlan::IN_ARREARS ? $shift['anchor_sequence'] : ($shift['extended_sequence'] ?? $shift['anchor_sequence']);
+            $next  = $shown($this->reckon->at($after, $first));
+        }
+
+        return [
+            'still_billed' => $still,
+            'not_billed'   => null,
+            'extended'     => $shift['extended_sequence'] === null ? null : [
+                'starts_on' => $shift['extended_from'],
+                'ends_on'   => $until->subDays($days)->toDateString(),
+                'until'     => $resumesOn === null ? null : $until->toDateString(),
+                'days'      => $resumesOn === null ? null : $days,
+            ],
+            'next_invoice' => $next,
+        ];
+    }
+
+    /**
+     * Phase E2b: how a pause from $pausedOn to the day before $resumedOn
+     * re-anchors $subscription's billing - the period it was paused in, under
+     * way or invoiced already, goes on after it for the days it had left; from
+     * the day after, its periods follow one another again. No period under
+     * way - its next beginning the day it was paused, not invoiced - that one
+     * begins as it resumes. Resumed the day it was paused: nothing moves.
+     *
+     * @return array{extended_sequence: ?int, extended_from: ?string, extended_days: ?int, anchor_on: string, anchor_sequence: int}
+     */
+    private function extension(CustomerSubscription $subscription, string $pausedOn, string $resumedOn): array
+    {
+        $paused                   = (int) CarbonImmutable::parse($pausedOn)->diffInDays(CarbonImmutable::parse($resumedOn));
+        [$n, $start, $end, $own]  = $this->schedule->periodAt($subscription, $pausedOn);
+        $row                      = $this->periods->findBySequence($subscription, $n);
+
+        if ($start->toDateString() >= $pausedOn && ($row === null || $row->status === CustomerSubscriptionPeriod::FAILED)) {
+            return ['extended_sequence' => null, 'extended_from' => null, 'extended_days' => null, 'anchor_on' => $resumedOn, 'anchor_sequence' => $n];
+        }
+
+        return ['extended_sequence' => $n, 'extended_from' => $start->toDateString(), 'extended_days' => $own, 'anchor_on' => $end->addDays($paused + 1)->toDateString(), 'anchor_sequence' => $n + 1];
     }
 
     /**
@@ -338,19 +444,23 @@ class CustomerSubscriptionPausing
     /** "its billing stopped, its service access kept, to resume on 1 Mar 2027" */
     private function terms(Workspace $workspace, array $quote): string
     {
-        return 'its billing '.($quote['billing'] === CustomerSubscriptionPause::STOP ? 'stopped' : 'continued')
+        return 'its '.match ($quote['billing']) {
+            CustomerSubscriptionPause::STOP   => 'billing stopped',
+            CustomerSubscriptionPause::EXTEND => 'term extended by the days it is paused',
+            default                           => 'billing continued',
+        }
             .', its service access '.($quote['access'] === CustomerSubscriptionPause::SUSPEND ? 'suspended' : 'kept')
             .($quote['resumes_on'] === null ? ', to be resumed by hand' : ", to resume on {$this->day($workspace, $quote['resumes_on'])}");
-    }
-
-    private function passed(int $passed): string
-    {
-        return $passed > 0 ? " - {$this->count($passed)} not billed while it was paused" : '';
     }
 
     private function count(int $periods): string
     {
         return $periods === 1 ? '1 billing period' : "{$periods} billing periods";
+    }
+
+    private function days(int $days): string
+    {
+        return $days === 1 ? '1 day' : "{$days} days";
     }
 
     /** Refused at $field with $message - none, nothing refused. */

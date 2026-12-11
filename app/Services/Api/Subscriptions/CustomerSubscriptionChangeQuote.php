@@ -144,7 +144,8 @@ class CustomerSubscriptionChangeQuote
             return $anchor;
         }
 
-        return $this->schedule->periodOn($anchor, $subscription->interval_count, $subscription->interval_unit, $today)[2]->addDay()->toDateString();
+        // Phase E2b: as a pause that extended its term re-anchored it.
+        return $this->schedule->periodAt($subscription, $today)[2]->addDay()->toDateString();
     }
 
     /**
@@ -320,15 +321,16 @@ class CustomerSubscriptionChangeQuote
             return null;
         }
 
-        [$sequence, $from, $to] = $this->schedule->periodOn($anchor, $subscription->interval_count, $subscription->interval_unit, $today);
+        // Phase E2b: as a pause that extended its term re-anchored it - a period extended counts its own days, not those paused.
+        [$sequence, $from, $to, $own] = $this->schedule->periodAt($subscription, $today);
 
         return [
             'sequence'  => $sequence,
             'reference' => "{$subscription->number}/".($sequence + 1),
             'starts_on' => $from->toDateString(),
             'ends_on'   => $to->toDateString(),
-            'days'      => (int) CarbonImmutable::parse($today)->diffInDays($to) + 1,
-            'of_days'   => (int) $from->diffInDays($to) + 1,
+            'days'      => min((int) CarbonImmutable::parse($today)->diffInDays($to) + 1, $own),
+            'of_days'   => $own,
             'row'       => $this->periods->findBySequence($subscription, $sequence),
         ];
     }

@@ -8,7 +8,7 @@ use Illuminate\Validation\Rule;
 
 /**
  * An active subscription paused (Doc 20 Phase E2a), or what that would do:
- * why, its billing meanwhile - stopped or continued - its service access -
+ * why, its billing meanwhile - stopped, continued or (Phase E2b) its term extended - its service access -
  * kept or suspended - and the day it is expected to resume (none: resumed
  * by hand).
  */

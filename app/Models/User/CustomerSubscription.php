@@ -42,7 +42,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  *
  * Phase E2a (20.20): an active one paused - Paused until it is resumed, by
  * hand or by the schedule on the day expected - its billing meanwhile
- * stopped or continued, each pause kept (pauses).
+ * stopped or continued, each pause kept (pauses). Phase E2b: or its term
+ * extended - as it resumes, its billing days move on by the days paused
+ * (anchors): its anchor_date stays its first full period's first day.
  */
 class CustomerSubscription extends Model
 {
@@ -258,6 +260,16 @@ class CustomerSubscription extends Model
     public function stoppedPauses(): HasMany
     {
         return $this->hasMany(CustomerSubscriptionPause::class)->where('billing', CustomerSubscriptionPause::STOP)->orderBy('id');
+    }
+
+    /**
+     * Phase E2b: each re-anchoring of its billing - a pause that extended its
+     * term, as it resumed - the earliest first: its periods are worked out
+     * from the latest that reaches them (CustomerSubscriptionSchedule).
+     */
+    public function anchors(): HasMany
+    {
+        return $this->hasMany(CustomerSubscriptionPause::class)->whereNotNull('anchor_on')->orderBy('id');
     }
 
     /** Phase E1: who scheduled its cancellation. */

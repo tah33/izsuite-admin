@@ -11,7 +11,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * stopped: its next period begun before today, still billed; those that
  * begin while it is paused, not billed (until and periods none: until it is
  * resumed by hand); its next invoice once it resumes on its day. Its
- * billing continued: its next invoice, as before.
+ * billing continued: its next invoice, as before. Phase E2b: its term
+ * extended - the period it is paused in, going on after it resumes for the
+ * days it has left (until and days none: by the days it is paused).
  */
 class CustomerSubscriptionPausePreviewResource extends JsonResource
 {
@@ -26,6 +28,7 @@ class CustomerSubscriptionPausePreviewResource extends JsonResource
             'access'       => $quote['access'],
             'still_billed' => $quote['still_billed'],
             'not_billed'   => $quote['not_billed'],
+            'extended'     => $quote['extended'],
             'next_invoice' => $quote['next_invoice'],
         ];
     }

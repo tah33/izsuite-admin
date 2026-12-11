@@ -79,9 +79,19 @@ class CustomerSubscriptionProration
     /** The day its first invoice is due: its partial days' first, where they are billed alone - else its first period's billing day. */
     public function firstBillOn(CustomerSubscription $subscription): string
     {
-        return $this->billsAlone($subscription)
-            ? $this->partial($subscription)['starts_on']
-            : $this->schedule->invoiceDate($subscription->anchor_date->toDateString(), $subscription->interval_count, $subscription->interval_unit, $subscription->timing, 0)->toDateString();
+        return $this->billsAlone($subscription) ? $this->partial($subscription)['starts_on'] : $this->firstPeriodBillOn($subscription);
+    }
+
+    /**
+     * Its first period's billing day: its first day, or billed in arrears the
+     * day after its last - (Phase E2b) later, where a pause that extended its
+     * term ran that period on.
+     */
+    private function firstPeriodBillOn(CustomerSubscription $subscription): string
+    {
+        [$start, $end] = $this->schedule->period($subscription, 0);
+
+        return ($subscription->timing === CustomerPlan::IN_ARREARS ? $end->addDay() : $start)->toDateString();
     }
 
     /**
@@ -152,9 +162,7 @@ class CustomerSubscriptionProration
 
         return [
             ...$partial,
-            'bill_on' => $this->billsAlone($subscription)
-                ? $partial['starts_on']
-                : $this->schedule->invoiceDate($subscription->anchor_date->toDateString(), $subscription->interval_count, $subscription->interval_unit, $subscription->timing, 0)->toDateString(),
+            'bill_on' => $this->billsAlone($subscription) ? $partial['starts_on'] : $this->firstPeriodBillOn($subscription),
             'amount'  => bcsub($gross, $this->off($subscription, Decimal::sum($taking), $partial), 2),
         ];
     }

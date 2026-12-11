@@ -58,7 +58,9 @@ use Throwable;
  *   while it is stopped, each period that begins in its pause is kept as not
  *   billed on its day - a period begun before it is billed as before. Before
  *   the invoices, each whose day to resume has come is resumed
- *   (CustomerSubscriptionPausing), and billed from it.
+ *   (CustomerSubscriptionPausing), and billed from it. Phase E2b: while its
+ *   term is extended, nothing from its pause is billed - its days move on by
+ *   the days paused as it resumes.
  * - Phase D1: first each business's trials ended are made active or expired,
  *   and those ending soon told so (CustomerSubscriptionTrials) - a trial made
  *   active is billed in the same run. A trial is never invoiced.
@@ -209,6 +211,7 @@ class CustomerSubscriptionBilling
 
         return $this->periods->loadShown($period ?? $this->refuse(match (true) {
             $subscription->isCancelling() => "{$subscription->number} is cancelled from {$subscription->cancels_on->format('d M Y')}: nothing more is invoiced for it.",
+            $subscription->isPaused() && $subscription->pause?->extendsTerm() => "{$subscription->number} is paused, its term extended: its next billing period waits till it resumes, its days moved on by the days paused. Resume it first.",
             $subscription->isPaused()     => "{$subscription->number} is paused, its billing stopped: no period that begins while it is paused is invoiced. Resume it first.",
             default                       => "{$subscription->number} has no period to invoice.",
         }));
@@ -316,8 +319,8 @@ class CustomerSubscriptionBilling
 
                 $at = $this->reckon->next($subscription);
 
-                // Phase E1: nothing from the day it is cancelled.
-                if ($this->reckon->cancelledBy($subscription, $at)) {
+                // Phase E1: nothing from the day it is cancelled. Phase E2b: nor, paused with its term extended, from the pause - its days move on as it resumes.
+                if ($this->reckon->cancelledBy($subscription, $at) || $this->reckon->heldFor($subscription, $at)) {
                     return null;
                 }
 

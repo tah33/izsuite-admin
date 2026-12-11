@@ -45,9 +45,10 @@ class CustomerSubscriptionCancellationCredit
             return null;
         }
 
-        [$sequence, $start, $end] = $this->schedule->periodOn($subscription->anchor_date->toDateString(), $subscription->interval_count, $subscription->interval_unit, $from);
+        // Phase E2b: as a pause that extended its term re-anchored it - a period extended counts its own days, not those paused.
+        [$sequence, $start, $end, $own] = $this->schedule->periodAt($subscription, $from);
 
-        if ($start->toDateString() === $from) {
+        if ($start->toDateString() >= $from) {
             return null;
         }
 
@@ -56,8 +57,8 @@ class CustomerSubscriptionCancellationCredit
             'reference' => $reference,
             'starts_on' => $start->toDateString(),
             'ends_on'   => $end->toDateString(),
-            'days'      => (int) CarbonImmutable::parse($from)->diffInDays($end) + 1,
-            'of_days'   => (int) $start->diffInDays($end) + 1,
+            'days'      => min((int) CarbonImmutable::parse($from)->diffInDays($end) + 1, $own),
+            'of_days'   => $own,
         ];
         $row = $this->periods->findBySequence($subscription, $sequence);
 

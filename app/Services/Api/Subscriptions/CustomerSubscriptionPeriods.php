@@ -3,6 +3,7 @@
 namespace App\Services\Api\Subscriptions;
 
 use App\Exceptions\SubscriptionInvoiceRefused;
+use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionPause;
 use App\Models\User\CustomerSubscriptionPeriod;
@@ -43,7 +44,9 @@ use Throwable;
  * row of their own, kind partial - then its first period.
  *
  * Phase E2a: a period that begins inside a pause whose billing was stopped
- * is kept as not billed (Paused), so its schedule goes on after it.
+ * is kept as not billed (Paused), so its schedule goes on after it. Phase
+ * E2b: while a pause extends its term, its periods from it wait (held), and
+ * its days are worked out as the pause re-anchored them once it resumed.
  */
 class CustomerSubscriptionPeriods
 {
@@ -86,17 +89,23 @@ class CustomerSubscriptionPeriods
         });
     }
 
-    /** @return array{kind: string, sequence: int, starts_on: string, ends_on: string, bill_on: string} period $sequence's days and billing day */
+    /**
+     * Period $sequence's days and billing day - in advance its first day, in
+     * arrears the day after its last. Phase E2b: as its billing is
+     * re-anchored by a pause that extended its term (its anchors).
+     *
+     * @return array{kind: string, sequence: int, starts_on: string, ends_on: string, bill_on: string}
+     */
     public function at(CustomerSubscription $subscription, int $sequence): array
     {
-        [$anchor, $count, $unit] = [$subscription->anchor_date->toDateString(), $subscription->interval_count, $subscription->interval_unit];
+        [$start, $end] = $this->schedule->period($subscription, $sequence);
 
         return [
             'kind'      => CustomerSubscriptionPeriod::PERIOD,
             'sequence'  => $sequence,
-            'starts_on' => $this->schedule->periodStart($anchor, $count, $unit, $sequence)->toDateString(),
-            'ends_on'   => $this->schedule->periodStart($anchor, $count, $unit, $sequence + 1)->subDay()->toDateString(),
-            'bill_on'   => $this->schedule->invoiceDate($anchor, $count, $unit, $subscription->timing, $sequence)->toDateString(),
+            'starts_on' => $start->toDateString(),
+            'ends_on'   => $end->toDateString(),
+            'bill_on'   => ($subscription->timing === CustomerPlan::IN_ARREARS ? $end->addDay() : $start)->toDateString(),
         ];
     }
 
@@ -122,6 +131,24 @@ class CustomerSubscriptionPeriods
     {
         return $at['kind'] === CustomerSubscriptionPeriod::PERIOD
             && $subscription->stoppedPauses->contains(fn (CustomerSubscriptionPause $pause) => $pause->covers($at['starts_on']));
+    }
+
+    /**
+     * Phase E2b: whether billing period $at waits for $subscription to
+     * resume - paused, its term extended - its days moved on by the days it
+     * is paused as it resumes: in advance, one beginning on or after the day
+     * it was paused; in arrears, one not over by then. Those before are
+     * billed as before.
+     */
+    public function heldFor(CustomerSubscription $subscription, array $at): bool
+    {
+        $pause = $subscription->isPaused() ? $subscription->pause : null;
+
+        if ($pause === null || ! $pause->extendsTerm()) {
+            return false;
+        }
+
+        return ($subscription->timing === CustomerPlan::IN_ARREARS ? $at['ends_on'] : $at['starts_on']) >= $pause->paused_on->toDateString();
     }
 
     /** Phase E2a: period $at kept as not billed - it began while its subscription was paused, its billing stopped. */

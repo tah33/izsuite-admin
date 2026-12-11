@@ -101,8 +101,9 @@ class CustomerSubscriptionCombining
 
         $at = $this->reckon->next($subscription);
 
-        // Phase E1: nothing from the day it is cancelled; (E2a) a period begun while its billing was stopped is kept as not billed, on its own.
-        if ($at['bill_on'] > $today || $this->reckon->cancelledBy($subscription, $at) || $this->reckon->pausedFor($subscription, $at)) {
+        // Phase E1: nothing from the day it is cancelled; (E2a) a period begun while its billing was stopped is kept as not billed, on its own;
+        // (E2b) nothing from a pause that extends its term, till it resumes.
+        if ($at['bill_on'] > $today || $this->reckon->cancelledBy($subscription, $at) || $this->reckon->pausedFor($subscription, $at) || $this->reckon->heldFor($subscription, $at)) {
             return null;
         }
 

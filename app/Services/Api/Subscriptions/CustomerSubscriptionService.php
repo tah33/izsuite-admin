@@ -137,7 +137,10 @@ class CustomerSubscriptionService
      * Phase D2a: billed, those days prorated instead (partial) - when, and
      * what they come to before tax.
      *
-     * @return array{period_start: string, period_end: string, first_invoice_date: string, next_invoice_date: string, unbilled_from: ?string, unbilled_until: ?string, partial: ?array, next_renewal: ?string}
+     * Phase E2b: re-anchored by a pause that extended its term - the day its
+     * periods are worked out from since, and its period's days paused.
+     *
+     * @return array{period_start: string, period_end: string, period_paused_days: ?int, anchor_on: string, first_invoice_date: string, next_invoice_date: string, unbilled_from: ?string, unbilled_until: ?string, partial: ?array, next_renewal: ?string, next_held: bool}
      */
     public function schedule(Workspace $workspace, CustomerSubscription $subscription): array
     {
@@ -147,11 +150,16 @@ class CustomerSubscriptionService
         $partial = $this->proration->shown($subscription);
         $free    = $anchor > $start && $partial === null;
 
-        [, $from, $to] = $this->schedule->periodOn($anchor, $subscription->interval_count, $subscription->interval_unit, $this->today($workspace)->toDateString());
+        // Phase E2b: as a pause that extended its term re-anchored it.
+        [, $from, $to, $own] = $this->schedule->periodAt($subscription, $this->today($workspace)->toDateString());
+        $moved               = $subscription->anchors->last();
 
         return [
             'period_start'       => $from->toDateString(),
             'period_end'         => $to->toDateString(),
+            // Phase E2b: the days of its period paused, its term extended by them - and the day its periods are worked out from.
+            'period_paused_days' => ((int) $from->diffInDays($to) + 1 - $own) ?: null,
+            'anchor_on'          => $moved?->anchor_on->toDateString() ?? $anchor,
             'first_invoice_date' => $first,
             'next_invoice_date'  => $subscription->next_invoice_date?->toDateString() ?? $first,
             'unbilled_from'      => $free ? $start : null,
@@ -164,13 +172,22 @@ class CustomerSubscriptionService
         ];
     }
 
-    /** Phase E2a: whether its next period begins inside the pause it is in, its billing stopped - and so is never billed. */
+    /**
+     * Phase E2a: whether its next period begins inside the pause it is in,
+     * its billing stopped - and so is never billed; (E2b) or waits for it to
+     * resume, its term extended.
+     */
     private function heldByPause(CustomerSubscription $subscription): bool
     {
         $pause = $subscription->status === CustomerSubscription::PAUSED ? $subscription->pause : null;
 
-        return $pause !== null && $pause->stopsBilling() && $subscription->next_invoice_date !== null
-            && $this->reckon->next($subscription)['starts_on'] >= $pause->paused_on->toDateString();
+        if ($pause === null || $subscription->next_invoice_date === null) {
+            return false;
+        }
+
+        $next = $this->reckon->next($subscription);
+
+        return $pause->extendsTerm() ? $this->reckon->heldFor($subscription, $next) : $pause->stopsBilling() && $next['starts_on'] >= $pause->paused_on->toDateString();
     }
 
     /** $data is validated (see SaveCustomerSubscriptionRequest): a draft, or activated at once. */

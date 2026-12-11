@@ -235,7 +235,9 @@ class CustomerSubscriptionCancellation
             default                                 => $date,
         };
         $prorates = in_array($subscription->proration, [CustomerPlan::PRORATE_IMMEDIATE, CustomerPlan::PRORATE_NEXT_INVOICE], true);
-        $unused   = $prorates ? $this->credits->quote($subscription, $cancelsOn) : null;
+        // Phase E2b: paused, its term extended - the days of its period from the day it was paused were kept for it: unused.
+        $extended = $subscription->isPaused() && $subscription->pause?->extendsTerm();
+        $unused   = $prorates ? $this->credits->quote($subscription, $extended ? $subscription->pause->paused_on->toDateString() : $cancelsOn) : null;
         $credit   = $unused !== null && ($data['credit'] ?? true) ? $unused : null;
 
         if ($credit !== null && ! $this->access->allows($user, $workspace, CustomerSubscriptionChangeQuote::CREDITS)) {
