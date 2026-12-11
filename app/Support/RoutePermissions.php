@@ -610,6 +610,11 @@ final class RoutePermissions
             'api.subscriptions.subscriptions.cancellation.preview' => ['subscriptions.subscriptions.cancel', 'subscriptions.subscriptions.schedule_cancellation'],
             'api.subscriptions.subscriptions.cancellation.store'   => ['subscriptions.subscriptions.cancel', 'subscriptions.subscriptions.schedule_cancellation'],
             'api.subscriptions.subscriptions.cancellation.keep'    => 'subscriptions.subscriptions.schedule_cancellation',
+            // Phase E2a: paused - what it would do first - its day to resume changed, and resumed.
+            'api.subscriptions.subscriptions.pause.preview' => 'subscriptions.subscriptions.pause',
+            'api.subscriptions.subscriptions.pause.store'   => 'subscriptions.subscriptions.pause',
+            'api.subscriptions.subscriptions.pause.update'  => 'subscriptions.subscriptions.pause',
+            'api.subscriptions.subscriptions.pause.resume'  => 'subscriptions.subscriptions.pause',
             'api.subscriptions.subscriptions.attachments.index'   => 'subscriptions.subscriptions.view',
             'api.subscriptions.subscriptions.attachments.store'   => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],
             'api.subscriptions.subscriptions.attachments.destroy' => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],

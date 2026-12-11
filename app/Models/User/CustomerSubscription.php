@@ -6,6 +6,7 @@ use App\Models\Concerns\HasFiles;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A customer's subscription to one of the business's plans (Doc 20 sections
@@ -38,6 +39,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Phase D2a: its proration policy, as its plan version had it (20.17) -
  * whether the days from its start, or its trial's end, to its anchor are
  * billed: prorated on an invoice of their own, or with its first period's.
+ *
+ * Phase E2a (20.20): an active one paused - Paused until it is resumed, by
+ * hand or by the schedule on the day expected - its billing meanwhile
+ * stopped or continued, each pause kept (pauses).
  */
 class CustomerSubscription extends Model
 {
@@ -58,7 +63,10 @@ class CustomerSubscription extends Model
     /** Phase E1: active, to be cancelled on cancels_on - at the end of its billing period, or on a day chosen (20.22). */
     public const CANCELLATION_SCHEDULED = 'cancellation_scheduled';
 
-    public const STATUSES = [self::DRAFT, self::TRIALING, self::ACTIVE, self::CANCELLATION_SCHEDULED, self::EXPIRED, self::CANCELLED];
+    /** Phase E2a: paused (20.20) - its billing stopped or continued meanwhile - until it is resumed (its pause). */
+    public const PAUSED = 'paused';
+
+    public const STATUSES = [self::DRAFT, self::TRIALING, self::ACTIVE, self::PAUSED, self::CANCELLATION_SCHEDULED, self::EXPIRED, self::CANCELLED];
 
     /** Phase E1: when it is cancelled - at once, as its billing period ends, or on a day chosen. */
     public const CANCEL_NOW = 'now';
@@ -234,6 +242,24 @@ class CustomerSubscription extends Model
         return $this->belongsTo(User::class, 'trial_started_by');
     }
 
+    /** Phase E2a: its pauses, the latest first - its pause history (20.20). */
+    public function pauses(): HasMany
+    {
+        return $this->hasMany(CustomerSubscriptionPause::class)->orderByDesc('paused_on')->orderByDesc('id');
+    }
+
+    /** Phase E2a: the pause it is in - none once resumed. */
+    public function pause(): HasOne
+    {
+        return $this->hasOne(CustomerSubscriptionPause::class)->whereNull('resumed_on')->latest('id');
+    }
+
+    /** Phase E2a: its pauses whose billing was stopped - a period beginning inside one is never billed. */
+    public function stoppedPauses(): HasMany
+    {
+        return $this->hasMany(CustomerSubscriptionPause::class)->where('billing', CustomerSubscriptionPause::STOP)->orderBy('id');
+    }
+
     /** Phase E1: who scheduled its cancellation. */
     public function cancelScheduler(): BelongsTo
     {
@@ -298,10 +324,19 @@ class CustomerSubscription extends Model
         return $this->status === self::TRIALING;
     }
 
-    /** Phase E1: billed by its schedule - active, or active until its cancellation. */
-    public function isBilled(): bool
+    /**
+     * Kept by its schedule: active, or active until its cancellation (Phase
+     * E1) - or (Phase E2a) paused: its periods invoiced as before while its
+     * billing continues, kept as not billed while it is stopped.
+     */
+    public function onSchedule(): bool
     {
-        return in_array($this->status, [self::ACTIVE, self::CANCELLATION_SCHEDULED], true);
+        return in_array($this->status, [self::ACTIVE, self::CANCELLATION_SCHEDULED, self::PAUSED], true);
+    }
+
+    public function isPaused(): bool
+    {
+        return $this->status === self::PAUSED;
     }
 
     public function isCancelling(): bool

@@ -97,6 +97,7 @@ class CustomerSubscriptionService
         protected CustomerSubscriptionProration $proration,
         protected CustomerSubscriptionLineMaker $lineMaker,
         protected CustomerSubscriptionChangeQuote $changeQuote,
+        protected CustomerSubscriptionPeriods $reckon,
     ) {}
 
     public function list(Workspace $workspace, array $filters, int $perPage): LengthAwarePaginator
@@ -158,7 +159,18 @@ class CustomerSubscriptionService
             'partial'            => $partial,
             // Phase D2b: the first day of its next billing period - a change made for it waits till then.
             'next_renewal'       => $this->changeQuote->nextRenewal($subscription, $this->today($workspace)->toDateString()),
+            // Phase E2a: paused, its billing stopped, and its next period begins while it is paused - not billed: no invoice till it resumes.
+            'next_held'          => $this->heldByPause($subscription),
         ];
+    }
+
+    /** Phase E2a: whether its next period begins inside the pause it is in, its billing stopped - and so is never billed. */
+    private function heldByPause(CustomerSubscription $subscription): bool
+    {
+        $pause = $subscription->status === CustomerSubscription::PAUSED ? $subscription->pause : null;
+
+        return $pause !== null && $pause->stopsBilling() && $subscription->next_invoice_date !== null
+            && $this->reckon->next($subscription)['starts_on'] >= $pause->paused_on->toDateString();
     }
 
     /** $data is validated (see SaveCustomerSubscriptionRequest): a draft, or activated at once. */

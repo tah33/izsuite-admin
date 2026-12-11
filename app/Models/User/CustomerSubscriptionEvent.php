@@ -30,6 +30,11 @@ class CustomerSubscriptionEvent extends Model
 
     public const CANCELLATION_WITHDRAWN = 'cancellation_withdrawn';
 
+    /** Phase E2a: paused, and resumed. */
+    public const PAUSED = 'paused';
+
+    public const RESUMED = 'resumed';
+
     protected $fillable = [
         'customer_subscription_id',
         'event',

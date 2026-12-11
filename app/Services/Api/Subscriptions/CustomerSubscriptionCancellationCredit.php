@@ -34,7 +34,8 @@ class CustomerSubscriptionCancellationCredit
     /**
      * The period $from falls in, and the credit of its days from $from -
      * with why there is none. Null: no period has days unused - it is billed
-     * in arrears, or $from is before its first period, or a period's first day.
+     * in arrears, or $from is before its first period, or a period's first
+     * day, or (Phase E2a) in a period kept as not billed, begun while paused.
      *
      * @return array{period: array{reference: string, starts_on: string, ends_on: string, days: int, of_days: int}, invoice: ?\App\Models\User\SalesDocument, lines: list<array<string, mixed>>, amount: string, why: ?string}|null
      */
@@ -58,7 +59,13 @@ class CustomerSubscriptionCancellationCredit
             'days'      => (int) CarbonImmutable::parse($from)->diffInDays($end) + 1,
             'of_days'   => (int) $start->diffInDays($end) + 1,
         ];
-        $row     = $this->periods->findBySequence($subscription, $sequence);
+        $row = $this->periods->findBySequence($subscription, $sequence);
+
+        // Phase E2a: begun while it was paused, its billing stopped - never billed, so nothing of it is unused.
+        if ($row?->status === CustomerSubscriptionPeriod::PAUSED) {
+            return null;
+        }
+
         $invoice = $row?->status === CustomerSubscriptionPeriod::INVOICED ? $row->invoice : null;
 
         $why = match (true) {

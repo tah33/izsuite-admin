@@ -33,6 +33,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Phase D2b: a change's charges invoiced at once are a row of their own
  * (kind change): no number, its reference "SUB-00001/Change 1" (its change's
  * number), its days the change's of its period, invoiced again the same way.
+ *
+ * Phase E2a: Paused - a period that began while its subscription was paused,
+ * its billing stopped (20.20): kept as not billed, with no invoice, so its
+ * schedule goes on after it. It is never invoiced, again or by hand.
  */
 class CustomerSubscriptionPeriod extends Model
 {
@@ -43,7 +47,10 @@ class CustomerSubscriptionPeriod extends Model
     /** Nothing to bill: its lines are all billed by their usage (Phase F). */
     public const NOTHING = 'nothing';
 
-    public const STATUSES = [self::INVOICED, self::FAILED, self::NOTHING];
+    /** Phase E2a: begun while its subscription was paused, its billing stopped - kept as not billed. */
+    public const PAUSED = 'paused';
+
+    public const STATUSES = [self::INVOICED, self::FAILED, self::NOTHING, self::PAUSED];
 
     /** How its invoice went out. */
     public const SENT_DRAFT = 'draft';

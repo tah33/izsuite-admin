@@ -141,6 +141,37 @@ class CustomerSubscriptionPeriodRepository
         return $period;
     }
 
+    /**
+     * Phase E2a: its periods kept as not billed - begun while it was paused,
+     * its billing stopped - that begin on or after $from, taken back as it
+     * is resumed from then. Returns the first one's number, none if none.
+     */
+    public function dropPausedFrom(CustomerSubscription $subscription, string $from): ?int
+    {
+        $query = CustomerSubscriptionPeriod::query()
+            ->where('customer_subscription_id', $subscription->id)
+            ->where('kind', CustomerSubscriptionPeriod::PERIOD)
+            ->where('status', CustomerSubscriptionPeriod::PAUSED)
+            ->where('starts_on', '>=', $from);
+        $first = (clone $query)->min('sequence');
+
+        $query->delete();
+
+        return $first === null ? null : (int) $first;
+    }
+
+    /** Phase E2a: how many of its periods beginning from $from to the day before $until are kept as not billed. */
+    public function countPaused(CustomerSubscription $subscription, string $from, string $until): int
+    {
+        return CustomerSubscriptionPeriod::query()
+            ->where('customer_subscription_id', $subscription->id)
+            ->where('kind', CustomerSubscriptionPeriod::PERIOD)
+            ->where('status', CustomerSubscriptionPeriod::PAUSED)
+            ->where('starts_on', '>=', $from)
+            ->where('starts_on', '<', $until)
+            ->count();
+    }
+
     public function loadShown(CustomerSubscriptionPeriod $period): CustomerSubscriptionPeriod
     {
         return $period->load(['subscription:id,number,contact_id', 'subscription.contact:id,name', self::INVOICE, ...self::SHARING, self::CHANGE, 'maker:id,first_name,last_name']);

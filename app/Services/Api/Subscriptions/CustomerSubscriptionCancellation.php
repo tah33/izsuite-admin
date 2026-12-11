@@ -39,6 +39,9 @@ use Throwable;
  * is cancelled, made for whoever scheduled it. Nothing is refunded: that is
  * Sales' (20.22). A change waiting for a renewal it will not reach is
  * cancelled with it. Each step is kept in its history, and logged.
+ *
+ * Phase E2a: a paused one is cancelled at once - its pause kept as it was,
+ * never resumed - or resumed first, to schedule its cancellation.
  */
 class CustomerSubscriptionCancellation
 {
@@ -82,6 +85,7 @@ class CustomerSubscriptionCancellation
             $subscription = $this->subscriptions->lockForBilling($workspace, $id);
             $quote        = $this->quote($workspace, $subscription, $user, $data, $today);
             $now          = $quote['when'] === CustomerSubscription::CANCEL_NOW;
+            $from         = $subscription->status; // Phase E2a: active, or paused - its pause kept as it was, never resumed
 
             $this->subscriptions->update($subscription, [
                 'status'              => $now ? CustomerSubscription::CANCELLED : CustomerSubscription::CANCELLATION_SCHEDULED,
@@ -101,7 +105,7 @@ class CustomerSubscriptionCancellation
                 $this->subscriptions->update($subscription, ['cancel_credit_note_id' => $quote['credit'] ? $this->credit($workspace, $subscription, $quote['credit'], $today, $user) : null]);
             }
 
-            $this->events->record($subscription, $now ? CustomerSubscriptionEvent::CANCELLED : CustomerSubscriptionEvent::CANCELLATION_SCHEDULED, CustomerSubscription::ACTIVE, $quote['cancels_on'], $quote['reason'], $user);
+            $this->events->record($subscription, $now ? CustomerSubscriptionEvent::CANCELLED : CustomerSubscriptionEvent::CANCELLATION_SCHEDULED, $from, $quote['cancels_on'], $quote['reason'], $user);
 
             return [$subscription, $quote];
         });
@@ -200,8 +204,10 @@ class CustomerSubscriptionCancellation
      */
     private function quote(Workspace $workspace, CustomerSubscription $subscription, User $user, array $data, string $today): array
     {
-        if ($subscription->status !== CustomerSubscription::ACTIVE) {
+        // Phase E2a: a paused one is cancelled at once - or resumed first, to schedule its cancellation.
+        if ($subscription->status !== CustomerSubscription::ACTIVE && ! ($subscription->isPaused() && $data['when'] === CustomerSubscription::CANCEL_NOW)) {
             $this->refuse(match (true) {
+                $subscription->isPaused()     => "{$subscription->number} is paused: resume it first, to schedule its cancellation - or cancel it at once.",
                 $subscription->isTrialing()   => "{$subscription->number} is in its trial: cancel its trial instead.",
                 $subscription->isCancelling() => "{$subscription->number} is to be cancelled on {$this->day($workspace, $subscription->cancels_on->toDateString())} already: keep it first, to cancel it otherwise.",
                 $subscription->isDraft()      => "{$subscription->number} is a draft: delete it instead.",
@@ -216,7 +222,7 @@ class CustomerSubscriptionCancellation
         }
 
         $this->fail('when', $subscription->timing === CustomerPlan::IN_ARREARS && $when !== CustomerSubscription::CANCEL_PERIOD_END
-            ? 'It is billed in arrears: its period is billed whole as it ends. Cancel it as its billing period ends.' : null);
+            ? 'It is billed in arrears: its period is billed whole as it ends. '.($subscription->isPaused() ? 'Resume it, then cancel it as its billing period ends.' : 'Cancel it as its billing period ends.') : null);
 
         $date = $data['date'] ?? null;
 

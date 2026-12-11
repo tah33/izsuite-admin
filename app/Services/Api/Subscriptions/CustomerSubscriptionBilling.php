@@ -54,6 +54,11 @@ use Throwable;
  * - Phase E1: one whose cancellation is scheduled is billed until its day,
  *   nothing from it; after the invoices, each whose day has come is
  *   cancelled (CustomerSubscriptionCancellation).
+ * - Phase E2a: one paused is billed as before while its billing continues;
+ *   while it is stopped, each period that begins in its pause is kept as not
+ *   billed on its day - a period begun before it is billed as before. Before
+ *   the invoices, each whose day to resume has come is resumed
+ *   (CustomerSubscriptionPausing), and billed from it.
  * - Phase D1: first each business's trials ended are made active or expired,
  *   and those ending soon told so (CustomerSubscriptionTrials) - a trial made
  *   active is billed in the same run. A trial is never invoiced.
@@ -67,6 +72,9 @@ class CustomerSubscriptionBilling
     /** At most this many of one subscription's periods a run: a long-missed daily plan catches up over several. */
     public const MOST_A_RUN = 31;
 
+    /** Phase E2a: at most this many periods begun while it was paused passed over by Invoice Now, before its next. */
+    private const MOST_PASSED = 400;
+
     public function __construct(
         protected CustomerSubscriptionRepository $subscriptions,
         protected CustomerSubscriptionPeriodRepository $periods,
@@ -79,6 +87,7 @@ class CustomerSubscriptionBilling
         protected CustomerSubscriptionChanges $changes,
         protected CustomerSubscriptionChangeRepository $changeRows,
         protected CustomerSubscriptionCancellation $cancellations,
+        protected CustomerSubscriptionPausing $pausing,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
     ) {}
@@ -90,7 +99,11 @@ class CustomerSubscriptionBilling
 
         // The furthest-ahead today any business has: its own timezone decides which are due - and a trial is told it ends up to a month ahead.
         $ahead = now()->addDay();
-        $ids   = array_unique([...$this->subscriptions->billableWorkspaceIds($ahead->toDateString()), ...$this->subscriptions->trialWorkspaceIds($ahead->copy()->addDays(31)->toDateString()), ...$this->changeRows->dueWorkspaceIds($ahead->toDateString()), ...$this->subscriptions->cancellationWorkspaceIds($ahead->toDateString())]);
+        $ids   = array_unique([
+            ...$this->subscriptions->billableWorkspaceIds($ahead->toDateString()), ...$this->subscriptions->trialWorkspaceIds($ahead->copy()->addDays(31)->toDateString()),
+            ...$this->changeRows->dueWorkspaceIds($ahead->toDateString()), ...$this->subscriptions->cancellationWorkspaceIds($ahead->toDateString()),
+            ...$this->subscriptions->resumeWorkspaceIds($ahead->toDateString()),
+        ]);
         sort($ids);
 
         foreach ($ids as $id) {
@@ -106,6 +119,13 @@ class CustomerSubscriptionBilling
             // Phase D1: trials ended first - one made active is billed below.
             try {
                 $this->trials->run($workspace, $today);
+            } catch (Throwable $e) {
+                report($e);
+            }
+
+            // Phase E2a: those whose day to resume has come resumed - billed below from it.
+            try {
+                $this->pausing->run($workspace, $today);
             } catch (Throwable $e) {
                 report($e);
             }
@@ -166,7 +186,7 @@ class CustomerSubscriptionBilling
     {
         $subscription = $this->find($workspace, $id);
 
-        if (! $subscription->isBilled()) {
+        if (! $subscription->onSchedule()) {
             $this->refuse(match (true) {
                 $subscription->isTrialing() => "{$subscription->number} is in its trial: it is invoiced once it is active.",
                 $subscription->hasEnded()   => "{$subscription->number} has ended: nothing more is invoiced for it.",
@@ -178,13 +198,20 @@ class CustomerSubscriptionBilling
 
         $period = $this->next($workspace, $subscription->id, $this->today($workspace), $user, true);
 
+        // Phase E2a: periods begun while it was paused, its billing stopped, passed over as not billed - then its next invoiced.
+        for ($passed = 0; $period?->status === CustomerSubscriptionPeriod::PAUSED && $passed < self::MOST_PASSED; $passed++) {
+            $period = $this->next($workspace, $subscription->id, $this->today($workspace), $user, true);
+        }
+
         if ($period?->status === CustomerSubscriptionPeriod::FAILED) {
             $this->refuse("Its invoice could not be made: {$period->note}");
         }
 
-        return $this->periods->loadShown($period ?? $this->refuse($subscription->isCancelling()
-            ? "{$subscription->number} is cancelled from {$subscription->cancels_on->format('d M Y')}: nothing more is invoiced for it."
-            : "{$subscription->number} has no period to invoice."));
+        return $this->periods->loadShown($period ?? $this->refuse(match (true) {
+            $subscription->isCancelling() => "{$subscription->number} is cancelled from {$subscription->cancels_on->format('d M Y')}: nothing more is invoiced for it.",
+            $subscription->isPaused()     => "{$subscription->number} is paused, its billing stopped: no period that begins while it is paused is invoiced. Resume it first.",
+            default                       => "{$subscription->number} has no period to invoice.",
+        }));
     }
 
     /**
@@ -211,6 +238,8 @@ class CustomerSubscriptionBilling
 
             if ($period->status !== CustomerSubscriptionPeriod::INVOICED || ($invoice && $invoice->status !== SalesDocumentStatus::Void)) {
                 $this->refuse(match (true) {
+                    // Phase E2a.
+                    $period->status === CustomerSubscriptionPeriod::PAUSED   => "{$period->reference()} is not billed: it began while {$subscription->number} was paused, its billing stopped.",
                     $period->status !== CustomerSubscriptionPeriod::INVOICED => "{$period->reference()} is not invoiced: use Invoice Now on its subscription.",
                     $invoice->isDraft()                                      => "{$period->reference()} has its draft invoice already: review it in Sales, or delete it there to invoice it again.",
                     default                                                  => "{$period->reference()} has its invoice {$invoice->number} already. Void it in Sales first, to invoice it again.",
@@ -261,7 +290,8 @@ class CustomerSubscriptionBilling
                 break;
             }
 
-            $billed++;
+            // Phase E2a: one kept as not billed - begun while its billing was stopped - is not counted.
+            $billed += $period->status === CustomerSubscriptionPeriod::PAUSED ? 0 : 1;
         }
 
         return $billed;
@@ -280,7 +310,7 @@ class CustomerSubscriptionBilling
             $period = DB::transaction(function () use ($workspace, $subscriptionId, $today, $user, $now, &$at) {
                 $subscription = $this->subscriptions->lockForBilling($workspace, $subscriptionId);
 
-                if (! $subscription?->isBilled() || ! $subscription->next_invoice_date) {
+                if (! $subscription?->onSchedule() || ! $subscription->next_invoice_date) {
                     return null;
                 }
 
@@ -289,6 +319,19 @@ class CustomerSubscriptionBilling
                 // Phase E1: nothing from the day it is cancelled.
                 if ($this->reckon->cancelledBy($subscription, $at)) {
                     return null;
+                }
+
+                // Phase E2a: a period begun while its billing was stopped by a pause is kept as not billed once it has begun -
+                // not before: it may be resumed first. While it is paused, nothing of it is invoiced by hand.
+                if ($this->reckon->pausedFor($subscription, $at)) {
+                    if ($at['starts_on'] > $today || ($now && $subscription->isPaused())) {
+                        return null;
+                    }
+
+                    $period = $this->reckon->skip($subscription, $at, $user);
+                    $this->subscriptions->update($subscription, ['next_invoice_date' => $this->reckon->billOnAfter($subscription, $at['sequence'])]);
+
+                    return $period;
                 }
 
                 // Phase D2b: its change for this period's start made first, so the period is billed as it then is.

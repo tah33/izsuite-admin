@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Subscriptions;
 
+use App\Models\User\CustomerSubscription;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -26,6 +27,9 @@ class CustomerSubscriptionListResource extends JsonResource
             // Phase E1: the day it is cancelled from, and its timing - whether its next invoice still comes.
             'cancels_on'        => $this->cancels_on?->toDateString(),
             'timing'            => $this->timing,
+            // Phase E2a: paused, its billing meanwhile - stopped: no next invoice till it resumes - and the day it resumes.
+            'pause'             => $this->status === CustomerSubscription::PAUSED && $this->pause
+                ? ['billing' => $this->pause->billing, 'resumes_on' => $this->pause->resumes_on?->toDateString()] : null,
         ];
     }
 }

@@ -6,6 +6,7 @@ use App\Models\User\Contact;
 use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionLine;
+use App\Models\User\CustomerSubscriptionPause;
 use App\Models\User\CustomerUsageMetric;
 use App\Models\User\Item;
 use App\Models\User\Location;
@@ -22,6 +23,9 @@ use Illuminate\Support\Arr;
  */
 class CustomerSubscriptionRepository
 {
+    /** Kept by their schedule (Phase C1): active, to be cancelled (E1), or paused (E2a) - billed as before, or its periods kept as not billed. */
+    private const ON_SCHEDULE = [CustomerSubscription::ACTIVE, CustomerSubscription::CANCELLATION_SCHEDULED, CustomerSubscription::PAUSED];
+
     private const SHOWN_WITH = [
         'contact:id,name,is_active',
         'plan:id,code,name,status,version',
@@ -39,6 +43,8 @@ class CustomerSubscriptionRepository
         'changes.creditNote:id,number', 'changes.billedPeriod:id,kind,sales_document_id', 'changes.billedPeriod.invoice:id,number',
         // Phase E1: who scheduled its cancellation, and the credit note of its unused days.
         'cancelScheduler:id,first_name,last_name', 'cancelCreditNote:id,number',
+        // Phase E2a: the pause it is in, with who paused it.
+        'pause.pauser:id,first_name,last_name',
     ];
 
     /**
@@ -51,7 +57,8 @@ class CustomerSubscriptionRepository
         return CustomerSubscription::query()
             ->select(['id', 'number', 'contact_id', 'customer_plan_id', 'currency', 'status', 'interval_count', 'interval_unit', 'timing', 'amount', 'next_invoice_date', 'trial_end_date', 'cancels_on'])
             ->withExists(['lines as has_usage' => fn (Builder $query) => $query->where('billing_model', CustomerPlan::METERED)])
-            ->with(['contact:id,name', 'plan:id,code,name'])
+            // Phase E2a: a paused one's billing meanwhile, and the day it resumes.
+            ->with(['contact:id,name', 'plan:id,code,name', 'pause:id,customer_subscription_id,resumes_on,billing'])
             ->where('workspace_id', $workspace->id)
             ->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds))
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query
@@ -210,7 +217,7 @@ class CustomerSubscriptionRepository
     public function billableWorkspaceIds(string $upTo): array
     {
         return CustomerSubscription::query()
-            ->whereIn('status', [CustomerSubscription::ACTIVE, CustomerSubscription::CANCELLATION_SCHEDULED])
+            ->whereIn('status', self::ON_SCHEDULE)
             ->where('next_invoice_date', '<=', $upTo)
             ->distinct()
             ->orderBy('workspace_id')
@@ -229,7 +236,7 @@ class CustomerSubscriptionRepository
     {
         return CustomerSubscription::query()
             ->where('workspace_id', $workspace->id)
-            ->whereIn('status', [CustomerSubscription::ACTIVE, CustomerSubscription::CANCELLATION_SCHEDULED])
+            ->whereIn('status', self::ON_SCHEDULE)
             ->where('next_invoice_date', '<=', $today)
             ->orderBy('next_invoice_date')
             ->orderBy('id')
@@ -248,8 +255,63 @@ class CustomerSubscriptionRepository
         return CustomerSubscription::query()
             ->where('workspace_id', $workspace->id)
             ->lockForUpdate()
-            ->with(['contact', 'location:id,name,is_active', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id'])
+            // Phase E2a: its pauses whose billing was stopped - a period beginning inside one is not billed.
+            ->with(['contact', 'location:id,name,is_active', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id', 'stoppedPauses', 'pause'])
             ->find($id);
+    }
+
+    /**
+     * Phase E2a: the businesses with a paused subscription to resume by
+     * $upTo - the latest "today" any business can have.
+     *
+     * @return list<int>
+     */
+    public function resumeWorkspaceIds(string $upTo): array
+    {
+        return CustomerSubscription::query()
+            ->where('status', CustomerSubscription::PAUSED)
+            ->whereHas('pause', fn (Builder $query) => $query->where('resumes_on', '<=', $upTo))
+            ->distinct()
+            ->orderBy('workspace_id')
+            ->pluck('workspace_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /** @return list<int> Phase E2a: $workspace's paused subscriptions to resume by its $today, the longest due first */
+    public function resumesDue(Workspace $workspace, string $today): array
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('status', CustomerSubscription::PAUSED)
+            ->whereHas('pause', fn (Builder $query) => $query->where('resumes_on', '<=', $today))
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /** Phase E2a: its pause kept, as it is paused. */
+    public function createPause(CustomerSubscription $subscription, array $data): CustomerSubscriptionPause
+    {
+        $pause               = new CustomerSubscriptionPause(['customer_subscription_id' => $subscription->id, ...$data]);
+        $pause->workspace_id = $subscription->workspace_id;
+        $pause->save();
+
+        return $pause;
+    }
+
+    public function updatePause(CustomerSubscriptionPause $pause, array $data): CustomerSubscriptionPause
+    {
+        $pause->update($data);
+
+        return $pause;
+    }
+
+    /** Phase E2a: its pauses read again - one just ended - inside the transaction holding it. */
+    public function loadPauses(CustomerSubscription $subscription): CustomerSubscription
+    {
+        return $subscription->load(['stoppedPauses', 'pause']);
     }
 
     /**
@@ -346,9 +408,9 @@ class CustomerSubscriptionRepository
             ->all();
     }
 
-    /** Phase C2: its subscription $id with its customer, read - not held - to tell which can share an invoice. */
+    /** Phase C2: its subscription $id with its customer, read - not held - to tell which can share an invoice; (E2a) and its pauses that stopped its billing. */
     public function billingOf(Workspace $workspace, int $id): ?CustomerSubscription
     {
-        return CustomerSubscription::query()->where('workspace_id', $workspace->id)->with('contact')->find($id);
+        return CustomerSubscription::query()->where('workspace_id', $workspace->id)->with(['contact', 'stoppedPauses'])->find($id);
     }
 }

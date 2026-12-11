@@ -248,6 +248,8 @@ class CustomerSubscriptionChanges
                 $subscription->isDraft()      => "{$subscription->number} is a draft: change it in its form.",
                 // Phase E1.
                 $subscription->isCancelling() => "{$subscription->number} is to be cancelled on {$this->day($workspace, $subscription->cancels_on->toDateString())}: keep it first, to change it.",
+                // Phase E2a.
+                $subscription->isPaused()     => "{$subscription->number} is paused: resume it first, to change it.",
                 default                       => "{$subscription->number} has ended: it is kept as it was.",
             });
         }

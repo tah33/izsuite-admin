@@ -4,6 +4,7 @@ namespace App\Services\Api\Subscriptions;
 
 use App\Exceptions\SubscriptionInvoiceRefused;
 use App\Models\User\CustomerSubscription;
+use App\Models\User\CustomerSubscriptionPause;
 use App\Models\User\CustomerSubscriptionPeriod;
 use App\Models\User\CustomerSubscriptionSetting;
 use App\Models\User\SalesDocument;
@@ -40,6 +41,9 @@ use Throwable;
  * Phase D2a: where its partial days are invoiced on their own
  * (CustomerSubscriptionProration), they come first, on their first day - a
  * row of their own, kind partial - then its first period.
+ *
+ * Phase E2a: a period that begins inside a pause whose billing was stopped
+ * is kept as not billed (Paused), so its schedule goes on after it.
  */
 class CustomerSubscriptionPeriods
 {
@@ -106,6 +110,33 @@ class CustomerSubscriptionPeriods
     public function cancelledBy(CustomerSubscription $subscription, array $at): bool
     {
         return $subscription->cancels_on !== null && $at['starts_on'] >= $subscription->cancels_on->toDateString();
+    }
+
+    /**
+     * Phase E2a: whether billing period $at begins inside a pause of
+     * $subscription's whose billing was stopped - from its first day to the
+     * day before it resumed, or while it lasts - and so is never billed. Its
+     * stoppedPauses are read with it (lockForBilling(), billingOf()).
+     */
+    public function pausedFor(CustomerSubscription $subscription, array $at): bool
+    {
+        return $at['kind'] === CustomerSubscriptionPeriod::PERIOD
+            && $subscription->stoppedPauses->contains(fn (CustomerSubscriptionPause $pause) => $pause->covers($at['starts_on']));
+    }
+
+    /** Phase E2a: period $at kept as not billed - it began while its subscription was paused, its billing stopped. */
+    public function skip(CustomerSubscription $subscription, array $at, ?User $user): CustomerSubscriptionPeriod
+    {
+        return $this->periods->save($subscription, $at, [
+            ...$at,
+            'status'            => CustomerSubscriptionPeriod::PAUSED,
+            'sales_document_id' => null,
+            'invoiced_on'       => null,
+            'late'              => false,
+            'sent_as'           => null,
+            'note'              => "Not billed: it began while {$subscription->number} was paused, its billing stopped.",
+            'made_by'           => $user?->id,
+        ]);
     }
 
     /** Whether period $at was missed: its day passed, after its subscription was activated. */
@@ -208,6 +239,13 @@ class CustomerSubscriptionPeriods
         $subscription = $first->subscription;
         $invoice      = $first->invoice;
         $emailed      = null;
+
+        // Phase E2a: a period begun while its billing was stopped - nothing to send.
+        if ($first->status === CustomerSubscriptionPeriod::PAUSED) {
+            ActivityLogService::record('updated', "Not billed: subscription {$this->invoicing->reference($subscription, $first)} ({$this->invoicing->days($workspace, $first)}) began while it was paused, its billing stopped", $subscription, ['source' => $first->made_by ? 'api' : 'system']);
+
+            return $periods;
+        }
 
         if ($invoice && $first->sent_as === CustomerSubscriptionPeriod::SENT_ISSUED && $subscription->invoice_method === CustomerSubscription::INVOICE_ISSUE_EMAIL) {
             $queued = true;

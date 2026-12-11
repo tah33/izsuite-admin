@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Subscriptions;
 
+use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionEvent;
 use App\Models\User\CustomerSubscriptionLine;
 use Illuminate\Http\Request;
@@ -14,7 +15,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * each with its place in the plan version; its discount and what each period
  * comes to after it; its schedule (CustomerSubscriptionService::schedule());
  * and, once active, who activated it, when, from where and how the customer
- * agreed.
+ * agreed. Phase E2a: paused, its pause.
  */
 class CustomerSubscriptionResource extends JsonResource
 {
@@ -62,6 +63,16 @@ class CustomerSubscriptionResource extends JsonResource
             'cancel_scheduled_by' => $this->cancelScheduler ? trim("{$this->cancelScheduler->first_name} {$this->cancelScheduler->last_name}") : null,
             'cancel_scheduled_at' => $this->cancel_scheduled_at?->toIso8601String(),
             'cancel_credit_note' => $this->cancelCreditNote ? ['id' => $this->cancelCreditNote->id, 'number' => $this->cancelCreditNote->number] : null,
+            // Phase E2a: the pause it is in - from when, why, the day it is expected to resume, its billing and service access meanwhile, by whom.
+            'pause'              => $this->status === CustomerSubscription::PAUSED && $this->pause ? [
+                'paused_on'  => $this->pause->paused_on->toDateString(),
+                'resumes_on' => $this->pause->resumes_on?->toDateString(),
+                'reason'     => $this->pause->reason,
+                'billing'    => $this->pause->billing,
+                'access'     => $this->pause->access,
+                'paused_by'  => $this->pause->pauser ? trim("{$this->pause->pauser->first_name} {$this->pause->pauser->last_name}") : null,
+                'paused_at'  => $this->pause->created_at?->toIso8601String(),
+            ] : null,
             'interval_count'     => $this->interval_count,
             'interval_unit'      => $this->interval_unit,
             'timing'             => $this->timing,
