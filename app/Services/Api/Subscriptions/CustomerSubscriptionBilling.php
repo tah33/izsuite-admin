@@ -64,6 +64,11 @@ use Throwable;
  * - Phase D1: first each business's trials ended are made active or expired,
  *   and those ending soon told so (CustomerSubscriptionTrials) - a trial made
  *   active is billed in the same run. A trial is never invoiced.
+ * - Phase E3a: before the invoices, each plan change whose day has come is
+ *   made (CustomerSubscriptionPlanChanges) - once its periods before that day
+ *   are invoiced - and its subscription billed on its new plan from then; one
+ *   kept waiting so is made from its day as a later period is invoiced. A
+ *   period after a plan change's day still to come is not invoiced ahead.
  */
 class CustomerSubscriptionBilling
 {
@@ -90,6 +95,7 @@ class CustomerSubscriptionBilling
         protected CustomerSubscriptionChangeRepository $changeRows,
         protected CustomerSubscriptionCancellation $cancellations,
         protected CustomerSubscriptionPausing $pausing,
+        protected CustomerSubscriptionPlanChanges $planChanges,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
     ) {}
@@ -128,6 +134,13 @@ class CustomerSubscriptionBilling
             // Phase E2a: those whose day to resume has come resumed - billed below from it.
             try {
                 $this->pausing->run($workspace, $today);
+            } catch (Throwable $e) {
+                report($e);
+            }
+
+            // Phase E3a: plan changes whose day has come made - billed below on their new plan.
+            try {
+                $this->planChanges->run($workspace, $today);
             } catch (Throwable $e) {
                 report($e);
             }
@@ -317,7 +330,14 @@ class CustomerSubscriptionBilling
                     return null;
                 }
 
-                $at = $this->reckon->next($subscription);
+                $next = $this->reckon->next($subscription);
+
+                // Phase E3a: by hand, not ahead of a plan change still to come before it - refused before anything is kept.
+                if ($now) {
+                    $this->planChanges->checkAhead($workspace, $subscription, $next['starts_on'], $today);
+                }
+
+                $at = $next;
 
                 // Phase E1: nothing from the day it is cancelled. Phase E2b: nor, paused with its term extended, from the pause - its days move on as it resumes.
                 if ($this->reckon->cancelledBy($subscription, $at) || $this->reckon->heldFor($subscription, $at)) {
@@ -343,6 +363,9 @@ class CustomerSubscriptionBilling
                 if (! $now && $at['bill_on'] > $today) {
                     return null;
                 }
+
+                // Phase E3a: its plan change whose day came within an earlier period, kept waiting while that was invoiced, made from its day - its charges on this invoice.
+                $this->planChanges->makeDue($workspace, $subscription, $at, $today);
 
                 $late   = $this->reckon->late($workspace, $subscription, $at, $today);
                 $draft  = $this->reckon->asDraft($workspace, $subscription, $late);

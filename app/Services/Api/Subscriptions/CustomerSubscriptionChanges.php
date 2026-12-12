@@ -3,12 +3,16 @@
 namespace App\Services\Api\Subscriptions;
 
 use App\Exceptions\SubscriptionInvoiceRefused;
+use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionChange as Change;
+use App\Models\User\CustomerSubscriptionEvent;
 use App\Models\User\CustomerSubscriptionPeriod;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Repositories\User\CustomerPlanRepository;
 use App\Repositories\User\CustomerSubscriptionChangeRepository;
+use App\Repositories\User\CustomerSubscriptionEventRepository;
 use App\Repositories\User\CustomerSubscriptionPeriodRepository;
 use App\Repositories\User\CustomerSubscriptionRepository;
 use App\Services\Api\Sales\CreditNoteService;
@@ -34,15 +38,26 @@ use Illuminate\Support\Facades\DB;
  *   an invoice made ahead), or cancelled until then.
  *
  * Each is kept numbered with what it changed and billed, and logged.
+ *
+ * Phase E3a: a plan change (CustomerSubscriptionPlanChanges) is a change of
+ * its own kind, numbered with these, one at a time waiting - made, applied as
+ * a period starts and cancelled here alike (cancelled under Change Plans).
  */
 class CustomerSubscriptionChanges
 {
     use RefusesConflicts;
 
+    /** Phase E3a: what cancelling a waiting change needs - a plan change's, and its quantities and add-ons'. */
+    public const CHANGE_PLAN = 'subscriptions.subscriptions.change_plan';
+
+    public const EDIT = 'subscriptions.subscriptions.edit';
+
     public function __construct(
         protected CustomerSubscriptionRepository $subscriptions,
         protected CustomerSubscriptionChangeRepository $changes,
         protected CustomerSubscriptionPeriodRepository $periods,
+        protected CustomerSubscriptionEventRepository $events,
+        protected CustomerPlanRepository $plans,
         protected CustomerSubscriptionChangeQuote $quotes,
         protected CustomerSubscriptionInvoicing $invoicing,
         protected CustomerSubscriptionPeriods $reckon,
@@ -108,7 +123,15 @@ class CustomerSubscriptionChanges
 
             $this->apply($subscription, $change);
 
-            $billed = $quote['charges'] === 'now' ? $this->invoiceNow($workspace, $subscription, $change, $quote, $today, $user) : null;
+            $billed = null;
+
+            if ($quote['charges'] === 'now') {
+                [$billed, $why] = $this->invoiceCharges($workspace, $subscription, $change, $quote['until'], $today, $user);
+
+                if ($billed === null) {
+                    $this->refuse("Its charges are invoiced at once, and their invoice could not be made: {$why}");
+                }
+            }
 
             if ($quote['credit'] !== null) {
                 $this->credit($workspace, $subscription, $change, $quote, $today, $user);
@@ -126,7 +149,11 @@ class CustomerSubscriptionChanges
         return [$this->subscriptions->loadShown($subscription->refresh()), $change];
     }
 
-    /** Its change $changeId, waiting for its next renewal, cancelled. */
+    /**
+     * Its change $changeId, waiting for its day, cancelled - (Phase E3a) a
+     * plan change under Change Plans, one of its quantities and add-ons
+     * under Edit Active Subscriptions.
+     */
     public function cancel(Workspace $workspace, int $id, int $changeId, User $user): CustomerSubscription
     {
         $this->subscriptions->findFor($workspace, $id, $this->access->locations()) ?? abort(404, 'Subscription not found.');
@@ -135,14 +162,20 @@ class CustomerSubscriptionChanges
             $subscription = $this->subscriptions->lockForBilling($workspace, $id);
             $change       = $this->changes->lockOf($subscription, $changeId) ?? abort(404, 'Change not found.');
 
+            if (! $this->access->allows($user, $workspace, $change->isPlanChange() ? self::CHANGE_PLAN : self::EDIT)) {
+                abort(403, 'Your role does not allow this.');
+            }
+
             if (! $change->isScheduled()) {
-                $this->refuse("Change {$change->number} is not waiting for its renewal: it was ".($change->status === Change::APPLIED ? 'made' : 'cancelled').' already.');
+                $this->refuse("Change {$change->number} is not waiting for its ".($change->isPlanChange() ? 'day' : 'renewal').': it was '.($change->status === Change::APPLIED ? 'made' : 'cancelled').' already.');
             }
 
             return [$subscription, $this->changes->update($change, ['status' => Change::CANCELLED, 'cancelled_at' => now(), 'cancelled_by' => $user->id])];
         });
 
-        ActivityLogService::record('updated', "Cancelled change {$change->number} of subscription {$subscription->number}, which was to take effect on {$this->day($workspace, $change->effective_on->toDateString())}", $subscription, ['source' => 'api']);
+        $what = $change->isPlanChange() ? "plan change {$change->number} (to {$change->toPlan?->name})" : "change {$change->number}";
+
+        ActivityLogService::record('updated', "Cancelled {$what} of subscription {$subscription->number}, which was to take effect on {$this->day($workspace, $change->effective_on->toDateString())}", $subscription, ['source' => 'api']);
 
         return $this->subscriptions->loadShown($subscription->refresh());
     }
@@ -150,29 +183,41 @@ class CustomerSubscriptionChanges
     /**
      * Inside a transaction holding $subscription, before its period $at is
      * invoiced: its change scheduled for that period's start applied - once
-     * its day has come, or when the period is invoiced ahead ($now).
+     * its day has come, or when the period is invoiced ahead ($now). Phase
+     * E3a: a plan change whose day came within an earlier period is made from
+     * that day instead, its days prorated (CustomerSubscriptionPlanChanges).
      */
     public function applyDue(Workspace $workspace, CustomerSubscription $subscription, array $at, string $today, bool $now): void
     {
         $change = $this->changes->scheduledOf($subscription);
         $on     = $change?->effective_on->toDateString();
 
-        if ($change === null || $on > $at['starts_on'] || (! $now && $on > $today)) {
+        if ($change === null || $on > $at['starts_on'] || (! $now && $on > $today) || ($change->isPlanChange() && $on < $at['starts_on'])) {
             return;
         }
 
         $this->apply($subscription, $change);
         $this->changes->update($change, ['status' => Change::APPLIED, 'applied_at' => now()]);
 
-        ActivityLogService::record('updated', "Made change {$change->number} of subscription {$subscription->number} as its period began on {$this->day($workspace, $on)}", $subscription, ['source' => $now ? 'api' : 'system']);
+        ActivityLogService::record('updated', $change->isPlanChange()
+            ? "Moved subscription {$subscription->number} to {$change->toPlan?->name} (change {$change->number}) as its period began on {$this->day($workspace, $on)}"
+            : "Made change {$change->number} of subscription {$subscription->number} as its period began on {$this->day($workspace, $on)}", $subscription, ['source' => $now ? 'api' : 'system']);
     }
 
-    /** Its lines as $change says - each its id kept, an add-on taken made, one let go removed - and what it then bills each period. */
-    private function apply(CustomerSubscription $subscription, Change $change): void
+    /**
+     * Its lines as $change says - each its id kept, an add-on taken made, one
+     * let go removed - and what it then bills each period. Phase E3a: a plan
+     * change moves it to the plan and version it takes - and that version's
+     * proration, as a new subscription takes its plan's - keeps on the change
+     * whether it then bills more or less, and is kept in its history, made by
+     * $user (none: the schedule).
+     */
+    public function apply(CustomerSubscription $subscription, Change $change, ?User $user = null): void
     {
         $kept        = $subscription->lines->concat($subscription->addons)->keyBy('id');
         $lines       = $change->lines;
         $adjustments = $change->adjustments ?? [];
+        [$before]    = $this->quotes->totals($subscription);
 
         foreach ($lines as $at => $row) {
             $line = $row['line_id'] !== null ? $kept->get($row['line_id']) : null;
@@ -197,51 +242,68 @@ class CustomerSubscriptionChanges
 
         [$amount, $discount] = $this->quotes->totals($subscription);
 
-        $this->subscriptions->update($subscription, ['amount' => $amount, 'discount_amount' => $discount]);
-    }
+        if (! $change->isPlanChange()) {
+            $this->subscriptions->update($subscription, ['amount' => $amount, 'discount_amount' => $discount]);
 
-    /** Its charges on an invoice of their own, made now as its invoices are: "SUB-00001/Change 1". */
-    private function invoiceNow(Workspace $workspace, CustomerSubscription $subscription, Change $change, array $quote, string $today, User $user): CustomerSubscriptionPeriod
-    {
-        $period = $this->periods->saveChange($subscription, [
-            'starts_on'   => $today,
-            'ends_on'     => $quote['until'],
-            'bill_on'     => $today,
-            'status'      => CustomerSubscriptionPeriod::INVOICED,
-            'invoiced_on' => $today,
-            'late'        => false,
-            'attempts'    => 1,
-            'made_by'     => $user->id,
-        ]);
-        $this->changes->update($change, ['billed_period_id' => $period->id]);
-
-        $draft = $subscription->invoice_method === CustomerSubscription::INVOICE_DRAFT;
-
-        try {
-            $invoice = $this->invoicing->make($workspace, $subscription, $period, $today, ! $draft, $user);
-        } catch (SubscriptionInvoiceRefused $e) {
-            $this->refuse("Its charges are invoiced at once, and their invoice could not be made: {$e->getMessage()}");
+            return;
         }
 
-        return $this->reckon->finish($subscription, $period, $invoice, $draft);
-    }
+        $version = $this->plans->findVersion($change->toPlan, $change->to_plan_version);
 
-    /** Its credits on a credit note of the period's invoice, issued at once. */
-    private function credit(Workspace $workspace, CustomerSubscription $subscription, Change $change, array $quote, string $today, User $user): void
-    {
-        $invoice = $quote['credit']['invoice'];
-        $note    = $this->creditNotes->create($workspace, $invoice->id, $user, [
-            'document_date'  => max($today, (string) $invoice->document_date),
-            'reason'         => "Subscription {$subscription->number}, change {$change->number}: {$this->what($change)}.",
-            'internal_notes' => "Made by Subscriptions for {$subscription->number}'s change {$change->number}, prorated for {$change->days} of {$change->of_days} days.",
-            'lines'          => $quote['credit']['lines'],
+        $this->subscriptions->update($subscription, [
+            'amount'           => $amount,
+            'discount_amount'  => $discount,
+            'customer_plan_id' => $change->to_plan_id,
+            'plan_version'     => $change->to_plan_version,
+            'proration'        => $version?->snapshot['proration'] ?? CustomerPlan::PRORATE_NONE,
+            ...($user ? ['updated_by' => $user->id] : []),
         ]);
-
-        $this->changes->update($change, ['credit_note_id' => $this->creditNotes->issue($workspace, $note->id, $user)->id]);
+        $this->subscriptions->forgetPlan($subscription);
+        $this->changes->update($change, ['from_amount' => $before, 'to_amount' => $amount, 'direction' => CustomerSubscriptionPlanChangeQuote::direction($before, $amount)]);
+        $this->events->record($subscription, CustomerSubscriptionEvent::PLAN_CHANGED, null, $change->effective_on->toDateString(), $this->planWords($change), $user);
     }
 
-    /** Refused unless it is active or in its trial, with no change waiting for its renewal. */
-    private function check(Workspace $workspace, CustomerSubscription $subscription): void
+    /**
+     * Its charges on an invoice of their own, made now as its invoices are -
+     * "SUB-00001/Change 1" - for the days to $until, in a transaction of its
+     * own inside the one holding it. None, with why, when it cannot be made:
+     * nothing of it is kept, and its charges wait for its next invoice.
+     *
+     * @return array{0: ?CustomerSubscriptionPeriod, 1: ?string}
+     */
+    public function invoiceCharges(Workspace $workspace, CustomerSubscription $subscription, Change $change, string $until, string $today, ?User $user): array
+    {
+        try {
+            return [DB::transaction(function () use ($workspace, $subscription, $change, $until, $today, $user) {
+                $period = $this->periods->saveChange($subscription, [
+                    'starts_on'   => $today,
+                    'ends_on'     => $until,
+                    'bill_on'     => $today,
+                    'status'      => CustomerSubscriptionPeriod::INVOICED,
+                    'invoiced_on' => $today,
+                    'late'        => false,
+                    'attempts'    => 1,
+                    'made_by'     => $user?->id,
+                ]);
+                $this->changes->update($change, ['billed_period_id' => $period->id]);
+
+                $draft = $subscription->invoice_method === CustomerSubscription::INVOICE_DRAFT;
+
+                return $this->reckon->finish($subscription, $period, $this->invoicing->make($workspace, $subscription, $period, $today, ! $draft, $user), $draft);
+            }), null];
+        } catch (SubscriptionInvoiceRefused $e) {
+            // Its own transaction undone: nothing of it is billed.
+            $this->changes->update($change, ['billed_period_id' => null]);
+
+            return [null, $e->getMessage()];
+        }
+    }
+
+    /**
+     * Refused unless it is active or in its trial, with no change waiting for
+     * its day - (Phase E3a) a plan change's too.
+     */
+    public function check(Workspace $workspace, CustomerSubscription $subscription): void
     {
         if ($subscription->status !== CustomerSubscription::ACTIVE && ! $subscription->isTrialing()) {
             $this->refuse(match (true) {
@@ -257,8 +319,22 @@ class CustomerSubscriptionChanges
         $waiting = $this->changes->scheduledOf($subscription);
 
         if ($waiting !== null) {
-            $this->refuse("{$subscription->number} has change {$waiting->number} waiting for {$this->day($workspace, $waiting->effective_on->toDateString())}: cancel it first, to make another.");
+            $this->refuse("{$subscription->number} has ".($waiting->isPlanChange() ? 'plan change' : 'change')." {$waiting->number} waiting for {$this->day($workspace, $waiting->effective_on->toDateString())}: cancel it first, to make another.");
         }
+    }
+
+    /** Its credits on a credit note of the period's invoice, issued at once. */
+    private function credit(Workspace $workspace, CustomerSubscription $subscription, Change $change, array $quote, string $today, User $user): void
+    {
+        $invoice = $quote['credit']['invoice'];
+        $note    = $this->creditNotes->create($workspace, $invoice->id, $user, [
+            'document_date'  => max($today, (string) $invoice->document_date),
+            'reason'         => "Subscription {$subscription->number}, change {$change->number}: {$this->what($change)}.",
+            'internal_notes' => "Made by Subscriptions for {$subscription->number}'s change {$change->number}, prorated for {$change->days} of {$change->of_days} days.",
+            'lines'          => $quote['credit']['lines'],
+        ]);
+
+        $this->changes->update($change, ['credit_note_id' => $this->creditNotes->issue($workspace, $note->id, $user)->id]);
     }
 
     /** "Changed subscription SUB-00001 (change 1): Cloud Seat 8 to 12 - USD 21.94 charged at once." */
@@ -288,6 +364,14 @@ class CustomerSubscriptionChanges
             $line['to'] === null   => "{$line['name']} let go",
             default                => "{$line['name']} {$plain($line['from'])} to {$plain($line['to'])}",
         }, $change->lines));
+    }
+
+    /** Phase E3a: "Starter to Growth, an upgrade: more seats" - a plan change as its history says it. */
+    private function planWords(Change $change): string
+    {
+        $direction = [Change::UPGRADE => 'an upgrade', Change::DOWNGRADE => 'a downgrade'][$change->direction] ?? 'billing the same';
+
+        return "{$change->fromPlan?->name} to {$change->toPlan?->name}, {$direction}".($change->note ? ": {$change->note}" : '');
     }
 
     private function today(Workspace $workspace): string

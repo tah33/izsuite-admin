@@ -364,8 +364,9 @@ class CustomerSubscriptionChangesTest extends TestCase
         $none       = $this->subscribe($this->plan(['code' => 'NON', 'proration' => 'none']));
         $this->toMidJanuary('Billed 2 periods.');
 
-        // 4 more seats: $20.64 less its 10%, $2.06; 4 fewer again: credited alike.
-        $this->change($discounted, ['lines' => [['plan_position' => 1, 'quantity' => '12']], 'effective' => 'now'])->assertOk()->assertJsonPath('data.changes.0.charge_amount', '18.58');
+        // 4 more seats: $20.64 less its 10%, $2.06; 4 fewer again: credited alike. (Phase E3a) What it bills each period is kept after its discount: $220.00 less $22.00.
+        $this->change($discounted, ['lines' => [['plan_position' => 1, 'quantity' => '12']], 'effective' => 'now'])->assertOk()->assertJsonPath('data.changes.0.charge_amount', '18.58')
+            ->assertJsonPath('data.amount', '198.00')->assertJsonPath('data.discount_amount', '22.00');
         $this->assertSame([['Cloud Seat', '4', '5.16', '2.06']], $this->linesOf(CustomerSubscriptionPeriod::query()->where('kind', 'change')->sole()->invoice()->with('lines')->first()));
         $this->change($discounted, ['lines' => [['plan_position' => 1, 'quantity' => '8']], 'effective' => 'now'])->assertOk()->assertJsonPath('data.changes.0.credit_amount', '18.58');
         $this->assertSame([['Cloud Seat', '4', '5.16', '2.06']], $this->linesOf(SalesDocument::query()->where('type', DocumentType::CreditNote->value)->with('lines')->sole()));

@@ -470,7 +470,7 @@ class CustomerSubscriptionService
             default             => null,
         });
 
-        $lines    = [...$this->lines($snapshot['lines'] ?? [], $data['lines'], false), ...$this->addons($snapshot['addons'] ?? [], $data['addons'] ?? [])];
+        $lines    = [...$this->lines($snapshot['lines'] ?? [], $data['lines']), ...$this->addons($snapshot['addons'] ?? [], $data['addons'] ?? [])];
         $currency = $snapshot['currency'] ?? $plan->currency;
 
         // Its discount is given under Manage Pricing; without it, a draft's stays as it is - a new one has none.
@@ -597,19 +597,9 @@ class CustomerSubscriptionService
      * @param  list<array<string, mixed>>  $sent
      * @return list<array<string, mixed>>
      */
-    private function lines(array $versionLines, array $sent, bool $addons): array
+    private function lines(array $versionLines, array $sent): array
     {
-        if (count($sent) !== count($versionLines)) {
-            throw ValidationException::withMessages(['lines' => 'Give each of the plan\'s lines its quantity.']);
-        }
-
-        $lines = [];
-
-        foreach (array_values($versionLines) as $index => $line) {
-            $lines[] = $this->line($line, $index, $sent[$index]['quantity'] ?? null, "lines.{$index}.quantity", $addons, count($lines) + 1);
-        }
-
-        return $lines;
+        return $this->lineMaker->linesOf($versionLines, $sent);
     }
 
     /**
@@ -622,25 +612,7 @@ class CustomerSubscriptionService
      */
     private function addons(array $versionAddons, array $taken): array
     {
-        $addons = [];
-
-        foreach (array_values($taken) as $at => $addon) {
-            $index = (int) $addon['index'];
-
-            if (! isset($versionAddons[$index])) {
-                throw ValidationException::withMessages(["addons.{$at}.index" => 'Choose one of the plan\'s add-ons.']);
-            }
-
-            $addons[] = $this->line($versionAddons[$index], $index, $addon['quantity'] ?? null, "addons.{$at}.quantity", true, $at + 1);
-        }
-
-        return $addons;
-    }
-
-    /** One line kept from its plan version's $line (a version's snapshot line), at the place $index of it. */
-    private function line(array $line, int $index, mixed $quantity, string $at, bool $addon, int $position): array
-    {
-        return $this->lineMaker->make($line, $index, $quantity, $at, $addon, $position);
+        return $this->lineMaker->addonsOf($versionAddons, $taken);
     }
 
     /** What each period's recurring charges come to: metered usage and one-time add-ons aside. */

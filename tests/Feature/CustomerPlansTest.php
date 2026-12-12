@@ -109,6 +109,8 @@ class CustomerPlansTest extends TestCase
         $this->getJson(self::SETTINGS)->assertOk()->assertExactJson(['data' => [
             'subscription_prefix' => 'SUB-', 'default_interval_count' => 1, 'default_interval_unit' => 'month', 'default_timing' => 'advance', 'default_invoice_method' => 'draft',
             'missed_invoices' => 'as_set', 'consolidate_invoices' => false, 'trial_notice_days' => 3, 'default_proration' => 'next_invoice',
+            // Phase E3a.
+            'plan_change_confirmation' => false,
         ]]);
         $this->getJson(self::PLANS.'/defaults')->assertOk()->assertExactJson(['data' => ['currency' => 'USD', 'interval_count' => 1, 'interval_unit' => 'month', 'timing' => 'advance', 'trial_days' => 0, 'trial_auto_convert' => true, 'trial_charges' => 'after', 'proration' => 'next_invoice']]);
 

@@ -35,6 +35,8 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             'consolidate_invoices'   => ['sometimes', 'boolean'],
             'trial_notice_days'      => ['sometimes', 'integer', 'min:0', 'max:30'],
             'default_proration'      => ['sometimes', Rule::in(CustomerPlan::PRORATIONS)],
+            // Phase E3a: whether a plan change needs the customer's confirmation.
+            'plan_change_confirmation' => ['sometimes', 'boolean'],
         ];
     }
 

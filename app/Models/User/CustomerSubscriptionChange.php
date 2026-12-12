@@ -18,9 +18,31 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * before tax - charged on an invoice of their own at once, or on its next
  * invoice (billed_period_id: the period whose invoice billed them), credited
  * on a credit note of the period's invoice at once (credit_note_id).
+ *
+ * Phase E3a (20.18): a plan change, a change of its own kind - the plan and
+ * version it left and took (from_plan_*, to_plan_*), whether it bills more or
+ * less each period (direction), the customer's confirmation and why. Its
+ * lines let go of every line of the plan it left and take the new plan's;
+ * made today, on a day chosen (date) or at its next renewal; prorated as its
+ * subscription's policy was - the old plan's unused days credited, the new
+ * plan's days charged - its adjustments saying so. On a day, the schedule
+ * makes it as that day begins; what it could not credit or charge then is
+ * said in billing_note.
  */
 class CustomerSubscriptionChange extends Model
 {
+    /** Phase E3a: what a change changes - its quantities and add-ons (Phase D2b), or its plan. */
+    public const KIND_QUANTITY = 'quantity';
+
+    public const KIND_PLAN = 'plan';
+
+    /** Phase E3a: a plan change billing more each period, less, or the same. */
+    public const UPGRADE = 'upgrade';
+
+    public const DOWNGRADE = 'downgrade';
+
+    public const SAME = 'same';
+
     public const SCHEDULED = 'scheduled';
 
     public const APPLIED = 'applied';
@@ -32,6 +54,9 @@ class CustomerSubscriptionChange extends Model
 
     public const RENEWAL = 'renewal';
 
+    /** Phase E3a: a plan change on a day chosen. */
+    public const DATE = 'date';
+
     /** An adjustment: more for the rest of the period, less, or a one-time add-on's charge in full. */
     public const CHARGE = 'charge';
 
@@ -42,10 +67,18 @@ class CustomerSubscriptionChange extends Model
     protected $fillable = [
         'customer_subscription_id',
         'number',
+        'kind',
         'status',
         'effective',
         'effective_on',
         'proration',
+        'from_plan_id',
+        'from_plan_version',
+        'to_plan_id',
+        'to_plan_version',
+        'direction',
+        'from_amount',
+        'to_amount',
         'lines',
         'period_starts_on',
         'period_ends_on',
@@ -57,6 +90,9 @@ class CustomerSubscriptionChange extends Model
         'billed_period_id',
         'credit_note_id',
         'note',
+        'confirmed',
+        'confirmation',
+        'billing_note',
         'made_by',
         'applied_at',
         'cancelled_at',
@@ -64,12 +100,19 @@ class CustomerSubscriptionChange extends Model
     ];
 
     protected $attributes = [
+        'kind'          => self::KIND_QUANTITY,
         'charge_amount' => '0.00',
         'credit_amount' => '0.00',
+        'confirmed'     => false,
     ];
 
     protected $casts = [
         'number'           => 'integer',
+        'from_plan_version' => 'integer',
+        'to_plan_version'  => 'integer',
+        'from_amount'      => 'decimal:2',
+        'to_amount'        => 'decimal:2',
+        'confirmed'        => 'boolean',
         'effective_on'     => 'date:Y-m-d',
         'lines'            => 'array',
         'period_starts_on' => 'date:Y-m-d',
@@ -108,9 +151,26 @@ class CustomerSubscriptionChange extends Model
         return $this->belongsTo(User::class, 'cancelled_by');
     }
 
+    /** Phase E3a: the plan it left, and the plan it took. */
+    public function fromPlan(): BelongsTo
+    {
+        return $this->belongsTo(CustomerPlan::class, 'from_plan_id');
+    }
+
+    public function toPlan(): BelongsTo
+    {
+        return $this->belongsTo(CustomerPlan::class, 'to_plan_id');
+    }
+
     public function isScheduled(): bool
     {
         return $this->status === self::SCHEDULED;
+    }
+
+    /** Phase E3a: whether it moves its subscription to another plan. */
+    public function isPlanChange(): bool
+    {
+        return $this->kind === self::KIND_PLAN;
     }
 
     /** Its adjustments of $kind. */

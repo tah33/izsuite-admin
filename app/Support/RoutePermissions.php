@@ -605,7 +605,12 @@ final class RoutePermissions
             // Phase D2b: its quantities and add-ons changed - what it comes to first - and a scheduled change cancelled.
             'api.subscriptions.subscriptions.changes.preview'     => 'subscriptions.subscriptions.edit',
             'api.subscriptions.subscriptions.changes.store'       => 'subscriptions.subscriptions.edit',
-            'api.subscriptions.subscriptions.changes.cancel'      => 'subscriptions.subscriptions.edit',
+            // Phase E3a: a scheduled plan change is cancelled the same way, under Change Plans (the service tells which a change needs).
+            'api.subscriptions.subscriptions.changes.cancel'      => ['subscriptions.subscriptions.edit', 'subscriptions.subscriptions.change_plan'],
+            // Phase E3a: moved to another plan - the plans it may take, what it comes to first, then made or scheduled.
+            'api.subscriptions.subscriptions.plan-changes.plans'   => 'subscriptions.subscriptions.change_plan',
+            'api.subscriptions.subscriptions.plan-changes.preview' => 'subscriptions.subscriptions.change_plan',
+            'api.subscriptions.subscriptions.plan-changes.store'   => 'subscriptions.subscriptions.change_plan',
             // Phase E1: cancelled at once or as scheduled - what it would do first - and a scheduled cancellation withdrawn.
             'api.subscriptions.subscriptions.cancellation.preview' => ['subscriptions.subscriptions.cancel', 'subscriptions.subscriptions.schedule_cancellation'],
             'api.subscriptions.subscriptions.cancellation.store'   => ['subscriptions.subscriptions.cancel', 'subscriptions.subscriptions.schedule_cancellation'],

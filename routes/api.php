@@ -109,6 +109,7 @@ use App\Http\Controllers\Api\CustomerUsageMetricController;
 use App\Http\Controllers\Api\CustomerSubscriptionCancellationController;
 use App\Http\Controllers\Api\CustomerSubscriptionPauseController;
 use App\Http\Controllers\Api\CustomerSubscriptionChangeController;
+use App\Http\Controllers\Api\CustomerSubscriptionPlanChangeController;
 use App\Http\Controllers\Api\CustomerSubscriptionController;
 use App\Http\Controllers\Api\CustomerSubscriptionAttachmentController;
 use App\Http\Controllers\Api\CustomerSubscriptionInvoiceController;
@@ -1600,6 +1601,10 @@ Route::prefix('v1')->group(function () {
         Route::post('/{id}/changes/preview', [CustomerSubscriptionChangeController::class, 'preview'])->whereNumber('id')->name('api.subscriptions.subscriptions.changes.preview');
         Route::post('/{id}/changes', [CustomerSubscriptionChangeController::class, 'store'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.subscriptions.changes.store');
         Route::post('/{id}/changes/{changeId}/cancel', [CustomerSubscriptionChangeController::class, 'cancel'])->whereNumber(['id', 'changeId'])->name('api.subscriptions.subscriptions.changes.cancel');
+        // Phase E3a: moved to another plan - the plans it may take, what it comes to first, then made or scheduled (cancelled as a change is).
+        Route::get('/{id}/plan-changes/plans', [CustomerSubscriptionPlanChangeController::class, 'plans'])->whereNumber('id')->name('api.subscriptions.subscriptions.plan-changes.plans');
+        Route::post('/{id}/plan-changes/preview', [CustomerSubscriptionPlanChangeController::class, 'preview'])->whereNumber('id')->name('api.subscriptions.subscriptions.plan-changes.preview');
+        Route::post('/{id}/plan-changes', [CustomerSubscriptionPlanChangeController::class, 'store'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.subscriptions.plan-changes.store');
         // Phase E1: an active one cancelled - what it would do first - and a scheduled cancellation withdrawn.
         Route::post('/{id}/cancellation/preview', [CustomerSubscriptionCancellationController::class, 'preview'])->whereNumber('id')->name('api.subscriptions.subscriptions.cancellation.preview');
         Route::post('/{id}/cancellation', [CustomerSubscriptionCancellationController::class, 'store'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.subscriptions.cancellation.store');

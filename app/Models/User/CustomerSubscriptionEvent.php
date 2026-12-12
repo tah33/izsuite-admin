@@ -35,6 +35,9 @@ class CustomerSubscriptionEvent extends Model
 
     public const RESUMED = 'resumed';
 
+    /** Phase E3a: moved to another plan (20.18) - its note says from which to which, and why. */
+    public const PLAN_CHANGED = 'plan_changed';
+
     protected $fillable = [
         'customer_subscription_id',
         'event',

@@ -61,6 +61,57 @@ class CustomerSubscriptionLineMaker
         ];
     }
 
+    /**
+     * A plan version's lines as a subscription takes them: one sent for
+     * each, its quantity used where the line is priced by quantity - a new
+     * subscription's, and (Phase E3a) one moved to another plan.
+     *
+     * @param  list<array<string, mixed>>  $versionLines
+     * @param  list<array<string, mixed>>  $sent
+     * @return list<array<string, mixed>>
+     */
+    public function linesOf(array $versionLines, array $sent): array
+    {
+        if (count($sent) !== count($versionLines)) {
+            throw ValidationException::withMessages(['lines' => 'Give each of the plan\'s lines its quantity.']);
+        }
+
+        $lines = [];
+
+        foreach (array_values($versionLines) as $index => $line) {
+            $lines[] = $this->make($line, $index, $sent[$index]['quantity'] ?? null, "lines.{$index}.quantity", false, count($lines) + 1);
+        }
+
+        return $lines;
+    }
+
+    /**
+     * A plan version's add-ons a customer takes, by their place in it, each
+     * at the quantity sent where it is priced by quantity.
+     *
+     * @param  list<array<string, mixed>>  $versionAddons
+     * @param  list<array{index: int, quantity?: string|null}>  $taken
+     * @return list<array<string, mixed>>
+     */
+    public function addonsOf(array $versionAddons, array $taken): array
+    {
+        $addons = [];
+        $seen   = [];
+
+        foreach (array_values($taken) as $at => $addon) {
+            $index = (int) $addon['index'];
+
+            if (! isset($versionAddons[$index]) || isset($seen[$index])) {
+                throw ValidationException::withMessages(["addons.{$at}.index" => isset($seen[$index]) ? 'Take each add-on once.' : 'Choose one of the plan\'s add-ons.']);
+            }
+
+            $seen[$index] = true;
+            $addons[]     = $this->make($versionAddons[$index], $index, $addon['quantity'] ?? null, "addons.{$at}.quantity", true, $at + 1);
+        }
+
+        return $addons;
+    }
+
     /** $line at $quantity: what it then comes to each period, by its price or tiers. */
     public function amountAt(string $model, string $quantity, string $unitPrice, ?array $tiers): ?string
     {

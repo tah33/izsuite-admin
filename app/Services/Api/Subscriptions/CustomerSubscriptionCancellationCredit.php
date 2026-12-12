@@ -33,6 +33,10 @@ use Carbon\CarbonImmutable;
  * invoiced that morning - its lines saying so. Where a pause charged the
  * rest of the period as it resumed, those days are credited from the
  * invoice that charged them (its lines' charge resume), as they were billed.
+ *
+ * Phase E3a: a plan change prorated credits the plan it left alike, from the
+ * day it takes effect - on a period's first day, invoiced already, the whole
+ * of it - before its lines are let go.
  */
 class CustomerSubscriptionCancellationCredit
 {
@@ -40,6 +44,9 @@ class CustomerSubscriptionCancellationCredit
     public const CANCELLED = 'cancelled';
 
     public const PAUSED = 'paused';
+
+    /** Phase E3a: the plan it left, from the day it changed plan - on a period's first day, invoiced already, the whole of it. */
+    public const CHANGED = 'changed';
 
     public function __construct(
         protected CustomerSubscriptionPeriodRepository $periods,
@@ -72,7 +79,11 @@ class CustomerSubscriptionCancellationCredit
         }
 
         $reference = "{$subscription->number}/".($sequence + 1);
-        $what      = $as === self::PAUSED ? 'its days from the pause' : 'its unused days';
+        $what      = match ($as) {
+            self::PAUSED  => 'its days from the pause',
+            self::CHANGED => 'its days on its old plan',
+            default       => 'its unused days',
+        };
         $charged   = $this->chargedAsResumed($subscription, $sequence, $from);
 
         // Phase E2c: the rest of it charged as it resumed from a pause - credited from what charged it.
@@ -180,7 +191,7 @@ class CustomerSubscriptionCancellationCredit
     private function why(string $reference, ?SalesDocument $invoice, string $what, string $as): ?string
     {
         return match (true) {
-            $invoice === null || $invoice->status === SalesDocumentStatus::Void => $as === self::PAUSED
+            $invoice === null || $invoice->status === SalesDocumentStatus::Void => $as !== self::CANCELLED
                 ? "{$reference} is not invoiced: invoice it first, to credit {$what}."
                 : "{$reference} is not invoiced: nothing of it is credited.",
             $invoice->status === SalesDocumentStatus::Draft                     => "{$reference}'s invoice is a draft for review: issue it in Sales first, to credit {$what}.",
@@ -200,7 +211,7 @@ class CustomerSubscriptionCancellationCredit
         $invoice->loadMissing('lines');
         $left  = $this->creditNoteLines->remaining($invoice);
         $now   = $subscription->lines->concat($subscription->addons)->keyBy('id');
-        $words = ($as === self::PAUSED ? 'Paused' : 'Unused').": {$period['days']} of {$period['of_days']} days, {$this->day($from)} to {$this->day($period['ends_on'])}\n{$subscription->number}: {$as}";
+        $words = ([self::PAUSED => 'Paused', self::CHANGED => 'Plan changed'][$as] ?? 'Unused').": {$period['days']} of {$period['of_days']} days, {$this->day($from)} to {$this->day($period['ends_on'])}\n{$subscription->number}: {$as}";
         $lines = [];
 
         foreach ($invoice->lines as $line) {

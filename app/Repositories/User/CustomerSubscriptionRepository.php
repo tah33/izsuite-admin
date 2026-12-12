@@ -42,6 +42,8 @@ class CustomerSubscriptionRepository
         // Phase D2b: its changes, with who made or cancelled them and what billed them.
         'changes.maker:id,first_name,last_name', 'changes.canceller:id,first_name,last_name',
         'changes.creditNote:id,number', 'changes.billedPeriod:id,kind,sales_document_id', 'changes.billedPeriod.invoice:id,number',
+        // Phase E3a: a plan change's plans, left and taken.
+        'changes.fromPlan:id,name', 'changes.toPlan:id,name',
         // Phase E1: who scheduled its cancellation, and the credit note of its unused days.
         'cancelScheduler:id,first_name,last_name', 'cancelCreditNote:id,number',
         // Phase E2a: the pause it is in, with who paused it; (E2b) its billing's re-anchorings; (E2c) its credit note, and its pauses' charges.
@@ -146,6 +148,12 @@ class CustomerSubscriptionRepository
         $subscription->unsetRelation('lines')->unsetRelation('addons')->unsetRelation('allLines');
     }
 
+    /** Phase E3a: moved to another plan - its plan read afresh when next asked for. */
+    public function forgetPlan(CustomerSubscription $subscription): void
+    {
+        $subscription->unsetRelation('plan');
+    }
+
     public function delete(CustomerSubscription $subscription): void
     {
         $subscription->delete();
@@ -165,6 +173,26 @@ class CustomerSubscriptionRepository
             ->get(['id', 'code', 'name', 'status', 'currency', 'interval_count', 'interval_unit', 'timing', 'version', 'payment_terms', 'trial_days']);
     }
 
+    /**
+     * Phase E3a: the plans $subscription may move to - active, in its
+     * currency, billed as it is (its interval and timing) - its own aside,
+     * by name.
+     */
+    public function plansToChangeTo(Workspace $workspace, CustomerSubscription $subscription): Collection
+    {
+        return CustomerPlan::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('status', CustomerPlan::ACTIVE)
+            ->where('id', '!=', $subscription->customer_plan_id)
+            ->where('currency', $subscription->currency)
+            ->where('interval_count', $subscription->interval_count)
+            ->where('interval_unit', $subscription->interval_unit)
+            ->where('timing', $subscription->timing)
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get(['id', 'code', 'name', 'version']);
+    }
+
     public function planFor(Workspace $workspace, int $id): ?CustomerPlan
     {
         return CustomerPlan::query()->where('workspace_id', $workspace->id)->find($id);
@@ -180,10 +208,10 @@ class CustomerSubscriptionRepository
         return Location::query()->where('workspace_id', $workspace->id)->find($id, ['id', 'name', 'is_active']);
     }
 
-    /** The items among $ids, by id, with whether each is active. */
+    /** The items among $ids, by id, with whether each is active - (Phase E3a) and their unit, as a plan change's lines name them. */
     public function itemsFor(Workspace $workspace, array $ids): Collection
     {
-        return Item::query()->where('workspace_id', $workspace->id)->whereIn('id', $ids)->get(['id', 'name', 'is_active'])->keyBy('id');
+        return Item::query()->where('workspace_id', $workspace->id)->whereIn('id', $ids)->get(['id', 'name', 'unit', 'is_active'])->keyBy('id');
     }
 
     /** Phase D2b: the items among $ids, by id, as an invoice line takes them - their unit and sales tax. */
@@ -376,7 +404,8 @@ class CustomerSubscriptionRepository
         return CustomerSubscription::query()
             ->where('workspace_id', $workspace->id)
             ->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds))
-            ->with(['plan:id,workspace_id', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id', 'pause', 'anchors'])
+            // Phase E3a: its plan's code and name, as a plan change names the plan it leaves.
+            ->with(['plan:id,workspace_id,code,name', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id', 'pause', 'anchors'])
             ->find($id);
     }
 

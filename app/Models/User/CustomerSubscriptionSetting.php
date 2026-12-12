@@ -13,8 +13,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * subscription's invoices are made, what a missed period's invoice is made as
  * (the catch-up rule, 20.12), whether a customer's subscriptions billed the
  * same day share one invoice (20.14), and how many days before a trial ends
- * its customer is told so (20.15; 0: not told). Settings never saved read as
- * these defaults.
+ * its customer is told so (20.15; 0: not told). Phase E3a: whether a plan
+ * change needs the customer's confirmation (20.18). Settings never saved read
+ * as these defaults.
  */
 class CustomerSubscriptionSetting extends Model
 {
@@ -36,6 +37,7 @@ class CustomerSubscriptionSetting extends Model
         'consolidate_invoices',
         'trial_notice_days',
         'default_proration',
+        'plan_change_confirmation',
     ];
 
     protected $attributes = [
@@ -48,11 +50,13 @@ class CustomerSubscriptionSetting extends Model
         'consolidate_invoices'   => false,
         'trial_notice_days'      => 3,
         'default_proration'      => CustomerPlan::PRORATE_NEXT_INVOICE,
+        'plan_change_confirmation' => false,
     ];
 
     protected $casts = [
         'default_interval_count' => 'integer',
         'consolidate_invoices'   => 'boolean',
+        'plan_change_confirmation' => 'boolean',
         'trial_notice_days'      => 'integer',
     ];
 

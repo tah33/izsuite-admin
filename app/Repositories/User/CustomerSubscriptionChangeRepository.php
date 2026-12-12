@@ -8,7 +8,7 @@ use App\Models\User\CustomerSubscriptionPeriod;
 use App\Models\User\Workspace;
 use Illuminate\Support\Collection;
 
-/** Changes of an active subscription's quantities and add-ons (Doc 20 Phase D2b). */
+/** Changes of an active subscription's quantities and add-ons (Doc 20 Phase D2b) - and (Phase E3a) of its plan. */
 class CustomerSubscriptionChangeRepository
 {
     /** The number its next change takes: from 1. Read under its subscription's lock, it is its own. */
@@ -95,6 +95,22 @@ class CustomerSubscriptionChangeRepository
             ->orderBy('workspace_id')
             ->pluck('workspace_id')
             ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /** @return list<int> Phase E3a: $workspace's subscriptions with a plan change scheduled to take effect by its $today */
+    public function planChangesDue(Workspace $workspace, string $today): array
+    {
+        return CustomerSubscriptionChange::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('kind', CustomerSubscriptionChange::KIND_PLAN)
+            ->where('status', CustomerSubscriptionChange::SCHEDULED)
+            ->where('effective_on', '<=', $today)
+            ->orderBy('customer_subscription_id')
+            ->pluck('customer_subscription_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
             ->all();
     }
 

@@ -20,6 +20,8 @@ class CustomerSubscriptionSettingsResource extends JsonResource
             'consolidate_invoices'   => (bool) $this->consolidate_invoices,
             'trial_notice_days'      => (int) $this->trial_notice_days,
             'default_proration'      => $this->default_proration,
+            // Phase E3a.
+            'plan_change_confirmation' => (bool) $this->plan_change_confirmation,
         ];
     }
 }

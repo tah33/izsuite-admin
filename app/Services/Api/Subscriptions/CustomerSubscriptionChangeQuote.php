@@ -149,8 +149,11 @@ class CustomerSubscriptionChangeQuote
     }
 
     /**
-     * What it bills each period, and what its discount takes off it, with
-     * its lines as $changed leaves them - none: as they are.
+     * What it bills each period after its discount - as a subscription's
+     * amount is kept (CustomerSubscriptionService::terms) - and what its
+     * discount takes off, with its lines as $changed leaves them - none: as
+     * they are. Phase E3a: also a plan change's, whose lines let go of every
+     * line it had and take the new plan's.
      *
      * @return array{0: string, 1: string}
      */
@@ -181,11 +184,14 @@ class CustomerSubscriptionChangeQuote
             ? "Its discount of {$subscription->currency} {$value} would be more than what takes a discount comes to then ({$subscription->currency} {$base})."
             : null);
 
-        return [$amount, match ($subscription->discount_type) {
+        $discount = match ($subscription->discount_type) {
             null                         => '0.00',
             CustomerSubscription::AMOUNT => Decimal::round($value),
             default                      => Decimal::round(bcdiv(bcmul($base, $value, 6), '100', 6)),
-        }];
+        };
+
+        // Phase E3a: after its discount - it was kept before it since Phase D2b, unlike a new subscription's.
+        return [bcsub($amount, $discount, 2), $discount];
     }
 
     /**
