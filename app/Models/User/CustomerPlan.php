@@ -218,4 +218,10 @@ class CustomerPlan extends Model
             default   => "Every {$count} {$unit}s",
         };
     }
+
+    /** Phase E3b: "monthly in advance", "every 2 weeks in arrears" - how it is billed, as a sentence goes on. */
+    public static function billedLabel(int $count, string $unit, string $timing): string
+    {
+        return lcfirst(self::intervalLabel($count, $unit)).($timing === self::IN_ARREARS ? ' in arrears' : ' in advance');
+    }
 }

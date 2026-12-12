@@ -28,6 +28,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * plan's days charged - its adjustments saying so. On a day, the schedule
  * makes it as that day begins; what it could not credit or charge then is
  * said in billing_note.
+ *
+ * Phase E3b: how it found its subscription billed and left it (from_ and
+ * to_ interval_count, interval_unit and timing). One billed otherwise begins
+ * its billing again from the day it takes effect: once a period has been
+ * invoiced, that re-anchoring is kept on it as it is made - anchor_on, and
+ * anchor_sequence, the period beginning that day - and its periods follow
+ * one another from it (CustomerSubscriptionSchedule).
  */
 class CustomerSubscriptionChange extends Model
 {
@@ -79,6 +86,14 @@ class CustomerSubscriptionChange extends Model
         'direction',
         'from_amount',
         'to_amount',
+        'from_interval_count',
+        'from_interval_unit',
+        'from_timing',
+        'to_interval_count',
+        'to_interval_unit',
+        'to_timing',
+        'anchor_on',
+        'anchor_sequence',
         'lines',
         'period_starts_on',
         'period_ends_on',
@@ -112,6 +127,10 @@ class CustomerSubscriptionChange extends Model
         'to_plan_version'  => 'integer',
         'from_amount'      => 'decimal:2',
         'to_amount'        => 'decimal:2',
+        'from_interval_count' => 'integer',
+        'to_interval_count' => 'integer',
+        'anchor_on'        => 'date:Y-m-d',
+        'anchor_sequence'  => 'integer',
         'confirmed'        => 'boolean',
         'effective_on'     => 'date:Y-m-d',
         'lines'            => 'array',
@@ -171,6 +190,28 @@ class CustomerSubscriptionChange extends Model
     public function isPlanChange(): bool
     {
         return $this->kind === self::KIND_PLAN;
+    }
+
+    /** Phase E3b: whether it moves its subscription to a plan billed at another interval or timing - its billing begun again. */
+    public function billedOtherwise(): bool
+    {
+        return $this->isPlanChange() && $this->to_interval_unit !== null && (
+            $this->to_interval_count !== $this->from_interval_count || $this->to_interval_unit !== $this->from_interval_unit || $this->to_timing !== $this->from_timing
+        );
+    }
+
+    /** Phase E3b: how it found its subscription billed ($side from) or left it (to) - none on a change made before Phase E3b. @return ?array{interval_count: int, interval_unit: string, timing: string} */
+    public function billing(string $side): ?array
+    {
+        $unit = $side === 'from' ? $this->from_interval_unit : $this->to_interval_unit;
+
+        if ($unit === null) {
+            return null;
+        }
+
+        return $side === 'from'
+            ? ['interval_count' => (int) $this->from_interval_count, 'interval_unit' => $unit, 'timing' => (string) $this->from_timing]
+            : ['interval_count' => (int) $this->to_interval_count, 'interval_unit' => $unit, 'timing' => (string) $this->to_timing];
     }
 
     /** Its adjustments of $kind. */

@@ -2,6 +2,7 @@
 
 namespace App\Services\Api\Subscriptions;
 
+use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionChange as Change;
 use App\Models\User\CustomerSubscriptionPeriod;
@@ -43,6 +44,12 @@ use Throwable;
  * Each is kept with the plans it left and took, whether it bills more or
  * less, why, the customer's confirmation, who made it, in its history, and
  * logged.
+ *
+ * Phase E3b: to a plan billed at another interval or timing, its billing
+ * begins again from the day it takes effect - its period under way ends the
+ * day before, its old plan's days from then credited as above, and the new
+ * plan's first period begins that day, billed whole: today, invoiced at once
+ * when billed in advance; on a day, by that day's run.
  */
 class CustomerSubscriptionPlanChanges
 {
@@ -123,6 +130,13 @@ class CustomerSubscriptionPlanChanges
                 'direction'         => $quote['direction'],
                 'from_amount'       => $quote['from_amount'],
                 'to_amount'         => $quote['amount'],
+                // Phase E3b: how it was billed, and how the new plan bills it.
+                'from_interval_count' => $quote['from_billing']['interval_count'],
+                'from_interval_unit'  => $quote['from_billing']['interval_unit'],
+                'from_timing'         => $quote['from_billing']['timing'],
+                'to_interval_count'   => $quote['to_billing']['interval_count'],
+                'to_interval_unit'    => $quote['to_billing']['interval_unit'],
+                'to_timing'           => $quote['to_billing']['timing'],
                 'lines'             => $quote['lines'],
                 'period_starts_on'  => $quote['period']['starts_on'] ?? null,
                 'period_ends_on'    => $quote['period']['ends_on'] ?? null,
@@ -156,6 +170,15 @@ class CustomerSubscriptionPlanChanges
 
             if ($quote['credit'] !== null) {
                 $this->credit($workspace, $subscription, $change, $quote['credit'], $today, $user);
+            }
+
+            // Phase E3b: to a plan billed otherwise - its billing begun again today - its first period invoiced at once when billed today.
+            if ($change->billedOtherwise() && $subscription->next_invoice_date !== null && $subscription->next_invoice_date->toDateString() <= $today) {
+                [$billed, $why] = $this->changes->invoiceNext($workspace, $subscription, $today, $user);
+
+                if ($billed === null) {
+                    $this->refuse("Its new plan's first period is invoiced at once, and its invoice could not be made: {$why}");
+                }
             }
 
             return [$subscription, $change, $billed];
@@ -194,20 +217,35 @@ class CustomerSubscriptionPlanChanges
      * Inside the transaction holding $subscription, as its period $at is to
      * be invoiced: its plan change whose day came before that period - kept
      * waiting while an earlier period was invoiced - made from its day, its
-     * charges on that period's invoice.
+     * charges on that period's invoice. Phase E3b: true when it began its
+     * billing again from that day - its next period then worked out afresh.
      */
-    public function makeDue(Workspace $workspace, CustomerSubscription $subscription, array $at, string $today): void
+    public function makeDue(Workspace $workspace, CustomerSubscription $subscription, array $at, string $today): bool
     {
         $change = $this->changeRows->scheduledOf($subscription);
         $on     = $change?->effective_on->toDateString();
 
         if ($change === null || ! $change->isPlanChange() || $on >= $at['starts_on'] || $on > $today) {
-            return;
+            return false;
         }
 
         $this->takeEffect($workspace, $subscription, $change, $today, false);
 
         ActivityLogService::record('updated', $this->described($workspace, $subscription, $change->refresh(), 'as it caught up'), $subscription, ['source' => 'system']);
+
+        return $change->billedOtherwise();
+    }
+
+    /**
+     * Phase E3b: whether its waiting change is a plan change billed otherwise
+     * due by its period $at - beginning its billing again, that period is
+     * worked out afresh: it is invoiced on its own, not combined.
+     */
+    public function beginsAgainBy(CustomerSubscription $subscription, array $at): bool
+    {
+        $change = $this->changeRows->scheduledOf($subscription);
+
+        return $change !== null && $change->billedOtherwise() && $change->effective_on->toDateString() <= $at['starts_on'];
     }
 
     /**
@@ -330,9 +368,11 @@ class CustomerSubscriptionPlanChanges
     {
         $money = fn ($amount) => "{$subscription->currency} ".number_format((float) $amount, 2);
         $plans = "from {$change->fromPlan?->name} to {$change->toPlan?->name} (change {$change->number})";
+        // Phase E3b: ", billed yearly in advance" - to a plan billed otherwise.
+        $again = $change->billedOtherwise() ? ', billed '.CustomerPlan::billedLabel((int) $change->to_interval_count, $change->to_interval_unit, $change->to_timing) : '';
 
         if ($change->isScheduled()) {
-            return "Scheduled moving subscription {$subscription->number} {$plans} for {$this->day($workspace, $change->effective_on->toDateString())}";
+            return "Scheduled moving subscription {$subscription->number} {$plans} for {$this->day($workspace, $change->effective_on->toDateString())}{$again}";
         }
 
         $billed = array_filter([
@@ -340,7 +380,7 @@ class CustomerSubscriptionPlanChanges
             $change->credit_note_id ? $money($change->credit_amount).' credited' : null,
         ]);
         $direction = [Change::UPGRADE => 'an upgrade', Change::DOWNGRADE => 'a downgrade'][$change->direction] ?? 'billing the same';
-        $made      = "Moved subscription {$subscription->number} {$plans}".($how ? " {$how} on {$this->day($workspace, $change->effective_on->toDateString())}" : '').", {$direction}".($billed ? ' - '.implode(', ', $billed) : '');
+        $made      = "Moved subscription {$subscription->number} {$plans}".($how ? " {$how} on {$this->day($workspace, $change->effective_on->toDateString())}" : '').", {$direction}{$again}".($billed ? ' - '.implode(', ', $billed) : '');
 
         return $change->billing_note ? "{$made}. {$change->billing_note}" : $made;
     }

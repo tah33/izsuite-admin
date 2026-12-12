@@ -153,14 +153,14 @@ class CustomerSubscriptionService
 
         // Phase E2b: as a pause that extended its term re-anchored it.
         [, $from, $to, $own] = $this->schedule->periodAt($subscription, $this->today($workspace)->toDateString());
-        $moved               = $subscription->anchors->last();
 
         return [
             'period_start'       => $from->toDateString(),
             'period_end'         => $to->toDateString(),
             // Phase E2b: the days of its period paused, its term extended by them - and the day its periods are worked out from.
             'period_paused_days' => ((int) $from->diffInDays($to) + 1 - $own) ?: null,
-            'anchor_on'          => $moved?->anchor_on->toDateString() ?? $anchor,
+            // Phase E3b: or by a plan change billed otherwise.
+            'anchor_on'          => $this->schedule->anchorOn($subscription),
             'first_invoice_date' => $first,
             'next_invoice_date'  => $subscription->next_invoice_date?->toDateString() ?? $first,
             'unbilled_from'      => $free ? $start : null,

@@ -49,6 +49,15 @@ use Illuminate\Validation\ValidationException;
  *   is to come.
  * - whether it then bills more each period (an upgrade), less (a downgrade)
  *   or the same, after its discount.
+ *
+ * Phase E3b: the plan may be billed at another interval or timing. Its
+ * billing then begins again from the day it takes effect: the period under
+ * way ends the day before - its old plan's days from then credited as above,
+ * nothing of the new plan prorated - and the new plan's first period begins
+ * that day, billed whole (first_period). In its trial, or before its first
+ * period, its schedule simply becomes the new plan's. Where its plan
+ * prorates nothing, at its next renewal alone; never from a period invoiced
+ * ahead that nothing would credit. More or less is then by the day.
  */
 class CustomerSubscriptionPlanChangeQuote
 {
@@ -67,6 +76,7 @@ class CustomerSubscriptionPlanChangeQuote
         protected CustomerSubscriptionChangeQuote $changeQuote,
         protected CustomerSubscriptionCancellationCredit $credits,
         protected CustomerSubscriptionProration $proration,
+        protected CustomerSubscriptionPeriods $reckon,
         protected WorkspaceAccess $access,
     ) {}
 
@@ -77,7 +87,10 @@ class CustomerSubscriptionPlanChangeQuote
      */
     public function quote(Workspace $workspace, CustomerSubscription $subscription, User $user, array $data, string $today, int $number): array
     {
-        [$plan, $version] = $this->planOf($workspace, $subscription, $data);
+        [$plan, $version, $billing] = $this->planOf($workspace, $subscription, $data);
+        // Phase E3b: billed at another interval or timing - its billing begun again from the day it takes effect.
+        $was       = self::billingOf($subscription);
+        $otherwise = $billing !== $was;
 
         $snapshot = $version->snapshot;
         $made     = [...$this->lineMaker->linesOf($snapshot['lines'] ?? [], $data['lines'] ?? []), ...$this->lineMaker->addonsOf($snapshot['addons'] ?? [], $data['addons'] ?? [])];
@@ -89,16 +102,21 @@ class CustomerSubscriptionPlanChangeQuote
             : null);
 
         $renewal = $this->changeQuote->nextRenewal($subscription, $today);
-        $on      = $this->when($subscription, $data, $today, $renewal);
+        $on      = $this->when($subscription, $data, $today, $renewal, $otherwise);
+
+        if ($otherwise) {
+            $this->checkInvoicedAhead($workspace, $subscription, $on);
+        }
         $lines   = $this->lines($subscription, $made, $items);
 
         // What it bills each period after its discount - before, and on the new plan.
         [$from]              = $this->changeQuote->totals($subscription);
         [$amount, $discount] = $this->changeQuote->totals($subscription, $lines);
 
-        $billed = $this->billed($workspace, $subscription, $user, $lines, $on, $number, $data['effective'] === Change::NOW);
+        $billed = $this->billed($workspace, $subscription, $user, $lines, $on, $number, $data['effective'] === Change::NOW, $otherwise);
         $next   = $subscription->next_invoice_date?->toDateString();
         $after  = $billed['until'] === null ? null : CarbonImmutable::parse($billed['until'])->addDay()->toDateString();
+        $first  = $otherwise ? $this->firstPeriod($subscription, $billing, $on, $amount) : null;
 
         return [
             'number'          => $number,
@@ -108,14 +126,23 @@ class CustomerSubscriptionPlanChangeQuote
             'proration'       => $subscription->proration,
             'from_plan'       => ['id' => (int) $subscription->customer_plan_id, 'code' => $subscription->plan?->code, 'name' => $subscription->plan?->name, 'version' => (int) $subscription->plan_version],
             'to_plan'         => ['id' => $plan->id, 'code' => $plan->code, 'name' => $plan->name, 'version' => $version->version],
-            'direction'       => self::direction($from, $amount),
+            'direction'       => self::direction($from, $amount, $was, $billing),
+            'from_billing'    => $was,
+            'to_billing'      => $billing,
+            'billed_otherwise' => $otherwise,
+            // Phase E3b: the new plan's first billing period, from the day it takes effect.
+            'first_period'    => $first,
             'from_amount'     => $from,
             'amount'          => $amount,
             'discount_amount' => $discount,
             'lines'           => $lines,
             ...$billed,
             // Its charges waiting for its next invoice: the first after the period it takes effect in.
-            'next_invoice_on' => $after !== null && ($next === null || $after > $next) ? $after : ($data['effective'] === Change::RENEWAL ? $renewal : $next),
+            'next_invoice_on' => match (true) {
+                $first !== null                                   => $first['bill_on'],
+                $after !== null && ($next === null || $after > $next) => $after,
+                default                                           => $data['effective'] === Change::RENEWAL ? $renewal : $next,
+            },
             'confirmed'       => (bool) ($data['confirmed'] ?? false),
             'confirmation'    => trim((string) ($data['confirmation'] ?? '')) ?: null,
         ];
@@ -128,17 +155,70 @@ class CustomerSubscriptionPlanChangeQuote
      */
     public function onDay(Workspace $workspace, CustomerSubscription $subscription, Change $change): array
     {
-        return $this->billed($workspace, $subscription, null, $change->lines, $change->effective_on->toDateString(), $change->number, false);
+        return $this->billed($workspace, $subscription, null, $change->lines, $change->effective_on->toDateString(), $change->number, false, $change->billedOtherwise());
     }
 
-    /** Whether it bills more each period, after its discount, than $from: an upgrade - less, a downgrade. */
-    public static function direction(string $from, string $to): string
+    /**
+     * Whether it bills more each period, after its discount, than $from: an
+     * upgrade - less, a downgrade. Phase E3b: billed at another interval
+     * ($was, $billing), by what each comes to a day.
+     */
+    public static function direction(string $from, string $to, ?array $was = null, ?array $billing = null): string
     {
+        if ($was !== null && $billing !== null && [$was['interval_count'], $was['interval_unit']] !== [$billing['interval_count'], $billing['interval_unit']]) {
+            [$from, $to] = [bcmul($from, self::days($billing), 10), bcmul($to, self::days($was), 10)];
+        }
+
         return match (bccomp($to, $from, 2)) {
             1       => Change::UPGRADE,
             -1      => Change::DOWNGRADE,
             default => Change::SAME,
         };
+    }
+
+    /** Phase E3b: the days of a period billed so, on average - a month's 30.436875, a year's 365.2425. */
+    private static function days(array $billing): string
+    {
+        $unit = ['day' => '1', 'week' => '7', 'month' => '30.436875', 'year' => '365.2425'][$billing['interval_unit']] ?? '1';
+
+        return bcmul($unit, (string) $billing['interval_count'], 6);
+    }
+
+    /** Phase E3b: how $subscription is billed - its interval and timing. @return array{interval_count: int, interval_unit: string, timing: string} */
+    private static function billingOf(CustomerSubscription $subscription): array
+    {
+        return ['interval_count' => (int) $subscription->interval_count, 'interval_unit' => $subscription->interval_unit, 'timing' => $subscription->timing];
+    }
+
+    /**
+     * Phase E3b: the new plan's first billing period, billed $billing from
+     * $on - its billing begun again that day; while nothing of it is billed
+     * as a period, its first from its anchor - and what it comes to.
+     *
+     * @return array{reference: string, starts_on: string, ends_on: string, bill_on: string, amount: string}
+     */
+    private function firstPeriod(CustomerSubscription $subscription, array $billing, string $on, string $amount): array
+    {
+        $n     = $this->reckon->beginsAgain($subscription, $on);
+        $after = (clone $subscription)->forceFill($billing);
+
+        if ($n !== null) {
+            $after->setRelation('planAnchors', $subscription->planAnchors->concat([new Change([
+                'kind'                => Change::KIND_PLAN,
+                'from_interval_count' => $subscription->interval_count,
+                'from_interval_unit'  => $subscription->interval_unit,
+                'from_timing'         => $subscription->timing,
+                'to_interval_count'   => $billing['interval_count'],
+                'to_interval_unit'    => $billing['interval_unit'],
+                'to_timing'           => $billing['timing'],
+                'anchor_on'           => $on,
+                'anchor_sequence'     => $n,
+            ])]));
+        }
+
+        $period = $this->reckon->at($after, $n ?? 0);
+
+        return ['reference' => "{$subscription->number}/".($period['sequence'] + 1), ...array_diff_key($period, ['kind' => true, 'sequence' => true]), 'amount' => $amount];
     }
 
     /**
@@ -148,9 +228,11 @@ class CustomerSubscriptionPlanChangeQuote
      * credit it yet, an estimate, worked out from it as it takes effect; the
      * new plan's charges, and how they are billed. $now: made today by $user,
      * refused where it cannot be credited at once. $user none: taking effect
-     * on its day - nothing refused.
+     * on its day - nothing refused. Phase E3b: billed $otherwise, nothing of
+     * the new plan prorated - its period under way ends the day before and
+     * its first period is billed whole, a one-time add-on on its invoice.
      */
-    private function billed(Workspace $workspace, CustomerSubscription $subscription, ?User $user, array $lines, string $on, int $number, bool $now): array
+    private function billed(Workspace $workspace, CustomerSubscription $subscription, ?User $user, array $lines, string $on, int $number, bool $now, bool $otherwise = false): array
     {
         [$period, $why] = $this->periodOf($subscription, $on);
         // A period that billed nothing has nothing to credit.
@@ -171,7 +253,7 @@ class CustomerSubscriptionPlanChangeQuote
         }
 
         $charges = [
-            ...($period === null ? [] : $this->charges($workspace, $subscription, $lines, $period, $number)),
+            ...($period === null || $otherwise ? [] : $this->charges($workspace, $subscription, $lines, $period, $number)),
             ...$this->once($subscription, $lines, $number),
         ];
 
@@ -187,11 +269,17 @@ class CustomerSubscriptionPlanChangeQuote
             'adjustments'      => [...array_map(fn (array $line) => ['kind' => Change::CREDIT, ...$line], $credits), ...$charges],
             'charge_amount'    => Decimal::sum(array_column($charges, 'net')),
             // Under Charge immediately, taking effect within a period begun: at once - a one-time add-on alone too.
-            'charges'          => $charges === [] ? null : ($period !== null && $subscription->proration === CustomerPlan::PRORATE_IMMEDIATE ? 'now' : 'next_invoice'),
+            'charges'          => $charges === [] ? null : ($period !== null && ! $otherwise && $subscription->proration === CustomerPlan::PRORATE_IMMEDIATE ? 'now' : 'next_invoice'),
         ];
     }
 
-    /** The plan $data asks for and its current version - refused unless it may take $subscription. @return array{0: CustomerPlan, 1: CustomerPlanVersion} */
+    /**
+     * The plan $data asks for, its current version and how it is billed -
+     * refused unless it may take $subscription. Phase E3b: billed at any
+     * interval and timing.
+     *
+     * @return array{0: CustomerPlan, 1: CustomerPlanVersion, 2: array{interval_count: int, interval_unit: string, timing: string}}
+     */
     private function planOf(Workspace $workspace, CustomerSubscription $subscription, array $data): array
     {
         $plan = $this->subscriptions->planFor($workspace, (int) $data['customer_plan_id']);
@@ -210,16 +298,30 @@ class CustomerSubscriptionPlanChangeQuote
         $unit     = $snapshot['interval_unit'] ?? $plan->interval_unit;
         $timing   = $snapshot['timing'] ?? $plan->timing;
         $currency = $snapshot['currency'] ?? $plan->currency;
-        $billed   = fn (int $count, string $unit, string $timing) => lcfirst(CustomerPlan::intervalLabel($count, $unit)).($timing === CustomerPlan::IN_ARREARS ? ' in arrears' : ' in advance');
 
-        $this->fail('customer_plan_id', match (true) {
-            $currency !== $subscription->currency => "{$plan->name} is in {$currency}: a subscription keeps its currency ({$subscription->currency}).",
-            $count !== (int) $subscription->interval_count || $unit !== $subscription->interval_unit || $timing !== $subscription->timing
-                => "{$plan->name} is billed {$billed($count, $unit, $timing)}: choose one billed as {$subscription->number} is, {$billed((int) $subscription->interval_count, $subscription->interval_unit, $subscription->timing)}.",
-            default                               => null,
-        });
+        $this->fail('customer_plan_id', $currency !== $subscription->currency ? "{$plan->name} is in {$currency}: a subscription keeps its currency ({$subscription->currency})." : null);
 
-        return [$plan, $version];
+        return [$plan, $version, ['interval_count' => $count, 'interval_unit' => $unit, 'timing' => $timing]];
+    }
+
+    /**
+     * Phase E3b: refused where a plan billed otherwise would begin its
+     * billing again on $on, the first day of a period invoiced already -
+     * invoiced ahead - which its plan would credit none of: billed twice.
+     */
+    private function checkInvoicedAhead(Workspace $workspace, CustomerSubscription $subscription, string $on): void
+    {
+        $credits = $subscription->timing !== CustomerPlan::IN_ARREARS && in_array($subscription->proration, [CustomerPlan::PRORATE_IMMEDIATE, CustomerPlan::PRORATE_NEXT_INVOICE], true);
+
+        if ($credits || $subscription->isTrialing() || $on < $subscription->anchor_date->toDateString()) {
+            return;
+        }
+
+        [$n, $start] = $this->schedule->periodAt($subscription, $on);
+
+        $this->fail('effective', $start->toDateString() === $on && $this->periods->findBySequence($subscription, $n)?->status === CustomerSubscriptionPeriod::INVOICED
+            ? "Its period from {$this->day($workspace, $on)} is invoiced already, and its plan credits none of it: move it to a plan billed otherwise once that period has begun."
+            : null);
     }
 
     /** Refused while an item or usage metric on $made is inactive, as an activation is. */
@@ -236,8 +338,13 @@ class CustomerSubscriptionPlanChangeQuote
         });
     }
 
-    /** The day it takes effect - refused where its plan, its billing or its trial does not allow the choice. */
-    private function when(CustomerSubscription $subscription, array $data, string $today, ?string $renewal): string
+    /**
+     * The day it takes effect - refused where its plan, its billing or its
+     * trial does not allow the choice. Phase E3b: to a plan billed
+     * $otherwise, which cuts its period under way short, at its next renewal
+     * alone where its plan prorates nothing.
+     */
+    private function when(CustomerSubscription $subscription, array $data, string $today, ?string $renewal, bool $otherwise): string
     {
         $effective = $data['effective'];
         $trial     = $subscription->isTrialing();
@@ -245,6 +352,7 @@ class CustomerSubscriptionPlanChangeQuote
             $trial                                                          => null,
             $subscription->proration === CustomerPlan::PRORATE_NEXT_RENEWAL => 'Its plan applies a change at the next renewal.',
             $subscription->timing === CustomerPlan::IN_ARREARS              => 'It is billed in arrears: its period is billed whole as it ends.',
+            $otherwise && $subscription->proration === CustomerPlan::PRORATE_NONE => 'It prorates nothing, so its period under way cannot be cut short for a plan billed otherwise.',
             default                                                         => null,
         };
 

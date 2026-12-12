@@ -45,6 +45,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * stopped or continued, each pause kept (pauses). Phase E2b: or its term
  * extended - as it resumes, its billing days move on by the days paused
  * (anchors): its anchor_date stays its first full period's first day.
+ *
+ * Phase E3b: moved to a plan billed at another interval or timing, its
+ * interval and timing become the new plan's, and once it has been invoiced
+ * its billing begins again from the day that took effect (planAnchors).
  */
 class CustomerSubscription extends Model
 {
@@ -270,6 +274,20 @@ class CustomerSubscription extends Model
     public function anchors(): HasMany
     {
         return $this->hasMany(CustomerSubscriptionPause::class)->whereNotNull('anchor_on')->orderBy('id');
+    }
+
+    /**
+     * Phase E3b: each re-anchoring of its billing by a plan change to a plan
+     * billed at another interval or timing, the earliest first - its periods
+     * from it at the new plan's (CustomerSubscriptionSchedule).
+     */
+    public function planAnchors(): HasMany
+    {
+        return $this->hasMany(CustomerSubscriptionChange::class)
+            ->where('kind', CustomerSubscriptionChange::KIND_PLAN)
+            ->whereNotNull('anchor_on')
+            ->orderBy('anchor_sequence')
+            ->orderBy('id');
     }
 
     /** Phase E1: who scheduled its cancellation. */

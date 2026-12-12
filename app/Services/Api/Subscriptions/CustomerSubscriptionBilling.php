@@ -358,14 +358,23 @@ class CustomerSubscriptionBilling
                 }
 
                 // Phase D2b: its change for this period's start made first, so the period is billed as it then is.
-                $this->changes->applyDue($workspace, $subscription, $at, $today, $now);
+                // Phase E3b: one to a plan billed otherwise begins its billing again - the period worked out afresh.
+                if ($this->changes->applyDue($workspace, $subscription, $at, $today, $now)) {
+                    $at = $this->reckon->next($subscription);
+                }
 
                 if (! $now && $at['bill_on'] > $today) {
                     return null;
                 }
 
                 // Phase E3a: its plan change whose day came within an earlier period, kept waiting while that was invoiced, made from its day - its charges on this invoice.
-                $this->planChanges->makeDue($workspace, $subscription, $at, $today);
+                if ($this->planChanges->makeDue($workspace, $subscription, $at, $today)) {
+                    $at = $this->reckon->next($subscription);
+
+                    if (! $now && $at['bill_on'] > $today) {
+                        return null;
+                    }
+                }
 
                 $late   = $this->reckon->late($workspace, $subscription, $at, $today);
                 $draft  = $this->reckon->asDraft($workspace, $subscription, $late);

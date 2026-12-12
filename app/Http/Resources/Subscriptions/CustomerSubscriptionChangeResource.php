@@ -14,7 +14,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  *
  * Phase E3a: a plan change's kind, the plans it left and took, whether it
  * bills more or less each period, the customer's confirmation, and why its
- * credit or charges were not made as it took effect.
+ * credit or charges were not made as it took effect. Phase E3b: to a plan
+ * billed at another interval or timing, how it was billed and is.
  */
 class CustomerSubscriptionChangeResource extends JsonResource
 {
@@ -45,6 +46,8 @@ class CustomerSubscriptionChangeResource extends JsonResource
             'direction'        => $this->direction,
             'from_amount'      => $this->from_amount,
             'to_amount'        => $this->to_amount,
+            'from_billing'     => $this->billedOtherwise() ? $this->billing('from') : null,
+            'to_billing'       => $this->billedOtherwise() ? $this->billing('to') : null,
             'confirmed'        => (bool) $this->confirmed,
             'confirmation'     => $this->confirmation,
             'billing_note'     => $this->billing_note,

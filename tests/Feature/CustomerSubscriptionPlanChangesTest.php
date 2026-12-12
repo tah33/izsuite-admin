@@ -191,14 +191,17 @@ class CustomerSubscriptionPlanChangesTest extends TestCase
     {
         $starter = $this->starter();
         $growth  = $this->growth();
-        $this->plan(['code' => 'YRL', 'name' => 'Yearly', 'interval_unit' => 'year', 'lines' => [['item_id' => $this->items['support']->id, 'billing_model' => 'fixed', 'quantity' => '1', 'unit_price' => '500']]]);
+        $yearly  = $this->plan(['code' => 'YRL', 'name' => 'Yearly', 'interval_unit' => 'year', 'lines' => [['item_id' => $this->items['support']->id, 'billing_model' => 'fixed', 'quantity' => '1', 'unit_price' => '500']]]);
         $sub = $this->subscribe($starter);
         $this->runSchedule('Billed 1 period.');
         $this->travelToDay('2027-01-16');
 
-        // It may move to Growth - not to its own plan, nor one billed yearly.
+        // It may move to Growth - (E3b) or Yearly, billed otherwise - not to its own plan.
         $this->getJson(self::SUBSCRIPTIONS."/{$sub['id']}/plan-changes/plans")->assertOk()->assertExactJson(['data' => [
-            'plans' => [['id' => $growth['id'], 'code' => 'GRO', 'name' => 'Growth', 'version' => 1]], 'confirmation' => false, 'today' => '2027-01-16',
+            'plans' => [
+                ['id' => $growth['id'], 'code' => 'GRO', 'name' => 'Growth', 'version' => 1, 'interval_count' => 1, 'interval_unit' => 'month', 'timing' => 'advance'],
+                ['id' => $yearly['id'], 'code' => 'YRL', 'name' => 'Yearly', 'version' => 1, 'interval_count' => 1, 'interval_unit' => 'year', 'timing' => 'advance'],
+            ], 'confirmation' => false, 'today' => '2027-01-16',
         ]]);
 
         // 16 of January's 31 days: Starter's credited from its invoice, Growth's - $380.00 a month with 20 GB - charged at once.
@@ -367,12 +370,10 @@ class CustomerSubscriptionPlanChangesTest extends TestCase
         $this->move($sub, $growth, ['effective' => 'renewal'], true)->assertOk();
         Sanctum::actingAs($this->user);
 
-        // To another active plan at its current version, billed as it is.
-        $yearly = $this->plan(['code' => 'YRL', 'name' => 'Yearly', 'interval_unit' => 'year', 'lines' => [['item_id' => $this->items['support']->id, 'billing_model' => 'fixed', 'quantity' => '1', 'unit_price' => '500']]]);
+        // To another active plan at its current version - (E3b) billed otherwise too: CustomerSubscriptionIntervalChangesTest.
         $draft  = $this->plan(['code' => 'DRF', 'name' => 'Draft Plan', 'status' => 'draft', 'lines' => [['item_id' => $this->items['support']->id, 'billing_model' => 'fixed', 'quantity' => '1', 'unit_price' => '50']]]);
         $this->move($sub, $starter, [], true)->assertUnprocessable()->assertJsonValidationErrors(['customer_plan_id' => 'It is on Starter already: choose another plan.']);
         $this->move($sub, $draft, [], true)->assertUnprocessable()->assertJsonValidationErrors(['customer_plan_id' => 'Draft Plan is not active: only an active plan takes subscriptions.']);
-        $this->move($sub, $yearly, ['lines' => [['quantity' => null]]], true)->assertUnprocessable()->assertJsonValidationErrors(['customer_plan_id' => 'Yearly is billed yearly in advance: choose one billed as SUB-00001 is, monthly in advance.']);
         $this->move($sub, ['id' => $growth['id'], 'version' => 2], [], true)->assertUnprocessable()->assertJsonValidationErrors(['plan_version' => 'Growth is now version 1. Look at its lines again.']);
 
         // Its lines' quantities, a day after today within a year, why - and an active item on it.

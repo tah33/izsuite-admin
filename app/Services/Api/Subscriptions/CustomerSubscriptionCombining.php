@@ -108,6 +108,11 @@ class CustomerSubscriptionCombining
             return null;
         }
 
+        // Phase E3b: a plan change billed otherwise due by it begins its billing again - its period worked out afresh, on its own.
+        if ($this->planChanges->beginsAgainBy($subscription, $at)) {
+            return null;
+        }
+
         $late    = $this->reckon->late($workspace, $subscription, $at, $today);
         $address = $subscription->billing_address;
 

@@ -105,8 +105,29 @@ class CustomerSubscriptionPeriods
             'sequence'  => $sequence,
             'starts_on' => $start->toDateString(),
             'ends_on'   => $end->toDateString(),
-            'bill_on'   => ($subscription->timing === CustomerPlan::IN_ARREARS ? $end->addDay() : $start)->toDateString(),
+            // Phase E3b: as its stretch of the schedule is billed - a plan billed otherwise may have moved it.
+            'bill_on'   => ($this->schedule->timingOf($subscription, $sequence) === CustomerPlan::IN_ARREARS ? $end->addDay() : $start)->toDateString(),
         ];
+    }
+
+    /**
+     * Phase E3b: the period a plan change billed otherwise begins its billing
+     * again with, taking effect on $on - the one beginning that day, while it
+     * is not invoiced; else the one after the period $on falls in, which then
+     * ends the day before. None while nothing of it is billed as a period -
+     * in its trial, or before its first period: its schedule simply becomes
+     * the new plan's, from its anchor.
+     */
+    public function beginsAgain(CustomerSubscription $subscription, string $on): ?int
+    {
+        if ($subscription->isTrialing() || $on < $subscription->anchor_date->toDateString()) {
+            return null;
+        }
+
+        [$n, $start] = $this->schedule->periodAt($subscription, $on);
+        $row         = $this->periods->findBySequence($subscription, $n);
+
+        return $start->toDateString() === $on && ($row === null || $row->status === CustomerSubscriptionPeriod::FAILED) ? $n : $n + 1;
     }
 
     /** The day the period after $sequence is billed: $subscription's next invoice, once $sequence is billed - its first period's after its partial days (none). */

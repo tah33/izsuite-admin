@@ -28,6 +28,12 @@ use Carbon\CarbonImmutable;
  * another from that day. A subscription's own periods come from period() and
  * periodAt(), which read them; the rest of this class is the plain schedule
  * of one anchor.
+ *
+ * Phase E3b: so does a plan change to a plan billed at another interval or
+ * timing (its planAnchors): the period it takes effect in ends the day before
+ * - cut short - and from that day its periods follow one another at the new
+ * plan's interval, billed at its timing. Each stretch of its schedule keeps
+ * its own interval and timing (stretches()): a pause's, those it then had.
  */
 class CustomerSubscriptionSchedule
 {
@@ -38,7 +44,10 @@ class CustomerSubscriptionSchedule
      * Phase E2b: period $n (from 0) of $subscription - its first day, its
      * last, and its own days: a period its term was extended in does not
      * count its days paused. From its anchor - or the latest re-anchoring
-     * that reaches it - unless it is the period a pause extended.
+     * that reaches it - unless it is the period a pause extended. Phase E3b:
+     * at its stretch's interval; one whose next period begins its billing
+     * again ends the day before - none of its days left, when that is the day
+     * it began on.
      *
      * @return array{0: CarbonImmutable, 1: CarbonImmutable, 2: int}
      */
@@ -51,11 +60,73 @@ class CustomerSubscriptionSchedule
             return [$extended->extended_from->toImmutable()->startOfDay(), $extended->anchor_on->toImmutable()->startOfDay()->subDay(), (int) $extended->extended_days];
         }
 
-        [$anchor, $first] = $this->anchorOf($subscription, fn (CustomerSubscriptionPause $pause) => $pause->anchor_sequence <= $n);
-        $start            = $this->periodStart($anchor, $subscription->interval_count, $subscription->interval_unit, $n - $first);
-        $end              = $this->periodStart($anchor, $subscription->interval_count, $subscription->interval_unit, $n - $first + 1)->subDay();
+        $stretches = $this->stretches($subscription);
+        $from      = $this->stretchOf($stretches, fn (array $stretch) => $stretch['first'] <= $n);
+        $start     = $this->periodStart($from['on'], $from['count'], $from['unit'], $n - $from['first']);
+        $end       = $this->periodStart($from['on'], $from['count'], $from['unit'], $n - $from['first'] + 1)->subDay();
+        $next      = collect($stretches)->first(fn (array $stretch) => $stretch['first'] === $n + 1);
 
-        return [$start, $end, (int) $start->diffInDays($end) + 1];
+        if ($next !== null && $next['on'] <= $end->toDateString()) {
+            $end = CarbonImmutable::parse($next['on'])->startOfDay()->subDay();
+        }
+
+        return [$start, $end, $end->lessThan($start) ? 0 : (int) $start->diffInDays($end) + 1];
+    }
+
+    /** Phase E3b: whether period $n of $subscription is billed in advance or in arrears - as its stretch is. */
+    public function timingOf(CustomerSubscription $subscription, int $n): string
+    {
+        return $this->stretchOf($this->stretches($subscription), fn (array $stretch) => $stretch['first'] <= $n)['timing'];
+    }
+
+    /** Phase E3b: the day its periods are worked out from now - its latest re-anchoring's (E2b, E3b), or its anchor. */
+    public function anchorOn(CustomerSubscription $subscription): string
+    {
+        $stretches = $this->stretches($subscription);
+
+        return end($stretches)['on'];
+    }
+
+    /**
+     * Phase E3b: the stretches of $subscription's schedule, in order - from
+     * its anchor, period 0, at the interval and timing it was activated with
+     * (those its first plan change billed otherwise found); then from each
+     * re-anchoring, the period beginning on it: a pause's that extended its
+     * term (E2b), at the interval and timing it then had; a plan change's
+     * billed otherwise, at the new plan's.
+     *
+     * @return list<array{on: string, first: int, count: int, unit: string, timing: string}>
+     */
+    public function stretches(CustomerSubscription $subscription): array
+    {
+        $changes = $subscription->planAnchors;
+        $base    = $changes->first();
+        $rows    = [[
+            'on'     => $subscription->anchor_date->toDateString(),
+            'first'  => 0,
+            'order'  => [0, 0],
+            'count'  => (int) ($base?->from_interval_count ?? $subscription->interval_count),
+            'unit'   => $base?->from_interval_unit ?? $subscription->interval_unit,
+            'timing' => $base?->from_timing ?? $subscription->timing,
+        ]];
+
+        foreach ($subscription->anchors as $pause) {
+            $rows[] = ['on' => $pause->anchor_on->toDateString(), 'first' => (int) $pause->anchor_sequence, 'order' => [1, (int) $pause->id], 'count' => null, 'unit' => null, 'timing' => null];
+        }
+
+        foreach ($changes as $change) {
+            $rows[] = ['on' => $change->anchor_on->toDateString(), 'first' => (int) $change->anchor_sequence, 'order' => [2, (int) $change->id], 'count' => (int) $change->to_interval_count, 'unit' => $change->to_interval_unit, 'timing' => $change->to_timing];
+        }
+
+        usort($rows, fn (array $a, array $b) => [$a['first'], $a['on'], ...$a['order']] <=> [$b['first'], $b['on'], ...$b['order']]);
+
+        foreach ($rows as $at => $row) {
+            // A pause's keeps the interval and timing it had.
+            $rows[$at] = $row['count'] === null ? [...$row, 'count' => $rows[$at - 1]['count'], 'unit' => $rows[$at - 1]['unit'], 'timing' => $rows[$at - 1]['timing']] : $row;
+            unset($rows[$at]['order']);
+        }
+
+        return $rows;
     }
 
     /**
@@ -68,8 +139,8 @@ class CustomerSubscriptionSchedule
     public function periodAt(CustomerSubscription $subscription, string $day): array
     {
         // A guess from the latest re-anchoring on or before $day - or its anchor - then put right.
-        [$anchor, $first] = $this->anchorOf($subscription, fn (CustomerSubscriptionPause $pause) => $pause->anchor_on->toDateString() <= $day);
-        $n                = $first + $this->periodOn($anchor, $subscription->interval_count, $subscription->interval_unit, $day)[0];
+        $from                 = $this->stretchOf($this->stretches($subscription), fn (array $stretch) => $stretch['on'] <= $day);
+        $n                    = $from['first'] + $this->periodOn($from['on'], $from['count'], $from['unit'], $day)[0];
         [$start, $end, $days] = $this->period($subscription, $n);
 
         for ($steps = 0; $n > 0 && $start->toDateString() > $day && $steps < self::MOST_STEPS; $steps++) {
@@ -83,12 +154,10 @@ class CustomerSubscriptionSchedule
         return [$n, $start, $end, $days];
     }
 
-    /** Phase E2b: its latest re-anchoring that $reaches - [its day, the period beginning on it] - or its anchor, period 0. */
-    private function anchorOf(CustomerSubscription $subscription, callable $reaches): array
+    /** Phase E2b: its latest stretch that $reaches - from a re-anchoring - or its first, from its anchor. Phase E3b: of stretches(). */
+    private function stretchOf(array $stretches, callable $reaches): array
     {
-        $from = $subscription->anchors->last($reaches);
-
-        return $from ? [$from->anchor_on->toDateString(), $from->anchor_sequence] : [$subscription->anchor_date->toDateString(), 0];
+        return collect($stretches)->last($reaches) ?? $stretches[0];
     }
 
     /** The first day of period $n (from 0) of a schedule anchored on $anchor, every $count $unit. */

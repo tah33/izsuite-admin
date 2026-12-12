@@ -47,7 +47,7 @@ class CustomerSubscriptionRepository
         // Phase E1: who scheduled its cancellation, and the credit note of its unused days.
         'cancelScheduler:id,first_name,last_name', 'cancelCreditNote:id,number',
         // Phase E2a: the pause it is in, with who paused it; (E2b) its billing's re-anchorings; (E2c) its credit note, and its pauses' charges.
-        'pause.pauser:id,first_name,last_name', 'pause.creditNote:id,number', 'anchors', 'stoppedPauses',
+        'pause.pauser:id,first_name,last_name', 'pause.creditNote:id,number', 'anchors', 'planAnchors', 'stoppedPauses',
     ];
 
     /**
@@ -175,8 +175,8 @@ class CustomerSubscriptionRepository
 
     /**
      * Phase E3a: the plans $subscription may move to - active, in its
-     * currency, billed as it is (its interval and timing) - its own aside,
-     * by name.
+     * currency - its own aside, by name. Phase E3b: billed at any interval
+     * and timing, each saying how.
      */
     public function plansToChangeTo(Workspace $workspace, CustomerSubscription $subscription): Collection
     {
@@ -185,12 +185,15 @@ class CustomerSubscriptionRepository
             ->where('status', CustomerPlan::ACTIVE)
             ->where('id', '!=', $subscription->customer_plan_id)
             ->where('currency', $subscription->currency)
-            ->where('interval_count', $subscription->interval_count)
-            ->where('interval_unit', $subscription->interval_unit)
-            ->where('timing', $subscription->timing)
             ->orderBy('name')
             ->orderBy('id')
-            ->get(['id', 'code', 'name', 'version']);
+            ->get(['id', 'code', 'name', 'version', 'interval_count', 'interval_unit', 'timing']);
+    }
+
+    /** Phase E3b: its billing just begun again by a plan change - its re-anchorings read again, inside the transaction holding it. */
+    public function loadPlanAnchors(CustomerSubscription $subscription): CustomerSubscription
+    {
+        return $subscription->load('planAnchors');
     }
 
     public function planFor(Workspace $workspace, int $id): ?CustomerPlan
@@ -285,7 +288,7 @@ class CustomerSubscriptionRepository
             ->where('workspace_id', $workspace->id)
             ->lockForUpdate()
             // Phase E2a: its pauses whose billing was stopped - a period beginning inside one is not billed; (E2b) its re-anchorings.
-            ->with(['contact', 'location:id,name,is_active', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id', 'stoppedPauses', 'pause', 'anchors'])
+            ->with(['contact', 'location:id,name,is_active', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id', 'stoppedPauses', 'pause', 'anchors', 'planAnchors'])
             ->find($id);
     }
 
@@ -340,7 +343,7 @@ class CustomerSubscriptionRepository
     /** Phase E2a: its pauses read again - one just ended, or (E2b) its billing just re-anchored - inside the transaction holding it. */
     public function loadPauses(CustomerSubscription $subscription): CustomerSubscription
     {
-        return $subscription->load(['stoppedPauses', 'pause', 'anchors']);
+        return $subscription->load(['stoppedPauses', 'pause', 'anchors', 'planAnchors']);
     }
 
     /**
@@ -405,7 +408,7 @@ class CustomerSubscriptionRepository
             ->where('workspace_id', $workspace->id)
             ->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds))
             // Phase E3a: its plan's code and name, as a plan change names the plan it leaves.
-            ->with(['plan:id,workspace_id,code,name', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id', 'pause', 'anchors'])
+            ->with(['plan:id,workspace_id,code,name', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id', 'pause', 'anchors', 'planAnchors'])
             ->find($id);
     }
 
@@ -461,6 +464,6 @@ class CustomerSubscriptionRepository
     /** Phase C2: its subscription $id with its customer, read - not held - to tell which can share an invoice; (E2a) and its pauses that stopped its billing, the one it is in, and (E2b) its re-anchorings. */
     public function billingOf(Workspace $workspace, int $id): ?CustomerSubscription
     {
-        return CustomerSubscription::query()->where('workspace_id', $workspace->id)->with(['contact', 'stoppedPauses', 'pause', 'anchors'])->find($id);
+        return CustomerSubscription::query()->where('workspace_id', $workspace->id)->with(['contact', 'stoppedPauses', 'pause', 'anchors', 'planAnchors'])->find($id);
     }
 }

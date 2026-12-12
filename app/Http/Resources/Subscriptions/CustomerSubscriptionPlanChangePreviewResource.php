@@ -13,6 +13,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * the old plan's credit - an estimate where it is worked out as it takes
  * effect, or why there is none - the new plan's charges, and how they are
  * billed.
+ *
+ * Phase E3b: to a plan billed at another interval or timing, how it bills
+ * it and the new plan's first billing period - its billing begun again.
  */
 class CustomerSubscriptionPlanChangePreviewResource extends JsonResource
 {
@@ -32,6 +35,9 @@ class CustomerSubscriptionPlanChangePreviewResource extends JsonResource
             'from_amount'      => $quote['from_amount'],
             'amount'           => $quote['amount'],
             'discount_amount'  => $quote['discount_amount'],
+            // Phase E3b: none while billed as it is.
+            'to_billing'       => $quote['billed_otherwise'] ? $quote['to_billing'] : null,
+            'first_period'     => $quote['first_period'],
             'period'           => $period === null ? null : [
                 'reference' => $period['reference'],
                 'ends_on'   => $period['ends_on'],

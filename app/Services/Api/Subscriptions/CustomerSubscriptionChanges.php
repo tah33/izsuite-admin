@@ -186,14 +186,16 @@ class CustomerSubscriptionChanges
      * its day has come, or when the period is invoiced ahead ($now). Phase
      * E3a: a plan change whose day came within an earlier period is made from
      * that day instead, its days prorated (CustomerSubscriptionPlanChanges).
+     * Phase E3b: true when it began its billing again - a plan billed
+     * otherwise: its next period is then worked out afresh.
      */
-    public function applyDue(Workspace $workspace, CustomerSubscription $subscription, array $at, string $today, bool $now): void
+    public function applyDue(Workspace $workspace, CustomerSubscription $subscription, array $at, string $today, bool $now): bool
     {
         $change = $this->changes->scheduledOf($subscription);
         $on     = $change?->effective_on->toDateString();
 
         if ($change === null || $on > $at['starts_on'] || (! $now && $on > $today) || ($change->isPlanChange() && $on < $at['starts_on'])) {
-            return;
+            return false;
         }
 
         $this->apply($subscription, $change);
@@ -202,6 +204,8 @@ class CustomerSubscriptionChanges
         ActivityLogService::record('updated', $change->isPlanChange()
             ? "Moved subscription {$subscription->number} to {$change->toPlan?->name} (change {$change->number}) as its period began on {$this->day($workspace, $on)}"
             : "Made change {$change->number} of subscription {$subscription->number} as its period began on {$this->day($workspace, $on)}", $subscription, ['source' => $now ? 'api' : 'system']);
+
+        return $change->billedOtherwise();
     }
 
     /**
@@ -259,8 +263,65 @@ class CustomerSubscriptionChanges
             ...($user ? ['updated_by' => $user->id] : []),
         ]);
         $this->subscriptions->forgetPlan($subscription);
-        $this->changes->update($change, ['from_amount' => $before, 'to_amount' => $amount, 'direction' => CustomerSubscriptionPlanChangeQuote::direction($before, $amount)]);
+
+        // Phase E3b: to a plan billed otherwise, its billing begun again.
+        if ($change->billedOtherwise()) {
+            $this->beginAgain($subscription, $change);
+        }
+
+        $this->changes->update($change, ['from_amount' => $before, 'to_amount' => $amount, 'direction' => CustomerSubscriptionPlanChangeQuote::direction($before, $amount, $change->billing('from'), $change->billing('to'))]);
         $this->events->record($subscription, CustomerSubscriptionEvent::PLAN_CHANGED, null, $change->effective_on->toDateString(), $this->planWords($change), $user);
+    }
+
+    /**
+     * Phase E3b: moved to a plan billed at another interval or timing, from
+     * the day $change takes effect: its interval and timing the new plan's -
+     * once a period of it is billed, its billing begun again that day, kept
+     * on the change (worked out on its schedule before the move) - and its
+     * next invoice worked out afresh.
+     */
+    private function beginAgain(CustomerSubscription $subscription, Change $change): void
+    {
+        $on = $change->effective_on->toDateString();
+        $n  = $this->reckon->beginsAgain($subscription, $on);
+
+        $this->subscriptions->update($subscription, ['interval_count' => $change->to_interval_count, 'interval_unit' => $change->to_interval_unit, 'timing' => $change->to_timing]);
+
+        if ($n !== null) {
+            $this->changes->update($change, ['anchor_on' => $on, 'anchor_sequence' => $n]);
+        }
+
+        $this->subscriptions->loadPlanAnchors($subscription);
+
+        if ($subscription->next_invoice_date !== null) {
+            $this->subscriptions->update($subscription, ['next_invoice_date' => $this->reckon->next($subscription)['bill_on']]);
+        }
+    }
+
+    /**
+     * Phase E3b: its next period invoiced at once, as the schedule invoices
+     * one - the first of a plan billed otherwise, begun today - in a
+     * transaction of its own inside the one holding it. None, with why, when
+     * it cannot be made: nothing of it is kept.
+     *
+     * @return array{0: ?CustomerSubscriptionPeriod, 1: ?string}
+     */
+    public function invoiceNext(Workspace $workspace, CustomerSubscription $subscription, string $today, ?User $user): array
+    {
+        try {
+            return [DB::transaction(function () use ($workspace, $subscription, $today, $user) {
+                $at     = $this->reckon->next($subscription);
+                $draft  = $this->reckon->asDraft($workspace, $subscription, false);
+                $period = $this->reckon->begin($subscription, $at, $today, false, $user);
+                $period = $this->reckon->finish($subscription, $period, $this->invoicing->make($workspace, $subscription, $period, $today, ! $draft, $user), $draft);
+
+                $this->subscriptions->update($subscription, ['next_invoice_date' => $this->reckon->billOnAfter($subscription, $at['sequence'])]);
+
+                return $period;
+            }), null];
+        } catch (SubscriptionInvoiceRefused $e) {
+            return [null, $e->getMessage()];
+        }
     }
 
     /**
@@ -366,12 +427,13 @@ class CustomerSubscriptionChanges
         }, $change->lines));
     }
 
-    /** Phase E3a: "Starter to Growth, an upgrade: more seats" - a plan change as its history says it. */
+    /** Phase E3a: "Starter to Growth, an upgrade: more seats" - a plan change as its history says it. Phase E3b: "…, billed yearly in advance: …". */
     private function planWords(Change $change): string
     {
         $direction = [Change::UPGRADE => 'an upgrade', Change::DOWNGRADE => 'a downgrade'][$change->direction] ?? 'billing the same';
+        $billed    = $change->billedOtherwise() ? ', billed '.CustomerPlan::billedLabel((int) $change->to_interval_count, $change->to_interval_unit, $change->to_timing) : '';
 
-        return "{$change->fromPlan?->name} to {$change->toPlan?->name}, {$direction}".($change->note ? ": {$change->note}" : '');
+        return "{$change->fromPlan?->name} to {$change->toPlan?->name}, {$direction}{$billed}".($change->note ? ": {$change->note}" : '');
     }
 
     private function today(Workspace $workspace): string
