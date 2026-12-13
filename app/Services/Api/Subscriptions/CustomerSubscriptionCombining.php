@@ -38,6 +38,7 @@ class CustomerSubscriptionCombining
         protected CustomerSubscriptionInvoicing $invoicing,
         protected CustomerSubscriptionChanges $changes,
         protected CustomerSubscriptionPlanChanges $planChanges,
+        protected CustomerSubscriptionRenewals $renewals,
     ) {}
 
     /**
@@ -163,6 +164,9 @@ class CustomerSubscriptionCombining
 
                 foreach ($group as $subscription) {
                     $at                     = $this->reckon->next($subscription);
+
+                    // Phase E4c: its renewed term's first period - its plan's current prices taken first, where it takes them at renewal.
+                    $this->renewals->priceDue($workspace, $subscription, $at, $today, false);
 
                     // Phase D2b: its change for this period's start made first - (E3a) a plan change whose day came before it, from that day.
                     $this->changes->applyDue($workspace, $subscription, $at, $today, false);

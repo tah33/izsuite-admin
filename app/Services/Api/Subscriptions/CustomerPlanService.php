@@ -57,7 +57,7 @@ class CustomerPlanService
 
     public const PRICING = 'subscriptions.plans.pricing';
 
-    private const FIELDS = ['code', 'name', 'description', 'currency', 'interval_count', 'interval_unit', 'timing', 'payment_terms', 'notes', 'trial_days', 'trial_auto_convert', 'trial_charges', 'proration', 'term_periods', 'renewal'];
+    private const FIELDS = ['code', 'name', 'description', 'currency', 'interval_count', 'interval_unit', 'timing', 'payment_terms', 'notes', 'trial_days', 'trial_auto_convert', 'trial_charges', 'proration', 'term_periods', 'renewal', 'renewal_price'];
 
     /** Phase D1: a plan's trial as one saved before it - or sent without it - has it: none. */
     private const TRIAL_DEFAULTS = ['trial_days' => 0, 'trial_auto_convert' => true, 'trial_charges' => CustomerPlan::TRIAL_CHARGES_AFTER];
@@ -270,9 +270,10 @@ class CustomerPlanService
 
         $fields['payment_terms'] ??= null;
 
-        // Phase E4b: with no term, it runs until it is cancelled - no renewal of its own.
+        // Phase E4b: with no term, it runs until it is cancelled - no renewal of its own (E4c: nor its price at one).
         if (array_key_exists('term_periods', $fields) && $fields['term_periods'] === null) {
-            $fields['renewal'] = CustomerPlan::RENEWAL_AUTOMATIC;
+            $fields['renewal']       = CustomerPlan::RENEWAL_AUTOMATIC;
+            $fields['renewal_price'] = CustomerPlan::RENEWAL_PRICE_KEEP;
         }
 
         return $fields;
@@ -485,7 +486,7 @@ class CustomerPlanService
         ], self::NAMES);
 
         // Phase E4b: one kept before had no term - it ran until it was cancelled.
-        $snapshot           = [...self::TRIAL_DEFAULTS, 'proration' => CustomerPlan::PRORATE_NONE, 'term_periods' => null, 'renewal' => CustomerPlan::RENEWAL_AUTOMATIC, 'one_time_amount' => '0.00', ...$snapshot];
+        $snapshot           = [...self::TRIAL_DEFAULTS, 'proration' => CustomerPlan::PRORATE_NONE, 'term_periods' => null, 'renewal' => CustomerPlan::RENEWAL_AUTOMATIC, 'renewal_price' => CustomerPlan::RENEWAL_PRICE_KEEP, 'one_time_amount' => '0.00', ...$snapshot];
         $snapshot['lines']  = array_map($line, $snapshot['lines'] ?? []);
         $snapshot['addons'] = array_map($line, $snapshot['addons'] ?? []);
 
@@ -529,6 +530,7 @@ class CustomerPlanService
             'proration'      => $plan->proration,
             'term_periods'   => $plan->term_periods,
             'renewal'        => $plan->renewal,
+            'renewal_price'  => $plan->renewal_price,
             'billing_model'  => $plan->billing_model,
             'amount'         => (string) $plan->amount,
             'one_time_amount' => (string) $plan->one_time_amount,

@@ -197,7 +197,7 @@ class CustomerSubscriptionRenewalsTest extends TestCase
         $this->assertSame([6, 'manual'], [$sub['term_periods'], $sub['renewal']]);
         $this->assertSame([
             'label' => '6 months', 'number' => 1, 'starts_on' => '2027-01-01', 'ends_on' => '2027-06-30', 'renews_on' => '2027-07-01',
-            'renews' => false, 'renewed' => null, 'notice' => null, 'needs_confirmation' => false,
+            'renews' => false, 'price' => null, 'renewed' => null, 'notice' => null, 'needs_confirmation' => false,
         ], $sub['schedule']['term']);
 
         // A draft chooses its own; on a plan with no term, none.

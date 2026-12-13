@@ -151,6 +151,7 @@ class CustomerSubscription extends Model
         'timing',
         'term_periods',
         'renewal',
+        'renewal_price',
         'term_number',
         'term_sequence',
         'renews_on',
@@ -205,6 +206,7 @@ class CustomerSubscription extends Model
         'trial_charges'      => CustomerPlan::TRIAL_CHARGES_AFTER,
         'proration'          => CustomerPlan::PRORATE_NONE,
         'renewal'            => CustomerPlan::RENEWAL_AUTOMATIC,
+        'renewal_price'      => CustomerPlan::RENEWAL_PRICE_KEEP,
         'term_number'        => 1,
         'term_sequence'      => 0,
     ];

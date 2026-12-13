@@ -124,6 +124,16 @@ class CustomerPlan extends Model
 
     public const RENEWAL_LABELS = [self::RENEWAL_AUTOMATIC => 'Automatic Renewal', self::RENEWAL_MANUAL => 'Manual Renewal', self::RENEWAL_FIXED_TERM => 'Fixed-Term Expiry'];
 
+    /** Phase E4c: as a term renews, its price kept... */
+    public const RENEWAL_PRICE_KEEP = 'keep';
+
+    /** ...or its plan's current prices taken, where its plan's current version changes its prices alone. */
+    public const RENEWAL_PRICE_CURRENT = 'current';
+
+    public const RENEWAL_PRICES = [self::RENEWAL_PRICE_KEEP, self::RENEWAL_PRICE_CURRENT];
+
+    public const RENEWAL_PRICE_LABELS = [self::RENEWAL_PRICE_KEEP => 'Keep Its Price', self::RENEWAL_PRICE_CURRENT => "Take the Plan's Current Prices"];
+
     /** Phase E4b: a term is up to this many billing periods. */
     public const MAX_TERM_PERIODS = 999;
 
@@ -148,6 +158,7 @@ class CustomerPlan extends Model
         'proration',
         'term_periods',
         'renewal',
+        'renewal_price',
         'amount',
         'one_time_amount',
         'version',
@@ -168,6 +179,7 @@ class CustomerPlan extends Model
         'trial_auto_convert' => true,
         'trial_charges'  => self::TRIAL_CHARGES_AFTER,
         'renewal'        => self::RENEWAL_AUTOMATIC,
+        'renewal_price'  => self::RENEWAL_PRICE_KEEP,
         'proration'      => self::PRORATE_NONE,
         'version'        => 1,
     ];

@@ -49,6 +49,7 @@ class SaveCustomerSubscriptionRequest extends FormRequest
             'trial_end_date'     => ['nullable', 'date_format:Y-m-d', 'after:start_date'],
             // Phase E4b: its renewal, where its plan version has a term - none sent: the version's.
             'renewal'            => ['sometimes', Rule::in(CustomerPlan::RENEWALS)],
+            'renewal_price'      => ['sometimes', Rule::in(CustomerPlan::RENEWAL_PRICES)],
             'lines'              => ['required', 'array', 'min:1', 'max:50'],
             'lines.*.quantity'   => self::QUANTITY,
             'addons'             => ['nullable', 'array', 'max:20'],

@@ -58,9 +58,17 @@ class CustomerSubscriptionRenewalController extends Controller
     {
         try {
             $workspace    = $this->currentWorkspace($request);
-            $subscription = $this->renewals->change($workspace, $id, $request->user(), $request->validated('renewal'));
+            [$subscription, $changed] = $this->renewals->change($workspace, $id, $request->user(), $request->validated());
 
-            return response()->json(['message' => "Subscription {$subscription->number} now has ".CustomerPlan::RENEWAL_LABELS[$subscription->renewal].'.', 'data' => $this->shown($workspace, $subscription)]);
+            $renewal = 'has '.CustomerPlan::RENEWAL_LABELS[$subscription->renewal];
+            $price   = ($subscription->renewal_price === CustomerPlan::RENEWAL_PRICE_CURRENT ? "takes its plan's current prices" : 'keeps its price').' at renewal';
+            $now     = match ($changed) {
+                ['renewal']       => $renewal,
+                ['renewal_price'] => $price,
+                default           => "{$renewal}, and {$price}",
+            };
+
+            return response()->json(['message' => "Subscription {$subscription->number} now {$now}.", 'data' => $this->shown($workspace, $subscription)]);
 
         } catch (\Throwable $e) {
             report($e);

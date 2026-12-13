@@ -502,6 +502,7 @@ class CustomerSubscriptionService
             // Phase E4b: its version's term - none kept before: none - and its renewal, as chosen.
             'term_periods'     => $snapshot['term_periods'] ?? null,
             'renewal'          => isset($snapshot['term_periods']) ? ($data['renewal'] ?? $snapshot['renewal'] ?? CustomerPlan::RENEWAL_AUTOMATIC) : CustomerPlan::RENEWAL_AUTOMATIC,
+            'renewal_price'    => isset($snapshot['term_periods']) ? ($data['renewal_price'] ?? $snapshot['renewal_price'] ?? CustomerPlan::RENEWAL_PRICE_KEEP) : CustomerPlan::RENEWAL_PRICE_KEEP,
             'interval_count'   => $count,
             'interval_unit'    => $unit,
             'timing'           => $snapshot['timing'] ?? $plan->timing,

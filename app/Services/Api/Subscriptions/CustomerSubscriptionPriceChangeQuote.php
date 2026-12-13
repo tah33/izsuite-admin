@@ -39,10 +39,12 @@ class CustomerSubscriptionPriceChangeQuote
      * change, pauses and re-anchorings loaded - moved to $version from the
      * first period beginning on or after $from: why not, or that period's
      * first day, its lines, and what it bills each period before and after.
+     * Phase E4c: as though its term is renewed ($asRenewed) - what its
+     * renewal takes, where its plan's current prices are taken then.
      *
      * @return array{why: ?string, effective_on: ?string, from_amount: string, amount: ?string, lines: list<array<string, mixed>>}
      */
-    public function quote(Workspace $workspace, CustomerSubscription $subscription, CustomerPlanVersion $version, string $from): array
+    public function quote(Workspace $workspace, CustomerSubscription $subscription, CustomerPlanVersion $version, string $from, bool $asRenewed = false): array
     {
         [$before] = $this->changeQuote->totals($subscription);
         $refused  = ['effective_on' => null, 'from_amount' => $before, 'amount' => null, 'lines' => []];
@@ -63,7 +65,7 @@ class CustomerSubscriptionPriceChangeQuote
 
         $on   = $this->startOn($subscription, $from);
         // Phase E4b: not from the day its term ends, where it is not renewed - it keeps its prices to its end.
-        $term = $subscription->renews() ? null : $this->reckon->term($subscription);
+        $term = $asRenewed || $subscription->renews() ? null : $this->reckon->term($subscription);
 
         if ($term !== null && $on >= $term['renews_on']) {
             return ['why' => "Its term ends on {$this->day($workspace, $term['ends_on'])} and it is not renewed: it keeps version {$subscription->plan_version}.", ...$refused];

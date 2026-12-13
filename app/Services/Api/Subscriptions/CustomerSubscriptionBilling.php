@@ -379,6 +379,9 @@ class CustomerSubscriptionBilling
                     return $period;
                 }
 
+                // Phase E4c: its renewed term's first period - its plan's current prices taken first, where it takes them at renewal.
+                $this->renewals->priceDue($workspace, $subscription, $at, $today, $now);
+
                 // Phase D2b: its change for this period's start made first, so the period is billed as it then is.
                 // Phase E3b: one to a plan billed otherwise begins its billing again - the period worked out afresh.
                 if ($this->changes->applyDue($workspace, $subscription, $at, $today, $now)) {

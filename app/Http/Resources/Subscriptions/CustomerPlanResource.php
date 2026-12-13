@@ -37,6 +37,7 @@ class CustomerPlanResource extends JsonResource
             'proration'       => $this->proration,
             'term_periods'    => $this->term_periods,
             'renewal'         => $this->renewal,
+            'renewal_price'   => $this->renewal_price,
             'amount'          => $this->amount,
             'one_time_amount' => $this->one_time_amount,
             'version'         => $this->version,

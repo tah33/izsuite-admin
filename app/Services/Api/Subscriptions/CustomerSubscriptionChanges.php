@@ -321,6 +321,7 @@ class CustomerSubscriptionChanges
             // Phase E4b: the new plan's term and renewal - a new term from the period its billing begins again with; nothing billed yet, its first.
             'term_periods'   => $snapshot['term_periods'] ?? null,
             'renewal'        => $snapshot['renewal'] ?? CustomerPlan::RENEWAL_AUTOMATIC,
+            'renewal_price'  => $snapshot['renewal_price'] ?? CustomerPlan::RENEWAL_PRICE_KEEP,
             'term_number'    => $n === null ? $subscription->term_number : $subscription->term_number + 1,
             'term_sequence'  => $n ?? $subscription->term_sequence,
             'renews_on'      => null,

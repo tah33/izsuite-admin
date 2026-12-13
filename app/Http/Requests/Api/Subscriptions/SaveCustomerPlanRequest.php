@@ -64,6 +64,7 @@ class SaveCustomerPlanRequest extends FormRequest
             // Phase E4b: its term in billing periods - none, it runs until it is cancelled - and its renewal.
             'term_periods'       => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.CustomerPlan::MAX_TERM_PERIODS],
             'renewal'            => ['sometimes', Rule::in(CustomerPlan::RENEWALS)],
+            'renewal_price'      => ['sometimes', Rule::in(CustomerPlan::RENEWAL_PRICES)],
             'lines'          => ['required', 'array', 'min:1', 'max:50'],
             ...$this->lineRules('lines', CustomerPlanLine::ADDON_MODELS),
             // None sent: none.

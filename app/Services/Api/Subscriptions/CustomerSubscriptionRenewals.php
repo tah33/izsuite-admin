@@ -10,6 +10,7 @@ use App\Models\User\CustomerSubscriptionEvent;
 use App\Models\User\CustomerSubscriptionPeriod;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Repositories\User\CustomerPlanRepository;
 use App\Repositories\User\CustomerSubscriptionChangeRepository;
 use App\Repositories\User\CustomerSubscriptionEventRepository;
 use App\Repositories\User\CustomerSubscriptionPeriodRepository;
@@ -50,6 +51,12 @@ use Throwable;
  * - Its renewal changed (Change Renewal) - automatic renewal stopped, say -
  *   and a renewal confirmed by hand withdrawn, while its next term is not
  *   invoiced ahead.
+ * - Phase E4c: as a term renews, its price is kept - or, where its plan (or
+ *   it) says so, its plan's current prices are taken: a price change of
+ *   E4a's for that day, made by the schedule as its next term's first
+ *   period begins - or is invoiced ahead - where that version changes its
+ *   prices alone (priceDue). Its reminder, its Renew and its page say what
+ *   its next term bills.
  * - Each step is kept in its history, and in the Activity Log.
  */
 class CustomerSubscriptionRenewals
@@ -73,14 +80,17 @@ class CustomerSubscriptionRenewals
         protected EmailSettingService $emailSettingService,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
+        protected CustomerPlanRepository $plans,
+        protected CustomerSubscriptionPriceChangeQuote $priceQuotes,
     ) {}
 
     /**
      * Its term as its page shows it: how long, which, its days and the day
      * the next begins, whether it is renewed then - and, this term, who
      * confirmed its renewal by hand, and how its customer was reminded - and
-     * whether a renewal by hand needs the customer's confirmation. None: it
-     * has no term.
+     * whether a renewal by hand needs the customer's confirmation - and
+     * (Phase E4c) what its next term bills, where it takes its plan's current
+     * prices then. None: it has no term.
      */
     public function shown(Workspace $workspace, CustomerSubscription $subscription): ?array
     {
@@ -98,6 +108,7 @@ class CustomerSubscriptionRenewals
             'number'    => $subscription->term_number,
             ...$term,
             'renews'    => $subscription->renews(),
+            'price'     => $this->renewalPrice($workspace, $subscription, $term),
             'renewed'   => $now($subscription->renewed_term) ? [
                 'by'           => $renewer ? trim("{$renewer->first_name} {$renewer->last_name}") : null,
                 'at'           => $subscription->renewed_at?->toIso8601String(),
@@ -186,44 +197,156 @@ class CustomerSubscriptionRenewals
 
     /**
      * Under Renew Subscriptions: renewed otherwise from now on - by itself,
-     * by hand, or not at all as its term ends. A renewal confirmed by hand
-     * stays, unless it now renews by itself.
+     * by hand, or not at all as its term ends - or (Phase E4c) its price at
+     * renewal kept or its plan's current prices taken. A renewal confirmed by
+     * hand stays, unless it now renews by itself. Returns it, and which of
+     * the two changed.
+     *
+     * @return array{0: CustomerSubscription, 1: list<string>}
      */
-    public function change(Workspace $workspace, int $id, User $user, string $renewal): CustomerSubscription
+    public function change(Workspace $workspace, int $id, User $user, array $data): array
     {
         $this->subscriptions->findFor($workspace, $id, $this->access->locations()) ?? abort(404, 'Subscription not found.');
 
-        [$subscription, $from] = DB::transaction(function () use ($workspace, $id, $user, $renewal) {
+        [$subscription, $from, $to, $changed] = DB::transaction(function () use ($workspace, $id, $user, $data) {
             $subscription = $this->subscriptions->lockForBilling($workspace, $id);
-            $from         = $subscription->renewal;
+            $from         = ['renewal' => $subscription->renewal, 'renewal_price' => $subscription->renewal_price];
+            $to           = ['renewal' => $data['renewal'], 'renewal_price' => $data['renewal_price'] ?? $subscription->renewal_price];
+            $changed      = array_keys(array_diff_assoc($to, $from));
 
             $this->checkRunning($workspace, $subscription);
 
-            if ($from === $renewal) {
+            if ($changed === []) {
                 throw ValidationException::withMessages(['renewal' => 'It is renewed so already.']);
             }
 
-            $automatic = $renewal === CustomerPlan::RENEWAL_AUTOMATIC;
+            $automatic = $to['renewal'] === CustomerPlan::RENEWAL_AUTOMATIC;
             $term      = $this->reckon->term($subscription);
 
-            // Not renewed any more: its next term must not be invoiced ahead.
-            if (! $automatic && $from === CustomerPlan::RENEWAL_AUTOMATIC) {
-                $this->checkNotInvoicedAhead($workspace, $subscription, $term);
+            // Not renewed any more - or (E4c) priced otherwise at its renewal: its next term must not be invoiced ahead.
+            $stops = ! $automatic && $from['renewal'] === CustomerPlan::RENEWAL_AUTOMATIC;
+
+            if ($stops || in_array('renewal_price', $changed, true)) {
+                $this->checkNotInvoicedAhead($workspace, $subscription, $term, $stops ? 'it renews' : 'it is billed as it was then');
             }
 
             $this->subscriptions->update($subscription, [
-                'renewal'    => $renewal,
+                ...$to,
                 'updated_by' => $user->id,
                 ...($automatic ? ['renewed_term' => null, 'renewed_by' => null, 'renewed_at' => null, 'renewal_confirmation' => null] : []),
             ]);
-            $this->events->record($subscription, CustomerSubscriptionEvent::RENEWAL_CHANGED, null, $this->today($workspace), CustomerPlan::RENEWAL_LABELS[$from].' to '.CustomerPlan::RENEWAL_LABELS[$renewal].'.', $user);
+            $this->events->record($subscription, CustomerSubscriptionEvent::RENEWAL_CHANGED, null, $this->today($workspace), implode('; ', $this->changeWords($from, $to, $changed)).'.', $user);
 
-            return [$subscription, $from];
+            return [$subscription, $from, $to, $changed];
         });
 
-        ActivityLogService::record('updated', "Changed the renewal of subscription {$subscription->number} from ".CustomerPlan::RENEWAL_LABELS[$from].' to '.CustomerPlan::RENEWAL_LABELS[$renewal], $subscription, ['source' => 'api']);
+        $renewal = CustomerPlan::RENEWAL_LABELS[$from['renewal']].' to '.CustomerPlan::RENEWAL_LABELS[$to['renewal']];
+        $price   = CustomerPlan::RENEWAL_PRICE_LABELS[$from['renewal_price']].' to '.CustomerPlan::RENEWAL_PRICE_LABELS[$to['renewal_price']];
 
-        return $this->subscriptions->loadShown($subscription->refresh());
+        ActivityLogService::record('updated', match ($changed) {
+            ['renewal']       => "Changed the renewal of subscription {$subscription->number} from {$renewal}",
+            ['renewal_price'] => "Changed the price at renewal of subscription {$subscription->number} from {$price}",
+            default           => "Changed the renewal of subscription {$subscription->number} from {$renewal}, and its price at renewal from {$price}",
+        }, $subscription, ['source' => 'api']);
+
+        return [$this->subscriptions->loadShown($subscription->refresh()), $changed];
+    }
+
+    /** Phase E4c: what Change Renewal changed, a phrase each - "Automatic Renewal to Manual Renewal", "Price at Renewal: Keep Its Price to …". */
+    private function changeWords(array $from, array $to, array $changed): array
+    {
+        return array_values(array_filter([
+            in_array('renewal', $changed, true) ? CustomerPlan::RENEWAL_LABELS[$from['renewal']].' to '.CustomerPlan::RENEWAL_LABELS[$to['renewal']] : null,
+            in_array('renewal_price', $changed, true) ? 'Price at Renewal: '.CustomerPlan::RENEWAL_PRICE_LABELS[$from['renewal_price']].' to '.CustomerPlan::RENEWAL_PRICE_LABELS[$to['renewal_price']] : null,
+        ]));
+    }
+
+    /**
+     * Phase E4c: as its next term's first period begins - $at, its day
+     * come, just before its term renews (the renewals run after the
+     * invoices), or invoiced ahead ($now) - one renewed taking its plan's
+     * current prices at renewal given them: a price change of E4a's for that
+     * day, made by the schedule, then made at once
+     * (CustomerSubscriptionChanges::applyDue) - that period invoiced at them,
+     * then or, in arrears, as it ends. None while another change waits,
+     * where it is on its plan's current version, or where E4a would not
+     * offer that version (it changes more than its prices; it is paused): it
+     * keeps its price. A version made after that day waits for its next
+     * renewal - never backdated.
+     */
+    public function priceDue(Workspace $workspace, CustomerSubscription $subscription, array $at, string $today, bool $now): void
+    {
+        if ($subscription->renewal_price !== CustomerPlan::RENEWAL_PRICE_CURRENT || ! $subscription->hasTerm() || ! $subscription->renews()
+            || $at['kind'] !== CustomerSubscriptionPeriod::PERIOD || (int) $at['sequence'] !== $subscription->term_sequence + $subscription->term_periods
+            || (! $now && $at['starts_on'] > $today) || $this->changes->scheduledOf($subscription) !== null) {
+            return;
+        }
+
+        $version = $subscription->plan ? $this->plans->latestVersion($subscription->plan) : null;
+
+        if ($version === null || $version->version <= (int) $subscription->plan_version) {
+            return;
+        }
+
+        $quote = $this->priceQuotes->quote($workspace, $subscription, $version, $at['starts_on']);
+
+        if ($quote['why'] !== null || $quote['effective_on'] !== $at['starts_on']) {
+            return;
+        }
+
+        $change = $this->changes->create($subscription, [
+            'number'              => $this->changes->nextNumberOf($subscription),
+            'kind'                => CustomerSubscriptionChange::KIND_PRICE,
+            'status'              => CustomerSubscriptionChange::SCHEDULED,
+            'effective'           => CustomerSubscriptionChange::RENEWAL,
+            'effective_on'        => $at['starts_on'],
+            'proration'           => $subscription->proration,
+            'from_plan_id'        => $subscription->customer_plan_id,
+            'from_plan_version'   => (int) $subscription->plan_version,
+            'to_plan_id'          => $subscription->customer_plan_id,
+            'to_plan_version'     => $version->version,
+            'direction'           => CustomerSubscriptionPlanChangeQuote::direction($quote['from_amount'], $quote['amount']),
+            'from_amount'         => $quote['from_amount'],
+            'to_amount'           => $quote['amount'],
+            'from_interval_count' => $subscription->interval_count,
+            'from_interval_unit'  => $subscription->interval_unit,
+            'from_timing'         => $subscription->timing,
+            'to_interval_count'   => $subscription->interval_count,
+            'to_interval_unit'    => $subscription->interval_unit,
+            'to_timing'           => $subscription->timing,
+            'lines'               => $quote['lines'],
+            'note'                => "Its plan's current prices, taken as its term renews.",
+            // Its customer told in its renewal reminder - no notice of its own.
+            'needs_answer'        => false,
+            'made_by'             => null,
+        ]);
+
+        $money = fn ($amount) => "{$subscription->currency} ".number_format((float) $amount, 2);
+
+        ActivityLogService::record('updated', "Subscription {$subscription->number} takes its plan's current prices as its term renews on {$this->day($workspace, $at['starts_on'])} (price change {$change->number}): {$subscription->plan->name} version {$subscription->plan_version} to {$version->version}, {$money($quote['from_amount'])} to {$money($quote['amount'])} each period", $subscription, ['source' => $now ? 'api' : 'system']);
+    }
+
+    /**
+     * Phase E4c: what its next term bills each period, where it takes its
+     * plan's current prices at renewal and that version is newer than its
+     * own: from when (its renewal), the version and amount; or why it keeps
+     * its own. None: it keeps its price, or is on its plan's current version.
+     *
+     * @return array{on: ?string, version: ?int, amount: ?string, why: ?string}|null
+     */
+    public function renewalPrice(Workspace $workspace, CustomerSubscription $subscription, array $term): ?array
+    {
+        $version = $subscription->renewal_price === CustomerPlan::RENEWAL_PRICE_CURRENT && $subscription->plan ? $this->plans->latestVersion($subscription->plan) : null;
+
+        if ($version === null || $version->version <= (int) $subscription->plan_version) {
+            return null;
+        }
+
+        $quote = $this->priceQuotes->quote($workspace, $subscription, $version, $term['renews_on'], true);
+
+        return $quote['why'] !== null
+            ? ['on' => null, 'version' => null, 'amount' => null, 'why' => $quote['why']]
+            : ['on' => $quote['effective_on'], 'version' => $version->version, 'amount' => $quote['amount'], 'why' => null];
     }
 
     /**
@@ -430,14 +553,20 @@ class CustomerSubscriptionRenewals
     {
         $label   = CustomerPlan::termLabel($subscription->term_periods, $subscription->interval_count, $subscription->interval_unit);
         $what    = "Your subscription {$subscription->number} to {$subscription->plan?->name}";
-        $billed  = "billed {$subscription->currency} ".number_format((float) $subscription->amount, 2).' '.lcfirst(CustomerPlan::intervalLabel($subscription->interval_count, $subscription->interval_unit)).', before tax';
+        // Phase E4c: its next term at its plan's current prices, where it takes them then.
+        $price   = $this->renewalPrice($workspace, $subscription, $term);
+        $money   = fn ($amount) => "{$subscription->currency} ".number_format((float) $amount, 2);
+        $each    = lcfirst(CustomerPlan::intervalLabel($subscription->interval_count, $subscription->interval_unit));
+        $billed  = isset($price['amount'])
+            ? "billed {$money($price['amount'])} {$each}, before tax - its plan's current prices, from {$money($subscription->amount)}"
+            : "billed {$money($subscription->amount)} {$each}, before tax";
         $renewal = $this->day($workspace, $term['renews_on']);
         $end     = $this->day($workspace, $term['ends_on']);
 
         $body = match (true) {
             $subscription->renewal === CustomerPlan::RENEWAL_AUTOMATIC => "{$what} renews on {$renewal} for another {$label}, {$billed}. To stop it renewing, reply to this e-mail before then.",
             $subscription->renews()                                    => "{$what} renews on {$renewal} for another {$label}, as confirmed, {$billed}.",
-            $subscription->renewal === CustomerPlan::RENEWAL_MANUAL    => "{$what} ends on {$end}, with its term, unless it is renewed. To renew it for another {$label}, reply to this e-mail.",
+            $subscription->renewal === CustomerPlan::RENEWAL_MANUAL    => "{$what} ends on {$end}, with its term, unless it is renewed. To renew it for another {$label}".(isset($price['amount']) ? ", {$billed}" : '').', reply to this e-mail.',
             default                                                    => "{$what} ends on {$end}, as its fixed term ends. To go on with it, reply to this e-mail.",
         };
 
@@ -462,12 +591,12 @@ class CustomerSubscriptionRenewals
     }
 
     /** Refused once the first period of its next term is invoiced - ahead of its day, by hand: it is renewed. */
-    private function checkNotInvoicedAhead(Workspace $workspace, CustomerSubscription $subscription, array $term): void
+    private function checkNotInvoicedAhead(Workspace $workspace, CustomerSubscription $subscription, array $term, string $so = 'it renews'): void
     {
         $first = $this->periods->findBySequence($subscription, $subscription->term_sequence + $subscription->term_periods);
 
         if ($first !== null && ! in_array($first->status, [CustomerSubscriptionPeriod::FAILED, CustomerSubscriptionPeriod::PAUSED], true)) {
-            $this->refuse("Its next term is invoiced from {$this->day($workspace, $term['renews_on'])} already: it renews. Void that invoice first.");
+            $this->refuse("Its next term is invoiced from {$this->day($workspace, $term['renews_on'])} already: {$so}. Void that invoice first.");
         }
     }
 
