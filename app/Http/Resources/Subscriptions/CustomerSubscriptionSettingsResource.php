@@ -22,6 +22,8 @@ class CustomerSubscriptionSettingsResource extends JsonResource
             'default_proration'      => $this->default_proration,
             // Phase E3a.
             'plan_change_confirmation' => (bool) $this->plan_change_confirmation,
+            // Phase E4a.
+            'price_change_notice_days' => (int) $this->price_change_notice_days,
         ];
     }
 }

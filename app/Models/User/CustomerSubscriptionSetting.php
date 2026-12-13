@@ -14,8 +14,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * (the catch-up rule, 20.12), whether a customer's subscriptions billed the
  * same day share one invoice (20.14), and how many days before a trial ends
  * its customer is told so (20.15; 0: not told). Phase E3a: whether a plan
- * change needs the customer's confirmation (20.18). Settings never saved read
- * as these defaults.
+ * change needs the customer's confirmation (20.18). Phase E4a: how many days
+ * ahead its customer is told of a price change at least (20.19), which takes
+ * effect no sooner. Settings never saved read as these defaults.
  */
 class CustomerSubscriptionSetting extends Model
 {
@@ -38,6 +39,7 @@ class CustomerSubscriptionSetting extends Model
         'trial_notice_days',
         'default_proration',
         'plan_change_confirmation',
+        'price_change_notice_days',
     ];
 
     protected $attributes = [
@@ -51,6 +53,7 @@ class CustomerSubscriptionSetting extends Model
         'trial_notice_days'      => 3,
         'default_proration'      => CustomerPlan::PRORATE_NEXT_INVOICE,
         'plan_change_confirmation' => false,
+        'price_change_notice_days' => 30,
     ];
 
     protected $casts = [
@@ -58,6 +61,7 @@ class CustomerSubscriptionSetting extends Model
         'consolidate_invoices'   => 'boolean',
         'plan_change_confirmation' => 'boolean',
         'trial_notice_days'      => 'integer',
+        'price_change_notice_days' => 'integer',
     ];
 
     public function workspace(): BelongsTo

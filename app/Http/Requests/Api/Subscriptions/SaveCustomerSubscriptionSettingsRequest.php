@@ -37,6 +37,8 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             'default_proration'      => ['sometimes', Rule::in(CustomerPlan::PRORATIONS)],
             // Phase E3a: whether a plan change needs the customer's confirmation.
             'plan_change_confirmation' => ['sometimes', 'boolean'],
+            // Phase E4a: how many days ahead a price change is told at least.
+            'price_change_notice_days' => ['sometimes', 'integer', 'min:0', 'max:365'],
         ];
     }
 
@@ -60,6 +62,9 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             'trial_notice_days.integer' => 'Enter whole days, from 0 to 30.',
             'trial_notice_days.min'     => 'Enter whole days, from 0 to 30.',
             'trial_notice_days.max'     => 'Enter whole days, from 0 to 30.',
+            'price_change_notice_days.integer' => 'Enter whole days, from 0 to 365.',
+            'price_change_notice_days.min'     => 'Enter whole days, from 0 to 365.',
+            'price_change_notice_days.max'     => 'Enter whole days, from 0 to 365.',
         ];
     }
 }

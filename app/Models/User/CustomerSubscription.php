@@ -49,6 +49,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * Phase E3b: moved to a plan billed at another interval or timing, its
  * interval and timing become the new plan's, and once it has been invoiced
  * its billing begins again from the day that took effect (planAnchors).
+ *
+ * Phase E4a: moved to its plan's current version's prices by a price change
+ * (20.19) - its plan_version that version's - as a billing period begins.
  */
 class CustomerSubscription extends Model
 {
@@ -336,6 +339,12 @@ class CustomerSubscription extends Model
     public function changes(): HasMany
     {
         return $this->hasMany(CustomerSubscriptionChange::class)->orderByDesc('number');
+    }
+
+    /** Phase E4a: its change waiting for its day - one at most. */
+    public function waitingChange(): HasOne
+    {
+        return $this->hasOne(CustomerSubscriptionChange::class)->where('status', CustomerSubscriptionChange::SCHEDULED);
     }
 
     /** Phase C1: its billing periods that have come to be invoiced, the latest first. */

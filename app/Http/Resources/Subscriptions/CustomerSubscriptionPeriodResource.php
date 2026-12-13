@@ -14,7 +14,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * was deleted - with the other periods it bills, once combined (Phase C2).
  * Its subscription and customer only where they are read with
  * it (the Recurring Invoices page). The invoice's amounts are Sales values
- * (Doc 12 section 14).
+ * (Doc 12 section 14). Phase E4a: the plan and version it was billed on.
  */
 class CustomerSubscriptionPeriodResource extends JsonResource
 {
@@ -48,6 +48,8 @@ class CustomerSubscriptionPeriodResource extends JsonResource
             'sent_as'      => $this->sent_as,
             'note'         => $this->note,
             'made_by'      => $this->whenLoaded('maker', fn () => $this->maker?->name),
+            // Phase E4a: the plan and version it was billed on, where read with it (a subscription's Invoices) - none kept before then.
+            'plan'         => $this->whenLoaded('plan', fn () => $this->plan ? ['name' => $this->plan->name, 'version' => $this->plan_version] : null),
             // Phase C2: the other periods its combined invoice bills - "SUB-00003/2" - none on an invoice of its own.
             'with'         => $invoice?->relationLoaded('subscriptionPeriods')
                 ? $invoice->subscriptionPeriods->reject(fn ($period) => $period->id === $this->id)->map(fn ($period) => "{$period->subscription?->number}/{$period->label()}")->values()->all()

@@ -35,6 +35,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * invoiced, that re-anchoring is kept on it as it is made - anchor_on, and
  * anchor_sequence, the period beginning that day - and its periods follow
  * one another from it (CustomerSubscriptionSchedule).
+ *
+ * Phase E4a (20.19): a price change, a change of its own kind - its
+ * subscription moved to its plan's current version (to_plan_version), whose
+ * lines differ from those of the version it is on (from_plan_version) only in
+ * their prices, as a billing period begins (effective_on): nothing prorated,
+ * no invoice changed. Its customer is told of it as it is scheduled (notice),
+ * and - needs_answer - asked to accept it: their answer, recorded by a member
+ * with how they gave it. Declined, it ends so; not accepted by its day, it
+ * lapses - its subscription kept on its price.
  */
 class CustomerSubscriptionChange extends Model
 {
@@ -42,6 +51,9 @@ class CustomerSubscriptionChange extends Model
     public const KIND_QUANTITY = 'quantity';
 
     public const KIND_PLAN = 'plan';
+
+    /** Phase E4a: its plan's current version's prices taken, as a billing period begins. */
+    public const KIND_PRICE = 'price';
 
     /** Phase E3a: a plan change billing more each period, less, or the same. */
     public const UPGRADE = 'upgrade';
@@ -55,6 +67,24 @@ class CustomerSubscriptionChange extends Model
     public const APPLIED = 'applied';
 
     public const CANCELLED = 'cancelled';
+
+    /** Phase E4a: a price change its customer declined. */
+    public const DECLINED = 'declined';
+
+    /** Phase E4a: a price change its customer had not accepted by its day - not made. */
+    public const LAPSED = 'lapsed';
+
+    /** Phase E4a: its customer's answer to a price change. */
+    public const ACCEPTED = 'accepted';
+
+    public const ANSWERS = [self::ACCEPTED, self::DECLINED];
+
+    /** Phase E4a: how its customer was told of a price change - e-mailed, not (no address), or the e-mail could not be sent. */
+    public const NOTICE_EMAILED = 'emailed';
+
+    public const NOTICE_NO_EMAIL = 'no_email';
+
+    public const NOTICE_FAILED = 'failed';
 
     /** Taking effect today, or as its next billing period starts. */
     public const NOW = 'now';
@@ -108,6 +138,13 @@ class CustomerSubscriptionChange extends Model
         'confirmed',
         'confirmation',
         'billing_note',
+        'needs_answer',
+        'answer',
+        'answer_how',
+        'answered_by',
+        'answered_at',
+        'notice',
+        'notice_at',
         'made_by',
         'applied_at',
         'cancelled_at',
@@ -119,6 +156,7 @@ class CustomerSubscriptionChange extends Model
         'charge_amount' => '0.00',
         'credit_amount' => '0.00',
         'confirmed'     => false,
+        'needs_answer'  => false,
     ];
 
     protected $casts = [
@@ -143,6 +181,9 @@ class CustomerSubscriptionChange extends Model
         'credit_amount'    => 'decimal:2',
         'applied_at'       => 'datetime',
         'cancelled_at'     => 'datetime',
+        'needs_answer'     => 'boolean',
+        'answered_at'      => 'datetime',
+        'notice_at'        => 'datetime',
     ];
 
     public function subscription(): BelongsTo
@@ -181,6 +222,12 @@ class CustomerSubscriptionChange extends Model
         return $this->belongsTo(CustomerPlan::class, 'to_plan_id');
     }
 
+    /** Phase E4a: who recorded its customer's answer to a price change. */
+    public function answerer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'answered_by');
+    }
+
     public function isScheduled(): bool
     {
         return $this->status === self::SCHEDULED;
@@ -190,6 +237,24 @@ class CustomerSubscriptionChange extends Model
     public function isPlanChange(): bool
     {
         return $this->kind === self::KIND_PLAN;
+    }
+
+    /** Phase E4a: whether it moves its subscription to its plan's current version's prices. */
+    public function isPriceChange(): bool
+    {
+        return $this->kind === self::KIND_PRICE;
+    }
+
+    /** Phase E4a: whether it moves its subscription to another plan or version - a plan change, or a price change. */
+    public function movesPlan(): bool
+    {
+        return $this->isPlanChange() || $this->isPriceChange();
+    }
+
+    /** Phase E4a: a price change waiting for its customer's answer. */
+    public function awaitsAnswer(): bool
+    {
+        return $this->isPriceChange() && $this->isScheduled() && $this->needs_answer && $this->answer === null;
     }
 
     /** Phase E3b: whether it moves its subscription to a plan billed at another interval or timing - its billing begun again. */

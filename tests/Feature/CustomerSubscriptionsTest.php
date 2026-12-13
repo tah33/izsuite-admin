@@ -164,7 +164,7 @@ class CustomerSubscriptionsTest extends TestCase
             ->assertJsonPath('data.number', 'SUB-00001')
             ->assertJsonPath('data.status', 'draft')
             ->assertJsonPath('data.contact.name', 'Karim Rahman')
-            ->assertJsonPath('data.plan', ['id' => $this->gold['id'], 'code' => 'GOLD', 'name' => 'Gold'])
+            ->assertJsonPath('data.plan', ['id' => $this->gold['id'], 'code' => 'GOLD', 'name' => 'Gold', 'version' => 1])
             ->assertJsonPath('data.plan_version', 1)
             ->assertJsonPath('data.location.name', 'Dhaka')
             ->assertJsonPath('data.currency', 'USD')

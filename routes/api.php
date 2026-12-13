@@ -104,6 +104,7 @@ use App\Http\Controllers\Api\CatalogPictureController;
 use App\Http\Controllers\Api\EcommerceCatalogController;
 use App\Http\Controllers\Api\EcommerceSettingController;
 use App\Http\Controllers\Api\CustomerPlanController;
+use App\Http\Controllers\Api\CustomerPlanPriceChangeController;
 use App\Http\Controllers\Api\CustomerSubscriptionSettingController;
 use App\Http\Controllers\Api\CustomerUsageMetricController;
 use App\Http\Controllers\Api\CustomerSubscriptionCancellationController;
@@ -1572,6 +1573,10 @@ Route::prefix('v1')->group(function () {
         Route::post('/{id}/status', [CustomerPlanController::class, 'status'])->whereNumber('id')->name('api.subscriptions.plans.status');
         Route::delete('/{id}', [CustomerPlanController::class, 'destroy'])->whereNumber('id')->name('api.subscriptions.plans.destroy');
         Route::get('/{id}/versions/{version}', [CustomerPlanController::class, 'version'])->whereNumber(['id', 'version'])->name('api.subscriptions.plans.versions.show');
+        // Phase E4a: its new prices applied to its subscriptions on an earlier version - which, what it comes to first, then scheduled.
+        Route::get('/{id}/price-changes', [CustomerPlanPriceChangeController::class, 'index'])->whereNumber('id')->name('api.subscriptions.plans.price-changes.index');
+        Route::post('/{id}/price-changes/preview', [CustomerPlanPriceChangeController::class, 'preview'])->whereNumber('id')->name('api.subscriptions.plans.price-changes.preview');
+        Route::post('/{id}/price-changes', [CustomerPlanPriceChangeController::class, 'store'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.plans.price-changes.store');
     });
 
     // Usage metrics (Doc 20 Phase A2): listed for Settings → Customer Subscriptions and for a plan's metered lines, kept in the settings.
@@ -1601,6 +1606,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/{id}/changes/preview', [CustomerSubscriptionChangeController::class, 'preview'])->whereNumber('id')->name('api.subscriptions.subscriptions.changes.preview');
         Route::post('/{id}/changes', [CustomerSubscriptionChangeController::class, 'store'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.subscriptions.changes.store');
         Route::post('/{id}/changes/{changeId}/cancel', [CustomerSubscriptionChangeController::class, 'cancel'])->whereNumber(['id', 'changeId'])->name('api.subscriptions.subscriptions.changes.cancel');
+        // Phase E4a: its customer's answer to a price change asking them to accept it.
+        Route::post('/{id}/changes/{changeId}/answer', [CustomerPlanPriceChangeController::class, 'answer'])->whereNumber(['id', 'changeId'])->name('api.subscriptions.subscriptions.changes.answer');
         // Phase E3a: moved to another plan - the plans it may take, what it comes to first, then made or scheduled (cancelled as a change is).
         Route::get('/{id}/plan-changes/plans', [CustomerSubscriptionPlanChangeController::class, 'plans'])->whereNumber('id')->name('api.subscriptions.subscriptions.plan-changes.plans');
         Route::post('/{id}/plan-changes/preview', [CustomerSubscriptionPlanChangeController::class, 'preview'])->whereNumber('id')->name('api.subscriptions.subscriptions.plan-changes.preview');

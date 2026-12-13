@@ -96,6 +96,7 @@ class CustomerSubscriptionBilling
         protected CustomerSubscriptionCancellation $cancellations,
         protected CustomerSubscriptionPausing $pausing,
         protected CustomerSubscriptionPlanChanges $planChanges,
+        protected CustomerSubscriptionPriceChanges $priceChanges,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
     ) {}
@@ -335,6 +336,8 @@ class CustomerSubscriptionBilling
                 // Phase E3a: by hand, not ahead of a plan change still to come before it - refused before anything is kept.
                 if ($now) {
                     $this->planChanges->checkAhead($workspace, $subscription, $next['starts_on'], $today);
+                    // Phase E4a: nor ahead of a price change still waiting for its customer's answer.
+                    $this->priceChanges->checkAhead($workspace, $subscription, $next['starts_on'], $today);
                 }
 
                 $at = $next;

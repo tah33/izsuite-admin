@@ -42,6 +42,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * charged at once as it resumed under a prorated adjustment, is a row of its
  * own (kind resume): no number, its reference "SUB-00001/Resumed", its days
  * those charged, invoiced again the same way.
+ *
+ * Phase E4a (20.19): the plan and version its subscription was on as it was
+ * kept - the ones it was billed on (customer_plan_id, plan_version).
  */
 class CustomerSubscriptionPeriod extends Model
 {
@@ -81,6 +84,8 @@ class CustomerSubscriptionPeriod extends Model
     protected $fillable = [
         'customer_subscription_id',
         'kind',
+        'customer_plan_id',
+        'plan_version',
         'sequence',
         'starts_on',
         'ends_on',
@@ -103,6 +108,7 @@ class CustomerSubscriptionPeriod extends Model
 
     protected $casts = [
         'sequence'          => 'integer',
+        'plan_version'      => 'integer',
         'starts_on'         => 'date:Y-m-d',
         'ends_on'           => 'date:Y-m-d',
         'bill_on'           => 'date:Y-m-d',
@@ -120,6 +126,12 @@ class CustomerSubscriptionPeriod extends Model
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(SalesDocument::class, 'sales_document_id');
+    }
+
+    /** Phase E4a: the plan it was billed on - at its plan_version. */
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(CustomerPlan::class, 'customer_plan_id');
     }
 
     public function maker(): BelongsTo

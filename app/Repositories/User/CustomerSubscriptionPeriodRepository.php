@@ -51,7 +51,8 @@ class CustomerSubscriptionPeriodRepository
     /** $subscription's own, the latest first. */
     public function paginateOf(CustomerSubscription $subscription, int $perPage): LengthAwarePaginator
     {
-        return $subscription->periods()->with([self::INVOICE, ...self::SHARING, self::CHANGE, 'maker:id,first_name,last_name'])->paginate($perPage);
+        // Phase E4a: the plan each was billed on.
+        return $subscription->periods()->with([self::INVOICE, ...self::SHARING, self::CHANGE, 'maker:id,first_name,last_name', 'plan:id,name'])->paginate($perPage);
     }
 
     public function findFor(Workspace $workspace, int $id, ?array $locationIds): ?CustomerSubscriptionPeriod
@@ -118,7 +119,7 @@ class CustomerSubscriptionPeriodRepository
         $period = $this->findAt($subscription, $at) ?? new CustomerSubscriptionPeriod(['customer_subscription_id' => $subscription->id, 'kind' => $at['kind'], 'sequence' => $at['sequence']]);
 
         $period->workspace_id = $subscription->workspace_id;
-        $period->fill($data)->save();
+        $period->fill([...$data, ...$this->billedOn($subscription)])->save();
 
         return $period;
     }
@@ -129,7 +130,7 @@ class CustomerSubscriptionPeriodRepository
         $period = new CustomerSubscriptionPeriod(['customer_subscription_id' => $subscription->id, 'kind' => $kind, 'sequence' => null]);
 
         $period->workspace_id = $subscription->workspace_id;
-        $period->fill($data)->save();
+        $period->fill([...$data, ...$this->billedOn($subscription)])->save();
 
         return $period;
     }
@@ -191,5 +192,11 @@ class CustomerSubscriptionPeriodRepository
                 ->orWhereHas('invoice', fn (Builder $query) => $query->where('status', SalesDocumentStatus::Void->value))),
             default  => $query->where('status', $status),
         };
+    }
+
+    /** Phase E4a: the plan and version it is billed on - its subscription's as it is kept (20.19). */
+    private function billedOn(CustomerSubscription $subscription): array
+    {
+        return ['customer_plan_id' => $subscription->customer_plan_id, 'plan_version' => $subscription->plan_version];
     }
 }

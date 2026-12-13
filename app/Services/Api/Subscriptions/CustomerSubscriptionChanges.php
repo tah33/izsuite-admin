@@ -42,6 +42,9 @@ use Illuminate\Support\Facades\DB;
  * Phase E3a: a plan change (CustomerSubscriptionPlanChanges) is a change of
  * its own kind, numbered with these, one at a time waiting - made, applied as
  * a period starts and cancelled here alike (cancelled under Change Plans).
+ * Phase E4a: so is a price change (CustomerSubscriptionPriceChanges) -
+ * applied as the period beginning on its day starts, or lapsing then when its
+ * customer has not accepted it; cancelled under Manage Pricing.
  */
 class CustomerSubscriptionChanges
 {
@@ -51,6 +54,9 @@ class CustomerSubscriptionChanges
     public const CHANGE_PLAN = 'subscriptions.subscriptions.change_plan';
 
     public const EDIT = 'subscriptions.subscriptions.edit';
+
+    /** Phase E4a: what cancelling a waiting price change needs. */
+    public const PRICING = 'subscriptions.plans.pricing';
 
     public function __construct(
         protected CustomerSubscriptionRepository $subscriptions,
@@ -162,18 +168,27 @@ class CustomerSubscriptionChanges
             $subscription = $this->subscriptions->lockForBilling($workspace, $id);
             $change       = $this->changes->lockOf($subscription, $changeId) ?? abort(404, 'Change not found.');
 
-            if (! $this->access->allows($user, $workspace, $change->isPlanChange() ? self::CHANGE_PLAN : self::EDIT)) {
+            if (! $this->access->allows($user, $workspace, match (true) {
+                $change->isPlanChange()  => self::CHANGE_PLAN,
+                $change->isPriceChange() => self::PRICING,
+                default                  => self::EDIT,
+            })) {
                 abort(403, 'Your role does not allow this.');
             }
 
             if (! $change->isScheduled()) {
-                $this->refuse("Change {$change->number} is not waiting for its ".($change->isPlanChange() ? 'day' : 'renewal').': it was '.($change->status === Change::APPLIED ? 'made' : 'cancelled').' already.');
+                $this->refuse("Change {$change->number} is not waiting for its ".($change->movesPlan() ? 'day' : 'renewal').': it '.CustomerSubscriptionPriceChanges::ended($change).' already.');
             }
 
             return [$subscription, $this->changes->update($change, ['status' => Change::CANCELLED, 'cancelled_at' => now(), 'cancelled_by' => $user->id])];
         });
 
-        $what = $change->isPlanChange() ? "plan change {$change->number} (to {$change->toPlan?->name})" : "change {$change->number}";
+        $what = match (true) {
+            $change->isPlanChange()  => "plan change {$change->number} (to {$change->toPlan?->name})",
+            // Phase E4a.
+            $change->isPriceChange() => "price change {$change->number} (to version {$change->to_plan_version} of {$change->toPlan?->name})",
+            default                  => "change {$change->number}",
+        };
 
         ActivityLogService::record('updated', "Cancelled {$what} of subscription {$subscription->number}, which was to take effect on {$this->day($workspace, $change->effective_on->toDateString())}", $subscription, ['source' => 'api']);
 
@@ -187,7 +202,9 @@ class CustomerSubscriptionChanges
      * E3a: a plan change whose day came within an earlier period is made from
      * that day instead, its days prorated (CustomerSubscriptionPlanChanges).
      * Phase E3b: true when it began its billing again - a plan billed
-     * otherwise: its next period is then worked out afresh.
+     * otherwise: its next period is then worked out afresh. Phase E4a: a price
+     * change its customer has not accepted by then lapses instead - the period
+     * billed at its price.
      */
     public function applyDue(Workspace $workspace, CustomerSubscription $subscription, array $at, string $today, bool $now): bool
     {
@@ -198,12 +215,24 @@ class CustomerSubscriptionChanges
             return false;
         }
 
+        if ($change->awaitsAnswer()) {
+            $this->changes->update($change, ['status' => Change::LAPSED]);
+
+            ActivityLogService::record('updated', "The new price of subscription {$subscription->number} (price change {$change->number}) lapsed: its customer had not accepted it by {$this->day($workspace, $on)}", $subscription, ['source' => $now ? 'api' : 'system']);
+
+            return false;
+        }
+
         $this->apply($subscription, $change);
         $this->changes->update($change, ['status' => Change::APPLIED, 'applied_at' => now()]);
 
-        ActivityLogService::record('updated', $change->isPlanChange()
-            ? "Moved subscription {$subscription->number} to {$change->toPlan?->name} (change {$change->number}) as its period began on {$this->day($workspace, $on)}"
-            : "Made change {$change->number} of subscription {$subscription->number} as its period began on {$this->day($workspace, $on)}", $subscription, ['source' => $now ? 'api' : 'system']);
+        $money = fn ($amount) => "{$subscription->currency} ".number_format((float) $amount, 2);
+
+        ActivityLogService::record('updated', match (true) {
+            $change->isPlanChange()  => "Moved subscription {$subscription->number} to {$change->toPlan?->name} (change {$change->number}) as its period began on {$this->day($workspace, $on)}",
+            $change->isPriceChange() => "Moved subscription {$subscription->number} to the prices of {$change->toPlan?->name} version {$change->to_plan_version} (price change {$change->number}) as its period began on {$this->day($workspace, $on)}: {$money($change->from_amount)} to {$money($change->to_amount)} each period",
+            default                  => "Made change {$change->number} of subscription {$subscription->number} as its period began on {$this->day($workspace, $on)}",
+        }, $subscription, ['source' => $now ? 'api' : 'system']);
 
         return $change->billedOtherwise();
     }
@@ -214,7 +243,8 @@ class CustomerSubscriptionChanges
      * change moves it to the plan and version it takes - and that version's
      * proration, as a new subscription takes its plan's - keeps on the change
      * whether it then bills more or less, and is kept in its history, made by
-     * $user (none: the schedule).
+     * $user (none: the schedule). Phase E4a: a price change, to its plan's
+     * current version, alike.
      */
     public function apply(CustomerSubscription $subscription, Change $change, ?User $user = null): void
     {
@@ -246,7 +276,7 @@ class CustomerSubscriptionChanges
 
         [$amount, $discount] = $this->quotes->totals($subscription);
 
-        if (! $change->isPlanChange()) {
+        if (! $change->movesPlan()) {
             $this->subscriptions->update($subscription, ['amount' => $amount, 'discount_amount' => $discount]);
 
             return;
@@ -270,7 +300,7 @@ class CustomerSubscriptionChanges
         }
 
         $this->changes->update($change, ['from_amount' => $before, 'to_amount' => $amount, 'direction' => CustomerSubscriptionPlanChangeQuote::direction($before, $amount, $change->billing('from'), $change->billing('to'))]);
-        $this->events->record($subscription, CustomerSubscriptionEvent::PLAN_CHANGED, null, $change->effective_on->toDateString(), $this->planWords($change), $user);
+        $this->events->record($subscription, $change->isPriceChange() ? CustomerSubscriptionEvent::PRICE_CHANGED : CustomerSubscriptionEvent::PLAN_CHANGED, null, $change->effective_on->toDateString(), $change->isPriceChange() ? $this->priceWords($subscription, $change) : $this->planWords($change), $user);
     }
 
     /**
@@ -380,7 +410,11 @@ class CustomerSubscriptionChanges
         $waiting = $this->changes->scheduledOf($subscription);
 
         if ($waiting !== null) {
-            $this->refuse("{$subscription->number} has ".($waiting->isPlanChange() ? 'plan change' : 'change')." {$waiting->number} waiting for {$this->day($workspace, $waiting->effective_on->toDateString())}: cancel it first, to make another.");
+            $this->refuse("{$subscription->number} has ".match (true) {
+                $waiting->isPlanChange()  => 'plan change',
+                $waiting->isPriceChange() => 'price change',
+                default                   => 'change',
+            }." {$waiting->number} waiting for {$this->day($workspace, $waiting->effective_on->toDateString())}: cancel it first, to make another.");
         }
     }
 
@@ -434,6 +468,14 @@ class CustomerSubscriptionChanges
         $billed    = $change->billedOtherwise() ? ', billed '.CustomerPlan::billedLabel((int) $change->to_interval_count, $change->to_interval_unit, $change->to_timing) : '';
 
         return "{$change->fromPlan?->name} to {$change->toPlan?->name}, {$direction}{$billed}".($change->note ? ": {$change->note}" : '');
+    }
+
+    /** Phase E4a: "Starter version 1 to version 3: USD 180.00 to USD 200.00 each period" - a price change as its history says it. */
+    private function priceWords(CustomerSubscription $subscription, Change $change): string
+    {
+        $money = fn ($amount) => "{$subscription->currency} ".number_format((float) $amount, 2);
+
+        return "{$change->toPlan?->name} version {$change->from_plan_version} to version {$change->to_plan_version}: {$money($change->from_amount)} to {$money($change->to_amount)} each period".($change->note ? ": {$change->note}" : '');
     }
 
     private function today(Workspace $workspace): string

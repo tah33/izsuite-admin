@@ -44,6 +44,8 @@ class CustomerSubscriptionRepository
         'changes.creditNote:id,number', 'changes.billedPeriod:id,kind,sales_document_id', 'changes.billedPeriod.invoice:id,number',
         // Phase E3a: a plan change's plans, left and taken.
         'changes.fromPlan:id,name', 'changes.toPlan:id,name',
+        // Phase E4a: who recorded a price change's answer.
+        'changes.answerer:id,first_name,last_name',
         // Phase E1: who scheduled its cancellation, and the credit note of its unused days.
         'cancelScheduler:id,first_name,last_name', 'cancelCreditNote:id,number',
         // Phase E2a: the pause it is in, with who paused it; (E2b) its billing's re-anchorings; (E2c) its credit note, and its pauses' charges.
@@ -190,6 +192,28 @@ class CustomerSubscriptionRepository
             ->get(['id', 'code', 'name', 'version', 'interval_count', 'interval_unit', 'timing']);
     }
 
+    /**
+     * Phase E4a: $plan's subscriptions on an earlier version than its own,
+     * at $locationIds - active, in their trial, paused or to be cancelled -
+     * with what a price change reads: their lines, waiting change, pauses
+     * and re-anchorings. $ids: those alone.
+     *
+     * @return Collection<int, CustomerSubscription>
+     */
+    public function onEarlierVersions(Workspace $workspace, CustomerPlan $plan, ?array $locationIds, ?array $ids = null): Collection
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('customer_plan_id', $plan->id)
+            ->when($ids === null, fn (Builder $query) => $query->where('plan_version', '<', (int) $plan->version))
+            ->when($ids !== null, fn (Builder $query) => $query->whereIn('id', $ids))
+            ->whereIn('status', [CustomerSubscription::ACTIVE, CustomerSubscription::TRIALING, CustomerSubscription::PAUSED, CustomerSubscription::CANCELLATION_SCHEDULED])
+            ->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds))
+            ->with(['contact:id,name,email', 'lines.item:id,name,unit', 'addons.item:id,name,unit', 'waitingChange', 'stoppedPauses', 'pause', 'anchors', 'planAnchors'])
+            ->orderBy('number')
+            ->get();
+    }
+
     /** Phase E3b: its billing just begun again by a plan change - its re-anchorings read again, inside the transaction holding it. */
     public function loadPlanAnchors(CustomerSubscription $subscription): CustomerSubscription
     {
@@ -288,7 +312,8 @@ class CustomerSubscriptionRepository
             ->where('workspace_id', $workspace->id)
             ->lockForUpdate()
             // Phase E2a: its pauses whose billing was stopped - a period beginning inside one is not billed; (E2b) its re-anchorings.
-            ->with(['contact', 'location:id,name,is_active', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id', 'stoppedPauses', 'pause', 'anchors', 'planAnchors'])
+            // Phase E4a: its waiting change, as a price change reads it.
+            ->with(['contact', 'location:id,name,is_active', 'lines.item:id,name,unit,sales_tax_id', 'addons.item:id,name,unit,sales_tax_id', 'stoppedPauses', 'pause', 'anchors', 'planAnchors', 'waitingChange'])
             ->find($id);
     }
 

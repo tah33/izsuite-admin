@@ -585,6 +585,11 @@ final class RoutePermissions
             'api.subscriptions.plans.update'        => 'subscriptions.plans.manage',
             'api.subscriptions.plans.status'        => 'subscriptions.plans.manage',
             'api.subscriptions.plans.destroy'       => 'subscriptions.plans.manage',
+            // Phase E4a: a plan's new prices applied to its subscriptions.
+            'api.subscriptions.plans.price-changes.index'   => 'subscriptions.plans.pricing',
+            'api.subscriptions.plans.price-changes.preview' => 'subscriptions.plans.pricing',
+            'api.subscriptions.plans.price-changes.store'   => 'subscriptions.plans.pricing',
+            'api.subscriptions.subscriptions.changes.answer' => 'subscriptions.plans.pricing',
             // Doc 20 Phase A2: usage metrics - read for a plan's metered lines and the settings, kept in the settings.
             'api.subscriptions.usage-metrics.index'   => ['subscriptions.subscriptions.view', 'subscriptions.settings.manage'],
             'api.subscriptions.usage-metrics.store'   => 'subscriptions.settings.manage',
@@ -606,7 +611,7 @@ final class RoutePermissions
             'api.subscriptions.subscriptions.changes.preview'     => 'subscriptions.subscriptions.edit',
             'api.subscriptions.subscriptions.changes.store'       => 'subscriptions.subscriptions.edit',
             // Phase E3a: a scheduled plan change is cancelled the same way, under Change Plans (the service tells which a change needs).
-            'api.subscriptions.subscriptions.changes.cancel'      => ['subscriptions.subscriptions.edit', 'subscriptions.subscriptions.change_plan'],
+            'api.subscriptions.subscriptions.changes.cancel'      => ['subscriptions.subscriptions.edit', 'subscriptions.subscriptions.change_plan', 'subscriptions.plans.pricing'],
             // Phase E3a: moved to another plan - the plans it may take, what it comes to first, then made or scheduled.
             'api.subscriptions.subscriptions.plan-changes.plans'   => 'subscriptions.subscriptions.change_plan',
             'api.subscriptions.subscriptions.plan-changes.preview' => 'subscriptions.subscriptions.change_plan',

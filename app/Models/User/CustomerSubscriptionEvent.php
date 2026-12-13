@@ -38,6 +38,9 @@ class CustomerSubscriptionEvent extends Model
     /** Phase E3a: moved to another plan (20.18) - its note says from which to which, and why. */
     public const PLAN_CHANGED = 'plan_changed';
 
+    /** Phase E4a: moved to its plan's current version's prices (20.19). */
+    public const PRICE_CHANGED = 'price_changed';
+
     protected $fillable = [
         'customer_subscription_id',
         'event',

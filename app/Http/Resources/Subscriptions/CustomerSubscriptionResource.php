@@ -32,7 +32,8 @@ class CustomerSubscriptionResource extends JsonResource
             'number'             => $this->number,
             'status'             => $this->status,
             'contact'            => ['id' => $this->contact_id, 'name' => $this->contact?->name],
-            'plan'               => ['id' => $this->customer_plan_id, 'code' => $this->plan?->code, 'name' => $this->plan?->name],
+            // Phase E4a: its plan's current version - a newer one than its own offers its new price.
+            'plan'               => ['id' => $this->customer_plan_id, 'code' => $this->plan?->code, 'name' => $this->plan?->name, 'version' => $this->plan?->version],
             'plan_version'       => $this->plan_version,
             'location'           => ['id' => $this->location_id, 'name' => $this->location?->name],
             'salesperson'        => $this->salesperson ? ['id' => $this->salesperson->id, 'name' => trim("{$this->salesperson->first_name} {$this->salesperson->last_name}")] : null,
