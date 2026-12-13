@@ -36,6 +36,8 @@ class CustomerSubscriptionRepository
         'activator:id,first_name,last_name',
         'trialStarter:id,first_name,last_name',
         'ender:id,first_name,last_name',
+        // Phase E4b: who confirmed its next term by hand.
+        'renewer:id,first_name,last_name',
         'events.user:id,first_name,last_name',
         'lines.item:id,name,is_active', 'lines.usageMetric:id,name,unit,is_active',
         'addons.item:id,name,is_active', 'addons.usageMetric:id,name,unit,is_active',
@@ -484,6 +486,57 @@ class CustomerSubscriptionRepository
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->all();
+    }
+
+    /**
+     * Phase E4b: the businesses with a subscription whose term may end by
+     * $upTo - its renewal day not yet worked out, or by then: renewed or
+     * expired by the latest "today" any business can have, or its customer
+     * reminded that far ahead.
+     *
+     * @return list<int>
+     */
+    public function renewalWorkspaceIds(string $upTo): array
+    {
+        return $this->withTermRunning(CustomerSubscription::query())
+            ->where(fn (Builder $query) => $query->whereNull('renews_on')->orWhere('renews_on', '<=', $upTo))
+            ->distinct()
+            ->orderBy('workspace_id')
+            ->pluck('workspace_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /** @return list<int> Phase E4b: $workspace's subscriptions whose term may have ended by $today - their renewal day not yet worked out, or come - the soonest first. */
+    public function renewalsDue(Workspace $workspace, string $today): array
+    {
+        return $this->withTermRunning(CustomerSubscription::query()->where('workspace_id', $workspace->id))
+            ->where(fn (Builder $query) => $query->whereNull('renews_on')->orWhere('renews_on', '<=', $today))
+            ->orderBy('renews_on')
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /** @return list<int> Phase E4b: $workspace's subscriptions renewing - or ending - after $today and by $by, their customer not yet reminded this term - the soonest first. */
+    public function renewalNoticesDue(Workspace $workspace, string $today, string $by): array
+    {
+        return $this->withTermRunning(CustomerSubscription::query()->where('workspace_id', $workspace->id))
+            ->where('renews_on', '>', $today)
+            ->where('renews_on', '<=', $by)
+            ->where(fn (Builder $query) => $query->whereNull('renewal_notice_term')->orWhereColumn('renewal_notice_term', '!=', 'term_number'))
+            ->orderBy('renews_on')
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /** Phase E4b: $query's subscriptions with a term running - active or paused; one whose cancellation is scheduled is not renewed. */
+    private function withTermRunning(Builder $query): Builder
+    {
+        return $query->whereNotNull('term_periods')->whereIn('status', [CustomerSubscription::ACTIVE, CustomerSubscription::PAUSED]);
     }
 
     /** Phase C2: its subscription $id with its customer, read - not held - to tell which can share an invoice; (E2a) and its pauses that stopped its billing, the one it is in, and (E2b) its re-anchorings. */

@@ -61,7 +61,15 @@ class CustomerSubscriptionPriceChangeQuote
             return ['why' => collect($e->errors())->flatten()->first(), ...$refused];
         }
 
-        return ['why' => null, 'effective_on' => $this->startOn($subscription, $from), 'from_amount' => $before, 'amount' => $amount, 'lines' => $lines];
+        $on   = $this->startOn($subscription, $from);
+        // Phase E4b: not from the day its term ends, where it is not renewed - it keeps its prices to its end.
+        $term = $subscription->renews() ? null : $this->reckon->term($subscription);
+
+        if ($term !== null && $on >= $term['renews_on']) {
+            return ['why' => "Its term ends on {$this->day($workspace, $term['ends_on'])} and it is not renewed: it keeps version {$subscription->plan_version}.", ...$refused];
+        }
+
+        return ['why' => null, 'effective_on' => $on, 'from_amount' => $before, 'amount' => $amount, 'lines' => $lines];
     }
 
     /** The first day of its first billing period beginning on or after $from - not one invoiced already. */

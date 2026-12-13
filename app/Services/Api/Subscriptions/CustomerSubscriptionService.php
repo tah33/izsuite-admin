@@ -62,6 +62,9 @@ use Illuminate\Validation\ValidationException;
  * the days from its start, or its trial's end, to its anchor
  * (CustomerSubscriptionProration). Where they are invoiced on their own, its
  * first invoice is due on their first day.
+ *
+ * Phase E4b: its term as its plan version has it - and its renewal, as its
+ * version's unless chosen otherwise on its draft (CustomerSubscriptionRenewals).
  */
 class CustomerSubscriptionService
 {
@@ -99,6 +102,7 @@ class CustomerSubscriptionService
         protected CustomerSubscriptionChangeQuote $changeQuote,
         protected CustomerSubscriptionPeriods $reckon,
         protected CustomerSubscriptionPauseAdjustment $adjustment,
+        protected CustomerSubscriptionRenewals $renewals,
     ) {}
 
     public function list(Workspace $workspace, array $filters, int $perPage): LengthAwarePaginator
@@ -172,6 +176,8 @@ class CustomerSubscriptionService
             'next_held'          => $this->heldByPause($subscription),
             // Phase E2c: the rest of a period charged as it resumed from a pause, waiting for its next invoice.
             'resume_charge'      => $this->adjustment->waiting($subscription),
+            // Phase E4b: its current term, and its renewal - none: it runs until it is cancelled.
+            'term'               => $this->renewals->shown($workspace, $subscription),
         ];
     }
 
@@ -493,6 +499,9 @@ class CustomerSubscriptionService
             'trial_charges'    => $snapshot['trial_charges'] ?? CustomerPlan::TRIAL_CHARGES_AFTER,
             // Phase D2a: a version kept before had none - no proration, as it billed.
             'proration'        => $snapshot['proration'] ?? CustomerPlan::PRORATE_NONE,
+            // Phase E4b: its version's term - none kept before: none - and its renewal, as chosen.
+            'term_periods'     => $snapshot['term_periods'] ?? null,
+            'renewal'          => isset($snapshot['term_periods']) ? ($data['renewal'] ?? $snapshot['renewal'] ?? CustomerPlan::RENEWAL_AUTOMATIC) : CustomerPlan::RENEWAL_AUTOMATIC,
             'interval_count'   => $count,
             'interval_unit'    => $unit,
             'timing'           => $snapshot['timing'] ?? $plan->timing,

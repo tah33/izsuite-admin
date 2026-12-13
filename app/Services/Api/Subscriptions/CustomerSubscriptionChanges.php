@@ -296,7 +296,7 @@ class CustomerSubscriptionChanges
 
         // Phase E3b: to a plan billed otherwise, its billing begun again.
         if ($change->billedOtherwise()) {
-            $this->beginAgain($subscription, $change);
+            $this->beginAgain($subscription, $change, $version?->snapshot ?? []);
         }
 
         $this->changes->update($change, ['from_amount' => $before, 'to_amount' => $amount, 'direction' => CustomerSubscriptionPlanChangeQuote::direction($before, $amount, $change->billing('from'), $change->billing('to'))]);
@@ -308,14 +308,24 @@ class CustomerSubscriptionChanges
      * the day $change takes effect: its interval and timing the new plan's -
      * once a period of it is billed, its billing begun again that day, kept
      * on the change (worked out on its schedule before the move) - and its
-     * next invoice worked out afresh.
+     * next invoice worked out afresh. Phase E4b: a new term begins with it,
+     * as the version it takes ($snapshot) has its term and renewal.
      */
-    private function beginAgain(CustomerSubscription $subscription, Change $change): void
+    private function beginAgain(CustomerSubscription $subscription, Change $change, array $snapshot): void
     {
         $on = $change->effective_on->toDateString();
         $n  = $this->reckon->beginsAgain($subscription, $on);
 
-        $this->subscriptions->update($subscription, ['interval_count' => $change->to_interval_count, 'interval_unit' => $change->to_interval_unit, 'timing' => $change->to_timing]);
+        $this->subscriptions->update($subscription, [
+            'interval_count' => $change->to_interval_count, 'interval_unit' => $change->to_interval_unit, 'timing' => $change->to_timing,
+            // Phase E4b: the new plan's term and renewal - a new term from the period its billing begins again with; nothing billed yet, its first.
+            'term_periods'   => $snapshot['term_periods'] ?? null,
+            'renewal'        => $snapshot['renewal'] ?? CustomerPlan::RENEWAL_AUTOMATIC,
+            'term_number'    => $n === null ? $subscription->term_number : $subscription->term_number + 1,
+            'term_sequence'  => $n ?? $subscription->term_sequence,
+            'renews_on'      => null,
+            'renewed_term'   => null, 'renewed_by' => null, 'renewed_at' => null, 'renewal_confirmation' => null,
+        ]);
 
         if ($n !== null) {
             $this->changes->update($change, ['anchor_on' => $on, 'anchor_sequence' => $n]);

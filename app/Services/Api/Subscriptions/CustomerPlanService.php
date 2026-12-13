@@ -47,6 +47,9 @@ use Illuminate\Validation\ValidationException;
  * Phase D2a: its proration policy (20.17), kept in each version like its
  * other terms - a new plan's from Settings → Customer Subscriptions, unless
  * it is given. A version kept before had none: no proration, as it billed.
+ *
+ * Phase E4b: its term, in billing periods, and its renewal (20.21), kept in
+ * each version too - a version kept before had none: no term, as it ran.
  */
 class CustomerPlanService
 {
@@ -54,7 +57,7 @@ class CustomerPlanService
 
     public const PRICING = 'subscriptions.plans.pricing';
 
-    private const FIELDS = ['code', 'name', 'description', 'currency', 'interval_count', 'interval_unit', 'timing', 'payment_terms', 'notes', 'trial_days', 'trial_auto_convert', 'trial_charges', 'proration'];
+    private const FIELDS = ['code', 'name', 'description', 'currency', 'interval_count', 'interval_unit', 'timing', 'payment_terms', 'notes', 'trial_days', 'trial_auto_convert', 'trial_charges', 'proration', 'term_periods', 'renewal'];
 
     /** Phase D1: a plan's trial as one saved before it - or sent without it - has it: none. */
     private const TRIAL_DEFAULTS = ['trial_days' => 0, 'trial_auto_convert' => true, 'trial_charges' => CustomerPlan::TRIAL_CHARGES_AFTER];
@@ -267,6 +270,11 @@ class CustomerPlanService
 
         $fields['payment_terms'] ??= null;
 
+        // Phase E4b: with no term, it runs until it is cancelled - no renewal of its own.
+        if (array_key_exists('term_periods', $fields) && $fields['term_periods'] === null) {
+            $fields['renewal'] = CustomerPlan::RENEWAL_AUTOMATIC;
+        }
+
         return $fields;
     }
 
@@ -476,7 +484,8 @@ class CustomerPlanService
             ...$line,
         ], self::NAMES);
 
-        $snapshot           = [...self::TRIAL_DEFAULTS, 'proration' => CustomerPlan::PRORATE_NONE, 'one_time_amount' => '0.00', ...$snapshot];
+        // Phase E4b: one kept before had no term - it ran until it was cancelled.
+        $snapshot           = [...self::TRIAL_DEFAULTS, 'proration' => CustomerPlan::PRORATE_NONE, 'term_periods' => null, 'renewal' => CustomerPlan::RENEWAL_AUTOMATIC, 'one_time_amount' => '0.00', ...$snapshot];
         $snapshot['lines']  = array_map($line, $snapshot['lines'] ?? []);
         $snapshot['addons'] = array_map($line, $snapshot['addons'] ?? []);
 
@@ -518,6 +527,8 @@ class CustomerPlanService
             'trial_auto_convert' => $plan->trial_auto_convert,
             'trial_charges'  => $plan->trial_charges,
             'proration'      => $plan->proration,
+            'term_periods'   => $plan->term_periods,
+            'renewal'        => $plan->renewal,
             'billing_model'  => $plan->billing_model,
             'amount'         => (string) $plan->amount,
             'one_time_amount' => (string) $plan->one_time_amount,

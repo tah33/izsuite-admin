@@ -186,6 +186,8 @@ class CustomerSubscriptionsTest extends TestCase
             ->assertJsonPath('data.schedule', [
                 'period_start' => $today->toDateString(), 'period_end' => $today->addMonthNoOverflow()->subDay()->toDateString(), 'period_paused_days' => null, 'anchor_on' => $today->toDateString(),
                 'first_invoice_date' => $today->toDateString(), 'next_invoice_date' => $today->toDateString(), 'unbilled_from' => null, 'unbilled_until' => null, 'partial' => null, 'next_renewal' => null, 'next_held' => false, 'resume_charge' => null,
+                // Phase E4b: its plan has no term.
+                'term' => null,
             ])
             ->assertJsonPath('data.activated_at', null)
             ->json('data');

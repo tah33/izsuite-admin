@@ -230,6 +230,11 @@ class CustomerSubscriptionCancellation
         $this->fail('date', $when === CustomerSubscription::CANCEL_DATE && ($date <= $today || $date > CarbonImmutable::parse($today)->addYear()->toDateString())
             ? 'Choose a day after today, within a year.' : null);
 
+        // Phase E4b: with a term, by the day its next would begin - it is not renewed once its cancellation is scheduled.
+        $term = $when === CustomerSubscription::CANCEL_DATE ? $this->reckon->term($subscription) : null;
+
+        $this->fail('date', $term !== null && $date > $term['renews_on'] ? "Choose a day by {$this->day($workspace, $term['renews_on'])}, as its term ends." : null);
+
         $cancelsOn = match ($when) {
             CustomerSubscription::CANCEL_NOW        => $today,
             CustomerSubscription::CANCEL_PERIOD_END => $this->quotes->nextRenewal($subscription, $today),

@@ -109,6 +109,7 @@ use App\Http\Controllers\Api\CustomerSubscriptionSettingController;
 use App\Http\Controllers\Api\CustomerUsageMetricController;
 use App\Http\Controllers\Api\CustomerSubscriptionCancellationController;
 use App\Http\Controllers\Api\CustomerSubscriptionPauseController;
+use App\Http\Controllers\Api\CustomerSubscriptionRenewalController;
 use App\Http\Controllers\Api\CustomerSubscriptionChangeController;
 use App\Http\Controllers\Api\CustomerSubscriptionPlanChangeController;
 use App\Http\Controllers\Api\CustomerSubscriptionController;
@@ -1621,6 +1622,10 @@ Route::prefix('v1')->group(function () {
         Route::post('/{id}/pause', [CustomerSubscriptionPauseController::class, 'store'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.subscriptions.pause.store');
         Route::patch('/{id}/pause', [CustomerSubscriptionPauseController::class, 'update'])->whereNumber('id')->name('api.subscriptions.subscriptions.pause.update');
         Route::delete('/{id}/pause', [CustomerSubscriptionPauseController::class, 'resume'])->whereNumber('id')->name('api.subscriptions.subscriptions.pause.resume');
+        // Phase E4b: its next term confirmed by hand, that withdrawn, and how it is renewed changed.
+        Route::post('/{id}/renewal', [CustomerSubscriptionRenewalController::class, 'store'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.subscriptions.renewal.store');
+        Route::delete('/{id}/renewal', [CustomerSubscriptionRenewalController::class, 'destroy'])->whereNumber('id')->name('api.subscriptions.subscriptions.renewal.destroy');
+        Route::put('/{id}/renewal-method', [CustomerSubscriptionRenewalController::class, 'method'])->whereNumber('id')->name('api.subscriptions.subscriptions.renewal.method');
         Route::get('/{id}/attachments', [CustomerSubscriptionAttachmentController::class, 'index'])->whereNumber('id')->name('api.subscriptions.subscriptions.attachments.index');
         Route::post('/{id}/attachments', [CustomerSubscriptionAttachmentController::class, 'store'])->whereNumber('id')->name('api.subscriptions.subscriptions.attachments.store');
         Route::delete('/{id}/attachments/{fileId}', [CustomerSubscriptionAttachmentController::class, 'destroy'])->whereNumber(['id', 'fileId'])->name('api.subscriptions.subscriptions.attachments.destroy');

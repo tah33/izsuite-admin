@@ -73,6 +73,28 @@ class CustomerSubscriptionSchedule
         return [$start, $end, $end->lessThan($start) ? 0 : (int) $start->diffInDays($end) + 1];
     }
 
+    /**
+     * Phase E4b: $subscription's current term - from period term_sequence,
+     * term_periods of them - its first and last days, and the day the next
+     * would begin. None: it has no term.
+     *
+     * @return array{starts_on: string, ends_on: string, renews_on: string}|null
+     */
+    public function term(CustomerSubscription $subscription): ?array
+    {
+        if (! $subscription->hasTerm()) {
+            return null;
+        }
+
+        $next = $subscription->term_sequence + $subscription->term_periods;
+
+        return [
+            'starts_on' => $this->period($subscription, $subscription->term_sequence)[0]->toDateString(),
+            'ends_on'   => $this->period($subscription, $next - 1)[1]->toDateString(),
+            'renews_on' => $this->period($subscription, $next)[0]->toDateString(),
+        ];
+    }
+
     /** Phase E3b: whether period $n of $subscription is billed in advance or in arrears - as its stretch is. */
     public function timingOf(CustomerSubscription $subscription, int $n): string
     {

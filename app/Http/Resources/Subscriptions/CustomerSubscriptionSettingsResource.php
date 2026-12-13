@@ -24,6 +24,9 @@ class CustomerSubscriptionSettingsResource extends JsonResource
             'plan_change_confirmation' => (bool) $this->plan_change_confirmation,
             // Phase E4a.
             'price_change_notice_days' => (int) $this->price_change_notice_days,
+            // Phase E4b.
+            'renewal_notice_days'      => (int) $this->renewal_notice_days,
+            'renewal_confirmation'     => (bool) $this->renewal_confirmation,
         ];
     }
 }

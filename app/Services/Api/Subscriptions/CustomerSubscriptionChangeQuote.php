@@ -81,6 +81,12 @@ class CustomerSubscriptionChangeQuote
             default                     => null,
         });
 
+        // Phase E4b: not at a renewal after its term, where it is not renewed.
+        $term = $now || $subscription->renews() ? null : $this->schedule->term($subscription);
+
+        $this->fail('effective', $term !== null && $renewal !== null && $renewal >= $term['renews_on']
+            ? "Its term ends on {$this->day($workspace, $term['ends_on'])} and it is not renewed: make the change now, or renew it first." : null);
+
         $period   = $now && ! $subscription->isTrialing() ? $this->periodOf($subscription, $today) : null;
         $prorates = $period !== null && in_array($subscription->proration, [CustomerPlan::PRORATE_IMMEDIATE, CustomerPlan::PRORATE_NEXT_INVOICE], true)
             && collect($lines)->contains(fn (array $line) => in_array($line['billing_model'], self::PRORATED, true));

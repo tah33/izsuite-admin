@@ -185,7 +185,7 @@ final class Permissions
         // their prices, and Settings → Customer Subscriptions; Phase B1 making subscriptions and activating them; B2 an active one's details;
         // C1 recurring invoices made by hand; D1 a trial cancelled; D2b a change that credits its customer; E1 a cancellation scheduled;
         // E2a an active one paused and resumed.
-        'subscriptions.subscriptions' => ['Subscriptions', 'subscriptions', ['view' => 'View Subscriptions', 'create' => 'Create Subscriptions', 'activate' => 'Activate Subscriptions', 'edit' => 'Edit Active Subscriptions', 'change_plan' => 'Change Plans', 'pause' => 'Pause and Resume', 'schedule_cancellation' => 'Schedule Cancellation', 'cancel' => 'Cancel Immediately']],
+        'subscriptions.subscriptions' => ['Subscriptions', 'subscriptions', ['view' => 'View Subscriptions', 'create' => 'Create Subscriptions', 'activate' => 'Activate Subscriptions', 'edit' => 'Edit Active Subscriptions', 'change_plan' => 'Change Plans', 'pause' => 'Pause and Resume', 'renew' => 'Renew Subscriptions', 'schedule_cancellation' => 'Schedule Cancellation', 'cancel' => 'Cancel Immediately']],
         'subscriptions.invoices'      => ['Recurring Invoices', 'subscriptions', ['generate' => 'Generate Invoices']],
         'subscriptions.credits'       => ['Credits and Refunds', 'subscriptions', ['process' => 'Process Credits and Refunds']],
         'subscriptions.plans'         => ['Plans', 'subscriptions', ['manage' => 'Manage Plans', 'pricing' => 'Manage Pricing']],
@@ -327,6 +327,8 @@ final class Permissions
         'subscriptions.subscriptions.pause'    => ['subscriptions.subscriptions.view'],
         // Phase E3a: an active subscription moved to another plan - today, on a day chosen or at its next renewal.
         'subscriptions.subscriptions.change_plan' => ['subscriptions.subscriptions.view'],
+        // Phase E4b: a subscription's next term confirmed by hand, that withdrawn, and how it is renewed changed.
+        'subscriptions.subscriptions.renew'    => ['subscriptions.subscriptions.view'],
         // Phase D2b: a change lowering a subscription today credits its customer on a credit note.
         'subscriptions.credits.process'        => ['subscriptions.subscriptions.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],

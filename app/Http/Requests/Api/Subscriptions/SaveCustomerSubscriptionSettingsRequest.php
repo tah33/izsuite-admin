@@ -5,6 +5,7 @@ namespace App\Http\Requests\Api\Subscriptions;
 use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionSetting;
+use App\Services\Api\Subscriptions\CustomerSubscriptionRenewals;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -39,6 +40,9 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             'plan_change_confirmation' => ['sometimes', 'boolean'],
             // Phase E4a: how many days ahead a price change is told at least.
             'price_change_notice_days' => ['sometimes', 'integer', 'min:0', 'max:365'],
+            // Phase E4b: how many days before a renewal its customer is reminded, and whether a renewal by hand needs their confirmation.
+            'renewal_notice_days'      => ['sometimes', 'integer', 'min:0', 'max:'.CustomerSubscriptionRenewals::MOST_NOTICE_DAYS],
+            'renewal_confirmation'     => ['sometimes', 'boolean'],
         ];
     }
 
@@ -65,6 +69,9 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             'price_change_notice_days.integer' => 'Enter whole days, from 0 to 365.',
             'price_change_notice_days.min'     => 'Enter whole days, from 0 to 365.',
             'price_change_notice_days.max'     => 'Enter whole days, from 0 to 365.',
+            'renewal_notice_days.integer'      => 'Enter whole days, from 0 to 365.',
+            'renewal_notice_days.min'          => 'Enter whole days, from 0 to 365.',
+            'renewal_notice_days.max'          => 'Enter whole days, from 0 to 365.',
         ];
     }
 }

@@ -109,6 +109,24 @@ class CustomerPlan extends Model
 
     public const PRORATIONS = [self::PRORATE_NONE, self::PRORATE_IMMEDIATE, self::PRORATE_NEXT_INVOICE, self::PRORATE_NEXT_RENEWAL];
 
+    /**
+     * Phase E4b (20.21): as a term ends - with a term (term_periods) - a new
+     * one begins by itself, once someone allowed to renew it says so, or it
+     * expires unless renewed.
+     */
+    public const RENEWAL_AUTOMATIC = 'automatic';
+
+    public const RENEWAL_MANUAL = 'manual';
+
+    public const RENEWAL_FIXED_TERM = 'fixed_term';
+
+    public const RENEWALS = [self::RENEWAL_AUTOMATIC, self::RENEWAL_MANUAL, self::RENEWAL_FIXED_TERM];
+
+    public const RENEWAL_LABELS = [self::RENEWAL_AUTOMATIC => 'Automatic Renewal', self::RENEWAL_MANUAL => 'Manual Renewal', self::RENEWAL_FIXED_TERM => 'Fixed-Term Expiry'];
+
+    /** Phase E4b: a term is up to this many billing periods. */
+    public const MAX_TERM_PERIODS = 999;
+
     /** A plan's billing models; its lines' are all but Hybrid. */
     public const MODELS = [self::FIXED, self::PER_UNIT, self::GRADUATED, self::VOLUME, self::METERED, self::HYBRID];
 
@@ -128,6 +146,8 @@ class CustomerPlan extends Model
         'trial_auto_convert',
         'trial_charges',
         'proration',
+        'term_periods',
+        'renewal',
         'amount',
         'one_time_amount',
         'version',
@@ -147,6 +167,7 @@ class CustomerPlan extends Model
         'trial_days'     => 0,
         'trial_auto_convert' => true,
         'trial_charges'  => self::TRIAL_CHARGES_AFTER,
+        'renewal'        => self::RENEWAL_AUTOMATIC,
         'proration'      => self::PRORATE_NONE,
         'version'        => 1,
     ];
@@ -158,6 +179,7 @@ class CustomerPlan extends Model
         'one_time_amount' => 'decimal:2',
         'trial_days'     => 'integer',
         'trial_auto_convert' => 'boolean',
+        'term_periods'   => 'integer',
         'version'        => 'integer',
         'activated_at'   => 'datetime',
     ];
@@ -217,6 +239,14 @@ class CustomerPlan extends Model
             '1 year'  => 'Yearly',
             default   => "Every {$count} {$unit}s",
         };
+    }
+
+    /** Phase E4b: a term of $periods billing periods, every $count $unit - "12 months", "1 year", "26 weeks". */
+    public static function termLabel(int $periods, int $count, string $unit): string
+    {
+        $total = $periods * $count;
+
+        return "{$total} {$unit}".($total === 1 ? '' : 's');
     }
 
     /** Phase E3b: "monthly in advance", "every 2 weeks in arrears" - how it is billed, as a sentence goes on. */

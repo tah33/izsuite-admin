@@ -61,6 +61,9 @@ class SaveCustomerPlanRequest extends FormRequest
             'trial_charges'      => ['sometimes', Rule::in(CustomerPlan::TRIAL_CHARGES)],
             // Phase D2a: none sent, a new plan takes the settings', a plan changed keeps its own.
             'proration'          => ['sometimes', Rule::in(CustomerPlan::PRORATIONS)],
+            // Phase E4b: its term in billing periods - none, it runs until it is cancelled - and its renewal.
+            'term_periods'       => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.CustomerPlan::MAX_TERM_PERIODS],
+            'renewal'            => ['sometimes', Rule::in(CustomerPlan::RENEWALS)],
             'lines'          => ['required', 'array', 'min:1', 'max:50'],
             ...$this->lineRules('lines', CustomerPlanLine::ADDON_MODELS),
             // None sent: none.
@@ -100,7 +103,7 @@ class SaveCustomerPlanRequest extends FormRequest
 
     public function attributes(): array
     {
-        $attributes = ['interval_count' => 'interval', 'interval_unit' => 'interval'];
+        $attributes = ['interval_count' => 'interval', 'interval_unit' => 'interval', 'term_periods' => 'term'];
 
         foreach (['lines', 'addons'] as $key) {
             $attributes += [
@@ -130,6 +133,8 @@ class SaveCustomerPlanRequest extends FormRequest
             'lines.min'      => 'Add at least one product or service.',
             'addons.max'     => 'A plan has up to 20 add-ons.',
             'trial_days.max' => 'A trial is '.CustomerPlan::MAX_TRIAL_DAYS.' days at most.',
+            'term_periods.min' => 'A term is one billing period at least - or leave it empty for none.',
+            'term_periods.max' => 'A term is '.CustomerPlan::MAX_TERM_PERIODS.' billing periods at most.',
         ];
 
         foreach (['lines', 'addons'] as $key) {

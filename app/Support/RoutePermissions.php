@@ -625,6 +625,10 @@ final class RoutePermissions
             'api.subscriptions.subscriptions.pause.store'   => 'subscriptions.subscriptions.pause',
             'api.subscriptions.subscriptions.pause.update'  => 'subscriptions.subscriptions.pause',
             'api.subscriptions.subscriptions.pause.resume'  => 'subscriptions.subscriptions.pause',
+            // Phase E4b: a subscription's renewal.
+            'api.subscriptions.subscriptions.renewal.store'   => 'subscriptions.subscriptions.renew',
+            'api.subscriptions.subscriptions.renewal.destroy' => 'subscriptions.subscriptions.renew',
+            'api.subscriptions.subscriptions.renewal.method'  => 'subscriptions.subscriptions.renew',
             'api.subscriptions.subscriptions.attachments.index'   => 'subscriptions.subscriptions.view',
             'api.subscriptions.subscriptions.attachments.store'   => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],
             'api.subscriptions.subscriptions.attachments.destroy' => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],

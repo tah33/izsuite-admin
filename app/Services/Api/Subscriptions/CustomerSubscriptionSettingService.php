@@ -19,13 +19,15 @@ use Illuminate\Support\Str;
  * the same day share one invoice (20.14). Phase D1: days of trial-ending
  * notice. Phase D2a: a new plan's proration policy (20.17). Phase E3a:
  * whether a plan change needs the customer's confirmation. Phase E4a: how
- * many days ahead a price change is told at least. Settings never
+ * many days ahead a price change is told at least. Phase E4b: how many
+ * days before a renewal its customer is reminded, and whether a renewal by
+ * hand needs the customer's confirmation. Settings never
  * saved read as their defaults. Each save is logged with what it changed.
  */
 class CustomerSubscriptionSettingService
 {
     /** What the settings form saves. */
-    private const SAVED = ['subscription_prefix', 'default_interval_count', 'default_interval_unit', 'default_timing', 'default_invoice_method', 'missed_invoices', 'consolidate_invoices', 'trial_notice_days', 'default_proration', 'plan_change_confirmation', 'price_change_notice_days'];
+    private const SAVED = ['subscription_prefix', 'default_interval_count', 'default_interval_unit', 'default_timing', 'default_invoice_method', 'missed_invoices', 'consolidate_invoices', 'trial_notice_days', 'default_proration', 'plan_change_confirmation', 'price_change_notice_days', 'renewal_notice_days', 'renewal_confirmation'];
 
     public function __construct(
         protected CustomerSubscriptionSettingRepository $settings,

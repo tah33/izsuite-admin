@@ -16,7 +16,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * its customer is told so (20.15; 0: not told). Phase E3a: whether a plan
  * change needs the customer's confirmation (20.18). Phase E4a: how many days
  * ahead its customer is told of a price change at least (20.19), which takes
- * effect no sooner. Settings never saved read as these defaults.
+ * effect no sooner. Phase E4b: how many days before a renewal its customer
+ * is reminded (20.21; 0: not reminded), and whether a renewal by hand needs
+ * the customer's confirmation. Settings never saved read as these defaults.
  */
 class CustomerSubscriptionSetting extends Model
 {
@@ -40,6 +42,8 @@ class CustomerSubscriptionSetting extends Model
         'default_proration',
         'plan_change_confirmation',
         'price_change_notice_days',
+        'renewal_notice_days',
+        'renewal_confirmation',
     ];
 
     protected $attributes = [
@@ -54,6 +58,8 @@ class CustomerSubscriptionSetting extends Model
         'default_proration'      => CustomerPlan::PRORATE_NEXT_INVOICE,
         'plan_change_confirmation' => false,
         'price_change_notice_days' => 30,
+        'renewal_notice_days'      => 30,
+        'renewal_confirmation'     => false,
     ];
 
     protected $casts = [
@@ -62,6 +68,8 @@ class CustomerSubscriptionSetting extends Model
         'plan_change_confirmation' => 'boolean',
         'trial_notice_days'      => 'integer',
         'price_change_notice_days' => 'integer',
+        'renewal_notice_days'      => 'integer',
+        'renewal_confirmation'     => 'boolean',
     ];
 
     public function workspace(): BelongsTo

@@ -47,6 +47,10 @@ use Throwable;
  * is kept as not billed (Paused), so its schedule goes on after it. Phase
  * E2b: while a pause extends its term, its periods from it wait (held), and
  * its days are worked out as the pause re-anchored them once it resumed.
+ *
+ * Phase E4b: a subscription's term is so many of its billing periods - from
+ * the first of its current term - and nothing after a term that is not
+ * renewed is billed.
  */
 class CustomerSubscriptionPeriods
 {
@@ -134,6 +138,28 @@ class CustomerSubscriptionPeriods
     public function billOnAfter(CustomerSubscription $subscription, ?int $sequence): string
     {
         return $this->at($subscription, $sequence === null ? 0 : $sequence + 1)['bill_on'];
+    }
+
+    /**
+     * Phase E4b: $subscription's current term - its first and last days, and
+     * the day the next would begin - as its billing periods fall: a pause
+     * that extended its term, or a plan billed otherwise, moved them. None:
+     * it has no term.
+     *
+     * @return array{starts_on: string, ends_on: string, renews_on: string}|null
+     */
+    public function term(CustomerSubscription $subscription): ?array
+    {
+        return $this->schedule->term($subscription);
+    }
+
+    /** Phase E4b: whether billing period $at comes after the term of $subscription, which is not renewed - never billed. */
+    public function endedBy(CustomerSubscription $subscription, array $at): bool
+    {
+        return $at['kind'] === CustomerSubscriptionPeriod::PERIOD
+            && $subscription->hasTerm()
+            && ! $subscription->renews()
+            && $at['sequence'] >= $subscription->term_sequence + $subscription->term_periods;
     }
 
     /** Phase E1: whether $at begins on or after the day $subscription is cancelled - never billed. */

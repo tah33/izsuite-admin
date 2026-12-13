@@ -52,6 +52,13 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  *
  * Phase E4a: moved to its plan's current version's prices by a price change
  * (20.19) - its plan_version that version's - as a billing period begins.
+ *
+ * Phase E4b (20.21): its term, in billing periods (term_periods, none: it
+ * runs until it is cancelled) and its renewal, from its plan version: its
+ * current term (term_number) begins with billing period term_sequence. As
+ * it ends, a new term begins - by itself (automatic), or as someone allowed
+ * to renew it confirmed (renewed_term) - or it expires. Its customer is
+ * reminded before (renewal_notice).
  */
 class CustomerSubscription extends Model
 {
@@ -142,6 +149,18 @@ class CustomerSubscription extends Model
         'interval_count',
         'interval_unit',
         'timing',
+        'term_periods',
+        'renewal',
+        'term_number',
+        'term_sequence',
+        'renews_on',
+        'renewed_term',
+        'renewed_by',
+        'renewed_at',
+        'renewal_confirmation',
+        'renewal_notice_term',
+        'renewal_notice',
+        'renewal_notice_at',
         'invoice_method',
         'payment_collection',
         'payment_terms',
@@ -185,11 +204,22 @@ class CustomerSubscription extends Model
         'trial_auto_convert' => true,
         'trial_charges'      => CustomerPlan::TRIAL_CHARGES_AFTER,
         'proration'          => CustomerPlan::PRORATE_NONE,
+        'renewal'            => CustomerPlan::RENEWAL_AUTOMATIC,
+        'term_number'        => 1,
+        'term_sequence'      => 0,
     ];
 
     protected $casts = [
         'plan_version'      => 'integer',
         'interval_count'    => 'integer',
+        'term_periods'      => 'integer',
+        'term_number'       => 'integer',
+        'term_sequence'     => 'integer',
+        'renews_on'         => 'date:Y-m-d',
+        'renewed_term'      => 'integer',
+        'renewed_at'        => 'datetime',
+        'renewal_notice_term' => 'integer',
+        'renewal_notice_at' => 'datetime',
         'payment_terms'     => 'integer',
         'billing_address'   => 'array',
         'discount_value'    => 'decimal:2',
@@ -311,6 +341,12 @@ class CustomerSubscription extends Model
         return $this->belongsTo(User::class, 'ended_by');
     }
 
+    /** Phase E4b: who confirmed its next term by hand. */
+    public function renewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'renewed_by');
+    }
+
     /** Phase D1: its history, the latest first. */
     public function events(): HasMany
     {
@@ -381,6 +417,18 @@ class CustomerSubscription extends Model
     public function isCancelling(): bool
     {
         return $this->status === self::CANCELLATION_SCHEDULED;
+    }
+
+    /** Phase E4b: whether it has a term - none: it runs until it is cancelled. */
+    public function hasTerm(): bool
+    {
+        return $this->term_periods !== null;
+    }
+
+    /** Phase E4b: whether a new term begins as its current one ends - by itself, or confirmed by hand. */
+    public function renews(): bool
+    {
+        return $this->renewal === CustomerPlan::RENEWAL_AUTOMATIC || $this->renewed_term === $this->term_number;
     }
 
     /** Phase D1: Expired or Cancelled - kept as it ended, billed no more. */

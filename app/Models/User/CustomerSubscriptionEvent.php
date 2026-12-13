@@ -41,6 +41,16 @@ class CustomerSubscriptionEvent extends Model
     /** Phase E4a: moved to its plan's current version's prices (20.19). */
     public const PRICE_CHANGED = 'price_changed';
 
+    /** Phase E4b: a new term begun as one ended (20.21) - its note says which, and how it was renewed. */
+    public const RENEWED = 'renewed';
+
+    /** Phase E4b: its next term confirmed by hand - renewed as its term ends - that confirmation withdrawn, and its renewal changed. */
+    public const RENEWAL_CONFIRMED = 'renewal_confirmed';
+
+    public const RENEWAL_WITHDRAWN = 'renewal_withdrawn';
+
+    public const RENEWAL_CHANGED = 'renewal_changed';
+
     protected $fillable = [
         'customer_subscription_id',
         'event',

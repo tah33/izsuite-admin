@@ -103,6 +103,11 @@ class CustomerSubscriptionPlanChangeQuote
 
         $renewal = $this->changeQuote->nextRenewal($subscription, $today);
         $on      = $this->when($subscription, $data, $today, $renewal, $otherwise);
+        // Phase E4b: not from the day its term ends, where it is not renewed.
+        $term    = $subscription->renews() ? null : $this->reckon->term($subscription);
+
+        $this->fail($data['effective'] === Change::DATE ? 'effective_on' : 'effective', $term !== null && $on >= $term['renews_on']
+            ? "Its term ends on {$this->day($workspace, $term['ends_on'])} and it is not renewed: change its plan before then, or renew it first." : null);
 
         if ($otherwise) {
             $this->checkInvoicedAhead($workspace, $subscription, $on);

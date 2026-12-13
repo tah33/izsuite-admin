@@ -17,6 +17,7 @@ use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\WorkspaceApps;
 use App\Support\BusinessStatus;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -69,6 +70,10 @@ use Throwable;
  *   are invoiced - and its subscription billed on its new plan from then; one
  *   kept waiting so is made from its day as a later period is invoiced. A
  *   period after a plan change's day still to come is not invoiced ahead.
+ * - Phase E4b: after the cancellations, each whose term has ended is renewed
+ *   or expires, and those renewing soon are reminded
+ *   (CustomerSubscriptionRenewals). Nothing after a term that is not renewed
+ *   is billed.
  */
 class CustomerSubscriptionBilling
 {
@@ -97,6 +102,7 @@ class CustomerSubscriptionBilling
         protected CustomerSubscriptionPausing $pausing,
         protected CustomerSubscriptionPlanChanges $planChanges,
         protected CustomerSubscriptionPriceChanges $priceChanges,
+        protected CustomerSubscriptionRenewals $renewals,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
     ) {}
@@ -112,6 +118,8 @@ class CustomerSubscriptionBilling
             ...$this->subscriptions->billableWorkspaceIds($ahead->toDateString()), ...$this->subscriptions->trialWorkspaceIds($ahead->copy()->addDays(31)->toDateString()),
             ...$this->changeRows->dueWorkspaceIds($ahead->toDateString()), ...$this->subscriptions->cancellationWorkspaceIds($ahead->toDateString()),
             ...$this->subscriptions->resumeWorkspaceIds($ahead->toDateString()),
+            // Phase E4b: a renewal coming - its customer reminded up to a year ahead.
+            ...$this->subscriptions->renewalWorkspaceIds($ahead->copy()->addDays(CustomerSubscriptionRenewals::MOST_NOTICE_DAYS)->toDateString()),
         ]);
         sort($ids);
 
@@ -176,6 +184,13 @@ class CustomerSubscriptionBilling
             } catch (Throwable $e) {
                 report($e);
             }
+
+            // Phase E4b: those whose term has ended, renewed or expired - their periods of it invoiced above - and those renewing soon reminded.
+            try {
+                $this->renewals->run($workspace, $today);
+            } catch (Throwable $e) {
+                report($e);
+            }
         }
 
         return $billed;
@@ -225,6 +240,9 @@ class CustomerSubscriptionBilling
 
         return $this->periods->loadShown($period ?? $this->refuse(match (true) {
             $subscription->isCancelling() => "{$subscription->number} is cancelled from {$subscription->cancels_on->format('d M Y')}: nothing more is invoiced for it.",
+            // Phase E4b: its term over, not renewed.
+            $subscription->hasTerm() && ! $subscription->renews() && $this->reckon->endedBy($subscription, $this->reckon->next($subscription))
+                => "{$subscription->number}'s term ends on ".CarbonImmutable::parse($this->reckon->term($subscription)['ends_on'])->format('d M Y').' and it is not renewed: nothing after it is invoiced.',
             $subscription->isPaused() && $subscription->pause?->extendsTerm() => "{$subscription->number} is paused, its term extended: its next billing period waits till it resumes, its days moved on by the days paused. Resume it first.",
             $subscription->isPaused()     => "{$subscription->number} is paused, its billing stopped: no period that begins while it is paused is invoiced. Resume it first.",
             default                       => "{$subscription->number} has no period to invoice.",
@@ -343,7 +361,8 @@ class CustomerSubscriptionBilling
                 $at = $next;
 
                 // Phase E1: nothing from the day it is cancelled. Phase E2b: nor, paused with its term extended, from the pause - its days move on as it resumes.
-                if ($this->reckon->cancelledBy($subscription, $at) || $this->reckon->heldFor($subscription, $at)) {
+                // Phase E4b: nor after its term, where it is not renewed.
+                if ($this->reckon->cancelledBy($subscription, $at) || $this->reckon->endedBy($subscription, $at) || $this->reckon->heldFor($subscription, $at)) {
                     return null;
                 }
 
