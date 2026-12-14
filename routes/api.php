@@ -116,6 +116,7 @@ use App\Http\Controllers\Api\CustomerSubscriptionPlanChangeController;
 use App\Http\Controllers\Api\CustomerSubscriptionController;
 use App\Http\Controllers\Api\CustomerSubscriptionAttachmentController;
 use App\Http\Controllers\Api\CustomerSubscriptionInvoiceController;
+use App\Http\Controllers\Api\CustomerSubscriptionPaymentReportController;
 use App\Http\Controllers\Api\EcommerceCustomerEmailController;
 use App\Http\Controllers\Api\EcommerceOverviewController;
 use App\Http\Controllers\Api\StoreAccountNotificationController;
@@ -1643,6 +1644,14 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:subscriptions', 'access'])->prefix('subscriptions/recurring-invoices')->group(function () {
         Route::get('/', [CustomerSubscriptionInvoiceController::class, 'index'])->name('api.subscriptions.recurring-invoices.index');
         Route::post('/{id}/invoice-again', [CustomerSubscriptionInvoiceController::class, 'invoiceAgain'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.recurring-invoices.again');
+        // Phase G3a: its invoice's payment link e-mailed to its customer.
+        Route::post('/{id}/payment-link', [CustomerSubscriptionInvoiceController::class, 'paymentLink'])->whereNumber('id')->name('api.subscriptions.recurring-invoices.payment-link');
+    });
+
+    // Payments reported through a subscription invoice's link (Doc 20 Phase G3a): recorded, or marked not received.
+    Route::middleware(['auth:sanctum', 'workspace:required', 'app:subscriptions', 'access'])->prefix('subscriptions/payment-reports')->group(function () {
+        Route::post('/{id}/record', [CustomerSubscriptionPaymentReportController::class, 'record'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.payment-reports.record');
+        Route::post('/{id}/not-received', [CustomerSubscriptionPaymentReportController::class, 'notReceived'])->whereNumber('id')->name('api.subscriptions.payment-reports.not-received');
     });
 
     // Usage records (Doc 20 Phase F1): the Usage page, and usage approved, rejected or reversed under Approve Usage.

@@ -5,6 +5,7 @@ namespace App\Services\Documents;
 use App\Models\User\DocumentLink;
 use App\Repositories\User\DocumentLinkRepository;
 use App\Repositories\User\SalesDocumentRepository;
+use App\Services\Api\Subscriptions\CustomerSubscriptionPaymentLink;
 
 /**
  * What a secure link opens for someone who is not signed in (Doc 06 section
@@ -21,11 +22,14 @@ class PublicDocuments
         protected DocumentRenderer $documentRenderer,
         protected DocumentPdf $documentPdf,
         protected CustomerResponses $customerResponses,
+        protected CustomerSubscriptionPaymentLink $paymentLink,
     ) {}
 
     /**
      * The page, with a button to $pdfUrl - and, on the full Sales app, the
-     * customer's answer and comment forms (Doc 16 Phase G2) - null when the
+     * customer's answer and comment forms (Doc 16 Phase G2) - and, under a
+     * subscription's invoice with something to pay, what is due, how to pay
+     * it and the customer's word that they did (Doc 20 Phase G3a) - null when the
      * link does not work.
      */
     public function page(string $token, string $pdfUrl): ?RenderedDocument
@@ -38,7 +42,7 @@ class PublicDocuments
 
         $this->documentLinkRepository->recordView($link);
 
-        return $this->documentRenderer->sales($link->workspace, $this->salesDocumentRepository->loadForPdf($link->linkable), $pdfUrl, $this->customerResponses->screen($link));
+        return $this->documentRenderer->sales($link->workspace, $this->salesDocumentRepository->loadForPdf($link->linkable), $pdfUrl, $this->customerResponses->screen($link), $this->paymentLink->screen($link));
     }
 
     /** @return array{0: string, 1: string}|null the file name and the PDF */

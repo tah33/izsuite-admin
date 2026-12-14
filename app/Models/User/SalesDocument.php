@@ -242,6 +242,12 @@ class SalesDocument extends Model
         return $this->hasMany(SalesDocumentLine::class)->orderBy('position')->orderBy('id');
     }
 
+    /** Doc 20 Phase G3a: a subscription's invoice's payment reported through its link, waiting for the business - one at a time. */
+    public function subscriptionPaymentReport(): HasOne
+    {
+        return $this->hasOne(CustomerSubscriptionPaymentReport::class, 'sales_document_id')->where('status', CustomerSubscriptionPaymentReport::REPORTED);
+    }
+
     /** A recurring invoice's subscriptions' billing periods (Doc 20 Phases C1 and C2) - several, once combined. */
     public function subscriptionPeriods(): HasMany
     {

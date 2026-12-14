@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Frontend;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Frontend\AnswerQuotationRequest;
 use App\Http\Requests\Frontend\CustomerCommentRequest;
+use App\Http\Requests\Frontend\ReportInvoicePaymentRequest;
+use App\Services\Api\Subscriptions\CustomerSubscriptionPaymentLink;
 use App\Services\Documents\CustomerResponses;
 use App\Services\Documents\PublicDocuments;
 use Illuminate\Http\Request;
@@ -20,6 +22,9 @@ use Symfony\Component\HttpFoundation\Response as BaseResponse;
  * On the full Sales app the page also takes the customer's answer to a
  * quotation, and comments (Doc 16 Phase G2): plain forms posting back here,
  * each answered with the page again and what was done.
+ *
+ * Doc 20 Phase G3a: a subscription's invoice with something to pay also
+ * takes the customer's word that they paid it - on Sales Lite too.
  */
 class PublicDocumentController extends Controller
 {
@@ -32,6 +37,7 @@ class PublicDocumentController extends Controller
     public function __construct(
         protected PublicDocuments $publicDocuments,
         protected CustomerResponses $customerResponses,
+        protected CustomerSubscriptionPaymentLink $paymentLink,
     ) {}
 
     public function show(string $token): Response
@@ -95,10 +101,22 @@ class PublicDocumentController extends Controller
         }
     }
 
-    /** Back to the page, saying what was done - or the unavailable page, when the link no longer works. */
-    private function answered(string $token, ?string $message): BaseResponse
+    /** Doc 20 Phase G3a: the customer saying they paid a subscription's invoice, back at its payment form. */
+    public function payment(ReportInvoicePaymentRequest $request, string $token): BaseResponse
     {
-        return $message === null ? $this->unavailable() : redirect()->route('documents.public', $token)->with('responded', $message);
+        try {
+            return $this->answered($token, $this->paymentLink->report($token, $request->validated(), $this->source($request)), 'reported');
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** Back to the page, saying what was done - flashed $as - or the unavailable page, when the link no longer works. */
+    private function answered(string $token, ?string $message, string $as = 'responded'): BaseResponse
+    {
+        return $message === null ? $this->unavailable() : redirect()->to(route('documents.public', $token).($as === 'reported' ? '#pay' : ''))->with($as, $message);
     }
 
     /** @return array{ip: ?string, agent: ?string} where the customer did it from */

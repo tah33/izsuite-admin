@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Subscriptions;
 
+use App\Enums\SalesDocumentStatus;
 use App\Http\Resources\Concerns\HidesValues;
 use App\Services\Sales\SalesDocumentRules;
 use Illuminate\Http\Request;
@@ -16,6 +17,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * Its subscription and customer only where they are read with
  * it (the Recurring Invoices page). The invoice's amounts are Sales values
  * (Doc 12 section 14). Phase E4a: the plan and version it was billed on.
+ * Phase G3a: a payment reported through its invoice's link, while it waits.
  */
 class CustomerSubscriptionPeriodResource extends JsonResource
 {
@@ -74,7 +76,10 @@ class CustomerSubscriptionPeriodResource extends JsonResource
                 'overdue'        => $this->today !== null && (new SalesDocumentRules)->overdue($invoice, $this->today),
                 'location_id'    => $invoice->location_id,
                 'net_total'      => $invoice->net_total,
-            ], ['grand_total', 'balance_due', 'net_total']) : null,
+                // Phase G3a: a payment reported through its link, waiting - while it has something to pay.
+                'report'         => $invoice->relationLoaded('subscriptionPaymentReport') && $invoice->subscriptionPaymentReport && $invoice->status === SalesDocumentStatus::Issued && (float) $invoice->balance_due > 0
+                    ? new CustomerSubscriptionPaymentReportResource($invoice->subscriptionPaymentReport) : null,
+            ], ['grand_total', 'balance_due', 'net_total', 'report']) : null,
         ];
     }
 }

@@ -40,6 +40,25 @@ class PaymentDetails
             ->all();
     }
 
+    /**
+     * Doc 20 Phase G3a: the same accounts with their ids - for a page asking
+     * which one its customer paid into - their instructions as plain text.
+     *
+     * @return list<array{id: int, name: string, details: list<array{0: string, 1: string}>, instructions: ?string}>
+     */
+    public function choices(Workspace $workspace, string $currency, ?int $locationId): array
+    {
+        return $this->paymentAccountRepository->forDocuments($workspace, $currency, $locationId)
+            ->map(fn (PaymentAccount $account) => [
+                'id'           => $account->id,
+                'name'         => $account->name,
+                'details'      => $this->details($account),
+                'instructions' => RichText::plain($account->payment_instructions),
+            ])
+            ->values()
+            ->all();
+    }
+
     /** One account as a block of text: its name, a line for each detail, then its instructions. */
     public function text(array $account): string
     {

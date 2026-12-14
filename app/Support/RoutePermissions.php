@@ -639,6 +639,10 @@ final class RoutePermissions
             'api.subscriptions.subscriptions.invoice-now'    => 'subscriptions.invoices.generate',
             'api.subscriptions.recurring-invoices.index'     => 'subscriptions.subscriptions.view',
             'api.subscriptions.recurring-invoices.again'     => 'subscriptions.invoices.generate',
+            // Phase G3a: an invoice's payment link e-mailed under Send or Share; a payment reported through it recorded, or marked not received, under Record Payments.
+            'api.subscriptions.recurring-invoices.payment-link' => 'sales.invoices.send',
+            'api.subscriptions.payment-reports.record'       => 'sales.payments.record',
+            'api.subscriptions.payment-reports.not-received' => 'sales.payments.record',
             // Phase F1: usage - seen under View, recorded under Record Usage, approved, rejected or reversed under Approve Usage.
             'api.subscriptions.subscriptions.usage.index'    => 'subscriptions.subscriptions.view',
             'api.subscriptions.subscriptions.usage.store'    => 'subscriptions.usage.record',

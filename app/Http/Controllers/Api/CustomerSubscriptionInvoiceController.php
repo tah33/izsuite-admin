@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Subscriptions\ListRecurringInvoicesRequest;
+use App\Http\Resources\Sales\DocumentLinkResource;
 use App\Http\Resources\Subscriptions\CustomerSubscriptionPeriodResource;
 use App\Models\User\CustomerSubscriptionPeriod;
 use App\Services\Api\Subscriptions\CustomerSubscriptionBilling;
+use App\Services\Api\Subscriptions\CustomerSubscriptionPaymentLink;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -14,12 +16,14 @@ use Illuminate\Http\Request;
  * Recurring invoices (Doc 20 Phase C1): the Recurring Invoices page, a
  * subscription's own, its next period invoiced now, and a period invoiced
  * again once its draft was deleted or its invoice voided - the last two
- * under Generate Invoices.
+ * under Generate Invoices. Phase G3a: its payment link e-mailed to its
+ * customer, under Send or Share.
  */
 class CustomerSubscriptionInvoiceController extends Controller
 {
     public function __construct(
         protected CustomerSubscriptionBilling $billing,
+        protected CustomerSubscriptionPaymentLink $paymentLink,
     ) {}
 
     public function index(ListRecurringInvoicesRequest $request): JsonResponse
@@ -77,6 +81,19 @@ class CustomerSubscriptionInvoiceController extends Controller
             $period = $this->billing->invoiceAgain($this->currentWorkspace($request), $request->user(), $id);
 
             return response()->json(['message' => $this->madeMessage($period), 'data' => new CustomerSubscriptionPeriodResource($period)], 201);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    public function paymentLink(Request $request, int $id): JsonResponse
+    {
+        try {
+            $sent = $this->paymentLink->send($this->currentWorkspace($request), $request->user(), $id);
+
+            return response()->json(['message' => "Payment link e-mailed to {$sent['to']}.", 'data' => new DocumentLinkResource($sent)]);
 
         } catch (\Throwable $e) {
             report($e);

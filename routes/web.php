@@ -31,6 +31,9 @@ Route::middleware('throttle:public-documents')->prefix('d')->group(function () {
         Route::post('/{token}/accept', [PublicDocumentController::class, 'accept'])->where('token', '[A-Za-z0-9]{48}')->name('documents.public.accept');
         Route::post('/{token}/reject', [PublicDocumentController::class, 'reject'])->where('token', '[A-Za-z0-9]{48}')->name('documents.public.reject');
         Route::post('/{token}/comment', [PublicDocumentController::class, 'comment'])->where('token', '[A-Za-z0-9]{48}')->name('documents.public.comment');
+
+        // Doc 20 Phase G3a: the customer saying they paid a subscription's invoice - on Sales Lite too.
+        Route::post('/{token}/payment', [PublicDocumentController::class, 'payment'])->where('token', '[A-Za-z0-9]{48}')->name('documents.public.payment');
     });
 });
 Route::get('/', function () {

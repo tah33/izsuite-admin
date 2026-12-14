@@ -23,6 +23,9 @@ class CustomerSubscriptionPeriodRepository
     private const CHANGE = 'billedChanges:id,number,billed_period_id';
 
     /** Phase C2: the periods a combined invoice bills besides - each by its subscription's number and its own. */
+    /** Doc 20 Phase G3a: its invoice's payment reported through its link, while it waits. */
+    private const REPORT = 'invoice.subscriptionPaymentReport';
+
     private const SHARING = ['invoice.subscriptionPeriods:id,sales_document_id,customer_subscription_id,kind,sequence', 'invoice.subscriptionPeriods.subscription:id,number'];
 
     /**
@@ -36,7 +39,7 @@ class CustomerSubscriptionPeriodRepository
         return CustomerSubscriptionPeriod::query()
             ->where('workspace_id', $workspace->id)
             ->whereHas('subscription', fn (Builder $query) => $query->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds)))
-            ->with(['subscription:id,number,contact_id', 'subscription.contact:id,name', self::INVOICE, ...self::SHARING, self::CHANGE, 'maker:id,first_name,last_name'])
+            ->with(['subscription:id,number,contact_id', 'subscription.contact:id,name', self::INVOICE, self::REPORT, ...self::SHARING, self::CHANGE, 'maker:id,first_name,last_name'])
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query
                 ->whereHas('subscription', fn (Builder $query) => $query->where('number', 'like', "%{$search}%")
                     ->orWhereHas('contact', fn (Builder $query) => $query->where('name', 'like', "%{$search}%")))
@@ -52,7 +55,7 @@ class CustomerSubscriptionPeriodRepository
     public function paginateOf(CustomerSubscription $subscription, int $perPage): LengthAwarePaginator
     {
         // Phase E4a: the plan each was billed on.
-        return $subscription->periods()->with([self::INVOICE, ...self::SHARING, self::CHANGE, 'maker:id,first_name,last_name', 'plan:id,name'])->paginate($perPage);
+        return $subscription->periods()->with([self::INVOICE, self::REPORT, ...self::SHARING, self::CHANGE, 'maker:id,first_name,last_name', 'plan:id,name'])->paginate($perPage);
     }
 
     public function findFor(Workspace $workspace, int $id, ?array $locationIds): ?CustomerSubscriptionPeriod
@@ -246,6 +249,8 @@ class CustomerSubscriptionPeriodRepository
             // Doc 20 Phase G1: issued with a balance due - and, overdue, past its due day, as Sales says (SalesDocumentRules::overdue()).
             'unpaid'  => $query->where('status', CustomerSubscriptionPeriod::INVOICED)->whereHas('invoice', fn (Builder $query) => $this->owing($query)),
             'overdue' => $query->where('status', CustomerSubscriptionPeriod::INVOICED)->whereHas('invoice', fn (Builder $query) => $this->owing($query)->where('due_date', '<', $today)),
+            // Phase G3a: with a payment reported through its link, waiting - while it has something to pay.
+            'reported' => $query->where('status', CustomerSubscriptionPeriod::INVOICED)->whereHas('invoice', fn (Builder $query) => $this->owing($query)->whereHas('subscriptionPaymentReport')),
             'review' => $query->where('status', CustomerSubscriptionPeriod::INVOICED)->whereHas('invoice', fn (Builder $query) => $query->where('status', SalesDocumentStatus::Draft->value)),
             'issued' => $query->where('status', CustomerSubscriptionPeriod::INVOICED)->whereHas('invoice', fn (Builder $query) => $query->whereNotIn('status', [SalesDocumentStatus::Draft->value, SalesDocumentStatus::Void->value])),
             'void'   => $query->where('status', CustomerSubscriptionPeriod::INVOICED)->where(fn (Builder $query) => $query->whereNull('sales_document_id')

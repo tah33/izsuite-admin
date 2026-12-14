@@ -23,7 +23,7 @@ class ListRecurringInvoicesRequest extends FormRequest
         return [
             'search' => ['nullable', 'string', 'max:100'],
             // Phase E2a: paused - not billed, begun while its billing was stopped.
-            'status' => ['nullable', Rule::in(['review', 'issued', 'unpaid', 'overdue', 'void', 'failed', 'nothing', 'paused'])],
+            'status' => ['nullable', Rule::in(['review', 'issued', 'unpaid', 'overdue', 'reported', 'void', 'failed', 'nothing', 'paused'])],
             'late'   => ['nullable', 'boolean'],
         ];
     }

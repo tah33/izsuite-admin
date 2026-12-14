@@ -63,7 +63,7 @@ class DocumentRenderer
      * forms under it (Doc 16 Phase G2, CustomerResponses::screen). A template
      * preview's sample carries the settings being tried as its snapshot.
      */
-    public function sales(Workspace $workspace, SalesDocument $document, ?string $pdfUrl = null, ?array $screen = null): RenderedDocument
+    public function sales(Workspace $workspace, SalesDocument $document, ?string $pdfUrl = null, ?array $screen = null, ?array $pay = null): RenderedDocument
     {
         $template = $this->documentTemplates->settingsFor($workspace, $document->type, $document->template_snapshot);
         $format   = DocumentFormat::of($template);
@@ -99,6 +99,8 @@ class DocumentRenderer
             'lang'      => $template['language'],
             'pdfUrl'    => $pdfUrl,
             'screen'    => $pdfUrl ? $screen : null,
+            // Doc 20 Phase G3a: a subscription's invoice's payment form, on screen.
+            'pay'       => $pdfUrl ? $pay : null,
         ];
 
         return new RenderedDocument(

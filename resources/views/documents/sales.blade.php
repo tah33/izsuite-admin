@@ -34,6 +34,14 @@
         @endif
     </main>
 
+    @if (! empty($screen) || ! empty($pay))
+        @include('documents.partials.respond-styles')
+    @endif
+
+    @if (! empty($pay))
+        @include('documents.partials.pay')
+    @endif
+
     @if (! empty($screen))
         @include('documents.partials.respond')
     @endif

@@ -63,6 +63,9 @@ class CustomerSubscriptionEvent extends Model
     /** Phase G2b: reinstated - none of its invoices overdue, its suspension ended. */
     public const REINSTATED = 'reinstated';
 
+    /** Phase G3a: a payment its customer reported through its invoice's link, marked not received - a failed payment (20.26). */
+    public const PAYMENT_FAILED = 'payment_failed';
+
     protected $fillable = [
         'customer_subscription_id',
         'event',
