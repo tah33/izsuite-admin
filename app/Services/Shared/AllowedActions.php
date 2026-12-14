@@ -193,7 +193,7 @@ class AllowedActions
     /** A payment's reversal, and a receipt's e-mail - $family "sales", "purchases" or "expenses". */
     public function payment(string $family, array $actions): array
     {
-        return $this->keep($actions, ['reverse' => "{$family}.payments.reverse", 'email' => "{$family}.payments.record"]);
+        return $this->keep($actions, ['reverse' => "{$family}.payments.reverse", 'fail' => "{$family}.payments.reverse", 'email' => "{$family}.payments.record"]);
     }
 
     /** A transfer between accounts: Transfer Money. */

@@ -15,7 +15,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * and - once reversed - when, by whom and why. Amounts go out as strings to
  * the cent; `amount` is in the account's currency, `applied_amount` in the
  * document's. Expects document, contact, account, creator, reverser and
- * emails.sender loaded.
+ * emails.sender loaded - and document.subscriptionPeriods for Doc 20 Phase
+ * G3b's fail: a payment on a subscription's invoice reversed as failed.
  */
 class SalesPaymentResource extends JsonResource
 {
@@ -56,10 +57,16 @@ class SalesPaymentResource extends JsonResource
             'reversed_at'     => $this->reversed_at?->toIso8601String(),
             'reversed_by'     => $this->reverser ? trim("{$this->reverser->first_name} {$this->reverser->last_name}") : null,
             'reversal_reason' => $this->reversal_reason,
-            'actions'         => app(AllowedActions::class)->payment('sales', $this->isCompleted() ? ['reverse'] : []),
+            'actions'         => app(AllowedActions::class)->payment('sales', $this->isCompleted() ? ['reverse', ...($this->failable() ? ['fail'] : [])] : []),
             // A payment's receipt is emailed while the payment stands; a refund has none.
             'delivery'        => app(AllowedActions::class)->payment('sales', $this->kind === SalesPayment::PAYMENT && $this->isCompleted() ? ['email'] : []),
             'emails'          => DocumentEmailResource::collection($this->whenLoaded('emails')),
         ], self::VALUES);
+    }
+
+    /** A payment, not a refund, on an invoice a subscription bills (Doc 20 Phase G3b). */
+    private function failable(): bool
+    {
+        return $this->kind === SalesPayment::PAYMENT && $this->document->relationLoaded('subscriptionPeriods') && $this->document->subscriptionPeriods->isNotEmpty();
     }
 }

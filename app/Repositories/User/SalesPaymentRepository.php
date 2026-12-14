@@ -18,7 +18,8 @@ use Illuminate\Database\Eloquent\Collection;
 class SalesPaymentRepository
 {
     /** What a receipt's page shows with it. */
-    private const SHOWN_WITH = ['document:id,type,number,currency,grand_total,balance_due,source_id', 'contact:id,name', 'account:id,name,currency', 'creator:id,first_name,last_name', 'reverser:id,first_name,last_name', 'sourceApp:id,name', 'emails.sender:id,first_name,last_name'];
+    // Doc 20 Phase G3b: whether its invoice bills a subscription - reversed as failed then.
+    private const SHOWN_WITH = ['document:id,type,number,currency,grand_total,balance_due,source_id', 'document.subscriptionPeriods:id,sales_document_id', 'contact:id,name', 'account:id,name,currency', 'creator:id,first_name,last_name', 'reverser:id,first_name,last_name', 'sourceApp:id,name', 'emails.sender:id,first_name,last_name'];
 
     /**
      * Payments Received (Doc 08 section 2): payments only unless $filters

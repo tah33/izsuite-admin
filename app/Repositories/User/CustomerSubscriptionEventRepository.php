@@ -5,6 +5,7 @@ namespace App\Repositories\User;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionEvent;
 use App\Models\User\User;
+use Illuminate\Support\Str;
 
 /**
  * A customer subscription's history (Doc 20 Phase D1): each step kept as it
@@ -21,7 +22,8 @@ class CustomerSubscriptionEventRepository
             'from_status'              => $from,
             'to_status'                => $subscription->status,
             'effective_on'             => $on,
-            'note'                     => $note,
+            // At most its column's 500 characters: one longer - what happened, then why in someone's words - cut with "…" (Doc 20 Phase G3b).
+            'note'                     => $note === null ? null : Str::limit($note, 499, '…'),
             'user_id'                  => $user?->id,
         ]);
 

@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Sales\ListSalesPaymentsRequest;
 use App\Http\Requests\Api\Sales\RecordPaymentRequest;
-use App\Http\Requests\Api\Sales\SalesStatusRequest;
+use App\Http\Requests\Api\Sales\ReverseSalesPaymentRequest;
 use App\Http\Resources\Sales\SalesPaymentListResource;
 use App\Http\Resources\Sales\SalesPaymentResource;
 use App\Services\Api\Sales\SalesPaymentService;
@@ -16,7 +16,8 @@ use Illuminate\Http\Request;
  * Customer payments (Doc 08 sections 2 and 13): Payments Received - a list to
  * look at, since a payment is recorded from its invoice
  * (POST /sales/invoices/{id}/payments) - a receipt, and reversing a payment or
- * refund that was a mistake.
+ * refund that was a mistake - or (Doc 20 Phase G3b) a payment on a
+ * subscription's invoice that failed.
  */
 class SalesPaymentController extends Controller
 {
@@ -73,13 +74,20 @@ class SalesPaymentController extends Controller
         }
     }
 
-    public function reverse(SalesStatusRequest $request, int $id): JsonResponse
+    public function reverse(ReverseSalesPaymentRequest $request, int $id): JsonResponse
     {
         try {
-            $payment = $this->salesPaymentService->reverse($this->currentWorkspace($request), $id, $request->user(), $request->validated('reason'));
+            if ($request->boolean('failed')) {
+                [$payment, $told] = $this->salesPaymentService->reverseFailed($this->currentWorkspace($request), $id, $request->user(), $request->validated('reason'));
+                $customer         = $payment->contact?->name ?? 'The customer';
+                $message          = "Payment {$payment->number} reversed as failed. ".($told ? "{$customer} is e-mailed why, with the link to pay." : "{$customer} could not be e-mailed: tell them yourself.");
+            } else {
+                $payment = $this->salesPaymentService->reverse($this->currentWorkspace($request), $id, $request->user(), $request->validated('reason'));
+                $message = $payment->isRefund() ? 'Refund reversed.' : "Payment {$payment->number} reversed.";
+            }
 
             return response()->json([
-                'message' => $payment->isRefund() ? 'Refund reversed.' : "Payment {$payment->number} reversed.",
+                'message' => $message,
                 'data'    => new SalesPaymentResource($payment),
             ]);
 

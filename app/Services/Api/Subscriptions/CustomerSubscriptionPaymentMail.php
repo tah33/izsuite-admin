@@ -14,8 +14,9 @@ use Illuminate\Support\Facades\Mail;
 /**
  * What a subscription invoice's customer is e-mailed about paying it (Doc 20
  * Phase G3a), in the business's name, as Settings → Email sends: its payment
- * link, and that a payment they reported never reached the business - each
- * with the link, to see the invoice, how to pay it, and tell of a payment.
+ * link, and that a payment they reported never reached the business - or
+ * (Phase G3b) that a payment of theirs failed and was reversed - each with
+ * the link, to see the invoice, how to pay it, and tell of a payment.
  */
 class CustomerSubscriptionPaymentMail
 {
@@ -48,6 +49,26 @@ class CustomerSubscriptionPaymentMail
             "Dear {$contact->name},\n\nThe payment of {$this->money($report->currency, $report->amount)} you told us you made on {$this->day($workspace, $report->paid_on->toDateString())} for invoice {$invoice->number}"
             .", into {$report->into()}".($report->reference ? ", reference {$report->reference}" : '').", has not reached us: {$report->reason}\n\n"
             ."Invoice {$invoice->number} has {$this->money($invoice->currency, $invoice->balance_due)} still to pay. See it and how to pay it - and tell us once you have paid - here:\n{$url}");
+
+        return true;
+    }
+
+    /**
+     * Phase G3b: that their payment on $invoice failed and was reversed -
+     * $paid as "USD 50.00 on 14 Dec 2026, reference CHQ-1", its receipt's
+     * number - why, and the link to pay; false without an e-mail address.
+     */
+    public function failed(Workspace $workspace, SalesDocument $invoice, string $paid, string $receipt, string $reason, string $url): bool
+    {
+        $contact = $invoice->contact;
+
+        if (! filled($contact?->email)) {
+            return false;
+        }
+
+        $this->send($workspace, $contact->email, "Your payment for invoice {$invoice->number} has failed",
+            "Dear {$contact->name},\n\nYour payment for invoice {$invoice->number} - {$paid}, receipt {$receipt} - has failed: {$reason}\n\n"
+            ."Invoice {$invoice->number} has {$this->money($invoice->currency, $invoice->balance_due)} to pay. See it and how to pay it - and tell us once you have paid - here:\n{$url}");
 
         return true;
     }

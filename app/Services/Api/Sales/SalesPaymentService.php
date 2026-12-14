@@ -15,6 +15,7 @@ use App\Repositories\User\PaymentAccountRepository;
 use App\Repositories\User\SalesPaymentRepository;
 use App\Repositories\User\WithholdingTaxRepository;
 use App\Services\Api\PaymentAccounts\AccountLedger;
+use App\Services\Api\Subscriptions\CustomerSubscriptionFailedPayments;
 use App\Services\Documents\DocumentNumbers;
 use App\Services\Documents\DocumentTemplates;
 use App\Services\Sales\SalesDocumentRules;
@@ -41,7 +42,9 @@ use Illuminate\Validation\ValidationException;
  * (section 13).
  *
  * Every payment and reversal writes the account's history (AccountLedger) and
- * settles the invoice again (InvoiceSettlement), in one transaction.
+ * settles the invoice again (InvoiceSettlement), in one transaction. Doc 20
+ * Phase G3b: a payment on a subscription's invoice may be reversed as failed
+ * (CustomerSubscriptionFailedPayments).
  */
 class SalesPaymentService
 {
@@ -60,6 +63,7 @@ class SalesPaymentService
         protected WorkspaceAccess $access,
         protected RowLockRepository $rows,
         protected CustomerAdvanceService $customerAdvanceService,
+        protected CustomerSubscriptionFailedPayments $failedPayments,
     ) {}
 
     public function list(Workspace $workspace, array $filters, int $perPage): LengthAwarePaginator
@@ -166,6 +170,25 @@ class SalesPaymentService
      */
     public function reverse(Workspace $workspace, int $id, User $user, ?string $reason): SalesPayment
     {
+        return $this->takeBack($workspace, $id, $user, $reason, false)[0];
+    }
+
+    /**
+     * Doc 20 Phase G3b: a payment on a subscription's invoice reversed because
+     * it failed - a cheque bounced, a transfer came back - $reason saying why,
+     * as its customer is told. Returns the payment, and whether its customer
+     * was e-mailed.
+     *
+     * @return array{0: SalesPayment, 1: bool}
+     */
+    public function reverseFailed(Workspace $workspace, int $id, User $user, string $reason): array
+    {
+        return $this->takeBack($workspace, $id, $user, $reason, true);
+    }
+
+    /** @return array{0: SalesPayment, 1: bool} the payment reversed, and - $failed - whether its customer was told. */
+    private function takeBack(Workspace $workspace, int $id, User $user, ?string $reason, bool $failed): array
+    {
         $payment = $this->find($workspace, $id);
         $noun    = $payment->isRefund() ? 'refund' : 'payment';
 
@@ -175,7 +198,11 @@ class SalesPaymentService
 
         $invoice = $this->salesDocumentService->find($workspace, DocumentType::Invoice, (int) ($payment->isRefund() ? $payment->document->source_id : $payment->sales_document_id));
 
-        DB::transaction(function () use ($payment, $user, $reason, $invoice, $noun) {
+        if ($failed && ! $this->failedPayments->failable($payment, $invoice)) {
+            $this->refuse("Only a payment on a subscription's invoice is reversed as failed.");
+        }
+
+        DB::transaction(function () use ($workspace, $payment, $user, $reason, $invoice, $noun, $failed) {
             // Reversed once, however often it is asked at the same moment.
             if (! $this->rows->lock($payment)->isCompleted()) {
                 $this->refuse("This {$noun} was reversed already.");
@@ -190,13 +217,19 @@ class SalesPaymentService
 
             $this->accountLedger->setStatus($payment, SalesPayment::REVERSED);
             $this->invoiceSettlement->settle($invoice);
+
+            if ($failed) {
+                $this->failedPayments->record($workspace, $user, $payment, $invoice, (string) $reason);
+            }
         });
 
         $what = $payment->isRefund() ? "refund of {$payment->account->currency} {$payment->amount} from credit note {$payment->document->number}" : "payment {$payment->number}";
 
         ActivityLogService::record('updated', "Reversed {$what}", $payment, ['source' => 'api']);
 
-        return $this->salesPaymentRepository->loadShown($payment);
+        $told = $failed && $this->failedPayments->tell($workspace, $user, $payment, $invoice, (string) $reason);
+
+        return [$this->salesPaymentRepository->loadShown($payment), $told];
     }
 
     /** Why a payment over the balance is refused, and - where it can be - how to keep the extra instead. */
