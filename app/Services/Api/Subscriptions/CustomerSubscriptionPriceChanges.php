@@ -175,7 +175,38 @@ class CustomerSubscriptionPriceChanges
     {
         $this->subscriptions->findFor($workspace, $id, $this->access->locations()) ?? abort(404, 'Subscription not found.');
 
-        [$subscription, $change] = DB::transaction(function () use ($workspace, $id, $changeId, $user, $data) {
+        [$subscription, $change] = $this->recordAnswer($workspace, $id, $changeId, $data['answer'], trim((string) ($data['how'] ?? '')) ?: null, $user);
+
+        $how = $change->answer_how ? ": {$change->answer_how}" : '';
+
+        ActivityLogService::record('updated', $change->answer === Change::DECLINED
+            ? "Recorded that the customer of subscription {$subscription->number} declined its new price (price change {$change->number}){$how} - it keeps its price"
+            : "Recorded that the customer of subscription {$subscription->number} accepted its new price (price change {$change->number}), from {$this->day($workspace, $change->effective_on->toDateString())}{$how}", $subscription, ['source' => 'api']);
+
+        return [$this->subscriptions->loadShown($subscription->refresh()), $change];
+    }
+
+    /**
+     * Phase H2a: its customer's own answer to its price change $changeId,
+     * from their portal - recorded as theirs, by no user, with how ($how).
+     * Refused as an answer recorded by hand is, once it waits no more.
+     *
+     * @return array{0: CustomerSubscription, 1: Change}
+     */
+    public function answerByCustomer(Workspace $workspace, int $id, int $changeId, string $answer, string $how): array
+    {
+        return $this->recordAnswer($workspace, $id, $changeId, $answer, $how, null);
+    }
+
+    /**
+     * $answer to price change $changeId of subscription $id, with how it was
+     * given, recorded by $user - none: its customer, from their portal.
+     *
+     * @return array{0: CustomerSubscription, 1: Change}
+     */
+    private function recordAnswer(Workspace $workspace, int $id, int $changeId, string $answer, ?string $how, ?User $user): array
+    {
+        return DB::transaction(function () use ($workspace, $id, $changeId, $answer, $how, $user) {
             $subscription = $this->subscriptions->lockForBilling($workspace, $id);
             $change       = $this->changeRows->lockOf($subscription, $changeId) ?? abort(404, 'Change not found.');
 
@@ -187,24 +218,16 @@ class CustomerSubscriptionPriceChanges
                 });
             }
 
-            $declined = $data['answer'] === Change::DECLINED;
+            $declined = $answer === Change::DECLINED;
 
             return [$subscription, $this->changeRows->update($change, [
-                'answer'      => $data['answer'],
-                'answer_how'  => trim((string) ($data['how'] ?? '')) ?: null,
-                'answered_by' => $user->id,
+                'answer'      => $answer,
+                'answer_how'  => $how,
+                'answered_by' => $user?->id,
                 'answered_at' => now(),
                 ...($declined ? ['status' => Change::DECLINED] : []),
             ])];
         });
-
-        $how = $change->answer_how ? ": {$change->answer_how}" : '';
-
-        ActivityLogService::record('updated', $change->answer === Change::DECLINED
-            ? "Recorded that the customer of subscription {$subscription->number} declined its new price (price change {$change->number}){$how} - it keeps its price"
-            : "Recorded that the customer of subscription {$subscription->number} accepted its new price (price change {$change->number}), from {$this->day($workspace, $change->effective_on->toDateString())}{$how}", $subscription, ['source' => 'api']);
-
-        return [$this->subscriptions->loadShown($subscription->refresh()), $change];
     }
 
     /**

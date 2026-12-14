@@ -34,6 +34,17 @@
     .subscription__note--warn { background: #fffbeb; color: #92400e; }
     .subscription__charges { margin: 12px 0 0; font-weight: 600; }
 
+    .said { margin: 14px 0 0; padding: 8px 12px; border-radius: 6px; }
+    .said--done { background: #f0fdf4; color: #166534; }
+    .said--refused { background: #fffbeb; color: #92400e; }
+    .ask { margin: 14px 0 0; padding: 12px 14px; border: 1px solid #e5e7eb; border-radius: 8px; background: #f9fafb; }
+    .ask__words { margin: 0 0 10px; }
+    .ask__row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+    .ask__name { display: flex; flex-direction: column; gap: 4px; flex: 1 1 200px; }
+    .ask__name input { font: inherit; padding: 7px 10px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; }
+    .ask__go { font: inherit; font-weight: 600; padding: 8px 18px; border: 1px solid #2563eb; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
+    .ask__go--quiet { background: #fff; color: #374151; border-color: #d1d5db; }
+
     .lines { width: 100%; border-collapse: collapse; margin-top: 12px; }
     .lines td { padding: 8px 0; border-top: 1px solid #f0f1f3; vertical-align: top; }
     .lines td.num { text-align: right; padding-left: 16px; }

@@ -1,7 +1,8 @@
 {{-- One of the customer's subscriptions on their portal (Doc 20 Phase H1):
      its plan, status and what that means for them, what it bills - each
-     line and add-on - how and when. One that has ended shows only when. --}}
-<article class="card subscription">
+     line and add-on - how and when. One that has ended shows only when.
+     Phase H2a: then what it asks of them. --}}
+<article class="card subscription" id="{{ $subscription['anchor'] }}">
     <div class="subscription__head">
         <div>
             <div class="subscription__plan">{{ $subscription['plan'] ?? 'Subscription' }}</div>
@@ -46,4 +47,6 @@
             @endforeach
         </dl>
     @endif
+
+    @include('portal.partials.asks')
 </article>

@@ -29,7 +29,7 @@ class CustomerPortal
     /** The page of $token's customer - none: the link no longer works. */
     public function page(string $token): ?string
     {
-        $link = $this->working($token);
+        $link = $this->link($token);
 
         if (! $link) {
             return null;
@@ -43,7 +43,7 @@ class CustomerPortal
     /** Where invoice $id of $token's customer opens: its own secure link - none: the link no longer works, or it is not an issued invoice of theirs. */
     public function invoice(string $token, int $id): ?string
     {
-        $link    = $this->working($token);
+        $link    = $this->link($token);
         $ids     = $link ? $this->subscriptions->idsOfCustomer($link->workspace, $link->contact_id) : [];
         $invoice = $ids ? $this->periods->invoiceOf($ids, $id) : null;
 
@@ -51,7 +51,8 @@ class CustomerPortal
         return $invoice ? $this->documentLinks->url($this->documentLinks->ensure($link->workspace, $invoice, null)) : null;
     }
 
-    private function working(string $token): ?CustomerPortalLink
+    /** The link of $token while it works - none: revoked, its customer gone, or the Subscriptions app off. */
+    public function link(string $token): ?CustomerPortalLink
     {
         $link = $this->links->findByToken($token);
 

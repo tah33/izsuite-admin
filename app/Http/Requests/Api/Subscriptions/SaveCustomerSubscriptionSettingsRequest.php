@@ -49,6 +49,9 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             // Phase G2b: none - never.
             'suspend_after_days'       => ['sometimes', 'nullable', 'integer', 'min:1', 'max:365'],
             'cancel_after_days'        => ['sometimes', 'nullable', 'integer', 'min:1', 'max:365'],
+            // Phase H2a: what a customer may answer from their portal.
+            'portal_price_answers'     => ['sometimes', 'boolean'],
+            'portal_renewals'          => ['sometimes', 'boolean'],
         ];
     }
 

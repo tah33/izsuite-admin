@@ -121,7 +121,7 @@ class CustomerSubscriptionRepository
             ->where('contact_id', $contactId)
             ->where('status', '!=', CustomerSubscription::DRAFT)
             ->with(['plan', 'lines.item:id,name', 'lines.usageMetric:id,name,unit', 'addons.item:id,name', 'addons.usageMetric:id,name,unit',
-                'pause', 'anchors', 'planAnchors', 'stoppedPauses'])
+                'pause', 'anchors', 'planAnchors', 'stoppedPauses', 'waitingChange'])
             ->orderBy('id')
             ->get();
     }
@@ -139,6 +139,17 @@ class CustomerSubscriptionRepository
             ->where('contact_id', $contactId)
             ->where('status', '!=', CustomerSubscription::DRAFT)
             ->pluck('id')->all();
+    }
+
+    /** Doc 20 Phase H2a: customer $contactId's subscription $id, one that has begun - none: not theirs. */
+    public function findOfCustomer(Workspace $workspace, int $contactId, int $id): ?CustomerSubscription
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('contact_id', $contactId)
+            ->where('status', '!=', CustomerSubscription::DRAFT)
+            ->with(['plan:id,name', 'contact:id,name', 'anchors', 'planAnchors', 'stoppedPauses', 'pause', 'waitingChange'])
+            ->find($id);
     }
 
     public function findForUsage(Workspace $workspace, int $id, ?array $locationIds): ?CustomerSubscription

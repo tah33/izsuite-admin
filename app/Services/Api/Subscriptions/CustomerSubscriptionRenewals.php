@@ -134,7 +134,34 @@ class CustomerSubscriptionRenewals
             throw ValidationException::withMessages(['confirmed' => 'A renewal needs the customer\'s confirmation: tick it once they have confirmed it, and say how.']);
         }
 
-        [$subscription, $term] = DB::transaction(function () use ($workspace, $id, $user, $data, $confirmed) {
+        [$subscription, $term] = $this->confirm($workspace, $id, $confirmed ? trim((string) $data['confirmation']) : null, $user);
+
+        ActivityLogService::record('updated', "Confirmed the renewal of subscription {$subscription->number}: {$this->nextWords($workspace, $subscription, $term)}", $subscription, ['source' => 'api']);
+
+        return $this->subscriptions->loadShown($subscription->refresh());
+    }
+
+    /**
+     * Phase H2a: its customer's own confirmation of its next term, from their
+     * portal - recorded as theirs, by no user, with how ($how). Refused as a
+     * renewal by hand is: one that renews by itself, or is confirmed already.
+     *
+     * @return array{0: CustomerSubscription, 1: array{starts_on: string, ends_on: string, renews_on: string}}
+     */
+    public function confirmByCustomer(Workspace $workspace, int $id, string $how): array
+    {
+        return $this->confirm($workspace, $id, $how, null);
+    }
+
+    /**
+     * Subscription $id's next term confirmed by $user - none: its customer,
+     * from their portal - with the customer's confirmation $how.
+     *
+     * @return array{0: CustomerSubscription, 1: array{starts_on: string, ends_on: string, renews_on: string}}
+     */
+    private function confirm(Workspace $workspace, int $id, ?string $how, ?User $user): array
+    {
+        return DB::transaction(function () use ($workspace, $id, $how, $user) {
             $subscription = $this->subscriptions->lockForBilling($workspace, $id);
 
             $this->checkRunning($workspace, $subscription);
@@ -148,23 +175,18 @@ class CustomerSubscriptionRenewals
             }
 
             $term = $this->reckon->term($subscription);
-            $how  = $confirmed ? trim((string) $data['confirmation']) : null;
 
             $this->subscriptions->update($subscription, [
                 'renewed_term'         => $subscription->term_number,
-                'renewed_by'           => $user->id,
+                'renewed_by'           => $user?->id,
                 'renewed_at'           => now(),
                 'renewal_confirmation' => $how,
-                'updated_by'           => $user->id,
+                'updated_by'           => $user?->id,
             ]);
             $this->events->record($subscription, CustomerSubscriptionEvent::RENEWAL_CONFIRMED, null, $term['renews_on'], ucfirst($this->nextWords($workspace, $subscription, $term)).'.'.($how ? " The customer confirmed it: {$how}." : ''), $user);
 
             return [$subscription, $term];
         });
-
-        ActivityLogService::record('updated', "Confirmed the renewal of subscription {$subscription->number}: {$this->nextWords($workspace, $subscription, $term)}", $subscription, ['source' => 'api']);
-
-        return $this->subscriptions->loadShown($subscription->refresh());
     }
 
     /** Under Renew Subscriptions: the renewal of its next term confirmed by hand withdrawn - it ends with its term. */
@@ -434,9 +456,13 @@ class CustomerSubscriptionRenewals
     /** Its next term begun as $term ended - by itself, or as confirmed by hand. */
     private function renewed(Workspace $workspace, CustomerSubscription $subscription, array $term): void
     {
-        $how = $subscription->renewal === CustomerPlan::RENEWAL_AUTOMATIC
-            ? 'by itself'
-            : 'as confirmed by '.($subscription->renewer ? trim("{$subscription->renewer->first_name} {$subscription->renewer->last_name}") : 'someone no longer here');
+        $how = match (true) {
+            $subscription->renewal === CustomerPlan::RENEWAL_AUTOMATIC => 'by itself',
+            $subscription->renewer !== null                            => 'as confirmed by '.trim("{$subscription->renewer->first_name} {$subscription->renewer->last_name}"),
+            // Phase H2a: by its customer from their portal - or as one since gone recorded it.
+            $subscription->renewal_confirmation !== null               => 'as its customer confirmed it: '.lcfirst($subscription->renewal_confirmation),
+            default                                                    => 'as confirmed by someone no longer here',
+        };
 
         $this->subscriptions->update($subscription, [
             'term_number'   => $subscription->term_number + 1,

@@ -51,6 +51,8 @@ class CustomerSubscriptionSetting extends Model
         'reminder_days',
         'suspend_after_days',
         'cancel_after_days',
+        'portal_price_answers',
+        'portal_renewals',
     ];
 
     protected $attributes = [
@@ -70,6 +72,8 @@ class CustomerSubscriptionSetting extends Model
         'reminder_days'            => '1,7,14',
         'suspend_after_days'       => null,
         'cancel_after_days'        => null,
+        'portal_price_answers'     => true,
+        'portal_renewals'          => true,
     ];
 
     protected $casts = [
@@ -82,6 +86,8 @@ class CustomerSubscriptionSetting extends Model
         'renewal_confirmation'     => 'boolean',
         'suspend_after_days'       => 'integer',
         'cancel_after_days'        => 'integer',
+        'portal_price_answers'     => 'boolean',
+        'portal_renewals'          => 'boolean',
     ];
 
     /** Phase G2a: the days after an invoice's due day its customer is reminded, in order - none: not reminded. */

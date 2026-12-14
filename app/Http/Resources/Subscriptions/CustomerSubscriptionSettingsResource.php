@@ -32,6 +32,9 @@ class CustomerSubscriptionSettingsResource extends JsonResource
             // Phase G2b: none - never.
             'suspend_after_days'       => $this->resource->suspend_after_days,
             'cancel_after_days'        => $this->resource->cancel_after_days,
+            // Phase H2a: what a customer may answer from their portal.
+            'portal_price_answers'     => (bool) $this->portal_price_answers,
+            'portal_renewals'          => (bool) $this->portal_renewals,
         ];
     }
 }

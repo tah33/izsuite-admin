@@ -7,9 +7,11 @@ use App\Models\User\CustomerPlanLine;
 use App\Models\User\CustomerPortalLink;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionLine;
+use App\Models\User\CustomerSubscriptionSetting;
 use App\Models\User\SalesDocument;
 use App\Models\User\Workspace;
 use App\Repositories\User\CustomerSubscriptionPeriodRepository;
+use App\Repositories\User\CustomerSubscriptionSettingRepository;
 use App\Repositories\User\WorkspaceFileRepository;
 use App\Services\Api\Sales\SalesSnapshots;
 use App\Services\Files\FileStorage;
@@ -23,7 +25,9 @@ use Illuminate\Database\Eloquent\Collection;
  * to pay, and how much of it is overdue; their subscriptions - the running
  * ones first - each with what it bills, how and when; and their invoices,
  * the latest first, each opening its own secure link to see and pay it.
- * Never the business's notes, nor anything of another customer's.
+ * Never the business's notes, nor anything of another customer's. Phase
+ * H2a: what it asks them of each - a new price to answer, a renewal to
+ * confirm - as the business lets them.
  */
 class CustomerPortalScreen
 {
@@ -37,6 +41,8 @@ class CustomerPortalScreen
         protected WorkspaceFileRepository $files,
         protected FileStorage $fileStorage,
         protected BusinessCalendar $calendar,
+        protected CustomerPortalAsks $asks,
+        protected CustomerSubscriptionSettingRepository $settings,
     ) {}
 
     /** @param  Collection<int, CustomerSubscription>  $subscriptions  the customer's, as CustomerSubscriptionRepository::ofCustomer() gives them */
@@ -47,6 +53,7 @@ class CustomerPortalScreen
         $ids       = $subscriptions->modelKeys();
         $business  = $this->snapshots->business($workspace, null);
         $invoices  = $ids ? $this->periods->invoicesOf($ids, self::INVOICES) : new Collection;
+        $settings  = $this->settings->forWorkspace($workspace);
 
         return [
             'business'      => [
@@ -57,7 +64,7 @@ class CustomerPortalScreen
             'customer'      => $link->contact->name,
             'owing'         => $ids ? $this->owing($ids, $today) : [],
             'subscriptions' => $subscriptions->sortBy(fn (CustomerSubscription $subscription) => $subscription->hasEnded() ? 1 : 0)
-                ->map(fn (CustomerSubscription $subscription) => $this->subscription($workspace, $subscription, $today))->values()->all(),
+                ->map(fn (CustomerSubscription $subscription) => $this->subscription($link, $subscription, $settings, $today))->values()->all(),
             'invoices'      => $invoices->map(fn (SalesDocument $invoice) => $this->invoice($workspace, $link, $invoice, $today))->all(),
             'more'          => $ids ? max(0, $this->periods->countInvoicesOf($ids) - $invoices->count()) : 0,
             'powered'       => $business['powered_by'],
@@ -77,14 +84,16 @@ class CustomerPortalScreen
         })->values()->all();
     }
 
-    private function subscription(Workspace $workspace, CustomerSubscription $subscription, string $today): array
+    private function subscription(CustomerPortalLink $link, CustomerSubscription $subscription, CustomerSubscriptionSetting $settings, string $today): array
     {
+        $workspace              = $link->workspace;
         [$status, $tone, $note] = $this->status($workspace, $subscription);
         $ended                  = $subscription->hasEnded();
         $lines                  = $subscription->lines->concat($subscription->addons);
         $byUse                  = $lines->contains(fn (CustomerSubscriptionLine $line) => $line->billing_model === CustomerPlan::METERED);
 
         return [
+            'anchor'  => "subscription-{$subscription->id}",
             'number'  => $subscription->number,
             'plan'    => $subscription->plan?->name,
             'status'  => $status,
@@ -102,6 +111,8 @@ class CustomerPortalScreen
                 ]] : []),
             ],
             'dates'   => $ended ? [] : $this->dates($workspace, $subscription, $today),
+            // Phase H2a.
+            'asks'    => $ended ? ['price' => null, 'renewal' => null] : $this->asks->of($link, $subscription, $settings),
         ];
     }
 

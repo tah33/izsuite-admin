@@ -119,6 +119,8 @@ class CustomerPlansTest extends TestCase
             'reminder_days' => [1, 7, 14],
             // Phase G2b.
             'suspend_after_days' => null, 'cancel_after_days' => null,
+            // Phase H2a.
+            'portal_price_answers' => true, 'portal_renewals' => true,
         ]]);
         $this->getJson(self::PLANS.'/defaults')->assertOk()->assertExactJson(['data' => ['currency' => 'USD', 'interval_count' => 1, 'interval_unit' => 'month', 'timing' => 'advance', 'trial_days' => 0, 'trial_auto_convert' => true, 'trial_charges' => 'after', 'proration' => 'next_invoice']]);
 
