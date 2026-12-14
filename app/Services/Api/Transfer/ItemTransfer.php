@@ -34,7 +34,7 @@ use Illuminate\Support\LazyCollection;
  * their codes ("VAT15"): an import names one of the business's active rates
  * for that side, never makes one.
  */
-class ItemTransfer implements Transfer
+class ItemTransfer implements ExportableTransfer
 {
     use ReadsCells;
 

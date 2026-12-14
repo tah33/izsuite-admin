@@ -2,6 +2,7 @@
 
 namespace App\Services\Api\Transfer;
 
+use App\Enums\Edition;
 use App\Jobs\CheckImportRows;
 use App\Jobs\RunImportRows;
 use App\Models\User\Import;
@@ -12,6 +13,7 @@ use App\Repositories\User\ImportRepository;
 use App\Repositories\User\UserRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\WorkspaceAccess;
+use App\Services\User\Apps\WorkspaceApps;
 use App\Support\Authors;
 use App\Support\Csv;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -23,7 +25,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Importing contacts or items from CSV (Doc 03 section 15), step by step:
+ * Importing contacts, items or (Doc 20 Phase F3) subscriptions' usage from
+ * CSV (Doc 03 section 15), step by step:
  *
  *   start()   reads the file: its header, its rows, a guess at which column
  *             is which field
@@ -33,7 +36,9 @@ use Illuminate\Validation\ValidationException;
  *   run()     adds the rows that passed - and the duplicates the user chose
  *             to keep - in the background (RunImportRows), then sums up
  *
- * Nothing is added before run(), and no row with errors ever is.
+ * Nothing is added before run(), and no row with errors ever is. Rows are
+ * checked and added as whoever started the import. Usage is imported under
+ * Import Usage, while Subscriptions is on.
  */
 class ImportService
 {
@@ -46,6 +51,7 @@ class ImportService
     public function __construct(
         protected ContactTransfer $contactTransfer,
         protected ItemTransfer $itemTransfer,
+        protected CustomerUsageTransfer $usageTransfer,
         protected ImportRepository $importRepository,
         protected UserRepository $userRepository,
         protected WorkspaceAccess $access,
@@ -56,7 +62,25 @@ class ImportService
         return match ($kind) {
             'contacts' => $this->contactTransfer,
             'items'    => $this->itemTransfer,
+            'usage'    => $this->usageTransfer,
         };
+    }
+
+    /** The kinds exported as well as imported - contacts and items. */
+    public function exportable(string $kind): ExportableTransfer
+    {
+        return match ($kind) {
+            'contacts' => $this->contactTransfer,
+            'items'    => $this->itemTransfer,
+        };
+    }
+
+    /** $kind's transfer for $workspace: refused while its app is off - usage, while Subscriptions is (Doc 20 Phase F3). */
+    public function transferFor(Workspace $workspace, string $kind): Transfer
+    {
+        $this->ensureAppOn($workspace, $kind);
+
+        return $this->transfer($kind);
     }
 
     /**
@@ -69,7 +93,8 @@ class ImportService
         $import = $this->importRepository->findFor($workspace, $id)
             ?? abort(404, 'Import not found.');
 
-        $this->access->authorize("{$import->kind}.import");
+        $this->access->authorize(Import::permissionFor($import->kind));
+        $this->ensureAppOn($workspace, $import->kind);
 
         return $import;
     }
@@ -95,6 +120,8 @@ class ImportService
      */
     public function start(Workspace $workspace, ?User $user, string $kind, UploadedFile $file): Import
     {
+        $this->ensureAppOn($workspace, $kind);
+
         $path     = $file->store("imports/{$workspace->id}", Import::DISK);
         $absolute = Storage::disk(Import::DISK)->path($path);
 
@@ -211,8 +238,32 @@ class ImportService
      */
     public function checkNext(Import $import): bool
     {
+        $transfer = $this->transfer($import->kind);
+
+        // Checked as whoever started the import, as it is added (Doc 20 Phase F3: usage, at their locations) - the job has nobody signed in.
+        $rows = Authors::as($import->user_id, fn () => $this->checkRows($import, $transfer));
+
+        DB::transaction(function () use ($import, $rows) {
+            if ($rows) {
+                $this->importRepository->insertRows($rows);
+            }
+
+            $this->importRepository->update($import, ['processed' => $import->processed + count($rows)]);
+        });
+
+        if ($rows && $import->processed < $import->row_count) {
+            return true;
+        }
+
+        $this->compareRows($import, $transfer);
+
+        return false;
+    }
+
+    /** The next rows from where the check got to, checked - up to a chunk of them - as import rows to keep. */
+    private function checkRows(Import $import, Transfer $transfer): array
+    {
         $workspace = $import->workspace;
-        $transfer  = $this->transfer($import->kind);
         $absolute  = Storage::disk(Import::DISK)->path($import->file_path);
         $rows      = [];
         $index     = -1;
@@ -256,21 +307,7 @@ class ImportService
             }
         }
 
-        DB::transaction(function () use ($import, $rows) {
-            if ($rows) {
-                $this->importRepository->insertRows($rows);
-            }
-
-            $this->importRepository->update($import, ['processed' => $import->processed + count($rows)]);
-        });
-
-        if ($rows && $import->processed < $import->row_count) {
-            return true;
-        }
-
-        $this->compareRows($import, $transfer);
-
-        return false;
+        return $rows;
     }
 
     /**
@@ -503,6 +540,14 @@ class ImportService
         }
 
         return array_replace(array_fill_keys(array_keys($fields), null), $mapping);
+    }
+
+    /** Doc 20 Phase F3: a kind of an app - usage, of Subscriptions - is imported only while the app is on. */
+    private function ensureAppOn(Workspace $workspace, string $kind): void
+    {
+        $family = Import::appFor($kind);
+
+        abort_if($family !== null && ! WorkspaceApps::for($workspace)->has($family, Edition::Lite), 403, 'This app is not turned on for your business.');
     }
 
     private function ensureNotBusy(Import $import): void

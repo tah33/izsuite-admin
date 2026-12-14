@@ -34,6 +34,10 @@ use Illuminate\Validation\ValidationException;
  * - Phase F2: none for a day whose usage is billed, nor any waiting for one
  *   approved - its invoice voided, or its draft deleted, first. Usage
  *   invoiced is reversed only so too.
+ * - Phase F3: a CSV file's usage (CustomerUsageTransfer) - each row checked
+ *   as Record Usage checks it (problems()), then added (import()) as whoever
+ *   started the import, at their locations: approved at once where they may
+ *   approve usage. The import logs once, not each row.
  */
 class CustomerUsageRecords
 {
@@ -64,24 +68,64 @@ class CustomerUsageRecords
      */
     public function record(Workspace $workspace, int $id, User $user, array $data): CustomerUsageRecord
     {
-        $this->subscriptions->findForUsage($workspace, $id, $this->access->locations()) ?? abort(404, 'Subscription not found.');
+        $record   = $this->add($workspace, $id, $user, $data, $this->access->locations());
+        $approves = $record->isApproved();
+
+        ActivityLogService::record('created', "Recorded usage {$this->named($record)}: {$this->what($workspace, $record)}".($approves ? '' : ', waiting for approval'), $record, ['source' => 'api']);
+
+        return $this->records->loadShown($record);
+    }
+
+    /**
+     * Phase F3: a CSV import's row - its subscription_id and the fields
+     * Record Usage takes - added as $user, who started the import, at their
+     * locations: approved at once where they may approve usage. Not logged:
+     * the import logs once.
+     */
+    public function import(Workspace $workspace, User $user, array $data): CustomerUsageRecord
+    {
+        return $this->add($workspace, (int) $data['subscription_id'], $user, $data, $this->access->locationsOf($user, $workspace));
+    }
+
+    /**
+     * Phase F3: what keeps a CSV import's row from being added - the checks
+     * Record Usage makes, for $user at their locations - by field (its
+     * subscription_id, and the fields Record Usage takes): the first found.
+     * None: it can be added.
+     *
+     * @return array<string, string>
+     */
+    public function problems(Workspace $workspace, User $user, array $data): array
+    {
+        $subscription = $this->subscriptions->findForUsage($workspace, (int) $data['subscription_id'], $this->access->locationsOf($user, $workspace));
+
+        if ($subscription === null) {
+            return ['subscription_id' => 'No subscription at your locations has this number.'];
+        }
+
+        try {
+            $this->checked($workspace, $subscription, $data);
+        } catch (ValidationException $e) {
+            return array_map(fn (array $messages) => $messages[0], $e->errors());
+        }
+
+        return [];
+    }
+
+    /**
+     * $data's usage of subscription $id, at $locationIds, recorded by $user -
+     * approved at once where they may approve usage - its subscription held,
+     * so its numbers go one at a time.
+     */
+    private function add(Workspace $workspace, int $id, User $user, array $data, ?array $locationIds): CustomerUsageRecord
+    {
+        $this->subscriptions->findForUsage($workspace, $id, $locationIds) ?? abort(404, 'Subscription not found.');
 
         $approves = $this->access->allows($user, $workspace, self::APPROVE);
-        $record   = DB::transaction(function () use ($workspace, $id, $user, $data, $approves) {
-            $subscription = $this->subscriptions->lockForUsage($workspace, $id);
-            $metric       = $this->meteredMetric($subscription, (int) $data['usage_metric_id']);
-            $reference    = blank($data['reference'] ?? null) ? null : trim($data['reference']);
 
-            $this->checkDay($workspace, $subscription, $data['used_on']);
-
-            // Phase F2: not for a day whose usage is billed.
-            if ($by = $this->billing->billedOn($subscription, $data['used_on'])) {
-                throw ValidationException::withMessages(['used_on' => "{$subscription->number}'s usage of {$this->day($workspace, $by->usage_from->toDateString())} to {$this->day($workspace, $by->usage_until->toDateString())} is billed already, {$this->billing->billedWords($by)}: no more is recorded for those days."]);
-            }
-
-            if ($reference !== null && ($kept = $this->records->withReference($subscription, $metric->id, $reference))) {
-                throw ValidationException::withMessages(['reference' => "Usage {$kept->number} of {$subscription->number}'s {$metric->name} has this reference already."]);
-            }
+        return DB::transaction(function () use ($workspace, $id, $user, $data, $approves) {
+            $subscription         = $this->subscriptions->lockForUsage($workspace, $id);
+            [$metric, $reference] = $this->checked($workspace, $subscription, $data);
 
             return $this->records->create($subscription, [
                 'number'          => $this->records->nextNumberOf($subscription),
@@ -96,10 +140,33 @@ class CustomerUsageRecords
                 'approved_at'     => $approves ? now() : null,
             ])->setRelation('subscription', $subscription)->setRelation('metric', $metric);
         });
+    }
 
-        ActivityLogService::record('created', "Recorded usage {$this->named($record)}: {$this->what($workspace, $record)}".($approves ? '' : ', waiting for approval'), $record, ['source' => 'api']);
+    /**
+     * $data's metric and reference, once it passes the checks recording it
+     * makes: a metric $subscription meters, a day its usage counts for and
+     * (Phase F2) not billed, and a reference its own. Refused otherwise,
+     * under the field.
+     *
+     * @return array{0: CustomerUsageMetric, 1: ?string}
+     */
+    private function checked(Workspace $workspace, CustomerSubscription $subscription, array $data): array
+    {
+        $metric    = $this->meteredMetric($subscription, (int) $data['usage_metric_id']);
+        $reference = blank($data['reference'] ?? null) ? null : trim($data['reference']);
 
-        return $this->records->loadShown($record);
+        $this->checkDay($workspace, $subscription, $data['used_on']);
+
+        // Phase F2: not for a day whose usage is billed.
+        if ($by = $this->billing->billedOn($subscription, $data['used_on'])) {
+            throw ValidationException::withMessages(['used_on' => "{$subscription->number}'s usage of {$this->day($workspace, $by->usage_from->toDateString())} to {$this->day($workspace, $by->usage_until->toDateString())} is billed already, {$this->billing->billedWords($by)}: no more is recorded for those days."]);
+        }
+
+        if ($reference !== null && ($kept = $this->records->withReference($subscription, $metric->id, $reference))) {
+            throw ValidationException::withMessages(['reference' => "Usage {$kept->number} of {$subscription->number}'s {$metric->name} has this reference already."]);
+        }
+
+        return [$metric, $reference];
     }
 
     /** Usage record $id, waiting for approval, approved by $user: it counts. */

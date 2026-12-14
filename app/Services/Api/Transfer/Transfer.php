@@ -3,17 +3,14 @@
 namespace App\Services\Api\Transfer;
 
 use App\Models\User\Workspace;
-use Illuminate\Support\LazyCollection;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * What one kind of record - contacts, items - brings to CSV import and export
- * (Doc 03 section 15, Doc 04 section 17): the columns, how a row becomes what
- * the API takes, how it is checked, what counts as a possible duplicate, and
- * how it is added.
- *
- * An export's headers are the import's labels, so an exported file imports
- * again with every column matched.
+ * What one kind of record - contacts, items, (Doc 20 Phase F3) subscriptions'
+ * usage - brings to CSV import (Doc 03 section 15, Doc 04 section 17): the
+ * columns, how a row becomes what the API takes, how it is checked, what
+ * counts as a possible duplicate, and how it is added. Those exported too
+ * are ExportableTransfer.
  */
 interface Transfer
 {
@@ -32,14 +29,6 @@ interface Transfer
     /** The template's example row, by field key. */
     public function example(): array;
 
-    /** The export's columns: header => what a record shows there. */
-    public function exportColumns(Workspace $workspace): array;
-
-    /** How many records an export holds: those the list shows with $filters. */
-    public function exportCount(Workspace $workspace, array $filters): int;
-
-    /** The records an export holds: those the list shows with $filters, in its order. */
-    public function exportRecords(Workspace $workspace, array $filters): LazyCollection;
 
     /**
      * A row's cells, by field key, as the API takes them, and the cells that

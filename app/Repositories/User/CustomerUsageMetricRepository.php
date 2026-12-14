@@ -74,6 +74,12 @@ class CustomerUsageMetricRepository
         return $metric->usageRecords()->exists();
     }
 
+    /** Doc 20 Phase F3: the business's metric coded $code - kept in capitals, so written in any case - for an import of usage. */
+    public function findByCode(Workspace $workspace, string $code): ?CustomerUsageMetric
+    {
+        return CustomerUsageMetric::query()->where('workspace_id', $workspace->id)->where('code', mb_strtoupper(trim($code)))->first(['id', 'code', 'name', 'unit']);
+    }
+
     public function codeTaken(Workspace $workspace, string $code, ?int $except = null): bool
     {
         return CustomerUsageMetric::query()->where('workspace_id', $workspace->id)->where('code', $code)->when($except, fn (Builder $query, int $id) => $query->whereKeyNot($id))->exists();

@@ -23,7 +23,7 @@ class ExportService
 
     public function download(Workspace $workspace, string $kind, array $filters): StreamedResponse
     {
-        $transfer = $this->importService->transfer($kind);
+        $transfer = $this->importService->exportable($kind);
         $columns  = $transfer->exportColumns($workspace);
         $count    = $transfer->exportCount($workspace, $filters);
 
@@ -44,12 +44,12 @@ class ExportService
     /** An empty file to fill in: the import's columns, and one example row. */
     public function template(Workspace $workspace, string $kind): StreamedResponse
     {
-        $transfer = $this->importService->transfer($kind);
+        $transfer = $this->importService->transferFor($workspace, $kind);
         $fields   = $transfer->fields($workspace);
         $example  = $transfer->example();
 
         return Csv::download(
-            "{$transfer->plural()}-import-template.csv",
+            "{$kind}-import-template.csv",
             array_column($fields, 'label'),
             [array_map(fn (string $key) => $example[$key] ?? '', array_keys($fields))],
         );

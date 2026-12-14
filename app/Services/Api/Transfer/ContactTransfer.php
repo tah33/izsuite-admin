@@ -23,7 +23,7 @@ use Illuminate\Support\LazyCollection;
  * Possible duplicates follow Doc 03 section 12, against the business's
  * contacts and against the file's other rows.
  */
-class ContactTransfer implements Transfer
+class ContactTransfer implements ExportableTransfer
 {
     use ReadsCells;
 

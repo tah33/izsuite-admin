@@ -20,7 +20,7 @@ class ImportRowResource extends JsonResource
         return [
             'line'       => $this->line,
             'name'       => $data['name'] ?? null,
-            'detail'     => collect(['email', 'phone', 'sku', 'barcode'])->map(fn (string $key) => $data[$key] ?? null)->filter()->first(),
+            'detail'     => collect(['email', 'phone', 'sku', 'barcode', 'usage'])->map(fn (string $key) => $data[$key] ?? null)->filter()->first(),
             'errors'     => (object) ($this->errors ?? []),
             'duplicates' => $this->duplicates ?? [],
             'include'    => $this->include,

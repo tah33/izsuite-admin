@@ -103,6 +103,16 @@ class CustomerSubscriptionRepository
             ->find($id);
     }
 
+    /** Doc 20 Phase F3: the business's subscription numbered $number at $locationIds (null: every one) - its id and number - for an import of usage. */
+    public function numberedFor(Workspace $workspace, string $number, ?array $locationIds): ?CustomerSubscription
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds))
+            ->where('number', $number)
+            ->first(['id', 'number']);
+    }
+
     /** Made for the business, so its workspace is never read from $data. */
     public function create(Workspace $workspace, array $data): CustomerSubscription
     {

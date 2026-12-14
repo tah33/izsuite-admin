@@ -184,11 +184,11 @@ final class Permissions
         // Customer Subscriptions (Doc 20 section 20.37): each phase adds its own - Phase A1 viewing the app, its plans and
         // their prices, and Settings → Customer Subscriptions; Phase B1 making subscriptions and activating them; B2 an active one's details;
         // C1 recurring invoices made by hand; D1 a trial cancelled; D2b a change that credits its customer; E1 a cancellation scheduled;
-        // E2a an active one paused and resumed; F1 usage recorded, and approved, rejected or reversed.
+        // E2a an active one paused and resumed; F1 usage recorded, and approved, rejected or reversed; F3 usage imported from a CSV file.
         'subscriptions.subscriptions' => ['Subscriptions', 'subscriptions', ['view' => 'View Subscriptions', 'create' => 'Create Subscriptions', 'activate' => 'Activate Subscriptions', 'edit' => 'Edit Active Subscriptions', 'change_plan' => 'Change Plans', 'pause' => 'Pause and Resume', 'renew' => 'Renew Subscriptions', 'schedule_cancellation' => 'Schedule Cancellation', 'cancel' => 'Cancel Immediately']],
         'subscriptions.invoices'      => ['Recurring Invoices', 'subscriptions', ['generate' => 'Generate Invoices']],
         'subscriptions.credits'       => ['Credits and Refunds', 'subscriptions', ['process' => 'Process Credits and Refunds']],
-        'subscriptions.usage'         => ['Usage', 'subscriptions', ['record' => 'Record Usage', 'approve' => 'Approve Usage']],
+        'subscriptions.usage'         => ['Usage', 'subscriptions', ['record' => 'Record Usage', 'approve' => 'Approve Usage', 'import' => 'Import Usage']],
         'subscriptions.plans'         => ['Plans', 'subscriptions', ['manage' => 'Manage Plans', 'pricing' => 'Manage Pricing']],
         'subscriptions.settings'      => ['Customer Subscriptions Settings', 'subscriptions', self::APP_SETTINGS],
     ];
@@ -335,6 +335,8 @@ final class Permissions
         // Phase F1: a subscription's usage recorded - approved at once under Approve Usage, else waiting for it.
         'subscriptions.usage.record'           => ['subscriptions.subscriptions.view'],
         'subscriptions.usage.approve'          => ['subscriptions.subscriptions.view'],
+        // Phase F3: a file's usage, each row recorded as Record Usage records it.
+        'subscriptions.usage.import'           => ['subscriptions.usage.record'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],

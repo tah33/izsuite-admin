@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\DocumentType;
+use App\Models\User\Import;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -117,8 +118,9 @@ final class RoutePermissions
             'api.item-labels.destroy'      => ['items.create', 'items.edit'],
 
             // Imports: the kind's own Import permission - checked by ImportService for an import already started.
-            'api.imports.template' => '{kind}.import',
-            'api.imports.store'    => fn (Request $request) => Str::lower((string) $request->input('kind')).'.import',
+            // Each kind under its Import - usage (Doc 20 Phase F3), Subscriptions' Import Usage.
+            'api.imports.template' => fn (Request $request) => Import::permissionFor((string) $request->route('kind')),
+            'api.imports.store'    => fn (Request $request) => Import::permissionFor(Str::lower((string) $request->input('kind'))),
             'api.imports.show'     => self::MEMBER,
             'api.imports.map'      => self::MEMBER,
             'api.imports.rows'     => self::MEMBER,

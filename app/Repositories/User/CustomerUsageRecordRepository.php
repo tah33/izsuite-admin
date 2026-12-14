@@ -89,6 +89,29 @@ class CustomerUsageRecordRepository
     }
 
     /**
+     * Doc 20 Phase F3: subscription $subscriptionId's usage that counts -
+     * pending or approved - of metric $metricId on $day, of $quantity: up to
+     * five, with its subscription's number and its metric's name - what an
+     * imported row of the same may be another copy of.
+     *
+     * @return Collection<int, CustomerUsageRecord>
+     */
+    public function sameAs(Workspace $workspace, int $subscriptionId, int $metricId, string $day, string $quantity): Collection
+    {
+        return CustomerUsageRecord::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('customer_subscription_id', $subscriptionId)
+            ->where('usage_metric_id', $metricId)
+            ->whereDate('used_on', $day)
+            ->where('quantity', $quantity)
+            ->whereIn('status', CustomerUsageRecord::COUNTING)
+            ->with(['subscription:id,number', 'metric:id,name'])
+            ->orderBy('id')
+            ->limit(5)
+            ->get(['id', 'customer_subscription_id', 'number', 'usage_metric_id', 'used_on', 'quantity']);
+    }
+
+    /**
      * $subscription's usage that counts - pending or approved - from $from to
      * $until: each one's day, metric, status and quantity, the earliest
      * first. Summed by whoever reads them, to the third place.

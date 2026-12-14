@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * One CSV import of contacts or items (Doc 03 section 15), and where it has
- * got to:
+ * One CSV import of contacts, items or (Doc 20 Phase F3) subscriptions'
+ * usage (Doc 03 section 15), and where it has got to:
  *
  *   mapping    the file is read; its columns wait to be matched to fields
  *   checking   every row is being checked - errors, possible duplicates
@@ -28,7 +28,13 @@ class Import extends Model
 {
     use Prunable;
 
-    public const KINDS = ['contacts', 'items'];
+    public const KINDS = ['contacts', 'items', 'usage'];
+
+    /** The permission each kind is imported under: its group's Import - usage, Subscriptions' Import Usage. */
+    private const PERMISSIONS = ['contacts' => 'contacts.import', 'items' => 'items.import', 'usage' => 'subscriptions.usage.import'];
+
+    /** The app each kind of an app's is imported with: only while it is on. */
+    private const APPS = ['usage' => 'subscriptions'];
 
     public const MAPPING = 'mapping';
 
@@ -47,6 +53,18 @@ class Import extends Model
 
     /** The most rows one file may hold. */
     public const MAX_ROWS = 5000;
+
+    /** The permission $kind is imported under - one this list does not know: "{kind}.import", which nobody holds. */
+    public static function permissionFor(string $kind): string
+    {
+        return self::PERMISSIONS[$kind] ?? "{$kind}.import";
+    }
+
+    /** The app $kind is imported with - none: always. */
+    public static function appFor(string $kind): ?string
+    {
+        return self::APPS[$kind] ?? null;
+    }
 
     protected $fillable = [
         'workspace_id',
