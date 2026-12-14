@@ -43,6 +43,9 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             // Phase E4b: how many days before a renewal its customer is reminded, and whether a renewal by hand needs their confirmation.
             'renewal_notice_days'      => ['sometimes', 'integer', 'min:0', 'max:'.CustomerSubscriptionRenewals::MOST_NOTICE_DAYS],
             'renewal_confirmation'     => ['sometimes', 'boolean'],
+            // Phase G2a: up to 6 days after an invoice's due day, each once - none: not reminded.
+            'reminder_days'            => ['sometimes', 'array', 'max:6'],
+            'reminder_days.*'          => ['integer', 'min:1', 'max:365', 'distinct'],
         ];
     }
 
@@ -72,6 +75,12 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             'renewal_notice_days.integer'      => 'Enter whole days, from 0 to 365.',
             'renewal_notice_days.min'          => 'Enter whole days, from 0 to 365.',
             'renewal_notice_days.max'          => 'Enter whole days, from 0 to 365.',
+            'reminder_days.array'              => 'Enter the days as numbers, such as 1, 7, 14.',
+            'reminder_days.max'                => 'Enter up to 6 days.',
+            'reminder_days.*.integer'          => 'Enter whole days, from 1 to 365, such as 1, 7, 14.',
+            'reminder_days.*.min'              => 'Enter whole days, from 1 to 365, such as 1, 7, 14.',
+            'reminder_days.*.max'              => 'Enter whole days, from 1 to 365, such as 1, 7, 14.',
+            'reminder_days.*.distinct'         => 'Enter each day once.',
         ];
     }
 }

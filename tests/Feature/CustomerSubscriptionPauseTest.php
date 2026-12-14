@@ -230,7 +230,7 @@ class CustomerSubscriptionPauseTest extends TestCase
         $resumed = $this->getJson(self::SUBSCRIPTIONS."/{$sub['id']}")->assertOk()->json('data');
         $this->assertSame(['active', null, '2027-04-01'], [$resumed['status'], $resumed['pause'], $resumed['schedule']['next_invoice_date']]);
         $this->assertSame(['resumed', 'paused', '2027-03-05', 'Not billed while it was paused: 2 billing periods.', null], [
-            $resumed['history'][0]['event'], $resumed['history'][0]['from_status'], $resumed['history'][0]['effective_on'], $resumed['history'][0]['note'], $resumed['history'][0]['by'],
+            ...(fn (array $entry) => [$entry['event'], $entry['from_status'], $entry['effective_on'], $entry['note'], $entry['by']])(collect($resumed['history'])->firstWhere('event', 'resumed')),
         ]);
         $pause = CustomerSubscriptionPause::query()->sole();
         $this->assertSame(['2027-03-05', null], [$pause->resumed_on->toDateString(), $pause->resumed_by]);

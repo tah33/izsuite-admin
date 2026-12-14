@@ -106,6 +106,30 @@ class DocumentEmailService
         return $to;
     }
 
+    /**
+     * Doc 20 Phase G2a: an overdue invoice's payment reminder, sent by no one
+     * (CustomerSubscriptionDunning) - the business's Reminder e-mail, to its
+     * customer's address, its secure link made where the words ask for one -
+     * written down as a reminder, as one sent by hand is. Returns where it
+     * went: none when the customer has no e-mail address.
+     */
+    public function remindAutomatically(Workspace $workspace, SalesDocument $document): ?string
+    {
+        $to = $this->documentEmailText->customer($document)['email'] ?? null;
+
+        if (! filled($to)) {
+            return null;
+        }
+
+        $template = $this->emailSettingRepository->forWorkspace($workspace)->template('reminder');
+        $link     = str_contains($template['subject'].$template['body'], '{document_link}') ? $this->documentLinks->ensure($workspace, $document, null) : null;
+
+        $this->queue($workspace, $document, null, DocumentEmail::REMINDER, ['to' => $to, ...$template],
+            $this->documentEmailText->forDocument($workspace, $document, $link ? $this->documentLinks->url($link) : ''));
+
+        return $to;
+    }
+
     public function receiptDraft(Workspace $workspace, int $id): array
     {
         $payment = $this->receipt($workspace, $id);

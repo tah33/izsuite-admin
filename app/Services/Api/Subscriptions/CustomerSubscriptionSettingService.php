@@ -27,7 +27,7 @@ use Illuminate\Support\Str;
 class CustomerSubscriptionSettingService
 {
     /** What the settings form saves. */
-    private const SAVED = ['subscription_prefix', 'default_interval_count', 'default_interval_unit', 'default_timing', 'default_invoice_method', 'missed_invoices', 'consolidate_invoices', 'trial_notice_days', 'default_proration', 'plan_change_confirmation', 'price_change_notice_days', 'renewal_notice_days', 'renewal_confirmation'];
+    private const SAVED = ['subscription_prefix', 'default_interval_count', 'default_interval_unit', 'default_timing', 'default_invoice_method', 'missed_invoices', 'consolidate_invoices', 'trial_notice_days', 'default_proration', 'plan_change_confirmation', 'price_change_notice_days', 'renewal_notice_days', 'renewal_confirmation', 'reminder_days'];
 
     public function __construct(
         protected CustomerSubscriptionSettingRepository $settings,
@@ -43,6 +43,11 @@ class CustomerSubscriptionSettingService
     {
         $fields                        = Arr::only($data, self::SAVED);
         $fields['subscription_prefix'] = Str::upper(trim($fields['subscription_prefix']));
+
+        // Phase G2a: kept as "1,7,14", in order.
+        if (array_key_exists('reminder_days', $fields)) {
+            $fields['reminder_days'] = collect($fields['reminder_days'])->map(fn ($day) => (int) $day)->unique()->sort()->implode(',');
+        }
 
         // What they read as before: as saved, or - never saved - their defaults, which a first save's changes are from.
         $before   = $this->settings->forWorkspace($workspace)->only(self::SAVED);

@@ -115,6 +115,8 @@ class CustomerPlansTest extends TestCase
             'price_change_notice_days' => 30,
             // Phase E4b.
             'renewal_notice_days' => 30, 'renewal_confirmation' => false,
+            // Phase G2a.
+            'reminder_days' => [1, 7, 14],
         ]]);
         $this->getJson(self::PLANS.'/defaults')->assertOk()->assertExactJson(['data' => ['currency' => 'USD', 'interval_count' => 1, 'interval_unit' => 'month', 'timing' => 'advance', 'trial_days' => 0, 'trial_auto_convert' => true, 'trial_charges' => 'after', 'proration' => 'next_invoice']]);
 

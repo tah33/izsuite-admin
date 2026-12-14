@@ -104,6 +104,7 @@ class CustomerSubscriptionBilling
         protected CustomerSubscriptionPriceChanges $priceChanges,
         protected CustomerSubscriptionRenewals $renewals,
         protected CustomerSubscriptionLastUsage $lastUsage,
+        protected CustomerSubscriptionDunning $dunning,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
     ) {}
@@ -123,6 +124,8 @@ class CustomerSubscriptionBilling
             ...$this->subscriptions->renewalWorkspaceIds($ahead->copy()->addDays(CustomerSubscriptionRenewals::MOST_NOTICE_DAYS)->toDateString()),
             // Phase F2: an ended subscription's last usage to invoice.
             ...$this->subscriptions->lastUsageWorkspaceIds(),
+            // Phase G2a: an invoice of a running subscription overdue, or one Past Due.
+            ...$this->dunning->workspaceIds($ahead->toDateString()),
         ]);
         sort($ids);
 
@@ -191,6 +194,13 @@ class CustomerSubscriptionBilling
             // Phase E4b: those whose term has ended, renewed or expired - their periods of it invoiced above - and those renewing soon reminded.
             try {
                 $this->renewals->run($workspace, $today);
+            } catch (Throwable $e) {
+                report($e);
+            }
+
+            // Phase G2a: overdue invoices reminded, and Past Due as they stand - once the day's invoices are made.
+            try {
+                $this->dunning->run($workspace, $today);
             } catch (Throwable $e) {
                 report($e);
             }

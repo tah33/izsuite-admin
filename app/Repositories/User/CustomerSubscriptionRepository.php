@@ -63,7 +63,7 @@ class CustomerSubscriptionRepository
     public function paginateFor(Workspace $workspace, array $filters, int $perPage, ?array $locationIds): LengthAwarePaginator
     {
         return CustomerSubscription::query()
-            ->select(['id', 'number', 'contact_id', 'customer_plan_id', 'currency', 'status', 'interval_count', 'interval_unit', 'timing', 'amount', 'next_invoice_date', 'trial_end_date', 'cancels_on'])
+            ->select(['id', 'number', 'contact_id', 'customer_plan_id', 'currency', 'status', 'dunning', 'interval_count', 'interval_unit', 'timing', 'amount', 'next_invoice_date', 'trial_end_date', 'cancels_on'])
             ->withExists(['lines as has_usage' => fn (Builder $query) => $query->where('billing_model', CustomerPlan::METERED)])
             // Phase E2a: a paused one's billing meanwhile, and the day it resumes.
             ->with(['contact:id,name', 'plan:id,code,name', 'pause:id,customer_subscription_id,resumes_on,billing'])
@@ -73,10 +73,20 @@ class CustomerSubscriptionRepository
                 ->where('number', 'like', "%{$search}%")
                 ->orWhereHas('contact', fn (Builder $query) => $query->where('name', 'like', "%{$search}%"))
                 ->orWhereHas('plan', fn (Builder $query) => $query->where('name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"))))
-            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $this->withStatus($query, $status))
             ->when($filters['plan_id'] ?? null, fn (Builder $query, int|string $plan) => $query->where('customer_plan_id', (int) $plan))
             ->orderByDesc('id')
             ->paginate($perPage);
+    }
+
+    /** Phase G2a: Past Due is an active subscription's, shown as its status - Active, one not Past Due. */
+    private function withStatus(Builder $query, string $status): Builder
+    {
+        return match ($status) {
+            CustomerSubscription::PAST_DUE => $query->where('status', CustomerSubscription::ACTIVE)->where('dunning', CustomerSubscription::PAST_DUE),
+            CustomerSubscription::ACTIVE   => $query->where('status', CustomerSubscription::ACTIVE)->whereNull('dunning'),
+            default                        => $query->where('status', $status),
+        };
     }
 
     public function findFor(Workspace $workspace, int $id, ?array $locationIds): ?CustomerSubscription

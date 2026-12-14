@@ -195,7 +195,7 @@ class CustomerSubscriptionsTest extends TestCase
 
         // The list: newest first, searched and filtered.
         $this->getJson(self::SUBSCRIPTIONS)->assertOk()->assertJsonPath('data', [[
-            'id' => $sub['id'], 'number' => 'SUB-00001', 'customer' => 'Karim Rahman', 'plan' => 'Gold (GOLD)', 'status' => 'draft', 'currency' => 'USD',
+            'id' => $sub['id'], 'number' => 'SUB-00001', 'customer' => 'Karim Rahman', 'plan' => 'Gold (GOLD)', 'status' => 'draft', 'dunning' => null, 'currency' => 'USD',
             'interval_count' => 1, 'interval_unit' => 'month', 'amount' => '220.00', 'has_usage' => false, 'next_invoice_date' => null, 'trial_end_date' => null, 'cancels_on' => null, 'timing' => 'advance',
             'pause' => null,
         ]])->assertJsonPath('pagination.total', 1);

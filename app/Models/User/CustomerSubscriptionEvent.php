@@ -51,6 +51,12 @@ class CustomerSubscriptionEvent extends Model
 
     public const RENEWAL_CHANGED = 'renewal_changed';
 
+    /** Phase G2a: Past Due - an invoice of it overdue. */
+    public const PAST_DUE = 'past_due';
+
+    /** Phase G2a: no longer Past Due - none of its invoices overdue. */
+    public const PAID_UP = 'paid_up';
+
     protected $fillable = [
         'customer_subscription_id',
         'event',

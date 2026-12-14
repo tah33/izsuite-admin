@@ -18,7 +18,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * ahead its customer is told of a price change at least (20.19), which takes
  * effect no sooner. Phase E4b: how many days before a renewal its customer
  * is reminded (20.21; 0: not reminded), and whether a renewal by hand needs
- * the customer's confirmation. Settings never saved read as these defaults.
+ * the customer's confirmation. Phase G2a: the days after an invoice's due
+ * day its customer is reminded while it is unpaid (20.27; none: not
+ * reminded). Settings never saved read as these defaults.
  */
 class CustomerSubscriptionSetting extends Model
 {
@@ -44,6 +46,7 @@ class CustomerSubscriptionSetting extends Model
         'price_change_notice_days',
         'renewal_notice_days',
         'renewal_confirmation',
+        'reminder_days',
     ];
 
     protected $attributes = [
@@ -60,6 +63,7 @@ class CustomerSubscriptionSetting extends Model
         'price_change_notice_days' => 30,
         'renewal_notice_days'      => 30,
         'renewal_confirmation'     => false,
+        'reminder_days'            => '1,7,14',
     ];
 
     protected $casts = [
@@ -71,6 +75,16 @@ class CustomerSubscriptionSetting extends Model
         'renewal_notice_days'      => 'integer',
         'renewal_confirmation'     => 'boolean',
     ];
+
+    /** Phase G2a: the days after an invoice's due day its customer is reminded, in order - none: not reminded. */
+    public function reminderDays(): array
+    {
+        return collect(explode(',', (string) $this->reminder_days))
+            ->map(fn (string $day) => trim($day))
+            ->filter(fn (string $day) => ctype_digit($day) && (int) $day > 0)
+            ->map(fn (string $day) => (int) $day)
+            ->unique()->sort()->values()->all();
+    }
 
     public function workspace(): BelongsTo
     {

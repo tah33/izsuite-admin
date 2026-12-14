@@ -194,7 +194,7 @@ class CustomerSubscriptionPauseExtendTest extends TestCase
             $resumed['schedule']['next_invoice_date'], $resumed['schedule']['next_renewal'], $resumed['schedule']['next_held'],
         ]);
         $this->assertSame(['resumed', 'Its term extended by 20 days: SUB-00001/1 runs until 20 Feb 2027, its billing days moved on from then.', null], [
-            $resumed['history'][0]['event'], $resumed['history'][0]['note'], $resumed['history'][0]['by'],
+            ...(fn (array $entry) => [$entry['event'], $entry['note'], $entry['by']])(collect($resumed['history'])->firstWhere('event', 'resumed')),
         ]);
         $this->assertTrue(ActivityLog::query()->where('description', 'Subscription SUB-00001 resumed on 05 Feb 2027, as expected - its term extended by 20 days, its next invoice on 21 Feb 2027')->exists());
         $pause = CustomerSubscriptionPause::query()->sole();

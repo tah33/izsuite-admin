@@ -237,7 +237,7 @@ class CustomerSubscriptionPauseProrateTest extends TestCase
 
         $shown = $this->shown($sub);
         $this->assertSame(['active', '2027-03-01', null], [$shown['status'], $shown['schedule']['next_invoice_date'], $shown['schedule']['resume_charge']]);
-        $this->assertSame("Not billed while it was paused: 1 billing period. 9 of the 28 days of SUB-00001/2, 20 Feb 2027 to 28 Feb 2027, charged on {$resumed->invoice->number} (SUB-00001/Resumed).", $shown['history'][0]['note']);
+        $this->assertSame("Not billed while it was paused: 1 billing period. 9 of the 28 days of SUB-00001/2, 20 Feb 2027 to 28 Feb 2027, charged on {$resumed->invoice->number} (SUB-00001/Resumed).", collect($shown['history'])->firstWhere('event', 'resumed')['note']);
         $this->assertContains(['resume', null], array_map(fn (array $row) => [$row['kind'], $row['number']], $this->getJson(self::SUBSCRIPTIONS."/{$sub['id']}/invoices")->assertOk()->json('data')));
 
         // March billed whole, as before.

@@ -8,6 +8,7 @@ use App\Repositories\User\SalesAllocationRepository;
 use App\Repositories\User\SalesDocumentRepository;
 use App\Repositories\User\SalesPaymentRepository;
 use App\Services\Api\Ecommerce\EcommerceOrderPaymentStatus;
+use App\Services\Api\Subscriptions\CustomerSubscriptionStanding;
 use App\Support\Decimal;
 
 /**
@@ -40,6 +41,7 @@ class InvoiceSettlement
         protected SalesPaymentRepository $salesPaymentRepository,
         protected SalesAllocationRepository $salesAllocationRepository,
         protected EcommerceOrderPaymentStatus $ecommerceOrders,
+        protected CustomerSubscriptionStanding $subscriptionStanding,
     ) {}
 
     public function settle(SalesDocument $invoice): void
@@ -89,6 +91,9 @@ class InvoiceSettlement
         ]);
 
         $this->ecommerceOrders->follow($invoice);
+
+        // Doc 20 Phase G2a: a subscription it bills, Past Due, no longer once none of its invoices is overdue.
+        $this->subscriptionStanding->follow($invoice);
     }
 
     /** unpaid, partially_paid, paid or refunded. */

@@ -84,6 +84,9 @@ class CustomerSubscription extends Model
 
     public const STATUSES = [self::DRAFT, self::TRIALING, self::ACTIVE, self::PAUSED, self::CANCELLATION_SCHEDULED, self::EXPIRED, self::CANCELLED];
 
+    /** Phase G2a: its dunning - Past Due while an invoice of it is overdue (CustomerSubscriptionStanding), shown as its status, active underneath (dunning, from past_due_on). */
+    public const PAST_DUE = 'past_due';
+
     /** Phase E1: when it is cancelled - at once, as its billing period ends, or on a day chosen. */
     public const CANCEL_NOW = 'now';
 
@@ -185,6 +188,8 @@ class CustomerSubscription extends Model
         'ended_by',
         'end_reason',
         'cancels_on',
+        'dunning',
+        'past_due_on',
         'cancel_when',
         'cancel_reason',
         'cancel_requested_by',
@@ -236,6 +241,7 @@ class CustomerSubscription extends Model
         'trial_notice_at'   => 'datetime',
         'ended_at'          => 'datetime',
         'cancels_on'        => 'date:Y-m-d',
+        'past_due_on'       => 'date:Y-m-d',
         'cancel_credit'     => 'boolean',
         'cancel_scheduled_at' => 'datetime',
         'next_invoice_date' => 'date:Y-m-d',

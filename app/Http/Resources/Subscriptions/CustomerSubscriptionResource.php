@@ -31,6 +31,9 @@ class CustomerSubscriptionResource extends JsonResource
             'id'                 => $this->id,
             'number'             => $this->number,
             'status'             => $this->status,
+            // Phase G2a: Past Due - shown as its status, active underneath - and since when.
+            'dunning'            => $this->dunning,
+            'past_due_on'        => $this->past_due_on?->toDateString(),
             'contact'            => ['id' => $this->contact_id, 'name' => $this->contact?->name],
             // Phase E4a: its plan's current version - a newer one than its own offers its new price.
             'plan'               => ['id' => $this->customer_plan_id, 'code' => $this->plan?->code, 'name' => $this->plan?->name, 'version' => $this->plan?->version],

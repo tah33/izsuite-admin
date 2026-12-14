@@ -17,6 +17,7 @@ class CustomerSubscriptionListResource extends JsonResource
             'customer'          => $this->contact?->name,
             'plan'              => $this->plan ? "{$this->plan->name} ({$this->plan->code})" : null,
             'status'            => $this->status,
+            'dunning'           => $this->dunning,
             'currency'          => $this->currency,
             'interval_count'    => $this->interval_count,
             'interval_unit'     => $this->interval_unit,

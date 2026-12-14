@@ -341,7 +341,7 @@ class CustomerSubscriptionPlanChangesTest extends TestCase
         $this->travelToDay('2027-02-01');
         $this->runSchedule('Billed 1 period.');
         $shown = $this->getJson(self::SUBSCRIPTIONS."/{$sub['id']}")->assertOk()->json('data');
-        $this->assertSame(['Growth', 'applied', 'plan_changed', '2027-02-01'], [$shown['plan']['name'], $shown['changes'][0]['status'], $shown['history'][0]['event'], $shown['history'][0]['effective_on']]);
+        $this->assertSame(['Growth', 'applied', 'plan_changed', '2027-02-01'], [$shown['plan']['name'], $shown['changes'][0]['status'], collect($shown['history'])->firstWhere('event', 'plan_changed')['event'], collect($shown['history'])->firstWhere('event', 'plan_changed')['effective_on']]);
         $this->assertSame([['Support Hours', '4', '50.00', null], ['Cloud Seat', '10', '8.00', null]], $this->linesOf($this->invoiceOf($sub, 2)));
 
         // In its trial: at once alone - nothing prorated, its trial kept.
