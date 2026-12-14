@@ -5,9 +5,11 @@ namespace App\Repositories\User;
 use App\Enums\SalesDocumentStatus;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionPeriod;
+use App\Models\User\SalesDocument;
 use App\Models\User\Workspace;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Customer subscriptions' billing periods and the invoices made for them
@@ -269,5 +271,53 @@ class CustomerSubscriptionPeriodRepository
     private function billedOn(CustomerSubscription $subscription): array
     {
         return ['customer_plan_id' => $subscription->customer_plan_id, 'plan_version' => $subscription->plan_version];
+    }
+
+    /**
+     * Doc 20 Phase H1: the issued invoices that bill $subscriptionIds - the
+     * latest $limit, the latest first - each with the subscriptions it bills.
+     *
+     * @return Collection<int, SalesDocument>
+     */
+    public function invoicesOf(array $subscriptionIds, int $limit): Collection
+    {
+        return $this->issuedOf($subscriptionIds)
+            ->with(['subscriptionPeriods:id,sales_document_id,customer_subscription_id', 'subscriptionPeriods.subscription:id,number'])
+            ->orderByDesc('document_date')->orderByDesc('id')
+            ->limit($limit)
+            ->get(self::PORTAL_COLUMNS);
+    }
+
+    /** Doc 20 Phase H1: how many issued invoices bill $subscriptionIds. */
+    public function countInvoicesOf(array $subscriptionIds): int
+    {
+        return $this->issuedOf($subscriptionIds)->count();
+    }
+
+    /**
+     * Doc 20 Phase H1: the issued invoices billing $subscriptionIds that
+     * have something to pay.
+     *
+     * @return Collection<int, SalesDocument>
+     */
+    public function owingOf(array $subscriptionIds): Collection
+    {
+        return $this->issuedOf($subscriptionIds)->where('balance_due', '>', 0)->get(self::PORTAL_COLUMNS);
+    }
+
+    /** Doc 20 Phase H1: invoice $invoiceId, if it is issued and bills one of $subscriptionIds. */
+    public function invoiceOf(array $subscriptionIds, int $invoiceId): ?SalesDocument
+    {
+        return $this->issuedOf($subscriptionIds)->find($invoiceId);
+    }
+
+    /** What the portal reads of an invoice. */
+    private const PORTAL_COLUMNS = ['id', 'workspace_id', 'type', 'status', 'number', 'document_date', 'due_date', 'currency', 'grand_total', 'balance_due', 'payment_status'];
+
+    private function issuedOf(array $subscriptionIds): Builder
+    {
+        return SalesDocument::query()
+            ->whereIn('id', CustomerSubscriptionPeriod::query()->whereIn('customer_subscription_id', $subscriptionIds)->whereNotNull('sales_document_id')->select('sales_document_id'))
+            ->where('status', SalesDocumentStatus::Issued);
     }
 }

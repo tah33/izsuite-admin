@@ -115,6 +115,7 @@ use App\Http\Controllers\Api\CustomerSubscriptionChangeController;
 use App\Http\Controllers\Api\CustomerSubscriptionPlanChangeController;
 use App\Http\Controllers\Api\CustomerSubscriptionController;
 use App\Http\Controllers\Api\CustomerSubscriptionAttachmentController;
+use App\Http\Controllers\Api\CustomerPortalLinkController;
 use App\Http\Controllers\Api\CustomerSubscriptionInvoiceController;
 use App\Http\Controllers\Api\CustomerSubscriptionPaymentReportController;
 use App\Http\Controllers\Api\EcommerceCustomerEmailController;
@@ -1628,6 +1629,10 @@ Route::prefix('v1')->group(function () {
         Route::post('/{id}/renewal', [CustomerSubscriptionRenewalController::class, 'store'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.subscriptions.renewal.store');
         Route::delete('/{id}/renewal', [CustomerSubscriptionRenewalController::class, 'destroy'])->whereNumber('id')->name('api.subscriptions.subscriptions.renewal.destroy');
         Route::put('/{id}/renewal-method', [CustomerSubscriptionRenewalController::class, 'method'])->whereNumber('id')->name('api.subscriptions.subscriptions.renewal.method');
+        // Doc 20 Phase H1: its customer's portal link - whether sent and opened, e-mailed, and revoked.
+        Route::get('/{id}/portal-link', [CustomerPortalLinkController::class, 'show'])->whereNumber('id')->name('api.subscriptions.subscriptions.portal-link.show');
+        Route::post('/{id}/portal-link', [CustomerPortalLinkController::class, 'send'])->whereNumber('id')->name('api.subscriptions.subscriptions.portal-link.send');
+        Route::delete('/{id}/portal-link', [CustomerPortalLinkController::class, 'revoke'])->whereNumber('id')->name('api.subscriptions.subscriptions.portal-link.revoke');
         Route::get('/{id}/attachments', [CustomerSubscriptionAttachmentController::class, 'index'])->whereNumber('id')->name('api.subscriptions.subscriptions.attachments.index');
         Route::post('/{id}/attachments', [CustomerSubscriptionAttachmentController::class, 'store'])->whereNumber('id')->name('api.subscriptions.subscriptions.attachments.store');
         Route::delete('/{id}/attachments/{fileId}', [CustomerSubscriptionAttachmentController::class, 'destroy'])->whereNumber(['id', 'fileId'])->name('api.subscriptions.subscriptions.attachments.destroy');

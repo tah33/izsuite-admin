@@ -107,6 +107,40 @@ class CustomerSubscriptionRepository
     }
 
     /** Phase F1: its subscription $id at $locationIds, with what its usage is read against - its lines and add-ons with their metrics, its pauses and re-anchorings. */
+    /**
+     * Doc 20 Phase H1: the subscriptions of customer $contactId that have
+     * begun - none a draft - for their portal, oldest first, with what their
+     * schedule reads.
+     *
+     * @return Collection<int, CustomerSubscription>
+     */
+    public function ofCustomer(Workspace $workspace, int $contactId): Collection
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('contact_id', $contactId)
+            ->where('status', '!=', CustomerSubscription::DRAFT)
+            ->with(['plan', 'lines.item:id,name', 'lines.usageMetric:id,name,unit', 'addons.item:id,name', 'addons.usageMetric:id,name,unit',
+                'pause', 'anchors', 'planAnchors', 'stoppedPauses'])
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * Doc 20 Phase H1: the ids of customer $contactId's subscriptions that
+     * have begun.
+     *
+     * @return list<int>
+     */
+    public function idsOfCustomer(Workspace $workspace, int $contactId): array
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('contact_id', $contactId)
+            ->where('status', '!=', CustomerSubscription::DRAFT)
+            ->pluck('id')->all();
+    }
+
     public function findForUsage(Workspace $workspace, int $id, ?array $locationIds): ?CustomerSubscription
     {
         return CustomerSubscription::query()

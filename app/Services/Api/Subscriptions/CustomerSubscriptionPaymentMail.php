@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\Mail;
  * Phase G3a), in the business's name, as Settings → Email sends: its payment
  * link, and that a payment they reported never reached the business - or
  * (Phase G3b) that a payment of theirs failed and was reversed - each with
- * the link, to see the invoice, how to pay it, and tell of a payment.
+ * the link, to see the invoice, how to pay it, and tell of a payment - and
+ * (Phase H1) the link to their customer portal.
  */
 class CustomerSubscriptionPaymentMail
 {
@@ -71,6 +72,16 @@ class CustomerSubscriptionPaymentMail
             ."Invoice {$invoice->number} has {$this->money($invoice->currency, $invoice->balance_due)} to pay. See it and how to pay it - and tell us once you have paid - here:\n{$url}");
 
         return true;
+    }
+
+    /** Phase H1: the link to their customer portal - their subscriptions and invoices - to $to. */
+    public function portal(Workspace $workspace, string $to, string $name, string $url): void
+    {
+        $business = $this->emailSettingService->senderName($workspace, $this->emailSettings->forWorkspace($workspace));
+
+        $this->send($workspace, $to, "Your subscriptions with {$business}",
+            "Dear {$name},\n\nSee your subscriptions with {$business} - what each one bills and when - and your invoices, to see and pay them, here:\n{$url}\n\n"
+            .'Keep this link to yourself: it opens your page without signing in.');
     }
 
     /** "USD 1,250.00" */

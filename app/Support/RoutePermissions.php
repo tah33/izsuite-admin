@@ -641,6 +641,10 @@ final class RoutePermissions
             'api.subscriptions.recurring-invoices.again'     => 'subscriptions.invoices.generate',
             // Phase G3a: an invoice's payment link e-mailed under Send or Share; a payment reported through it recorded, or marked not received, under Record Payments.
             'api.subscriptions.recurring-invoices.payment-link' => 'sales.invoices.send',
+            // Doc 20 Phase H1: a customer's portal link - their subscriptions and invoices - under Send or Share Invoices, as a payment link is.
+            'api.subscriptions.subscriptions.portal-link.show'   => 'sales.invoices.send',
+            'api.subscriptions.subscriptions.portal-link.send'   => 'sales.invoices.send',
+            'api.subscriptions.subscriptions.portal-link.revoke' => 'sales.invoices.send',
             'api.subscriptions.payment-reports.record'       => 'sales.payments.record',
             'api.subscriptions.payment-reports.not-received' => 'sales.payments.record',
             // Phase F1: usage - seen under View, recorded under Record Usage, approved, rejected or reversed under Approve Usage.

@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Services\Api\Subscriptions;
+
+use App\Models\User\CustomerPortalLink;
+use App\Repositories\User\CustomerPortalLinkRepository;
+use App\Repositories\User\CustomerSubscriptionPeriodRepository;
+use App\Repositories\User\CustomerSubscriptionRepository;
+use App\Services\Documents\DocumentLinks;
+use App\Services\User\Apps\WorkspaceApps;
+
+/**
+ * What a customer's portal link opens (Doc 20 Phase H1, section 20.28) -
+ * /portal/{token} - without signing in: their page, each opening counted,
+ * and from it each of their invoices at its own secure link, made where it
+ * has none. A link revoked, its customer gone, or the business's
+ * Subscriptions app switched off opens nothing.
+ */
+class CustomerPortal
+{
+    public function __construct(
+        protected CustomerPortalLinkRepository $links,
+        protected CustomerSubscriptionRepository $subscriptions,
+        protected CustomerSubscriptionPeriodRepository $periods,
+        protected CustomerPortalScreen $screen,
+        protected DocumentLinks $documentLinks,
+    ) {}
+
+    /** The page of $token's customer - none: the link no longer works. */
+    public function page(string $token): ?string
+    {
+        $link = $this->working($token);
+
+        if (! $link) {
+            return null;
+        }
+
+        $this->links->recordView($link);
+
+        return view('portal.show', $this->screen->of($link, $this->subscriptions->ofCustomer($link->workspace, $link->contact_id)))->render();
+    }
+
+    /** Where invoice $id of $token's customer opens: its own secure link - none: the link no longer works, or it is not an issued invoice of theirs. */
+    public function invoice(string $token, int $id): ?string
+    {
+        $link    = $this->working($token);
+        $ids     = $link ? $this->subscriptions->idsOfCustomer($link->workspace, $link->contact_id) : [];
+        $invoice = $ids ? $this->periods->invoiceOf($ids, $id) : null;
+
+        // Made by none, as one an e-mail sent automatically makes.
+        return $invoice ? $this->documentLinks->url($this->documentLinks->ensure($link->workspace, $invoice, null)) : null;
+    }
+
+    private function working(string $token): ?CustomerPortalLink
+    {
+        $link = $this->links->findByToken($token);
+
+        return $link && ! $link->revoked_at && $link->contact && WorkspaceApps::for($link->workspace)->has('subscriptions') ? $link : null;
+    }
+}

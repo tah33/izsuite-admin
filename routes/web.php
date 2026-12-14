@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Frontend\PageController;
+use App\Http\Controllers\Frontend\PublicPortalController;
 use App\Http\Controllers\Frontend\PublicDocumentController;
 use Illuminate\Support\Facades\Route;
 
@@ -36,6 +37,17 @@ Route::middleware('throttle:public-documents')->prefix('d')->group(function () {
         Route::post('/{token}/payment', [PublicDocumentController::class, 'payment'])->where('token', '[A-Za-z0-9]{48}')->name('documents.public.payment');
     });
 });
+/*
+|--------------------------------------------------------------------------
+| The customer portal (Doc 20 Phase H1): a customer's subscriptions and
+| invoices, without signing in - each invoice opening its own secure link
+|--------------------------------------------------------------------------
+*/
+Route::middleware('throttle:public-documents')->prefix('portal')->group(function () {
+    Route::get('/{token}', [PublicPortalController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->name('portal.show');
+    Route::get('/{token}/invoices/{id}', [PublicPortalController::class, 'invoice'])->where('token', '[A-Za-z0-9]{48}')->whereNumber('id')->name('portal.invoice');
+});
+
 Route::get('/', function () {
     if (auth()->check() && auth()->user()->isAdmin()) {
         return redirect()->route('admin.overview');
