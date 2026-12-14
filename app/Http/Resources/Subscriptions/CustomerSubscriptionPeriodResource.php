@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Subscriptions;
 
 use App\Http\Resources\Concerns\HidesValues;
+use App\Services\Sales\SalesDocumentRules;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -19,6 +20,12 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class CustomerSubscriptionPeriodResource extends JsonResource
 {
     use HidesValues;
+
+    /** Doc 20 Phase G1: the business's day, for its invoice's Overdue - none where that is not shown. */
+    public function __construct($resource, private ?string $today = null)
+    {
+        parent::__construct($resource);
+    }
 
     public function toArray(Request $request): array
     {
@@ -62,7 +69,12 @@ class CustomerSubscriptionPeriodResource extends JsonResource
                 'currency'       => $invoice->currency,
                 'grand_total'    => $invoice->grand_total,
                 'balance_due'    => $invoice->balance_due,
-            ], ['grand_total', 'balance_due']) : null,
+                // Phase G1: its due day and whether it is overdue, as Sales says - and, for Record Payment, its location and its total before tax.
+                'due_date'       => $invoice->due_date,
+                'overdue'        => $this->today !== null && (new SalesDocumentRules)->overdue($invoice, $this->today),
+                'location_id'    => $invoice->location_id,
+                'net_total'      => $invoice->net_total,
+            ], ['grand_total', 'balance_due', 'net_total']) : null,
         ];
     }
 }

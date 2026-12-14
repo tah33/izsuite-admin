@@ -25,10 +25,12 @@ class CustomerSubscriptionInvoiceController extends Controller
     public function index(ListRecurringInvoicesRequest $request): JsonResponse
     {
         try {
-            $periods = $this->billing->list($this->currentWorkspace($request), $request->validated(), requested_per_page());
+            $workspace = $this->currentWorkspace($request);
+            $periods   = $this->billing->list($workspace, $request->validated(), requested_per_page());
+            $today     = $this->billing->today($workspace);
 
             return response()->json([
-                'data'       => CustomerSubscriptionPeriodResource::collection($periods->items()),
+                'data'       => collect($periods->items())->map(fn (CustomerSubscriptionPeriod $period) => new CustomerSubscriptionPeriodResource($period, $today)),
                 'pagination' => slim_pagination($periods),
             ]);
 
@@ -41,10 +43,12 @@ class CustomerSubscriptionInvoiceController extends Controller
     public function forSubscription(Request $request, int $id): JsonResponse
     {
         try {
-            $periods = $this->billing->periodsOf($this->currentWorkspace($request), $id, requested_per_page());
+            $workspace = $this->currentWorkspace($request);
+            $periods   = $this->billing->periodsOf($workspace, $id, requested_per_page());
+            $today     = $this->billing->today($workspace);
 
             return response()->json([
-                'data'       => CustomerSubscriptionPeriodResource::collection($periods->items()),
+                'data'       => collect($periods->items())->map(fn (CustomerSubscriptionPeriod $period) => new CustomerSubscriptionPeriodResource($period, $today)),
                 'pagination' => slim_pagination($periods),
             ]);
 

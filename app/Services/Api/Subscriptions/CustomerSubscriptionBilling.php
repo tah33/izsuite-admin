@@ -209,7 +209,8 @@ class CustomerSubscriptionBilling
     /** The Recurring Invoices page, at the user's locations. */
     public function list(Workspace $workspace, array $filters, int $perPage): LengthAwarePaginator
     {
-        return $this->periods->paginateFor($workspace, $filters, $perPage, $this->access->locations());
+        // Phase G1: the business's day, for the Overdue filter.
+        return $this->periods->paginateFor($workspace, [...$filters, 'today' => $this->today($workspace)], $perPage, $this->access->locations());
     }
 
     /** Subscription $id's periods, the latest first. */
@@ -437,7 +438,8 @@ class CustomerSubscriptionBilling
         return $this->subscriptions->findFor($workspace, $id, $this->access->locations()) ?? abort(404, 'Subscription not found.');
     }
 
-    private function today(Workspace $workspace): string
+    /** The business's day - for a recurring invoice's Overdue too (Phase G1). */
+    public function today(Workspace $workspace): string
     {
         return $this->calendar->today($workspace)->toDateString();
     }

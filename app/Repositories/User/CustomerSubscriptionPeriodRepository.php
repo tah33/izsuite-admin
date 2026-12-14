@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 class CustomerSubscriptionPeriodRepository
 {
     /** What a listed period shows of its invoice. */
-    private const INVOICE = 'invoice:id,number,status,payment_status,currency,grand_total,balance_due';
+    private const INVOICE = 'invoice:id,type,number,status,payment_status,currency,location_id,due_date,net_total,grand_total,balance_due';
 
     /** Phase D2b: a change's own row's change, for its reference "SUB-00001/Change 1". */
     private const CHANGE = 'billedChanges:id,number,billed_period_id';
@@ -41,7 +41,7 @@ class CustomerSubscriptionPeriodRepository
                 ->whereHas('subscription', fn (Builder $query) => $query->where('number', 'like', "%{$search}%")
                     ->orWhereHas('contact', fn (Builder $query) => $query->where('name', 'like', "%{$search}%")))
                 ->orWhereHas('invoice', fn (Builder $query) => $query->where('number', 'like', "%{$search}%"))))
-            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $this->standing($query, $status))
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $this->standing($query, $status, $filters['today'] ?? now()->toDateString()))
             ->when($filters['late'] ?? false, fn (Builder $query) => $query->where('late', true))
             ->orderByDesc('bill_on')
             ->orderByDesc('id')
@@ -240,15 +240,24 @@ class CustomerSubscriptionPeriodRepository
      * issued; void - its invoice voided, or its draft deleted; failed; or
      * nothing - nothing to bill.
      */
-    private function standing(Builder $query, string $status): Builder
+    private function standing(Builder $query, string $status, string $today): Builder
     {
         return match ($status) {
+            // Doc 20 Phase G1: issued with a balance due - and, overdue, past its due day, as Sales says (SalesDocumentRules::overdue()).
+            'unpaid'  => $query->where('status', CustomerSubscriptionPeriod::INVOICED)->whereHas('invoice', fn (Builder $query) => $this->owing($query)),
+            'overdue' => $query->where('status', CustomerSubscriptionPeriod::INVOICED)->whereHas('invoice', fn (Builder $query) => $this->owing($query)->where('due_date', '<', $today)),
             'review' => $query->where('status', CustomerSubscriptionPeriod::INVOICED)->whereHas('invoice', fn (Builder $query) => $query->where('status', SalesDocumentStatus::Draft->value)),
             'issued' => $query->where('status', CustomerSubscriptionPeriod::INVOICED)->whereHas('invoice', fn (Builder $query) => $query->whereNotIn('status', [SalesDocumentStatus::Draft->value, SalesDocumentStatus::Void->value])),
             'void'   => $query->where('status', CustomerSubscriptionPeriod::INVOICED)->where(fn (Builder $query) => $query->whereNull('sales_document_id')
                 ->orWhereHas('invoice', fn (Builder $query) => $query->where('status', SalesDocumentStatus::Void->value))),
             default  => $query->where('status', $status),
         };
+    }
+
+    /** Doc 20 Phase G1: an issued invoice with a balance due. */
+    private function owing(Builder $query): Builder
+    {
+        return $query->where('status', SalesDocumentStatus::Issued->value)->where('balance_due', '>', 0);
     }
 
     /** Phase E4a: the plan and version it is billed on - its subscription's as it is kept (20.19). */
