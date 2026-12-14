@@ -92,6 +92,16 @@ class CustomerSubscriptionRepository
         return $subscription->load(self::SHOWN_WITH);
     }
 
+    /** Phase F1: its subscription $id at $locationIds, with what its usage is read against - its lines and add-ons with their metrics, its pauses and re-anchorings. */
+    public function findForUsage(Workspace $workspace, int $id, ?array $locationIds): ?CustomerSubscription
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds))
+            ->with(['lines.usageMetric:id,code,name,unit', 'addons.usageMetric:id,code,name,unit', 'pauses', 'anchors', 'planAnchors'])
+            ->find($id);
+    }
+
     /** Made for the business, so its workspace is never read from $data. */
     public function create(Workspace $workspace, array $data): CustomerSubscription
     {
@@ -365,6 +375,21 @@ class CustomerSubscriptionRepository
         $pause->update($data);
 
         return $pause;
+    }
+
+    /**
+     * Phase F1: its subscription $id, held until the transaction ends - so
+     * its usage is numbered one at a time - with what usage is recorded
+     * against: its lines and add-ons with their metrics, its pauses, and (its
+     * term's end, once expired) its re-anchorings.
+     */
+    public function lockForUsage(Workspace $workspace, int $id): ?CustomerSubscription
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->lockForUpdate()
+            ->with(['lines.usageMetric:id,code,name,unit', 'addons.usageMetric:id,code,name,unit', 'pauses', 'anchors', 'planAnchors'])
+            ->find($id);
     }
 
     /** Phase E2a: its pauses read again - one just ended, or (E2b) its billing just re-anchored - inside the transaction holding it. */

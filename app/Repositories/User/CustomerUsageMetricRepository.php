@@ -62,6 +62,12 @@ class CustomerUsageMetricRepository
         return $metric->subscriptionLines()->exists();
     }
 
+    /** Phase F1: whether usage of it is recorded. */
+    public function hasUsage(CustomerUsageMetric $metric): bool
+    {
+        return $metric->usageRecords()->exists();
+    }
+
     public function codeTaken(Workspace $workspace, string $code, ?int $except = null): bool
     {
         return CustomerUsageMetric::query()->where('workspace_id', $workspace->id)->where('code', $code)->when($except, fn (Builder $query, int $id) => $query->whereKeyNot($id))->exists();

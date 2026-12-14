@@ -254,10 +254,11 @@ class AppCatalogSeeder extends Seeder
         // Phase I4a: its product reviews, last as 19.3 lists them.
         ['apps', 'ecommerce', 'Reviews', 'star', '/ecommerce/reviews', 'lite', null],
         // Customer Subscriptions (Doc 20), in 20.3's order as each phase adds its own: Phase A1 its plans, Phase B1 its subscriptions,
-        // Phase C1 their recurring invoices.
+        // Phase C1 their recurring invoices, Phase F1 their usage.
         ['apps', 'subscriptions', 'Plans', 'layers', '/subscriptions/plans', 'lite', null],
         ['apps', 'subscriptions', 'Subscriptions', 'repeat', '/subscriptions', 'lite', null],
         ['apps', 'subscriptions', 'Recurring Invoices', 'receipt', '/subscriptions/invoices', 'lite', null],
+        ['apps', 'subscriptions', 'Usage', 'gauge', '/subscriptions/usage', 'lite', null],
         ['apps', 'inventory', 'Stock', 'boxes', '/inventory/stock', 'lite', null],
         ['apps', 'inventory', 'Adjustments', 'sliders-horizontal', '/inventory/adjustments', 'lite', null],
 
@@ -311,6 +312,7 @@ class AppCatalogSeeder extends Seeder
         '/subscriptions/plans'   => 'subscriptions.subscriptions.view',
         '/subscriptions'         => 'subscriptions.subscriptions.view',
         '/subscriptions/invoices' => 'subscriptions.subscriptions.view',
+        '/subscriptions/usage'    => 'subscriptions.subscriptions.view',
         '/purchases'          => 'purchases.purchases.view',
         '/purchases/payments' => 'purchases.payments.view',
         '/expenses'           => 'expenses.expenses.view',

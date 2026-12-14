@@ -107,6 +107,7 @@ use App\Http\Controllers\Api\CustomerPlanController;
 use App\Http\Controllers\Api\CustomerPlanPriceChangeController;
 use App\Http\Controllers\Api\CustomerSubscriptionSettingController;
 use App\Http\Controllers\Api\CustomerUsageMetricController;
+use App\Http\Controllers\Api\CustomerUsageRecordController;
 use App\Http\Controllers\Api\CustomerSubscriptionCancellationController;
 use App\Http\Controllers\Api\CustomerSubscriptionPauseController;
 use App\Http\Controllers\Api\CustomerSubscriptionRenewalController;
@@ -1632,6 +1633,9 @@ Route::prefix('v1')->group(function () {
         // Phase C1: its recurring invoices, and its next period invoiced now under Generate Invoices.
         Route::get('/{id}/invoices', [CustomerSubscriptionInvoiceController::class, 'forSubscription'])->whereNumber('id')->name('api.subscriptions.subscriptions.invoices');
         Route::post('/{id}/invoice-now', [CustomerSubscriptionInvoiceController::class, 'invoiceNow'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.subscriptions.invoice-now');
+        // Phase F1: its usage by billing period, and its usage recorded under Record Usage.
+        Route::get('/{id}/usage', [CustomerUsageRecordController::class, 'periods'])->whereNumber('id')->name('api.subscriptions.subscriptions.usage.index');
+        Route::post('/{id}/usage', [CustomerUsageRecordController::class, 'store'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.subscriptions.usage.store');
     });
 
     // Recurring invoices (Doc 20 Phase C1): the Recurring Invoices page, and a period invoiced again - its draft
@@ -1639,6 +1643,14 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:subscriptions', 'access'])->prefix('subscriptions/recurring-invoices')->group(function () {
         Route::get('/', [CustomerSubscriptionInvoiceController::class, 'index'])->name('api.subscriptions.recurring-invoices.index');
         Route::post('/{id}/invoice-again', [CustomerSubscriptionInvoiceController::class, 'invoiceAgain'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.recurring-invoices.again');
+    });
+
+    // Usage records (Doc 20 Phase F1): the Usage page, and usage approved, rejected or reversed under Approve Usage.
+    Route::middleware(['auth:sanctum', 'workspace:required', 'app:subscriptions', 'access'])->prefix('subscriptions/usage')->group(function () {
+        Route::get('/', [CustomerUsageRecordController::class, 'index'])->name('api.subscriptions.usage.index');
+        Route::post('/{id}/approve', [CustomerUsageRecordController::class, 'approve'])->whereNumber('id')->name('api.subscriptions.usage.approve');
+        Route::post('/{id}/reject', [CustomerUsageRecordController::class, 'reject'])->whereNumber('id')->name('api.subscriptions.usage.reject');
+        Route::post('/{id}/reverse', [CustomerUsageRecordController::class, 'reverse'])->whereNumber('id')->name('api.subscriptions.usage.reverse');
     });
 
     /* ----------------------------------------------------------

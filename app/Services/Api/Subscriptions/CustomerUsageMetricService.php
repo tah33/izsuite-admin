@@ -75,6 +75,11 @@ class CustomerUsageMetricService
             $this->refuse("A subscription meters {$metric->name}, so it is kept. Make it inactive instead.");
         }
 
+        // Phase F1: nor one whose usage is recorded - an add-on metering it let go since.
+        if ($this->metrics->hasUsage($metric)) {
+            $this->refuse("Usage of {$metric->name} is recorded, so it is kept. Make it inactive instead.");
+        }
+
         $this->metrics->delete($metric);
 
         ActivityLogService::record('deleted', "Deleted usage metric {$this->named($metric)}", $metric, ['source' => 'api']);

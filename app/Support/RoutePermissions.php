@@ -637,6 +637,13 @@ final class RoutePermissions
             'api.subscriptions.subscriptions.invoice-now'    => 'subscriptions.invoices.generate',
             'api.subscriptions.recurring-invoices.index'     => 'subscriptions.subscriptions.view',
             'api.subscriptions.recurring-invoices.again'     => 'subscriptions.invoices.generate',
+            // Phase F1: usage - seen under View, recorded under Record Usage, approved, rejected or reversed under Approve Usage.
+            'api.subscriptions.subscriptions.usage.index'    => 'subscriptions.subscriptions.view',
+            'api.subscriptions.subscriptions.usage.store'    => 'subscriptions.usage.record',
+            'api.subscriptions.usage.index'                  => 'subscriptions.subscriptions.view',
+            'api.subscriptions.usage.approve'                => 'subscriptions.usage.approve',
+            'api.subscriptions.usage.reject'                 => 'subscriptions.usage.approve',
+            'api.subscriptions.usage.reverse'                => 'subscriptions.usage.approve',
             // Doc 18 Phase A2: POS registers.
             'api.pos.registers.index'   => 'pos.registers.view',
             'api.pos.registers.options' => 'pos.registers.manage',

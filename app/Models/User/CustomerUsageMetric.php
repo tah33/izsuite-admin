@@ -46,4 +46,10 @@ class CustomerUsageMetric extends Model
     {
         return $this->hasMany(CustomerSubscriptionLine::class, 'usage_metric_id');
     }
+
+    /** Phase F1: the usage recorded of it - kept, so it is never deleted. */
+    public function usageRecords(): HasMany
+    {
+        return $this->hasMany(CustomerUsageRecord::class, 'usage_metric_id');
+    }
 }

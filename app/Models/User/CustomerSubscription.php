@@ -391,6 +391,12 @@ class CustomerSubscription extends Model
         return $this->hasMany(CustomerSubscriptionPeriod::class)->orderByDesc('sequence')->orderByDesc('id');
     }
 
+    /** Phase F1: its usage of the metrics it meters, as recorded. */
+    public function usageRecords(): HasMany
+    {
+        return $this->hasMany(CustomerUsageRecord::class);
+    }
+
     public function isDraft(): bool
     {
         return $this->status === self::DRAFT;
