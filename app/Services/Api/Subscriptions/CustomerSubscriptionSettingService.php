@@ -9,6 +9,7 @@ use App\Services\Shared\ActivityLogService;
 use App\Support\SettingChanges;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Settings → Customer Subscriptions (Doc 20 section 20.33 - Phases A1, B1
@@ -27,7 +28,7 @@ use Illuminate\Support\Str;
 class CustomerSubscriptionSettingService
 {
     /** What the settings form saves. */
-    private const SAVED = ['subscription_prefix', 'default_interval_count', 'default_interval_unit', 'default_timing', 'default_invoice_method', 'missed_invoices', 'consolidate_invoices', 'trial_notice_days', 'default_proration', 'plan_change_confirmation', 'price_change_notice_days', 'renewal_notice_days', 'renewal_confirmation', 'reminder_days'];
+    private const SAVED = ['subscription_prefix', 'default_interval_count', 'default_interval_unit', 'default_timing', 'default_invoice_method', 'missed_invoices', 'consolidate_invoices', 'trial_notice_days', 'default_proration', 'plan_change_confirmation', 'price_change_notice_days', 'renewal_notice_days', 'renewal_confirmation', 'reminder_days', 'suspend_after_days', 'cancel_after_days'];
 
     public function __construct(
         protected CustomerSubscriptionSettingRepository $settings,
@@ -50,11 +51,25 @@ class CustomerSubscriptionSettingService
         }
 
         // What they read as before: as saved, or - never saved - their defaults, which a first save's changes are from.
-        $before   = $this->settings->forWorkspace($workspace)->only(self::SAVED);
+        $before = $this->settings->forWorkspace($workspace)->only(self::SAVED);
+
+        $this->checkRules([...$before, ...$fields]);
+
         $settings = $this->settings->save($workspace, $fields);
 
         ActivityLogService::record('updated', 'Updated the Customer Subscriptions settings', $workspace, ['source' => 'api', 'changes' => SettingChanges::between($before, $settings->only(self::SAVED))]);
 
         return $settings;
+    }
+
+    /** Phase G2b: cancelled after more days than it is suspended after, as they read once saved - either may be never. */
+    private function checkRules(array $after): void
+    {
+        $suspend = $after['suspend_after_days'] ?? null;
+        $cancel  = $after['cancel_after_days'] ?? null;
+
+        if ($suspend !== null && $cancel !== null && (int) $cancel <= (int) $suspend) {
+            throw ValidationException::withMessages(['cancel_after_days' => 'Cancel after more days than it is suspended after - or never suspend it.']);
+        }
     }
 }

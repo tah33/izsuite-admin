@@ -44,6 +44,9 @@ use Throwable;
  * E2c: paused with a prorated adjustment, nothing more is credited - its
  * days from the pause were credited then; resumed, the rest of the period
  * charged as it resumed is credited from the invoice that charged it.
+ *
+ * Phase G2b: cancelled by the schedule for its overdue invoices
+ * (cancelUnpaid()), as the business's rules say.
  */
 class CustomerSubscriptionCancellation
 {
@@ -272,6 +275,44 @@ class CustomerSubscriptionCancellation
             },
             'credit'       => $credit,
         ];
+    }
+
+    /**
+     * Phase G2b: cancelled at once by the schedule for its overdue invoices -
+     * Past Due, or suspended (its pause kept as it was, never resumed) - at
+     * the business's request: billed in arrears too, what it owes being its
+     * overdue invoices; its unused days not credited; a change waiting for a
+     * renewal cancelled with it. Returns whether it was, as things are.
+     */
+    public function cancelUnpaid(Workspace $workspace, int $id, string $today, string $reason): bool
+    {
+        return DB::transaction(function () use ($id, $workspace, $today, $reason) {
+            $subscription = $this->subscriptions->lockForBilling($workspace, $id);
+            $from         = $subscription?->status;
+
+            if (! in_array($from, [CustomerSubscription::ACTIVE, CustomerSubscription::PAUSED], true) || $subscription->dunning === null) {
+                return false;
+            }
+
+            $this->subscriptions->update($subscription, [
+                'status'              => CustomerSubscription::CANCELLED,
+                'cancels_on'          => $today,
+                'cancel_when'         => CustomerSubscription::CANCEL_NOW,
+                'cancel_reason'       => $reason,
+                'cancel_requested_by' => 'business',
+                'cancel_credit'       => false,
+                'cancel_scheduled_by' => null,
+                'cancel_scheduled_at' => now(),
+                'ended_at'            => now(),
+                'ended_by'            => null,
+                'end_reason'          => $reason,
+                'next_invoice_date'   => null,
+            ]);
+            $this->dropChangeBefore($subscription, $today, null);
+            $this->events->record($subscription, CustomerSubscriptionEvent::CANCELLED, $from, $today, $reason, null);
+
+            return true;
+        });
     }
 
     /** Its credit note of $credit, issued now, made by $user. Returns its id. */

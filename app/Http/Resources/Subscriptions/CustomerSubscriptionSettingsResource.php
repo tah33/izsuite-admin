@@ -29,6 +29,9 @@ class CustomerSubscriptionSettingsResource extends JsonResource
             'renewal_confirmation'     => (bool) $this->renewal_confirmation,
             // Phase G2a: the days after an invoice's due day its customer is reminded.
             'reminder_days'            => $this->resource->reminderDays(),
+            // Phase G2b: none - never.
+            'suspend_after_days'       => $this->resource->suspend_after_days,
+            'cancel_after_days'        => $this->resource->cancel_after_days,
         ];
     }
 }

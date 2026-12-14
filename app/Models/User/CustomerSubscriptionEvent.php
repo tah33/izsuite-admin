@@ -57,6 +57,12 @@ class CustomerSubscriptionEvent extends Model
     /** Phase G2a: no longer Past Due - none of its invoices overdue. */
     public const PAID_UP = 'paid_up';
 
+    /** Phase G2b: suspended by the schedule - Past Due so many days. */
+    public const SUSPENDED = 'suspended';
+
+    /** Phase G2b: reinstated - none of its invoices overdue, its suspension ended. */
+    public const REINSTATED = 'reinstated';
+
     protected $fillable = [
         'customer_subscription_id',
         'event',

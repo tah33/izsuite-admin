@@ -87,6 +87,9 @@ class CustomerSubscription extends Model
     /** Phase G2a: its dunning - Past Due while an invoice of it is overdue (CustomerSubscriptionStanding), shown as its status, active underneath (dunning, from past_due_on). */
     public const PAST_DUE = 'past_due';
 
+    /** Phase G2b: its dunning - suspended for its overdue invoices, a pause the schedule made (CustomerSubscriptionSuspension), shown as its status, paused underneath; reinstated once they are paid. */
+    public const SUSPENDED = 'suspended';
+
     /** Phase E1: when it is cancelled - at once, as its billing period ends, or on a day chosen. */
     public const CANCEL_NOW = 'now';
 

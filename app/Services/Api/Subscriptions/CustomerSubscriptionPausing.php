@@ -4,6 +4,7 @@ namespace App\Services\Api\Subscriptions;
 
 use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
+use App\Models\User\CustomerSubscriptionChange;
 use App\Models\User\CustomerSubscriptionEvent;
 use App\Models\User\CustomerSubscriptionPause;
 use App\Models\User\CustomerSubscriptionPeriod;
@@ -55,6 +56,11 @@ use Throwable;
  * first billing period has begun: its partial days and one-time charges are
  * billed with it. Each pause is kept (CustomerSubscriptionPause) and in its
  * history - its pause history (20.20's rule) - and logged.
+ *
+ * Phase G2b: suspended by the schedule for its overdue invoices
+ * (CustomerSubscriptionSuspension) - a pause of its own, its billing stopped
+ * and its service access suspended - resumed only as it is reinstated, once
+ * they are paid: not by hand, nor on a day.
  */
 class CustomerSubscriptionPausing
 {
@@ -129,6 +135,7 @@ class CustomerSubscriptionPausing
                 $this->refuse("{$subscription->number} is not paused.");
             }
 
+            $this->refuseSuspended($subscription);
             $this->checkResumesOn($resumesOn, $today);
             $this->subscriptions->updatePause($subscription->pause, ['resumes_on' => $resumesOn]);
             $this->subscriptions->update($subscription, ['updated_by' => $user->id]);
@@ -157,6 +164,8 @@ class CustomerSubscriptionPausing
                 $this->refuse("{$subscription->number} is not paused.");
             }
 
+            $this->refuseSuspended($subscription);
+
             return [$subscription, $this->back($workspace, $subscription, $today, $today, $user)];
         });
 
@@ -164,6 +173,81 @@ class CustomerSubscriptionPausing
         $this->send($workspace, $billed);
 
         return $this->subscriptions->loadShown($subscription->refresh());
+    }
+
+    /**
+     * Phase G2b: suspended by the schedule from $today for its overdue
+     * invoices, Past Due so long - paused, its billing stopped and its service
+     * access suspended, until they are paid (reinstate()). A change waiting
+     * for its renewal is cancelled: it would never be made meanwhile. Returns
+     * what its log entry adds - null: not suspended, as things are.
+     */
+    public function suspend(Workspace $workspace, int $id, string $today, string $reason): ?string
+    {
+        return DB::transaction(function () use ($workspace, $id, $today, $reason) {
+            $subscription = $this->subscriptions->lockForBilling($workspace, $id);
+
+            if ($subscription?->status !== CustomerSubscription::ACTIVE || $subscription->dunning !== CustomerSubscription::PAST_DUE || ! $this->begun($subscription, $today)) {
+                return null;
+            }
+
+            $waiting = $this->changes->scheduledOf($subscription);
+            $on      = $waiting === null ? null : $this->day($workspace, $waiting->effective_on->toDateString());
+
+            if ($waiting !== null) {
+                $this->changes->update($waiting, ['status' => CustomerSubscriptionChange::CANCELLED, 'cancelled_at' => now(), 'cancelled_by' => null]);
+            }
+
+            $this->subscriptions->update($subscription, ['status' => CustomerSubscription::PAUSED, 'dunning' => CustomerSubscription::SUSPENDED]);
+            $this->subscriptions->createPause($subscription, [
+                'paused_on' => $today, 'resumes_on' => null, 'reason' => $reason,
+                'billing'   => CustomerSubscriptionPause::STOP, 'access' => CustomerSubscriptionPause::SUSPEND, 'paused_by' => null,
+            ]);
+            $this->events->record($subscription, CustomerSubscriptionEvent::SUSPENDED, CustomerSubscription::ACTIVE, $today, $reason.($waiting === null ? '' : " Its change {$waiting->number}, waiting for {$on}, cancelled."), null);
+
+            return $waiting === null ? '' : " - its change {$waiting->number}, waiting for {$on}, cancelled";
+        });
+    }
+
+    /**
+     * Phase G2b: reinstated from $today, none of its invoices overdue - by
+     * whoever settled the last ($user), or the schedule: active again as its
+     * pause ends (back()), billed from its next billing period, no longer
+     * marked. Returns what its log entry adds - null: it was not suspended.
+     */
+    public function reinstate(Workspace $workspace, int $id, string $today, ?User $user): ?string
+    {
+        return DB::transaction(function () use ($workspace, $id, $today, $user) {
+            $subscription = $this->subscriptions->lockForBilling($workspace, $id);
+
+            if (! $subscription?->isPaused() || $subscription->dunning !== CustomerSubscription::SUSPENDED) {
+                return null;
+            }
+
+            $this->subscriptions->update($subscription, ['dunning' => null, 'past_due_on' => null]);
+
+            return $this->back($workspace, $subscription, $today, $today, $user, true)[0];
+        });
+    }
+
+    /**
+     * Whether its billing can stop: its first period carries its partial days
+     * and one-time charges - never passed over, nor (E2b) moved on - so once
+     * it is billed, or has begun.
+     */
+    private function begun(CustomerSubscription $subscription, string $today): bool
+    {
+        $kept = $this->periods->findBySequence($subscription, 0);
+
+        return ($kept !== null && $kept->status !== CustomerSubscriptionPeriod::FAILED) || $this->reckon->at($subscription, 0)['starts_on'] < $today;
+    }
+
+    /** Phase G2b: suspended, it is reinstated as its overdue invoices are paid - not resumed by hand, nor on a day. */
+    private function refuseSuspended(CustomerSubscription $subscription): void
+    {
+        if ($subscription->dunning === CustomerSubscription::SUSPENDED) {
+            $this->refuse("{$subscription->number} is suspended for its overdue invoices: it is reinstated once they are paid.");
+        }
     }
 
     /**
@@ -217,13 +301,15 @@ class CustomerSubscriptionPausing
      * billing days moved on by the days it was paused. Phase E2c: prorated -
      * the rest of the period it resumes in charged. Returns what its log
      * entry adds - how many were not billed, how its term was extended, or
-     * what was charged - and the charge's own invoice's row, made now.
+     * what was charged - and the charge's own invoice's row, made now. Phase
+     * G2b: reinstated - its event Reinstated, in a suspension's words.
      *
      * @return array{0: string, 1: ?CustomerSubscriptionPeriod}
      */
-    private function back(Workspace $workspace, CustomerSubscription $subscription, string $on, string $today, ?User $user): array
+    private function back(Workspace $workspace, CustomerSubscription $subscription, string $on, string $today, ?User $user, bool $reinstated = false): array
     {
         $pause = $subscription->pause;
+        $as    = $reinstated ? 'suspended' : 'paused';
 
         $this->subscriptions->updatePause($pause, ['resumed_on' => $on, 'resumed_by' => $user?->id, 'resumed_at' => now()]);
         $this->subscriptions->update($subscription, ['status' => CustomerSubscription::ACTIVE, ...($user ? ['updated_by' => $user->id] : [])]);
@@ -254,12 +340,13 @@ class CustomerSubscriptionPausing
         // Phase E2c: the rest of the period it resumes in, charged.
         $charged = $pause->prorates() ? $this->adjustment->resumed($workspace, $subscription, $pause, $on, $today, $user) : ['told' => null, 'billed' => null];
 
-        $this->events->record($subscription, CustomerSubscriptionEvent::RESUMED, CustomerSubscription::PAUSED, $on, match (true) {
+        $this->events->record($subscription, $reinstated ? CustomerSubscriptionEvent::REINSTATED : CustomerSubscriptionEvent::RESUMED, CustomerSubscription::PAUSED, $on, match (true) {
             $days > 0 => "Its term extended by {$this->days($days)}: ".($shift->extended_sequence === null
                 ? 'its next billing period begins as it resumes.'
                 : "{$subscription->number}/".($shift->extended_sequence + 1)." runs until {$this->day($workspace, $shift->anchor_on->copy()->subDay()->toDateString())}, its billing days moved on from then."),
             default   => implode(' ', array_filter([
-                $passed > 0 ? "Not billed while it was paused: {$this->count($passed)}." : null,
+                $reinstated ? 'None of its invoices is overdue now.' : null,
+                $passed > 0 ? "Not billed while it was {$as}: {$this->count($passed)}." : null,
                 $charged['told'] ? ucfirst($charged['told']).'.' : null,
             ])) ?: null,
         }, $user);
@@ -267,7 +354,7 @@ class CustomerSubscriptionPausing
         $told = match (true) {
             $days > 0 => " - its term extended by {$this->days($days)}, its next invoice on {$this->day($workspace, $subscription->next_invoice_date->toDateString())}",
             default   => implode('', array_map(fn (string $part) => " - {$part}", array_filter([
-                $passed > 0 ? "{$this->count($passed)} not billed while it was paused" : null,
+                $passed > 0 ? "{$this->count($passed)} not billed while it was {$as}" : null,
                 $charged['told'],
             ]))),
         };
@@ -335,12 +422,8 @@ class CustomerSubscriptionPausing
 
         $this->checkResumesOn($resumesOn, $today);
 
-        // Its first period carries its partial days and one-time charges: it is never passed over, nor (E2b) moved on.
-        $first = $this->reckon->at($subscription, 0);
-        $kept  = $this->periods->findBySequence($subscription, 0);
-
-        $this->fail('billing', $billing !== CustomerSubscriptionPause::CONTINUE && ($kept === null || $kept->status === CustomerSubscriptionPeriod::FAILED) && $first['starts_on'] >= $today
-            ? "Its first billing period begins on {$this->day($workspace, $first['starts_on'])}, billed with its partial days and one-time charges: pause it once it has begun, or continue its billing meanwhile." : null);
+        $this->fail('billing', $billing !== CustomerSubscriptionPause::CONTINUE && ! $this->begun($subscription, $today)
+            ? "Its first billing period begins on {$this->day($workspace, $this->reckon->at($subscription, 0)['starts_on'])}, billed with its partial days and one-time charges: pause it once it has begun, or continue its billing meanwhile." : null);
 
         $stops = in_array($billing, CustomerSubscriptionPause::STOPPING, true);
 

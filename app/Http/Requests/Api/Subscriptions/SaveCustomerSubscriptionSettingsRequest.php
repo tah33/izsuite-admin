@@ -46,6 +46,9 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             // Phase G2a: up to 6 days after an invoice's due day, each once - none: not reminded.
             'reminder_days'            => ['sometimes', 'array', 'max:6'],
             'reminder_days.*'          => ['integer', 'min:1', 'max:365', 'distinct'],
+            // Phase G2b: none - never.
+            'suspend_after_days'       => ['sometimes', 'nullable', 'integer', 'min:1', 'max:365'],
+            'cancel_after_days'        => ['sometimes', 'nullable', 'integer', 'min:1', 'max:365'],
         ];
     }
 
@@ -81,6 +84,12 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             'reminder_days.*.min'              => 'Enter whole days, from 1 to 365, such as 1, 7, 14.',
             'reminder_days.*.max'              => 'Enter whole days, from 1 to 365, such as 1, 7, 14.',
             'reminder_days.*.distinct'         => 'Enter each day once.',
+            'suspend_after_days.integer'       => 'Enter whole days, from 1 to 365 - or leave it empty: never.',
+            'suspend_after_days.min'           => 'Enter whole days, from 1 to 365 - or leave it empty: never.',
+            'suspend_after_days.max'           => 'Enter whole days, from 1 to 365 - or leave it empty: never.',
+            'cancel_after_days.integer'        => 'Enter whole days, from 1 to 365 - or leave it empty: never.',
+            'cancel_after_days.min'            => 'Enter whole days, from 1 to 365 - or leave it empty: never.',
+            'cancel_after_days.max'            => 'Enter whole days, from 1 to 365 - or leave it empty: never.',
         ];
     }
 }

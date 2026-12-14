@@ -20,7 +20,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * is reminded (20.21; 0: not reminded), and whether a renewal by hand needs
  * the customer's confirmation. Phase G2a: the days after an invoice's due
  * day its customer is reminded while it is unpaid (20.27; none: not
- * reminded). Settings never saved read as these defaults.
+ * reminded). Phase G2b: the days after an invoice's due day, unpaid, a
+ * subscription Past Due is suspended, and cancelled (20.27; none: never, as
+ * both are at first). Settings never saved read as these defaults.
  */
 class CustomerSubscriptionSetting extends Model
 {
@@ -47,6 +49,8 @@ class CustomerSubscriptionSetting extends Model
         'renewal_notice_days',
         'renewal_confirmation',
         'reminder_days',
+        'suspend_after_days',
+        'cancel_after_days',
     ];
 
     protected $attributes = [
@@ -64,6 +68,8 @@ class CustomerSubscriptionSetting extends Model
         'renewal_notice_days'      => 30,
         'renewal_confirmation'     => false,
         'reminder_days'            => '1,7,14',
+        'suspend_after_days'       => null,
+        'cancel_after_days'        => null,
     ];
 
     protected $casts = [
@@ -74,6 +80,8 @@ class CustomerSubscriptionSetting extends Model
         'price_change_notice_days' => 'integer',
         'renewal_notice_days'      => 'integer',
         'renewal_confirmation'     => 'boolean',
+        'suspend_after_days'       => 'integer',
+        'cancel_after_days'        => 'integer',
     ];
 
     /** Phase G2a: the days after an invoice's due day its customer is reminded, in order - none: not reminded. */

@@ -83,9 +83,12 @@ class CustomerSubscriptionRepository
     private function withStatus(Builder $query, string $status): Builder
     {
         return match ($status) {
-            CustomerSubscription::PAST_DUE => $query->where('status', CustomerSubscription::ACTIVE)->where('dunning', CustomerSubscription::PAST_DUE),
-            CustomerSubscription::ACTIVE   => $query->where('status', CustomerSubscription::ACTIVE)->whereNull('dunning'),
-            default                        => $query->where('status', $status),
+            CustomerSubscription::PAST_DUE  => $query->where('status', CustomerSubscription::ACTIVE)->where('dunning', CustomerSubscription::PAST_DUE),
+            CustomerSubscription::ACTIVE    => $query->where('status', CustomerSubscription::ACTIVE)->whereNull('dunning'),
+            // Phase G2b: Suspended, paused underneath - Paused, one not suspended.
+            CustomerSubscription::SUSPENDED => $query->where('status', CustomerSubscription::PAUSED)->where('dunning', CustomerSubscription::SUSPENDED),
+            CustomerSubscription::PAUSED    => $query->where('status', CustomerSubscription::PAUSED)->where(fn (Builder $paused) => $paused->whereNull('dunning')->orWhere('dunning', '!=', CustomerSubscription::SUSPENDED)),
+            default                         => $query->where('status', $status),
         };
     }
 

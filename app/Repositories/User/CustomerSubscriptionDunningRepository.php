@@ -62,10 +62,19 @@ class CustomerSubscriptionDunningRepository
             ->get();
     }
 
-    /** $workspace's subscriptions Past Due. */
+    /** $workspace's subscriptions Past Due - (Phase G2b) or suspended, or ended so. */
     public function pastDue(Workspace $workspace): Collection
     {
         return CustomerSubscription::query()->where('workspace_id', $workspace->id)->whereNotNull('dunning')->orderBy('id')->get();
+    }
+
+    /** Phase G2b: $workspace's subscriptions its rules act on - Past Due, active or paused (suspended, or by hand); one to be cancelled ends on its day. */
+    public function dunned(Workspace $workspace): Collection
+    {
+        return CustomerSubscription::query()->where('workspace_id', $workspace->id)
+            ->whereIn('status', [CustomerSubscription::ACTIVE, CustomerSubscription::PAUSED])->whereNotNull('dunning')
+            ->orderBy('id')
+            ->get();
     }
 
     /** The subscriptions Past Due that $invoice bills - a combined invoice, several. */
@@ -84,7 +93,7 @@ class CustomerSubscriptionDunningRepository
         return $this->overdue(SalesDocument::query()->where('workspace_id', $subscription->workspace_id), $day)
             ->whereHas('subscriptionPeriods', fn (Builder $query) => $query->where('customer_subscription_id', $subscription->id))
             ->orderBy('due_date')->orderBy('id')
-            ->first(['id', 'number', 'due_date']);
+            ->first(['id', 'number', 'due_date', 'currency', 'balance_due']);
     }
 
     /** Issued invoices past their due day on $day with a balance. */

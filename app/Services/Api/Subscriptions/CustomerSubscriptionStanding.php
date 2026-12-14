@@ -23,6 +23,7 @@ use Carbon\CarbonImmutable;
  * is overdue - at once as its invoice is settled (InvoiceSettlement, as
  * eCommerce's orders follow theirs), or on the hourly run once one is
  * credited or voided - each change in its history and the Activity Log.
+ * Phase G2b: suspended, it is reinstated then - its suspension ended.
  */
 class CustomerSubscriptionStanding
 {
@@ -66,13 +67,32 @@ class CustomerSubscriptionStanding
         ActivityLogService::record('updated', "Subscription {$subscription->number} is past due: invoice {$invoice->number} was due on {$due}", $subscription, ['source' => 'system']);
     }
 
-    /** No longer Past Due on $today: none of its invoices overdue - $user none for the hourly run's. */
+    /** No longer Past Due on $today: none of its invoices overdue - $user none for the hourly run's. Phase G2b: suspended, reinstated. */
     public function clear(Workspace $workspace, CustomerSubscription $subscription, string $today, ?User $user): void
     {
+        if ($subscription->isPaused() && $subscription->dunning === CustomerSubscription::SUSPENDED) {
+            $told = $this->pausing()->reinstate($workspace, $subscription->id, $today, $user);
+
+            if ($told !== null) {
+                ActivityLogService::record('updated', "Subscription {$subscription->number} reinstated: none of its invoices is overdue{$told}", $subscription, ['source' => $user ? 'api' : 'system']);
+            }
+
+            return;
+        }
+
         $this->subscriptions->update($subscription, ['dunning' => null, 'past_due_on' => null]);
         $this->events->record($subscription, CustomerSubscriptionEvent::PAID_UP, null, $today, 'None of its invoices is overdue now.', $user);
 
         ActivityLogService::record('updated', "Subscription {$subscription->number} is no longer past due: none of its invoices is overdue", $subscription, ['source' => $user ? 'api' : 'system']);
+    }
+
+    /**
+     * Phase G2b: the pausing service, as it is needed - injected, it would
+     * loop: its credit notes reach InvoiceSettlement, which holds this.
+     */
+    private function pausing(): CustomerSubscriptionPausing
+    {
+        return app(CustomerSubscriptionPausing::class);
     }
 
     private function day(Workspace $workspace, string $day): string

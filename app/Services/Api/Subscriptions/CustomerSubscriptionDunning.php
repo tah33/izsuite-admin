@@ -2,6 +2,8 @@
 
 namespace App\Services\Api\Subscriptions;
 
+use App\Models\User\CustomerSubscription;
+use App\Models\User\CustomerSubscriptionSetting;
 use App\Models\User\Workspace;
 use App\Repositories\User\CustomerSubscriptionDunningRepository;
 use App\Repositories\User\CustomerSubscriptionSettingRepository;
@@ -28,6 +30,9 @@ use Throwable;
 
  * - Past Due: an active subscription with an invoice overdue
  *   (CustomerSubscriptionStanding); no longer once none is.
+ * - Phase G2b: the business's rules - Past Due so many days, suspended;
+ *   so many more, cancelled (CustomerSubscriptionSuspension). Suspended, it
+ *   is reinstated once none is overdue.
  */
 class CustomerSubscriptionDunning
 {
@@ -38,6 +43,7 @@ class CustomerSubscriptionDunning
         protected CustomerSubscriptionDunningRepository $dunning,
         protected CustomerSubscriptionSettingRepository $settings,
         protected CustomerSubscriptionStanding $standing,
+        protected CustomerSubscriptionSuspension $suspension,
         protected DocumentEmailService $emails,
         protected BusinessCalendar $calendar,
     ) {}
@@ -51,7 +57,9 @@ class CustomerSubscriptionDunning
     /** $day: the business's, as the hourly run has it. */
     public function run(Workspace $workspace, string $day): void
     {
-        $this->remind($workspace, $day);
+        $settings = $this->settings->forWorkspace($workspace);
+
+        $this->remind($workspace, $settings->reminderDays(), $day);
 
         foreach ($this->dunning->becomingPastDue($workspace, $day) as $subscription) {
             $invoice = $this->dunning->oldestOverdueOf($subscription, $day);
@@ -61,18 +69,46 @@ class CustomerSubscriptionDunning
             }
         }
 
-        // Its overdue invoice credited or voided since - a payment clears it as it is made.
+        // Its overdue invoice credited or voided since - a payment clears it as it is made; (Phase G2b) suspended, it is reinstated.
         foreach ($this->dunning->pastDue($workspace) as $subscription) {
             if (! $this->dunning->oldestOverdueOf($subscription, $day)) {
                 $this->standing->clear($workspace, $subscription, $day, null);
             }
         }
+
+        $this->enforce($workspace, $settings, $day);
     }
 
-    private function remind(Workspace $workspace, string $day): void
+    /** Phase G2b: the business's rules - Past Due so many days, suspended; so many more, cancelled. */
+    private function enforce(Workspace $workspace, CustomerSubscriptionSetting $settings, string $day): void
     {
-        $days = $this->settings->forWorkspace($workspace)->reminderDays();
+        $suspendAfter = $settings->suspend_after_days;
+        $cancelAfter  = $settings->cancel_after_days;
 
+        if ($suspendAfter === null && $cancelAfter === null) {
+            return;
+        }
+
+        foreach ($this->dunning->dunned($workspace) as $subscription) {
+            $invoice = $this->dunning->oldestOverdueOf($subscription, $day);
+            // Its first day Past Due is its first: the day after its invoice's due day.
+            $days = $subscription->past_due_on === null ? 0 : (int) round(CarbonImmutable::parse($subscription->past_due_on->toDateString())->diffInDays(CarbonImmutable::parse($day))) + 1;
+
+            // One subscription's trouble never stops the others'.
+            try {
+                if ($invoice !== null && $cancelAfter !== null && $days >= $cancelAfter) {
+                    $this->suspension->cancel($workspace, $subscription, $invoice, $days, $day);
+                } elseif ($invoice !== null && $suspendAfter !== null && $days >= $suspendAfter && $subscription->status === CustomerSubscription::ACTIVE) {
+                    $this->suspension->suspend($workspace, $subscription, $invoice, $days, $day);
+                }
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+    }
+
+    private function remind(Workspace $workspace, array $days, string $day): void
+    {
         if (! $days) {
             return;
         }

@@ -18,7 +18,7 @@ class ListCustomerSubscriptionsRequest extends FormRequest
     {
         return [
             'search'  => ['nullable', 'string', 'max:100'],
-            'status'  => ['nullable', Rule::in([...CustomerSubscription::STATUSES, CustomerSubscription::PAST_DUE])],
+            'status'  => ['nullable', Rule::in([...CustomerSubscription::STATUSES, CustomerSubscription::PAST_DUE, CustomerSubscription::SUSPENDED])],
             'plan_id' => ['nullable', 'integer'],
         ];
     }
