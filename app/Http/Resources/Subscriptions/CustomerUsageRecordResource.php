@@ -10,7 +10,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * A usage record (Doc 20 Phase F1), as the Usage page lists it and as it is
  * answered once recorded or decided: its subscription and customer, its
  * metric, day, quantity, reference and note, how it stands - and why, once
- * rejected or reversed - who recorded it, and who last decided it.
+ * rejected or reversed - who recorded it, and who last decided it. Phase
+ * F2: Invoiced, with its invoice, once billed on one that stands.
  *
  * @mixin CustomerUsageRecord
  */
@@ -34,7 +35,8 @@ class CustomerUsageRecordResource extends JsonResource
             'quantity'     => (string) $this->quantity,
             'reference'    => $this->reference,
             'note'         => $this->note,
-            'status'       => $this->status,
+            'status'       => $this->shownStatus(),
+            'invoice'      => $this->isInvoiced() ? ['id' => $this->billedPeriod->invoice->id, 'number' => $this->billedPeriod->invoice->number] : null,
             'reason'       => $this->reason,
             'recorded_by'  => $this->recorder?->name,
             // Approved - at once by who recorded it, or since - or rejected or reversed: by whom, and when.

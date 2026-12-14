@@ -107,10 +107,67 @@ class CustomerSubscriptionPeriodRepository
         return CustomerSubscriptionPeriod::query()->where('customer_subscription_id', $subscription->id)->where('kind', CustomerSubscriptionPeriod::PARTIAL)->first();
     }
 
-    /** Its row for $at (CustomerSubscriptionPeriods::at()): a period by its number, or (Phase D2a) its partial days'. */
+    /** Its row for $at (CustomerSubscriptionPeriods::at()): a period by its number, or (Phase D2a) its partial days', or (Phase F2) its last usage's. */
     public function findAt(CustomerSubscription $subscription, array $at): ?CustomerSubscriptionPeriod
     {
-        return $at['kind'] === CustomerSubscriptionPeriod::PARTIAL ? $this->partialOf($subscription) : $this->findBySequence($subscription, $at['sequence']);
+        return match ($at['kind']) {
+            CustomerSubscriptionPeriod::PARTIAL => $this->partialOf($subscription),
+            CustomerSubscriptionPeriod::USAGE   => $this->usageRowOf($subscription),
+            default                             => $this->findBySequence($subscription, $at['sequence']),
+        };
+    }
+
+    /** Phase F2: its last usage's row, billed on an invoice of its own once it ended - none yet. */
+    public function usageRowOf(CustomerSubscription $subscription): ?CustomerSubscriptionPeriod
+    {
+        return CustomerSubscriptionPeriod::query()->where('customer_subscription_id', $subscription->id)->where('kind', CustomerSubscriptionPeriod::USAGE)->first();
+    }
+
+    /**
+     * Phase F2: its billing periods numbered $sequences, by number - each with
+     * the metered lines it was invoiced with.
+     *
+     * @param  list<int>  $sequences
+     * @return \Illuminate\Support\Collection<int, CustomerSubscriptionPeriod>
+     */
+    public function periodsOf(CustomerSubscription $subscription, array $sequences): \Illuminate\Support\Collection
+    {
+        return $sequences === [] ? collect() : CustomerSubscriptionPeriod::query()
+            ->where('customer_subscription_id', $subscription->id)
+            ->where('kind', CustomerSubscriptionPeriod::PERIOD)
+            ->whereIn('sequence', $sequences)
+            ->get(['id', 'sequence', 'usage_lines'])
+            ->keyBy('sequence');
+    }
+
+    /** Phase F2: its rows whose invoices bill usage - the days each bills - the earliest first, each with its invoice. */
+    public function usageRangesOf(CustomerSubscription $subscription): \Illuminate\Support\Collection
+    {
+        return CustomerSubscriptionPeriod::query()
+            ->where('customer_subscription_id', $subscription->id)
+            ->whereNotNull('usage_until')
+            ->with('invoice:id,number,status')
+            ->orderBy('usage_from')
+            ->get(['id', 'customer_subscription_id', 'kind', 'sequence', 'status', 'sales_document_id', 'usage_from', 'usage_until']);
+    }
+
+    /** Phase F2: its row whose invoice bills the usage of $day - with its invoice - none: none does. */
+    public function usageRangeOn(CustomerSubscription $subscription, string $day): ?CustomerSubscriptionPeriod
+    {
+        return CustomerSubscriptionPeriod::query()
+            ->where('customer_subscription_id', $subscription->id)
+            ->where('usage_from', '<=', $day)
+            ->where('usage_until', '>=', $day)
+            ->with('invoice:id,number,status')
+            ->first();
+    }
+
+    /** Phase F2: the last day whose usage one of its invoices bills - none: none bills any. */
+    public function usageUntilOf(CustomerSubscription $subscription): ?string
+    {
+        $last = CustomerSubscriptionPeriod::query()->where('customer_subscription_id', $subscription->id)->max('usage_until');
+
+        return $last === null ? null : substr((string) $last, 0, 10);
     }
 
     /** Its row for $at as $data says - made, or the one it has (a failed one tried again). */

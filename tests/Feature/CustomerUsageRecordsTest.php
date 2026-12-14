@@ -358,7 +358,7 @@ class CustomerUsageRecordsTest extends TestCase
         $this->assertSame(['SUB-00002/2'], $listed('?status=pending'));
         $this->assertSame(['SUB-00002/1', 'SUB-00001/1'], $listed("?usage_metric_id={$this->metrics['CALLS']->id}"));
         $this->assertSame(['SUB-00001/2', 'SUB-00001/1'], $listed("?subscription_id={$sub['id']}"));
-        $this->getJson(self::USAGE.'?status=invoiced')->assertUnprocessable()->assertJsonValidationErrors(['status']);
+        $this->getJson(self::USAGE.'?status=billed')->assertUnprocessable()->assertJsonValidationErrors(['status']);
 
         // A metric whose usage is recorded is kept - though nothing meters it any more.
         $storage = $this->metrics['STORAGE'];

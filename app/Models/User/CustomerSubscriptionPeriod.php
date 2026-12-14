@@ -2,6 +2,7 @@
 
 namespace App\Models\User;
 
+use App\Enums\SalesDocumentStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -45,6 +46,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * Phase E4a (20.19): the plan and version its subscription was on as it was
  * kept - the ones it was billed on (customer_plan_id, plan_version).
+ *
+ * Phase F2 (20.23): the days whose usage its invoice bills (usage_from,
+ * usage_until) - its subscription's periods ended by its billing day, not
+ * billed before - and, a billing period's, its metered lines as it was
+ * invoiced (usage_lines), which its own days' usage is billed by. An ended
+ * subscription's last usage is a row of its own (kind usage): no number,
+ * its reference "SUB-00001/Usage", its days those it bills, invoiced again
+ * the same way.
  */
 class CustomerSubscriptionPeriod extends Model
 {
@@ -81,6 +90,9 @@ class CustomerSubscriptionPeriod extends Model
     /** Phase E2c: the rest of a period begun while it was paused, charged at once as it resumed. */
     public const RESUME = 'resume';
 
+    /** Phase F2: an ended subscription's last usage, billed on an invoice of its own. */
+    public const USAGE = 'usage';
+
     protected $fillable = [
         'customer_subscription_id',
         'kind',
@@ -90,6 +102,9 @@ class CustomerSubscriptionPeriod extends Model
         'starts_on',
         'ends_on',
         'bill_on',
+        'usage_from',
+        'usage_until',
+        'usage_lines',
         'status',
         'sales_document_id',
         'invoiced_on',
@@ -112,6 +127,9 @@ class CustomerSubscriptionPeriod extends Model
         'starts_on'         => 'date:Y-m-d',
         'ends_on'           => 'date:Y-m-d',
         'bill_on'           => 'date:Y-m-d',
+        'usage_from'        => 'date:Y-m-d',
+        'usage_until'       => 'date:Y-m-d',
+        'usage_lines'       => 'array',
         'sales_document_id' => 'integer',
         'invoiced_on'       => 'date:Y-m-d',
         'late'              => 'boolean',
@@ -165,6 +183,7 @@ class CustomerSubscriptionPeriod extends Model
             self::PARTIAL => 'Partial',
             self::CHANGE  => 'Change '.$this->billedChanges->first()?->number,
             self::RESUME  => 'Resumed',
+            self::USAGE   => 'Usage',
             default       => (string) ($this->sequence + 1),
         };
     }
@@ -193,5 +212,28 @@ class CustomerSubscriptionPeriod extends Model
     public function isResume(): bool
     {
         return $this->kind === self::RESUME;
+    }
+
+    /** Phase F2: an ended subscription's last usage, on an invoice of its own. */
+    public function isUsage(): bool
+    {
+        return $this->kind === self::USAGE;
+    }
+
+    /**
+     * Phase F2: whether what it billed stands - nothing to bill, or its
+     * invoice there and not void. A deleted draft or a voided invoice billed
+     * nothing that stands: it is billed again as it is invoiced again.
+     */
+    public function stands(): bool
+    {
+        return $this->status === self::NOTHING
+            || ($this->status === self::INVOICED && $this->invoice !== null && $this->invoice->status !== SalesDocumentStatus::Void);
+    }
+
+    /** Phase F2: the usage its invoice billed. */
+    public function usageRecords(): HasMany
+    {
+        return $this->hasMany(CustomerUsageRecord::class, 'billed_period_id');
     }
 }

@@ -4,6 +4,7 @@ namespace App\Services\Api\Subscriptions;
 
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionLine;
+use App\Models\User\CustomerSubscriptionPeriod;
 use App\Models\User\CustomerUsageMetric;
 use App\Models\User\CustomerUsageRecord;
 use App\Models\User\User;
@@ -30,6 +31,9 @@ use Illuminate\Validation\ValidationException;
  *   approved is reversed with why. None is changed or deleted: a wrong one
  *   is rejected or reversed, and recorded again.
  * - Each is logged.
+ * - Phase F2: none for a day whose usage is billed, nor any waiting for one
+ *   approved - its invoice voided, or its draft deleted, first. Usage
+ *   invoiced is reversed only so too.
  */
 class CustomerUsageRecords
 {
@@ -43,6 +47,7 @@ class CustomerUsageRecords
         protected CustomerUsageRecordRepository $records,
         protected CustomerSubscriptionRepository $subscriptions,
         protected CustomerUsagePeriods $periods,
+        protected CustomerUsageInvoicing $billing,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
     ) {}
@@ -68,6 +73,11 @@ class CustomerUsageRecords
             $reference    = blank($data['reference'] ?? null) ? null : trim($data['reference']);
 
             $this->checkDay($workspace, $subscription, $data['used_on']);
+
+            // Phase F2: not for a day whose usage is billed.
+            if ($by = $this->billing->billedOn($subscription, $data['used_on'])) {
+                throw ValidationException::withMessages(['used_on' => "{$subscription->number}'s usage of {$this->day($workspace, $by->usage_from->toDateString())} to {$this->day($workspace, $by->usage_until->toDateString())} is billed already, {$this->billing->billedWords($by)}: no more is recorded for those days."]);
+            }
 
             if ($reference !== null && ($kept = $this->records->withReference($subscription, $metric->id, $reference))) {
                 throw ValidationException::withMessages(['reference' => "Usage {$kept->number} of {$subscription->number}'s {$metric->name} has this reference already."]);
@@ -100,6 +110,15 @@ class CustomerUsageRecords
 
             if (! $record->isPending()) {
                 $this->refuse("Usage {$record->number} of {$record->subscription->number} is {$record->status} already.");
+            }
+
+            // Phase F2: not for a day whose usage is billed - unless that invoice is voided, or its draft deleted, first.
+            if ($by = $this->billing->billedOn($record->subscription, $record->used_on->toDateString())) {
+                $this->refuse("Usage {$record->number} of {$record->subscription->number} is for {$this->day($workspace, $record->used_on->toDateString())}, whose usage is billed already, {$this->billing->billedWords($by)}: reject it".match (true) {
+                    $by->status !== CustomerSubscriptionPeriod::INVOICED => '.',
+                    $by->invoice->isDraft()                              => ', or delete that draft first.',
+                    default                                             => ', or void that invoice first.',
+                });
             }
 
             return $this->records->update($record, ['status' => CustomerUsageRecord::APPROVED, 'approved_by' => $user->id, 'approved_at' => now()]);
@@ -138,7 +157,12 @@ class CustomerUsageRecords
                 });
             }
 
-            return $this->records->update($record, ['status' => $as, 'reason' => trim($reason), 'closed_by' => $user->id, 'closed_at' => now()]);
+            // Phase F2: usage invoiced only once that invoice is voided, or its draft deleted.
+            if ($record->isInvoiced()) {
+                $this->refuse("{$whose} is invoiced, {$this->billing->billedWords($record->billedPeriod)}: ".($record->billedPeriod->invoice->isDraft() ? 'delete that draft' : 'void that invoice').' first to reverse it.');
+            }
+
+            return $this->records->update($record, ['status' => $as, 'reason' => trim($reason), 'closed_by' => $user->id, 'closed_at' => now(), 'billed_period_id' => null]);
         });
 
         ActivityLogService::record('updated', ($as === CustomerUsageRecord::REJECTED ? 'Rejected' : 'Reversed')." usage {$this->named($record)} ({$this->what($workspace, $record)}): {$record->reason}", $record, ['source' => 'api']);

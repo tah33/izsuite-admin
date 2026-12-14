@@ -15,6 +15,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Approved: it counts - recorded by someone who may approve usage, or
  * approved since; reversed (reason, closed_by) once it should not have.
  * Kept as it was recorded: never changed, nor deleted.
+ *
+ * Phase F2: approved usage is claimed by the billing period whose invoice
+ * bills it (billed_period_id) - shown as Invoiced while that invoice stands;
+ * approved again once it is voided or its draft deleted.
  */
 class CustomerUsageRecord extends Model
 {
@@ -31,6 +35,9 @@ class CustomerUsageRecord extends Model
     /** Those that count, or may: a reference is its own among them. */
     public const COUNTING = [self::PENDING, self::APPROVED];
 
+    /** Phase F2: as it is shown - approved, and billed on an invoice that stands. Never kept as its status. */
+    public const INVOICED = 'invoiced';
+
     protected $fillable = [
         'customer_subscription_id',
         'number',
@@ -40,6 +47,7 @@ class CustomerUsageRecord extends Model
         'reference',
         'note',
         'status',
+        'billed_period_id',
         'reason',
         'recorded_by',
         'approved_by',
@@ -90,5 +98,23 @@ class CustomerUsageRecord extends Model
     public function isApproved(): bool
     {
         return $this->status === self::APPROVED;
+    }
+
+    /** Phase F2: the billing period whose invoice billed it. */
+    public function billedPeriod(): BelongsTo
+    {
+        return $this->belongsTo(CustomerSubscriptionPeriod::class, 'billed_period_id');
+    }
+
+    /** Phase F2: approved, and billed on an invoice that stands - not one voided, nor a draft deleted. */
+    public function isInvoiced(): bool
+    {
+        return $this->isApproved() && $this->billedPeriod?->status === CustomerSubscriptionPeriod::INVOICED && $this->billedPeriod->stands();
+    }
+
+    /** Phase F2: its status as it is shown - Invoiced, once billed. */
+    public function shownStatus(): string
+    {
+        return $this->isInvoiced() ? self::INVOICED : $this->status;
     }
 }

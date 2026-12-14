@@ -24,6 +24,12 @@ class CustomerUsageMetricRepository
         return CustomerUsageMetric::query()->where('workspace_id', $workspace->id)->find($id);
     }
 
+    /** Phase F2: the business's metrics among $ids, by id. */
+    public function findManyFor(Workspace $workspace, array $ids): \Illuminate\Support\Collection
+    {
+        return $ids === [] ? collect() : CustomerUsageMetric::query()->where('workspace_id', $workspace->id)->whereIn('id', array_unique($ids))->get(['id', 'code', 'name', 'unit'])->keyBy('id');
+    }
+
     /** Made for the business, so its workspace is never read from $data. */
     public function create(Workspace $workspace, array $data): CustomerUsageMetric
     {

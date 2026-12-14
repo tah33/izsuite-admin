@@ -60,7 +60,8 @@ class CustomerSubscriptionChangeCredit
 
         $invoice->loadMissing('lines');
         $left  = $this->creditNoteLines->remaining($invoice);
-        $ours  = $invoice->lines->filter(fn (SalesDocumentLine $line) => (int) $line->customer_subscription_period_id === (int) $row->id);
+        // Phase F2: never its usage - billed for what was used, so nothing of it is unused.
+        $ours  = $invoice->lines->filter(fn (SalesDocumentLine $line) => (int) $line->customer_subscription_period_id === (int) $row->id && $line->customer_subscription_charge !== 'usage');
         $lines = [];
 
         foreach ($credits as $credit) {

@@ -49,7 +49,7 @@ use Closure;
  *   were activated - a tiered line in its portions, each at its tier's price
  *   and each flat fee its own (CustomerPlanPricing::portions()) - and, on its
  *   first period, its one-time add-ons. Metered usage is billed by its usage
- *   (Phase F). Each line names its period and keeps it, and through it the
+ *   (Phase F2). Each line names its period and keeps it, and through it the
  *   subscription (20.13).
  * - Its tax is worked out on the day, as a new sales line takes it: none
  *   while taxes are off; the customer's tax treatment's rate; else the
@@ -86,6 +86,11 @@ use Closure;
  *   or on its next period's, which claims it. Billed in arrears, a period
  *   paused after its first day is billed for its days not paused: each
  *   recurring line prorated alike, saying the days paused.
+ * - Phase F2: a billing period's invoice bills the usage of its periods
+ *   ended by its billing day, not billed before (CustomerUsageInvoicing) -
+ *   each period's of each metric on a line of its own (charge usage); an
+ *   ended subscription's last usage on an invoice of its own
+ *   ("SUB-00001/Usage").
  */
 class CustomerSubscriptionInvoicing
 {
@@ -103,6 +108,7 @@ class CustomerSubscriptionInvoicing
         protected CustomerSubscriptionProration $proration,
         protected CustomerSubscriptionChangeRows $changeRows,
         protected CustomerSubscriptionRepository $subscriptions,
+        protected CustomerUsageInvoicing $usage,
     ) {}
 
     /**
@@ -147,6 +153,8 @@ class CustomerSubscriptionInvoicing
                 ...$this->prorated($workspace, $subscription, $period, $taxFor),
                 ...$this->changeRows->for($workspace, $subscription, $period, $taxFor),
                 ...$this->resumed($workspace, $subscription, $period, $taxFor),
+                // Phase F2: the usage of its periods ended by its billing day.
+                ...$this->usage->rows($workspace, $subscription, $period, $today, $taxFor),
             ];
 
             foreach ($own as $row) {
@@ -241,6 +249,8 @@ class CustomerSubscriptionInvoicing
                 $period->isChange()  => "Made by Subscriptions for {$subscription->number}'s change ({$this->reference($subscription, $period)}), charged at once for its days: {$this->days($workspace, $period)}.",
                 // Phase E2c: the rest of a period, charged as it resumed from a pause.
                 $period->isResume()  => "Made by Subscriptions for {$subscription->number}'s days as it resumed ({$this->reference($subscription, $period)}), prorated: {$this->days($workspace, $period)}.",
+                // Phase F2: an ended subscription's last usage.
+                $period->isUsage()   => "Made by Subscriptions for {$subscription->number}'s last usage ({$this->reference($subscription, $period)}), once it ended: {$this->days($workspace, $period)}.",
                 default              => "Made by Subscriptions for {$subscription->number}, billing period {$this->reference($subscription, $period)}: {$this->days($workspace, $period)}.",
             };
         }

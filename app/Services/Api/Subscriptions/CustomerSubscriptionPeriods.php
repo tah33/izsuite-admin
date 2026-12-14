@@ -51,6 +51,12 @@ use Throwable;
  * Phase E4b: a subscription's term is so many of its billing periods - from
  * the first of its current term - and nothing after a term that is not
  * renewed is billed.
+ *
+ * Phase F2: a billing period is kept with its metered lines as it is
+ * invoiced (usage_lines) - what its own days' usage is billed by; the days
+ * whose usage its invoice bills are fixed as it is made
+ * (CustomerUsageInvoicing). An ended subscription's last usage is a row of
+ * its own (kind usage), kept the same way.
  */
 class CustomerSubscriptionPeriods
 {
@@ -63,6 +69,7 @@ class CustomerSubscriptionPeriods
         protected DocumentEmailService $emails,
         protected BusinessCalendar $calendar,
         protected CustomerSubscriptionProration $proration,
+        protected CustomerUsagePeriods $usage,
     ) {}
 
     /**
@@ -241,6 +248,10 @@ class CustomerSubscriptionPeriods
             'note'              => null,
             'attempts'          => ($kept?->attempts ?? 0) + 1,
             'made_by'           => $user?->id,
+            // Phase F2: its usage's days, fixed the first time its invoice is made, kept as it is invoiced again; a billing period's metered lines as they are now.
+            'usage_from'        => $kept?->usage_from?->toDateString(),
+            'usage_until'       => $kept?->usage_until?->toDateString(),
+            'usage_lines'       => $at['kind'] === CustomerSubscriptionPeriod::PERIOD ? $this->usage->linesNow($subscription) : null,
         ]);
     }
 
@@ -253,7 +264,12 @@ class CustomerSubscriptionPeriods
                 'sent_as'           => $draft ? CustomerSubscriptionPeriod::SENT_DRAFT : CustomerSubscriptionPeriod::SENT_ISSUED,
                 'note'              => $draft && $period->late && $subscription->invoice_method !== CustomerSubscription::INVOICE_DRAFT ? 'Made as a draft for review: its day was missed.' : null,
             ]
-            : ['status' => CustomerSubscriptionPeriod::NOTHING, 'note' => $period->isPartial() ? 'Nothing to bill: its lines are billed by their usage, or come to nothing for these days.' : 'Nothing to bill: its lines are billed by their usage.']);
+            : ['status' => CustomerSubscriptionPeriod::NOTHING, 'note' => match (true) {
+                $period->isPartial() => 'Nothing to bill: its lines are billed by their usage, or come to nothing for these days.',
+                // Phase F2: an ended subscription's last usage, all of it within what it includes.
+                $period->isUsage()   => 'Nothing to bill: its usage is within what it includes.',
+                default              => 'Nothing to bill: its lines are billed by their usage.',
+            }]);
     }
 
     /**
@@ -340,7 +356,7 @@ class CustomerSubscriptionPeriods
         $whose = (count($periods) > 1 ? 'subscriptions ' : 'subscription ').$what;
 
         ActivityLogService::record($invoice ? 'created' : 'updated', match (true) {
-            $invoice === null   => "Nothing to bill for {$whose}: its lines are billed by their usage",
+            $invoice === null   => "Nothing to bill for {$whose}: ".($first->isUsage() ? 'its usage is within what it includes' : 'its lines are billed by their usage'),
             $invoice->isDraft() => ($again ? "{$again}: m" : 'M')."ade a draft invoice for {$whose}, for review",
             default             => ($again ? "{$again}: i" : 'I')."ssued invoice {$invoice->number} for {$whose}".($emailed ? " and e-mailed it to {$emailed}" : ''),
         }.($first->late ? (count($periods) > 1 ? ' - their day was missed' : ' - its day was missed') : ''), $invoice ?? $subscription, ['source' => $first->made_by ? 'api' : 'system']);

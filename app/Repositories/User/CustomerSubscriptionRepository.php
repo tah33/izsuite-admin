@@ -9,6 +9,7 @@ use App\Models\User\CustomerSubscriptionLine;
 use App\Models\User\CustomerSubscriptionPause;
 use App\Models\User\CustomerSubscriptionPeriod;
 use App\Models\User\CustomerUsageMetric;
+use App\Models\User\CustomerUsageRecord;
 use App\Models\User\Item;
 use App\Models\User\Location;
 use App\Models\User\Workspace;
@@ -419,6 +420,32 @@ class CustomerSubscriptionRepository
     }
 
     /**
+     * Phase F2: the businesses with an ended subscription whose approved
+     * usage is not billed, and whose last usage is not invoiced yet.
+     *
+     * @return list<int>
+     */
+    public function lastUsageWorkspaceIds(): array
+    {
+        return $this->endingWithUsage(CustomerSubscription::query())
+            ->distinct()
+            ->orderBy('workspace_id')
+            ->pluck('workspace_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /** @return list<int> Phase F2: $workspace's ended subscriptions whose approved usage is not billed, and whose last usage is not invoiced yet */
+    public function endedWithUsageIds(Workspace $workspace): array
+    {
+        return $this->endingWithUsage(CustomerSubscription::query()->where('workspace_id', $workspace->id))
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /**
      * Phase E1: the businesses with a subscription whose cancellation day has
      * come by $upTo - the latest "today" any business can have.
      *
@@ -434,6 +461,25 @@ class CustomerSubscriptionRepository
             ->pluck('workspace_id')
             ->map(fn ($id) => (int) $id)
             ->all();
+    }
+
+    /**
+     * Phase F2: ended, with approved usage no invoice billed - of a day after
+     * the last one billed: one an invoice since voided billed waits for it to
+     * be invoiced again - and no last usage's row but a failed one.
+     */
+    private function endingWithUsage(Builder $query): Builder
+    {
+        return $query
+            ->whereIn('status', [CustomerSubscription::CANCELLED, CustomerSubscription::EXPIRED])
+            ->whereHas('usageRecords', fn (Builder $query) => $query
+                ->where('status', CustomerUsageRecord::APPROVED)
+                ->whereNull('billed_period_id')
+                ->whereNotExists(fn ($billed) => $billed->selectRaw('1')
+                    ->from('customer_subscription_periods as billed')
+                    ->whereColumn('billed.customer_subscription_id', 'customer_usage_records.customer_subscription_id')
+                    ->whereColumn('billed.usage_until', '>=', 'customer_usage_records.used_on')))
+            ->whereDoesntHave('periods', fn (Builder $query) => $query->where('kind', CustomerSubscriptionPeriod::USAGE)->where('status', '!=', CustomerSubscriptionPeriod::FAILED));
     }
 
     /** @return list<int> Phase E1: $workspace's subscriptions to be cancelled by its $today */

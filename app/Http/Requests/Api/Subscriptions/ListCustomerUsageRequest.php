@@ -22,7 +22,8 @@ class ListCustomerUsageRequest extends FormRequest
     {
         return [
             'search'          => ['nullable', 'string', 'max:100'],
-            'status'          => ['nullable', Rule::in(CustomerUsageRecord::STATUSES)],
+            // Phase F2: invoiced too - approved usage billed on an invoice that stands.
+            'status'          => ['nullable', Rule::in([...CustomerUsageRecord::STATUSES, CustomerUsageRecord::INVOICED])],
             'usage_metric_id' => ['nullable', 'integer'],
             'subscription_id' => ['nullable', 'integer'],
         ];

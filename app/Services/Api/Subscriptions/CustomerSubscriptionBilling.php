@@ -103,6 +103,7 @@ class CustomerSubscriptionBilling
         protected CustomerSubscriptionPlanChanges $planChanges,
         protected CustomerSubscriptionPriceChanges $priceChanges,
         protected CustomerSubscriptionRenewals $renewals,
+        protected CustomerSubscriptionLastUsage $lastUsage,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
     ) {}
@@ -120,6 +121,8 @@ class CustomerSubscriptionBilling
             ...$this->subscriptions->resumeWorkspaceIds($ahead->toDateString()),
             // Phase E4b: a renewal coming - its customer reminded up to a year ahead.
             ...$this->subscriptions->renewalWorkspaceIds($ahead->copy()->addDays(CustomerSubscriptionRenewals::MOST_NOTICE_DAYS)->toDateString()),
+            // Phase F2: an ended subscription's last usage to invoice.
+            ...$this->subscriptions->lastUsageWorkspaceIds(),
         ]);
         sort($ids);
 
@@ -191,6 +194,13 @@ class CustomerSubscriptionBilling
             } catch (Throwable $e) {
                 report($e);
             }
+
+            // Phase F2: those ended - cancelled or expired above, or before - their last usage invoiced on an invoice of its own.
+            try {
+                $billed += $this->lastUsage->run($workspace, $today);
+            } catch (Throwable $e) {
+                report($e);
+            }
         }
 
         return $billed;
@@ -254,7 +264,8 @@ class CustomerSubscriptionBilling
      * in Sales, or its invoice voided - as its subscription says, on an
      * invoice of its own. An authorised adjustment (20.39): its earlier
      * invoice, if any, stays void. Not once its subscription has ended
-     * (Phase D1): a trial's one-time charges voided after it, stay so.
+     * (Phase D1): a trial's one-time charges voided after it, stay so - but
+     * (Phase F2) for its last usage, billed once it ended.
      */
     public function invoiceAgain(Workspace $workspace, User $user, int $id): CustomerSubscriptionPeriod
     {
@@ -267,7 +278,7 @@ class CustomerSubscriptionBilling
             $period       = $this->periods->findOf($subscription, $period->id);
             $invoice      = $period->invoice;
 
-            if ($subscription->hasEnded()) {
+            if ($subscription->hasEnded() && ! $period->isUsage()) {
                 $this->refuse("{$subscription->number} has ended: nothing more is invoiced for it.");
             }
 
