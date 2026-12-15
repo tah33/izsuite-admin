@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Subscriptions\ActivateCustomerSubscriptionRequest;
 use App\Http\Requests\Api\Subscriptions\CancelCustomerSubscriptionTrialRequest;
 use App\Http\Requests\Api\Subscriptions\ConvertCustomerSubscriptionTrialRequest;
+use App\Http\Requests\Api\Subscriptions\CustomerSubscriptionOptionsRequest;
 use App\Http\Requests\Api\Subscriptions\ListCustomerSubscriptionsRequest;
 use App\Http\Requests\Api\Subscriptions\SaveCustomerSubscriptionRequest;
 use App\Http\Requests\Api\Subscriptions\UpdateCustomerSubscriptionDetailsRequest;
@@ -46,12 +47,12 @@ class CustomerSubscriptionController extends Controller
         }
     }
 
-    public function options(Request $request): JsonResponse
+    public function options(CustomerSubscriptionOptionsRequest $request): JsonResponse
     {
         try {
             $keep = $request->integer('plan_id') ?: null;
 
-            return response()->json(['data' => new CustomerSubscriptionOptionsResource($this->subscriptionService->options($this->currentWorkspace($request), $keep))]);
+            return response()->json(['data' => new CustomerSubscriptionOptionsResource($this->subscriptionService->options($this->currentWorkspace($request), $keep, $request->integer('contact_id') ?: null))]);
 
         } catch (\Throwable $e) {
             report($e);

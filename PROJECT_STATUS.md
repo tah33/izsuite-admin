@@ -3,9 +3,9 @@
 What is done, what comes next, and how to carry on from another PC.
 
 - **Last updated:** 2026-12-15
-- **Code:** Doc 20 (Customer Subscriptions and Recurring Billing) Phase I1 is built on 2026-12-15 (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-next-phase-i2)): the Subscriptions Overview and the Dashboard's Subscriptions card, the first of Phase I's four parts. The Overview - first in the Subscriptions menu - shows, for the range picked (This Month unless changed) at the user's locations, in the base currency: MRR - each subscription billed now at what its recurring charges come to in a month, before tax, at today's rate - and ARR (MRR × 12); those active, in a trial and Past Due as they stand now; those made active and ended in the range, the MRR each added or took, and the churn rate; the invoices issued, missed periods caught up and failures - each figure opening the list it counts; terms ending in the next 30 days, the longest Past Due, the invoices that failed and the top plans. The Dashboard's new Subscriptions card has the same figures over its range and location, and the top three plans. Under View Subscriptions: no new permission. Migration 000286 adds the menu's Overview. I1 is checked on the second PC - the full suite, in two halves; in a headless browser its 8 steps; the CLAUDE.md check - and committed and pushed: admin the commit after `9d74190`, frontend `553b8a3`.
-- **Tests:** 1567 backend tests. The last full run, 2026-12-15 on the second PC (on Doc 20 Phase I1's backend, in two halves - see [Things that catch you out](#things-that-catch-you-out)), passed 1566 of 1567. `SalesSettingsApiTest` fails since shuvo's `a5e46cb`, not because of Docs 17 to 20 (see [Small things left](#small-things-left)).
-- **Next step:** Doc 20 (Customer Subscriptions and Recurring Billing) Phase I2 - the contact's profile, and quotations and orders becoming subscriptions; then I3 (CRM's won opportunities) and I4 (eCommerce's checkout), each settled on starting it. Then Phase J (the 22 reports, deactivation and the data rules). See [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-next-phase-i2).
+- **Code:** Doc 20 (Customer Subscriptions and Recurring Billing) Phase I2a is built on 2026-12-15 (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-next-phase-i2b)): a customer's subscriptions on their contact page. Its new Subscriptions card - for those who may view subscriptions, on a customer's page, while Subscriptions is on or has records - shows what theirs bring each month (their MRR in the base currency, as the Overview counts it, with how many are billed now) and each of theirs at the user's locations, newest first, ten at a time: its plan, how often it bills, what each period comes to, what comes next and how it stands, each opening its subscription. Its New Subscription - for those who may make subscriptions, the contact active and not merged - opens the form with them chosen. Phase I1 (the Overview and the Dashboard) came before it the same day. No migration, no new permission. I2a is checked on the second PC - the full suite, in two halves; in a headless browser its 7 steps; the subscription made from the card on MySQL; the CLAUDE.md check - and committed and pushed: admin the commit after `ce5a704`, frontend `75d79b5`.
+- **Tests:** 1569 backend tests. The last full run, 2026-12-15 on the second PC (on Doc 20 Phase I2a's backend, in two halves - see [Things that catch you out](#things-that-catch-you-out)), passed 1568 of 1569. `SalesSettingsApiTest` fails since shuvo's `a5e46cb`, not because of Docs 17 to 20 (see [Small things left](#small-things-left)).
+- **Next step:** Doc 20 (Customer Subscriptions and Recurring Billing) Phase I2b - quotations and sales orders becoming subscriptions; then I3 (CRM's won opportunities) and I4 (eCommerce's checkout), each settled on starting it. Then Phase J (the 22 reports, deactivation and the data rules). See [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-next-phase-i2b).
 - **Since A1, every admin signs in with an authenticator app as well.** `admin@izsuite.io` is asked to set it up at its next sign-in.
 
 Update this file at the end of every phase and commit it with that phase.
@@ -29,10 +29,10 @@ Update this file at the end of every phase and commit it with that phase.
    docker compose restart
    ```
 
-   Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). Up to Doc 20 Phase I1 the latest is 000286, I1's: F3, G1, G3b and H3 have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
+   Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). Up to Doc 20 Phase I2a the latest is 000286, I1's: F3, G1, G3b, H3 and I2a have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
 2. Open `izsuite-admin` in Claude Code and say:
 
-   > Read PROJECT_STATUS.md, then start Doc 20 Phase I2.
+   > Read PROJECT_STATUS.md, then start Doc 20 Phase I2b.
 
 A new Claude session does not read this file by itself, so ask it to. It reads `CLAUDE.md` (the code rules) on its own.
 
@@ -62,7 +62,7 @@ The requirements are numbered documents. Doc 00 sets the order: Docs 01 to 15 fi
 | **17** | **CRM** | **Done (2026-11-19): gap check and Phases A to I; Campaign-to-Opportunity Results waits for Doc 21** |
 | **18** | **Point of Sale** | **Done (2026-11-20): gap check and Phases A to I; offline mode (18.29) later, and what waits for Inventory and the integrations (see below)** |
 | **19** | **eCommerce** | **Done (2026-12-04): gap check and Phases A to J; what waits for Inventory, a payment gateway for its customers and the integrations (see below)** |
-| **20** | **Customer Subscriptions and Recurring Billing** | **In progress: gap check, Phases A, B, C and D1 done 2026-12-04, D2a, D2b and E1 2026-12-05, E2a, E2b and E2c 2026-12-11 to 2026-12-12, E3a 2026-12-12, E3b and E4a 2026-12-13, E4b 2026-12-13 to 2026-12-14, E4c 2026-12-14 - Phase E done; F1 and F2 2026-12-14; F3 2026-12-15 - Phase F done; G1, G2a, G2b, G3a and G3b 2026-12-15 - Phase G done; H1, H2a, H2b and H3 2026-12-15 - Phase H done; I1 2026-12-15; Phase I2 next** |
+| **20** | **Customer Subscriptions and Recurring Billing** | **In progress: gap check, Phases A, B, C and D1 done 2026-12-04, D2a, D2b and E1 2026-12-05, E2a, E2b and E2c 2026-12-11 to 2026-12-12, E3a 2026-12-12, E3b and E4a 2026-12-13, E4b 2026-12-13 to 2026-12-14, E4c 2026-12-14 - Phase E done; F1 and F2 2026-12-14; F3 2026-12-15 - Phase F done; G1, G2a, G2b, G3a and G3b 2026-12-15 - Phase G done; H1, H2a, H2b and H3 2026-12-15 - Phase H done; I1 and I2a 2026-12-15; Phase I2b next** |
 | 21 | Marketing, Loyalty and Customer Engagement | Written, not started |
 | 22 to 52 | Planned in Doc 00 | Not written yet |
 
@@ -4205,7 +4205,7 @@ The gap check was done on 2026-11-20. Doc 19 is eCommerce: the business's online
     - There were no console messages at all. The screenshots were read one by one. The dev data was then put back from the dump taken before the check (`../izsuite-dev-before-doc-19-phase-j5b-check.sql`); the database matched it, AUTO_INCREMENT included.
     - Built under the user's word to go on, with its defaults chosen as above. Docker Desktop was found stopped after the PC's restart on 2026-12-04 and started again (it is installed for the user alone: `%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe`).
 
-### 8. Doc 20: Customer Subscriptions and Recurring Billing (next: Phase I2)
+### 8. Doc 20: Customer Subscriptions and Recurring Billing (next: Phase I2b)
 
 The gap check was done on 2026-12-04. Doc 20 is Customer Subscriptions: the recurring plans a business sells to its own customers, the customers' subscriptions to them, and the recurring invoices they make on a schedule - through the shared Sales invoices - with their payments, usage, trials, changes, renewals and cancellations. It is separate from the package a business pays izSuite for (Doc 13), whose invoices never appear here (20.2).
 
@@ -5135,7 +5135,7 @@ Each phase may be split on starting it, as Doc 19's were.
     - Built, committed and pushed at the user's word of 2026-12-15 to carry on with the other phases, with the defaults; the user then said to stop once it was done, and to go on the next day.
 - **Phase I is split** on starting it (2026-12-15), as Phases B to H were, at the user's word to continue. Doc 20's own text is not on this PC: the split follows the plan's line.
   - **I1:** the Overview and the Dashboard (20.4, 20.32): MRR, ARR and churn, the subscriptions as they stand and in a range, and the Dashboard's Subscriptions card - built, below.
-  - **I2:** the contact's profile and Sales' documents (20.34): a contact's subscriptions on their page; a quotation or sales order becoming a subscription.
+  - **I2:** the contact's profile and Sales' documents (20.34): a contact's subscriptions on their page; a quotation or sales order becoming a subscription. Split on starting it into I2a (the contact's profile - built, below) and I2b (quotations and sales orders).
   - **I3:** CRM's won opportunities becoming subscriptions (20.34).
   - **I4:** eCommerce's checkout (20.34): a subscription bought at the storefront.
   - I2 to I4 have their details settled on starting each.
@@ -5167,6 +5167,28 @@ Each phase may be split on starting it, as Doc 19's were.
     - Every file touched was then checked against CLAUDE.md, asking for one change: the Overview sent how many were active as the range began, and the Dashboard each top plan's subscriptions, without either being shown - the Churn Rate's note now says how many were active at the start, and the Dashboard's top plans how many each bills. Otherwise each component is under 200 lines (the new Overview page 97, its figures 40, its list 74, the Dashboard's card 27; the Dashboard 177, the Subscriptions list 126, Recurring Invoices 163); every query in a repository (`CustomerSubscriptionOverviewRepository`); the controller action wrapped, calling one service; the range validated in a FormRequest (`CustomerSubscriptionOverviewRequest`); the Overview and the Dashboard's card shaped by `CustomerSubscriptionOverviewResource`, the lists only on the Overview.
     - Docker restarted on its own while it was being built (14:15 UTC), and the app's start ran migration 000286 before the backup was taken (see [Things that catch you out](#things-that-catch-you-out)): the dev data was then as H3's check had put it back, which `../izsuite-dev-before-doc-20-phase-h3.sql` holds, so the backup taken after it (`../izsuite-dev-before-doc-20-phase-i1.sql`) differs from it only by the menu's Overview.
     - The dev data was then put back from that backup; the seeded admin's two-factor was clear.
+    - Built, committed and pushed at the user's word of 2026-12-15 to continue, with the defaults.
+- **Phase I2 is split** on starting it (2026-12-15): I2a, the contact's profile; I2b, quotations and sales orders becoming subscriptions - from a quotation's or sales order's page, its customer, location and what it holds carried to a new subscription that keeps where it came from - settled on starting it.
+- **Phase I2a is built** (no migration): a customer's subscriptions on their contact page (20.34). Built and checked on 2026-12-15, at the user's word to continue. Its defaults, settled without asking:
+  - **The Subscriptions card** on a contact's page - for those who may view subscriptions, while Subscriptions is on or has records (read-only while it is off), on any contact but a supplier alone - under their customer cards.
+  - **What theirs bring:** "MRR $230.00 from 3 subscriptions billed now · 1 without a rate today." - their MRR as the Overview counts it (I1): billed now, at today's rate, before tax, at the user's locations.
+  - **Their subscriptions:** each of theirs at the user's locations, newest first, ten at a time - drafts and ended ones too: its number, plan, how often it bills, what each period comes to (with "+ usage" when metered), what comes next (its next invoice, its trial's end, the day it is cancelled from, paused or suspended - nothing once ended), and its status as the Subscriptions page shows it (Past Due, Suspended). Each opens its subscription.
+  - **New Subscription**, for those who may make subscriptions while Subscriptions is on, the contact active and not merged: the form opens with them chosen (`/subscriptions/new?customer=12`). Opened so for one a subscription may not be for - a supplier alone, inactive, merged, another business's - it starts with no customer, as before.
+  - **No new permission:** the card is under View Subscriptions, New Subscription under Create Subscriptions. **No migration.**
+  - **Checked** on the second PC (2026-12-15):
+    - The full suite, in two halves one after the other, on the backend as built: 1569 tests (958 and 611), 1568 passing, `SalesSettingsApiTest` failing as before. No earlier test changed. Before it, the related tests - subscriptions, plans, usage, the portal, the Dashboard, contacts, permissions and locations - 233, all passing.
+    - The API's tests, `CustomerSubscriptionCustomersTest` (2): Karim's five subscriptions alone, newest first, a draft among them, and filtered by status too; Karim's MRR - Gold twice and 30.00 a week, his pounds counted apart, not his draft - 330.00 from 4; a member at Dhaka alone, Chittagong's apart (230.00 from 3); a customer with none; another business's contact and none at all not found; one who may not view subscriptions refused. The form's options naming Karim, and a customer who is a supplier too - none for a supplier alone, one inactive, one merged, another business's, or none asked; a customer not a number refused.
+    - In a headless Chromium, on `../doc20-i2a-setup.php` (Gold at 100.00 a month, Weekly at 30.00 a week, Pounds at 50.00 pounds a month with no rate; Karim's A on Gold, B on Weekly and C on Pounds active, D a draft, F cancelled; Nadia's E; Paper Mills, a supplier; a member who may view and make subscriptions, one who may only view them, and one who may only see contacts), 7 steps
+      - Karim's page: "MRR $230.00 from 3 subscriptions billed now · 1 without a rate today." - Gold's 100.00 and Weekly's 130.00 a month, his pounds apart - and his five, newest first: F cancelled and D a draft, nothing next, then C (£50.00), B ($30.00 Weekly) and A, each "Next invoice 15 Dec 2026"; A opening its subscription;
+      - New Subscription opening the form with Karim chosen; Gold picked and saved as a draft, it was his, first on his page;
+      - Paper Mills, a supplier: no card; the form opened for them (`?customer=`) starting with no customer;
+      - the member who may only view subscriptions: the card, without New Subscription; the one who may only see contacts: no card;
+      - the Subscriptions list's Next Invoice as before ("—" for F, A's day);
+      - at phone width, the card fits - its lines cut short with "…", as the other cards' are.
+    - One run, 7 of 7 passing. Its only refused requests were the Related Documents and Payments cards' on a contact's page, for members who may not view documents or payments - the gap already under [Small things left](#small-things-left), not I2a's.
+    - Then on MySQL: the subscription made from Karim's card was his, a draft by the manager, with one Activity Log entry ("Added subscription SUB-00007 for Karim Rahman on Gold (GOLD), as a draft"); viewing the pages wrote nothing.
+    - Every file touched was then checked against CLAUDE.md, asking for no change: each component under 200 lines (the new card 81, the contact's page 197, the Subscriptions list 116 - its next-invoice words now shared from `useCustomerSubscriptions`); every query in a repository (the list's customer filter in `CustomerSubscriptionRepository::paginateFor()`, their MRR through `CustomerSubscriptionOverviewRepository::billing()`); each controller action wrapped, calling one service; the form's options now through a FormRequest (`CustomerSubscriptionOptionsRequest`, plan and customer - read from the request before); their MRR shaped by `CustomerSubscriptionCustomerResource`, the options' customer by its Resource.
+    - The dev data was then put back from the backup taken before the check (`../izsuite-dev-before-doc-20-phase-i2a.sql`); the seeded admin's two-factor was clear.
     - Built, committed and pushed at the user's word of 2026-12-15 to continue, with the defaults.
 
 After Doc 20 comes Doc 21 (Marketing, Loyalty and Customer Engagement). Docs 22 and up must be written before they can be built.
@@ -5333,6 +5355,7 @@ Use a test business. Some tests need a second person with a limited role: in Set
 | Doc 20: Phase H2b | 000285 |
 | Doc 20: Phase H3 | none |
 | Doc 20: Phase I1 | 000286 |
+| Doc 20: Phase I2a | none |
 
 ### Doc 16: Sales (the fix of 2026-11-16)
 
@@ -7413,6 +7436,17 @@ On a fresh business, set the days in Settings → CRM to fit what you have, rath
 - [ ] A member who may not view subscriptions: no card, no Overview in the menu.
 - [ ] At phone width, the Overview and the card fit.
 
+**Phase I2a: a customer's subscriptions on their page**
+
+**Before you start:** a customer with subscriptions - active, one in a currency without a rate today, a draft and one cancelled - at two locations; a supplier; a member who may view and make subscriptions, one who may only view them, one at one location, and one who may not see them.
+
+- [ ] The customer's page has a Subscriptions card: their MRR - as the Overview counts it - and how many are billed now, the one without a rate counted apart; each of theirs newest first, ten at a time, with its plan, how often it bills, each period's price, what comes next and its status. Each opens its subscription.
+- [ ] New Subscription opens the form with the customer chosen; saved, it is theirs and first on their card.
+- [ ] A supplier's page has no card; the form opened for them (`/subscriptions/new?customer=…`) starts with no customer.
+- [ ] The member at one location sees only that location's subscriptions, and their MRR from them.
+- [ ] The member who may only view subscriptions: the card, no New Subscription. The member who may not: no card.
+- [ ] At phone width the card fits.
+
 ## How we work
 
 Each document goes the same way:
@@ -7862,7 +7896,8 @@ The full detail of each phase is in its commit message: `git log -1 --format=%B 
 | Doc 20: Phase H2a, the portal's answers | `a7fe34c` | `b144fe4` | 000284 |
 | Doc 20: Phase H2b, cancelling from the portal | `30a1f69` | `17a3716` | 000285 |
 | Doc 20: Phase H3, the subscription documents | `9d74190` | `fd1816c` | none |
-| Doc 20: Phase I1, the Overview and the Dashboard | the commit after `9d74190` | `553b8a3` | 000286 |
+| Doc 20: Phase I1, the Overview and the Dashboard | `ce5a704` | `553b8a3` | 000286 |
+| Doc 20: Phase I2a, a customer's subscriptions on their page | the commit after `ce5a704` | `75d79b5` | none |
 
 Admin Clients and Login as came from shuvo (`1c91dbc`, frontend `b4abf92` and `04ebe7b`). Between I1 and I2, shuvo added rich text for payment instructions and the Sales settings' notes and terms (`a5e46cb` and `9bf4525`, with no frontend commit yet). After F5b, shuvo added an item's attachments (above), a local Gotenberg script for running the API without Docker (`a9c753c`, "issue fixed"), admin profile pictures (`03080c0`, "image issue") and purchases fixes (frontend `bbfdd94`, "fixed some issue"). After G3a, shuvo fixed the admin's app and package access checkboxes (`c2f8bee`, merged in `7479c50`) and added an invoice's create button and item list to the sales form (frontend `95a1eb4`, merged in `8dee396`); they have no migration, and were pulled before G3b's commit - `AdminAppSystemTest` and the 231 eCommerce, store and item tests passing on the two together.
 
@@ -9076,7 +9111,13 @@ These are easy to undo by mistake.
   - `CustomerSubscriptionOverviewService::figures(workspace, from, to, locationId, lists)` - the Overview's through `overview()` (`ReportPeriod`'s range), the Dashboard's from `DashboardService` (`subscriptions`, null while the app is off or for one without View Subscriptions) - the top plans grouped from the billing rows.
   - `GET /api/v1/subscriptions/overview` (`api.subscriptions.overview`, View Subscriptions in `RoutePermissions`) → `CustomerSubscriptionOverviewController::show()`, `CustomerSubscriptionOverviewRequest` (range, date_from, date_to), `CustomerSubscriptionOverviewResource` - from, to and the lists only when `lists`; `DashboardResource`'s `subscriptions` through it.
   - Migration 000286 and `AppCatalogSeeder`: the menu's Overview (`/subscriptions/overview`, `layout-dashboard`, before Plans), View Subscriptions.
-  - Frontend: pages/subscriptions/overview.vue with RangeFilter, CustomerSubscriptionOverviewFigures (also the Dashboard's), CustomerSubscriptionOverviewList (its rows from `subscriptionOverviewRows`) and DashboardSubscriptions; `useCustomerSubscriptionOverview` (types, `SUBSCRIPTION_RENEWALS`, the ticketed load); `useDashboard`'s `subscriptions`; the Subscriptions list's and Recurring Invoices' filters read from the address.- New Nuxt components may need `docker restart izsuite-frontend` before a running dev server renders them.
+  - Frontend: pages/subscriptions/overview.vue with RangeFilter, CustomerSubscriptionOverviewFigures (also the Dashboard's), CustomerSubscriptionOverviewList (its rows from `subscriptionOverviewRows`) and DashboardSubscriptions; `useCustomerSubscriptionOverview` (types, `SUBSCRIPTION_RENEWALS`, the ticketed load); `useDashboard`'s `subscriptions`; the Subscriptions list's and Recurring Invoices' filters read from the address.
+- A customer's subscriptions on their page (Doc 20 Phase I2a, no migration):
+  - `GET /api/v1/subscriptions/subscriptions?contact_id=` - `ListCustomerSubscriptionsRequest`'s `contact_id`, `CustomerSubscriptionRepository::paginateFor()` filtering by it.
+  - `GET /api/v1/subscriptions/customers/{contactId}` (`api.subscriptions.customer`, View Subscriptions) → `CustomerSubscriptionOverviewController::customer()` → `CustomerSubscriptionOverviewService::customer()` (404 for none of the business's, `contactFor()`; `billing()` with its new `contactId`) → `CustomerSubscriptionCustomerResource` (currency, mrr, unrated, subscriptions).
+  - `GET …/subscriptions/options?contact_id=` - `CustomerSubscriptionOptionsRequest` (plan_id, contact_id), `CustomerSubscriptionService::options()`'s `customer` (a customer, active, not merged - as `create()` checks), in `CustomerSubscriptionOptionsResource`.
+  - Frontend: ContactProfileSubscriptions on pages/contacts/[id]; `customerSubscriptionNextWords()` in `useCustomerSubscriptions` (the Subscriptions list's next-invoice words, shared); `getOptions()`' `contactId` and `useCustomerSubscriptionForm` reading `?customer=` on a new one.
+- New Nuxt components may need `docker restart izsuite-frontend` before a running dev server renders them.
 - Two exports of one name in `composables/` or `utils/` are auto-imported as one of them, with only a warning in the frontend's log ("Duplicated imports …"): Doc 19 Phase F1's `ECOMMERCE_PAYMENT_TYPES` hid Phase D2's, of another shape, and broke Settings → eCommerce's Payment Methods until Phase F3. Look for the warning after adding an export.
 
 ## Small things left
@@ -9155,7 +9196,7 @@ These are easy to undo by mistake.
 - Things to know about Doc 20 Phase B1's subscriptions:
   - Nothing is invoiced yet: a subscription's next invoice is when Phase C's recurring invoices will make it. Its amount is before tax and discounts - the discount comes with B2, the tax on each invoice (Phase C).
   - A subscription takes one quantity for each per-unit or tiered line of its plan, not one for the whole subscription: a plan with seats and devices has both.
-  - Its customer is chosen from the business's customers; one cannot be added from its form, as a sales document's can. A subscription is not yet listed on the customer's page (Phase I2).
+  - Its customer is chosen from the business's customers; one cannot be added from its form, as a sales document's can. Since Phase I2a a customer's subscriptions are listed on their page, and New Subscription there opens the form with them chosen.
   - The days before a later anchor are not billed: proration, and the setting for it, come with Phase D.
   - A draft keeps the plan version it was saved on until it is saved again; the plan's later versions do not change it, or an active subscription (Phase E's price changes will).
 - Doc 20 Phase B2 was checked through the API's tests and its main flows in a headless Chromium (8 steps), on one plan, one customer and one sales team. Its checklist's other items are still to try by hand:
@@ -9666,6 +9707,7 @@ Each of these is yours to settle.
 - Doc 20 Phase H1: migration 000283 adds `customer_portal_links`; its rollback drops it, with the links sent. No new permission: Customer Portal is under Send or Share Invoices. The portal is served by the API at `/portal/{token}` (APP_URL), throttled as document pages are; its e-mail goes through the queue: the queue worker needs to run. Deploy the frontend with it.
 - Doc 20 Phase H2b: migration 000285 adds `customer_subscription_settings.portal_cancellations` (off: no customer may cancel from their portal until a business ticks it), `customer_subscriptions.cancel_from_portal` and `customer_subscription_events.by_customer` (false for every existing row - each was a member's, or the schedule's), and widens `customer_subscriptions.end_reason` to 500; its rollback drops the three and narrows it again - refused, on MySQL, where a longer reason was kept meanwhile. No new permission. Deploy the frontend with it.
 - Doc 20 Phase H3: no migration, no new permission: a subscription's confirmation is under View Subscriptions, its e-mail under Send or Share Invoices. Settings → Email gains the Subscription Confirmation e-mail, its default words used until a business saves its own. The portal's link to it is a web route on the API (APP_URL), as the portal is; Gotenberg makes it, as every PDF. Deploy the frontend with it.
+- Doc 20 Phase I2a: no migration, no new permission: a customer's Subscriptions card is under View Subscriptions, its New Subscription under Create Subscriptions. Deploy the frontend with it.
 - Doc 20 Phase I1: migration 000286 adds the Subscriptions menu's Overview item, first; its rollback deletes it. No new permission: the Overview and the Dashboard's Subscriptions card are under View Subscriptions. Deploy the frontend with it.
 - Doc 20 Phase H2a: migration 000284 adds two settings to `customer_subscription_settings`, both on - a business's customers may answer a new price and renew from their portal as soon as it is deployed; its rollback drops them, the answers given kept. No new permission. The portal's answers are web routes with a session and its CSRF token (the web middleware, as a document's answers are), throttled as those are; its notices' e-mails go through the queue: the queue worker needs to run. Deploy the frontend with it.
 - Doc 20 Phase G3b: no migration, no new permission: a payment is reversed as failed under Reverse Payments. Deploy the frontend with it.

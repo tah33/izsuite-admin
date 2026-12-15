@@ -4,6 +4,7 @@ namespace App\Services\Api\Subscriptions;
 
 use App\Models\User\Workspace;
 use App\Repositories\User\CustomerSubscriptionOverviewRepository;
+use App\Repositories\User\CustomerSubscriptionRepository;
 use App\Services\Reports\ReportPeriod;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\WorkspaceAccess;
@@ -45,6 +46,7 @@ class CustomerSubscriptionOverviewService
         protected ReportPeriod $period,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
+        protected CustomerSubscriptionRepository $subscriptions,
     ) {}
 
     /** The Overview: $input is validated (see CustomerSubscriptionOverviewRequest) - its range, and a custom one's days. */
@@ -104,6 +106,22 @@ class CustomerSubscriptionOverviewService
             'past_due'  => $lists ? $this->overview->pastDue($workspace, $locations, self::LISTED) : null,
             'top_plans' => $this->topPlans($billing, $values, $lists ? self::LISTED : self::DASHBOARD_PLANS),
         ];
+    }
+
+    /**
+     * Phase I2a: what customer $contactId's subscriptions at the user's
+     * locations bring each month now - their MRR, as the Overview counts it,
+     * and how many of theirs are billed now - for their contact page.
+     *
+     * @return array{currency: string, mrr: array{total: string, unrated: int}, subscriptions: int}
+     */
+    public function customer(Workspace $workspace, int $contactId): array
+    {
+        abort_if($this->subscriptions->contactFor($workspace, $contactId) === null, 404, 'Contact not found.');
+
+        $billing = $this->overview->billing($workspace, $this->access->locations(), $contactId);
+
+        return ['currency' => $workspace->base_currency, 'mrr' => $this->mrr->total($this->mrr->of($workspace, $billing)), 'subscriptions' => $billing->count()];
     }
 
     /**

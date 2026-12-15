@@ -1572,6 +1572,8 @@ Route::prefix('v1')->group(function () {
      | -------------------------------------------------------- */
     // Phase I1: the Subscriptions Overview - MRR, ARR and churn - at the user's locations.
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:subscriptions', 'access'])->get('/subscriptions/overview', [CustomerSubscriptionOverviewController::class, 'show'])->name('api.subscriptions.overview');
+    // Phase I2a: a customer's MRR, for their contact page.
+    Route::middleware(['auth:sanctum', 'workspace:required', 'app:subscriptions', 'access'])->get('/subscriptions/customers/{contactId}', [CustomerSubscriptionOverviewController::class, 'customer'])->whereNumber('contactId')->name('api.subscriptions.customer');
 
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:subscriptions', 'access'])->prefix('subscriptions/plans')->group(function () {
         Route::get('/', [CustomerPlanController::class, 'index'])->name('api.subscriptions.plans.index');

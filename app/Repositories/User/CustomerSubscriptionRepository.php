@@ -59,7 +59,7 @@ class CustomerSubscriptionRepository
 
     /**
      * The Subscriptions page, newest first: searched by number, customer or
-     * plan, filtered by status and plan, at $locationIds (null: every one) -
+     * plan, filtered by status, plan and (Phase I2a) customer, at $locationIds (null: every one) -
      * each with whether a line of it is metered.
      */
     public function paginateFor(Workspace $workspace, array $filters, int $perPage, ?array $locationIds): LengthAwarePaginator
@@ -77,6 +77,7 @@ class CustomerSubscriptionRepository
                 ->orWhereHas('plan', fn (Builder $query) => $query->where('name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"))))
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $this->withStatus($query, $status))
             ->when($filters['plan_id'] ?? null, fn (Builder $query, int|string $plan) => $query->where('customer_plan_id', (int) $plan))
+            ->when($filters['contact_id'] ?? null, fn (Builder $query, int|string $contact) => $query->where('contact_id', (int) $contact))
             ->orderByDesc('id')
             ->paginate($perPage);
     }

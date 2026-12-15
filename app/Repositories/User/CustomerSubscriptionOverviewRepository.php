@@ -32,10 +32,12 @@ class CustomerSubscriptionOverviewRepository
     /**
      * The subscriptions billed now, each with its plan: running, or paused
      * with their billing going on - not suspended, nor paused with it stopped.
+     * Phase I2a: customer $contactId's alone, for their contact page.
      */
-    public function billing(Workspace $workspace, ?array $locationIds): Collection
+    public function billing(Workspace $workspace, ?array $locationIds, ?int $contactId = null): Collection
     {
         return $this->at($workspace, $locationIds)
+            ->when($contactId !== null, fn (Builder $query) => $query->where('customer_subscriptions.contact_id', $contactId))
             ->leftJoin('customer_plans', 'customer_plans.id', '=', 'customer_subscriptions.customer_plan_id')
             ->where(fn (Builder $query) => $query->whereIn('customer_subscriptions.status', self::RUNNING)
                 ->orWhere(fn (Builder $paused) => $paused->where('customer_subscriptions.status', CustomerSubscription::PAUSED)

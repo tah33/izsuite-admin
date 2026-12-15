@@ -119,18 +119,23 @@ class CustomerSubscriptionService
      * What a subscription is made from: the plans it may take - the active
      * ones, and $keepPlan, a draft's own - how a new one's invoices are made,
      * the business's today, and (Phase B2) who may be named its salesperson
-     * and the sales teams switched on.
+     * and the sales teams switched on. Phase I2a: opened from customer
+     * $contactId's page, them - if a subscription may be theirs.
      *
-     * @return array{plans: \Illuminate\Database\Eloquent\Collection, invoice_method: string, today: string, people: \Illuminate\Support\Collection, teams: \Illuminate\Database\Eloquent\Collection}
+     * @return array{plans: \Illuminate\Database\Eloquent\Collection, invoice_method: string, today: string, people: \Illuminate\Support\Collection, teams: \Illuminate\Database\Eloquent\Collection, customer: ?array{id: int, name: string}}
      */
-    public function options(Workspace $workspace, ?int $keepPlan): array
+    public function options(Workspace $workspace, ?int $keepPlan, ?int $contactId = null): array
     {
+        $contact = $contactId === null ? null : $this->subscriptions->contactFor($workspace, $contactId);
+
         return [
             'plans'          => $this->subscriptions->plansFor($workspace, $keepPlan),
             'invoice_method' => $this->settings->forWorkspace($workspace)->default_invoice_method,
             'today'          => $this->today($workspace)->toDateString(),
             'people'         => $this->teams->salespeople($workspace),
             'teams'          => $this->teams->forWorkspace($workspace, activeOnly: true),
+            // As a new one's customer is checked: a customer, active, not merged into another.
+            'customer'       => $contact !== null && $contact->isCustomer() && $contact->is_active && ! $contact->isMerged() ? ['id' => $contact->id, 'name' => $contact->name] : null,
         ];
     }
 
