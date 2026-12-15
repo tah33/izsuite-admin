@@ -634,6 +634,8 @@ final class RoutePermissions
             'api.subscriptions.subscriptions.attachments.index'   => 'subscriptions.subscriptions.view',
             'api.subscriptions.subscriptions.attachments.store'   => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],
             'api.subscriptions.subscriptions.attachments.destroy' => ['subscriptions.subscriptions.create', 'subscriptions.subscriptions.edit'],
+            // Phase I1: the Overview, under View.
+            'api.subscriptions.overview'                     => 'subscriptions.subscriptions.view',
             // Phase C1: recurring invoices - seen under View, made by hand under Generate Invoices.
             'api.subscriptions.subscriptions.invoices'       => 'subscriptions.subscriptions.view',
             'api.subscriptions.subscriptions.invoice-now'    => 'subscriptions.invoices.generate',

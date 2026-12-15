@@ -28,6 +28,7 @@ use App\Services\Sales\SalesDocumentRules;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\Api\Ecommerce\EcommerceOverviewService;
 use App\Services\Api\Pos\PosOverviewService;
+use App\Services\Api\Subscriptions\CustomerSubscriptionOverviewService;
 use App\Services\User\Apps\WorkspaceApps;
 use App\Support\Decimal;
 use Closure;
@@ -49,7 +50,9 @@ use Illuminate\Support\Collection;
  * app's cards and series with its records' View and its Values, each kind of
  * transaction with its own View - its amount with its app's Values - the
  * balances with Payment Accounts' View and View Balances, CRM's figures with
- * View Opportunities - null otherwise, as for an app that is off.
+ * View Opportunities - null otherwise, as for an app that is off. While
+ * Point of Sale, eCommerce and Subscriptions are on, theirs, as their
+ * Overviews count them, with their orders' or subscriptions' View.
  */
 class DashboardService
 {
@@ -75,6 +78,7 @@ class DashboardService
         protected CrmOverviewService $crmOverview,
         protected PosOverviewService $posOverview,
         protected EcommerceOverviewService $ecommerceOverview,
+        protected CustomerSubscriptionOverviewService $subscriptionOverview,
     ) {}
 
     /** $input is validated (see DashboardRequest); $user is the one it is for, whom CRM's figures count for. */
@@ -112,6 +116,10 @@ class DashboardService
             // Doc 19 Phase J1: eCommerce over the range, at the location shown, as its Overview counts it.
             'ecommerce' => $apps->has('ecommerce') && $this->access->can('ecommerce.orders.view')
                 ? $this->ecommerceOverview->figures($workspace, $from, $to, isset($input['location_id']) ? (int) $input['location_id'] : null, false)
+                : null,
+            // Doc 20 Phase I1: Subscriptions now and over the range, at the location shown, as its Overview counts them.
+            'subscriptions' => $apps->has('subscriptions') && $this->access->can('subscriptions.subscriptions.view')
+                ? $this->subscriptionOverview->figures($workspace, $from, $to, isset($input['location_id']) ? (int) $input['location_id'] : null, false)
                 : null,
         ];
     }

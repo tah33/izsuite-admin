@@ -253,8 +253,9 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'ecommerce', 'Discounts', 'tag', '/ecommerce/discounts', 'lite', null],
         // Phase I4a: its product reviews, last as 19.3 lists them.
         ['apps', 'ecommerce', 'Reviews', 'star', '/ecommerce/reviews', 'lite', null],
-        // Customer Subscriptions (Doc 20), in 20.3's order as each phase adds its own: Phase A1 its plans, Phase B1 its subscriptions,
-        // Phase C1 their recurring invoices, Phase F1 their usage.
+        // Customer Subscriptions (Doc 20), in 20.3's order as each phase adds its own: Phase I1 its Overview, first; Phase A1 its plans,
+        // Phase B1 its subscriptions, Phase C1 their recurring invoices, Phase F1 their usage.
+        ['apps', 'subscriptions', 'Overview', 'layout-dashboard', '/subscriptions/overview', 'lite', null],
         ['apps', 'subscriptions', 'Plans', 'layers', '/subscriptions/plans', 'lite', null],
         ['apps', 'subscriptions', 'Subscriptions', 'repeat', '/subscriptions', 'lite', null],
         ['apps', 'subscriptions', 'Recurring Invoices', 'receipt', '/subscriptions/invoices', 'lite', null],
@@ -309,6 +310,7 @@ class AppCatalogSeeder extends Seeder
         '/ecommerce/messages'       => 'ecommerce.orders.view',
         '/ecommerce/discounts'   => 'ecommerce.discounts.manage',
         '/ecommerce/reviews'     => 'ecommerce.reviews.moderate',
+        '/subscriptions/overview' => 'subscriptions.subscriptions.view',
         '/subscriptions/plans'   => 'subscriptions.subscriptions.view',
         '/subscriptions'         => 'subscriptions.subscriptions.view',
         '/subscriptions/invoices' => 'subscriptions.subscriptions.view',

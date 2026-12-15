@@ -4,6 +4,7 @@ namespace App\Http\Resources\Dashboard;
 
 use App\Http\Resources\Ecommerce\EcommerceOverviewResource;
 use App\Http\Resources\Pos\PosOverviewResource;
+use App\Http\Resources\Subscriptions\CustomerSubscriptionOverviewResource;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -68,6 +69,8 @@ class DashboardResource extends JsonResource
             'pos'       => isset($this->resource['pos']) ? (new PosOverviewResource($this->resource['pos']))->toArray($request) : null,
             // Doc 19 Phase J1: eCommerce over the range, as its Overview counts it - its figures, without its lists.
             'ecommerce' => isset($this->resource['ecommerce']) ? (new EcommerceOverviewResource($this->resource['ecommerce']))->toArray($request) : null,
+            // Doc 20 Phase I1: Subscriptions now and over the range, as its Overview counts them - its figures and top plans, without its lists.
+            'subscriptions' => isset($this->resource['subscriptions']) ? (new CustomerSubscriptionOverviewResource($this->resource['subscriptions']))->toArray($request) : null,
         ];
     }
 }

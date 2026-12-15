@@ -110,6 +110,7 @@ use App\Http\Controllers\Api\CustomerUsageMetricController;
 use App\Http\Controllers\Api\CustomerUsageRecordController;
 use App\Http\Controllers\Api\CustomerSubscriptionCancellationController;
 use App\Http\Controllers\Api\CustomerSubscriptionDocumentController;
+use App\Http\Controllers\Api\CustomerSubscriptionOverviewController;
 use App\Http\Controllers\Api\CustomerSubscriptionPauseController;
 use App\Http\Controllers\Api\CustomerSubscriptionRenewalController;
 use App\Http\Controllers\Api\CustomerSubscriptionChangeController;
@@ -1569,6 +1570,9 @@ Route::prefix('v1')->group(function () {
      | page, what a new plan starts with, one plan and one of its versions,
      | and a plan made, changed, moved between its statuses or deleted.
      | -------------------------------------------------------- */
+    // Phase I1: the Subscriptions Overview - MRR, ARR and churn - at the user's locations.
+    Route::middleware(['auth:sanctum', 'workspace:required', 'app:subscriptions', 'access'])->get('/subscriptions/overview', [CustomerSubscriptionOverviewController::class, 'show'])->name('api.subscriptions.overview');
+
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:subscriptions', 'access'])->prefix('subscriptions/plans')->group(function () {
         Route::get('/', [CustomerPlanController::class, 'index'])->name('api.subscriptions.plans.index');
         Route::get('/defaults', [CustomerPlanController::class, 'defaults'])->name('api.subscriptions.plans.defaults');
