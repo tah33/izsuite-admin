@@ -2,6 +2,7 @@
 
 namespace App\Services\Documents;
 
+use App\Models\User\CustomerSubscription;
 use App\Models\User\EcommerceFulfilment;
 use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceRefund;
@@ -49,6 +50,12 @@ class DocumentPdf
     public function packingSlip(Workspace $workspace, EcommerceOrder $order, EcommerceFulfilment $shipment): array
     {
         return $this->made($this->documentRenderer->packingSlip($workspace, $order, $shipment));
+    }
+
+    /** @return array{0: string, 1: string} a subscription's confirmation (Doc 20 Phase H3) */
+    public function subscription(Workspace $workspace, CustomerSubscription $subscription): array
+    {
+        return $this->made($this->documentRenderer->subscription($workspace, $subscription));
     }
 
     /** @return array{0: string, 1: string} an online order's refund receipt (Doc 19 Phase J2c) */

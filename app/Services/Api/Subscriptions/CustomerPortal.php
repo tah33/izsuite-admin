@@ -7,6 +7,7 @@ use App\Repositories\User\CustomerPortalLinkRepository;
 use App\Repositories\User\CustomerSubscriptionPeriodRepository;
 use App\Repositories\User\CustomerSubscriptionRepository;
 use App\Services\Documents\DocumentLinks;
+use App\Services\Documents\DocumentPdf;
 use App\Services\User\Apps\WorkspaceApps;
 
 /**
@@ -14,7 +15,8 @@ use App\Services\User\Apps\WorkspaceApps;
  * /portal/{token} - without signing in: their page, each opening counted,
  * and from it each of their invoices at its own secure link, made where it
  * has none. A link revoked, its customer gone, or the business's
- * Subscriptions app switched off opens nothing.
+ * Subscriptions app switched off opens nothing. (Phase H3) Each of their
+ * subscriptions' confirmations, as a PDF.
  */
 class CustomerPortal
 {
@@ -24,6 +26,7 @@ class CustomerPortal
         protected CustomerSubscriptionPeriodRepository $periods,
         protected CustomerPortalScreen $screen,
         protected DocumentLinks $documentLinks,
+        protected DocumentPdf $documentPdf,
     ) {}
 
     /** The page of $token's customer - none: the link no longer works. */
@@ -49,6 +52,15 @@ class CustomerPortal
 
         // Made by none, as one an e-mail sent automatically makes.
         return $invoice ? $this->documentLinks->url($this->documentLinks->ensure($link->workspace, $invoice, null)) : null;
+    }
+
+    /** @return ?array{0: string, 1: string} Phase H3: subscription $id of $token's customer's confirmation - its file name and PDF - none: the link no longer works, or it is not one of theirs that has begun. */
+    public function subscription(string $token, int $id): ?array
+    {
+        $link         = $this->link($token);
+        $subscription = $link ? $this->subscriptions->findOfCustomer($link->workspace, $link->contact_id, $id) : null;
+
+        return $subscription ? $this->documentPdf->subscription($link->workspace, $this->subscriptions->loadForDocument($subscription)) : null;
     }
 
     /** The link of $token while it works - none: revoked, its customer gone, or the Subscriptions app off. */

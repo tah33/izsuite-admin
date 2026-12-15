@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
  * A customer's subscription to one of the business's plans (Doc 20 sections
@@ -376,6 +377,12 @@ class CustomerSubscription extends Model
     public function addons(): HasMany
     {
         return $this->hasMany(CustomerSubscriptionLine::class)->where('is_addon', true)->orderBy('position')->orderBy('id');
+    }
+
+    /** Doc 20 Phase H3: its confirmation e-mailed, newest first. */
+    public function emails(): MorphMany
+    {
+        return $this->morphMany(DocumentEmail::class, 'emailable')->latest('id');
     }
 
     /** Its lines, then its add-ons. */

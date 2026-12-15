@@ -645,6 +645,10 @@ final class RoutePermissions
             'api.subscriptions.subscriptions.portal-link.show'   => 'sales.invoices.send',
             'api.subscriptions.subscriptions.portal-link.send'   => 'sales.invoices.send',
             'api.subscriptions.subscriptions.portal-link.revoke' => 'sales.invoices.send',
+            // Doc 20 Phase H3: its confirmation seen under View, e-mailed under Send or Share Invoices, as its portal link is.
+            'api.subscriptions.subscriptions.pdf'            => 'subscriptions.subscriptions.view',
+            'api.subscriptions.subscriptions.email-draft'    => 'sales.invoices.send',
+            'api.subscriptions.subscriptions.email'          => 'sales.invoices.send',
             'api.subscriptions.payment-reports.record'       => 'sales.payments.record',
             'api.subscriptions.payment-reports.not-received' => 'sales.payments.record',
             // Phase F1: usage - seen under View, recorded under Record Usage, approved, rejected or reversed under Approve Usage.

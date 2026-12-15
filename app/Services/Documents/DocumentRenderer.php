@@ -6,6 +6,7 @@ use App\Enums\DocumentType;
 use App\Enums\ExpenseStatus;
 use App\Enums\PurchaseStatus;
 use App\Enums\SalesDocumentStatus;
+use App\Models\User\CustomerSubscription;
 use App\Models\User\EcommerceFulfilment;
 use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceRefund;
@@ -52,6 +53,7 @@ class DocumentRenderer
         protected PosReceiptSheet $posReceiptSheet,
         protected PosSessionReportSheet $posSessionReportSheet,
         protected PackingSlipSheet $packingSlipSheet,
+        protected CustomerSubscriptionSheet $customerSubscriptionSheet,
         protected SalesSnapshots $salesSnapshots,
         protected WorkspaceFileRepository $workspaceFileRepository,
         protected FileStorage $fileStorage,
@@ -206,6 +208,46 @@ class DocumentRenderer
             $this->footer($template, $business),
             $template['paper_size'],
             $this->filename('Packing-Slip', $name, $shipment->id),
+        );
+    }
+
+    /**
+     * A subscription's confirmation (Doc 20 section 20.29 - Phase H3), in the
+     * invoice's template, with the business as it is now at its location:
+     * what it bills and when. One that has ended says so across it. Expects
+     * it as CustomerSubscriptionRepository::loadForDocument() loads it.
+     */
+    public function subscription(Workspace $workspace, CustomerSubscription $subscription): RenderedDocument
+    {
+        $template = $this->documentTemplates->settingsFor($workspace, DocumentType::Invoice, null);
+        $format   = DocumentFormat::of($template);
+        $business = $this->salesSnapshots->business($workspace, $subscription->location, $subscription->currency);
+        $sheet    = $this->customerSubscriptionSheet;
+
+        $data = [
+            'title'      => "Subscription {$subscription->number}",
+            'number'     => $subscription->number,
+            'stamp'      => $sheet->stamp($subscription),
+            'label'      => 'Subscription Confirmation',
+            'template'   => $template,
+            'business'   => $business,
+            'logo'       => $this->image($workspace, $template['show_logo'] ? ($business['logo_file_id'] ?? null) : null),
+            'customer'   => $sheet->customer($subscription),
+            'partyLabel' => 'Customer',
+            'shipTo'     => null,
+            'facts'      => $sheet->facts($workspace, $subscription, $format),
+            'groups'     => $sheet->groups($subscription, $format),
+            'totals'     => $sheet->totals($subscription, $format),
+            'texts'      => $sheet->texts($subscription),
+            'signature'  => $this->image($workspace, $template['signature_file_id'] ?? null),
+            'lang'       => $template['language'],
+        ];
+
+        return new RenderedDocument(
+            view('documents.subscription', $data)->render(),
+            $this->footer($template, $business),
+            $template['paper_size'],
+            $this->filename('Subscription', $subscription->number, $subscription->id),
         );
     }
 

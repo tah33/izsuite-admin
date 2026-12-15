@@ -61,6 +61,20 @@ class PublicPortalController extends Controller
         }
     }
 
+    /** Phase H3: their subscription $id's confirmation, as a PDF to save. */
+    public function subscription(string $token, int $id): BaseResponse
+    {
+        try {
+            $made = $this->portal->subscription($token, $id);
+
+            return $made ? $this->pdfResponse($made[0], $made[1], true)->withHeaders(self::HEADERS) : $this->unavailable();
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
     /** Phase H2a: their answer to a new price of their subscription $id. */
     public function answer(AnswerPortalPriceRequest $request, string $token, int $id, int $changeId): BaseResponse
     {

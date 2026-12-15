@@ -42,6 +42,11 @@ class EmailSetting extends Model
             'subject' => 'Receipt {document_number} from {business_name}',
             'body'    => "Dear {contact_name},\n\nThank you for your payment of {amount}. Your receipt {document_number} is attached.\n\n{business_name}",
         ],
+        // Doc 20 Phase H3: a subscription's confirmation - {document_date} its start, {due_date} its next invoice, {amount} each period before tax, {document_link} its customer's portal.
+        'subscription' => [
+            'subject' => 'Subscription {document_number} from {business_name}',
+            'body'    => "Dear {contact_name},\n\nPlease find attached the confirmation of your subscription {document_number}: what it bills and when.\n\nThank you for your business.\n\n{business_name}",
+        ],
         'reminder' => [
             'subject' => 'Payment reminder: invoice {document_number}',
             'body'    => "Dear {contact_name},\n\nThis is a reminder that invoice {document_number}, due on {due_date}, has {balance} still to pay.\n\nIf you have paid it already, please ignore this message.\n\n{business_name}",

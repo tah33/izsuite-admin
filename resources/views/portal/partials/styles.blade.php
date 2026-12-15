@@ -33,6 +33,8 @@
     .subscription__note--bad { background: #fef2f2; color: #991b1b; }
     .subscription__note--warn { background: #fffbeb; color: #92400e; }
     .subscription__charges { margin: 12px 0 0; font-weight: 600; }
+    .subscription__pdf { display: inline-block; margin-top: 14px; color: #2563eb; font-weight: 600; text-decoration: none; }
+    .subscription__pdf:hover { text-decoration: underline; }
 
     .said { margin: 14px 0 0; padding: 8px 12px; border-radius: 6px; }
     .said--done { background: #f0fdf4; color: #166534; }

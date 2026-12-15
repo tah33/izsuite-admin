@@ -109,6 +109,7 @@ use App\Http\Controllers\Api\CustomerSubscriptionSettingController;
 use App\Http\Controllers\Api\CustomerUsageMetricController;
 use App\Http\Controllers\Api\CustomerUsageRecordController;
 use App\Http\Controllers\Api\CustomerSubscriptionCancellationController;
+use App\Http\Controllers\Api\CustomerSubscriptionDocumentController;
 use App\Http\Controllers\Api\CustomerSubscriptionPauseController;
 use App\Http\Controllers\Api\CustomerSubscriptionRenewalController;
 use App\Http\Controllers\Api\CustomerSubscriptionChangeController;
@@ -1633,6 +1634,10 @@ Route::prefix('v1')->group(function () {
         Route::get('/{id}/portal-link', [CustomerPortalLinkController::class, 'show'])->whereNumber('id')->name('api.subscriptions.subscriptions.portal-link.show');
         Route::post('/{id}/portal-link', [CustomerPortalLinkController::class, 'send'])->whereNumber('id')->name('api.subscriptions.subscriptions.portal-link.send');
         Route::delete('/{id}/portal-link', [CustomerPortalLinkController::class, 'revoke'])->whereNumber('id')->name('api.subscriptions.subscriptions.portal-link.revoke');
+        // Doc 20 Phase H3: its confirmation - what it bills and when - as a PDF, and e-mailed with it to its customer.
+        Route::get('/{id}/pdf', [CustomerSubscriptionDocumentController::class, 'pdf'])->whereNumber('id')->name('api.subscriptions.subscriptions.pdf');
+        Route::get('/{id}/email-draft', [CustomerSubscriptionDocumentController::class, 'emailDraft'])->whereNumber('id')->name('api.subscriptions.subscriptions.email-draft');
+        Route::post('/{id}/email', [CustomerSubscriptionDocumentController::class, 'email'])->whereNumber('id')->middleware('throttle:30,1')->name('api.subscriptions.subscriptions.email');
         Route::get('/{id}/attachments', [CustomerSubscriptionAttachmentController::class, 'index'])->whereNumber('id')->name('api.subscriptions.subscriptions.attachments.index');
         Route::post('/{id}/attachments', [CustomerSubscriptionAttachmentController::class, 'store'])->whereNumber('id')->name('api.subscriptions.subscriptions.attachments.store');
         Route::delete('/{id}/attachments/{fileId}', [CustomerSubscriptionAttachmentController::class, 'destroy'])->whereNumber(['id', 'fileId'])->name('api.subscriptions.subscriptions.attachments.destroy');

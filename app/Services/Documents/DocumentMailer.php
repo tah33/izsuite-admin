@@ -4,9 +4,11 @@ namespace App\Services\Documents;
 
 use App\Exceptions\PdfUnavailable;
 use App\Mail\DocumentMail;
+use App\Models\User\CustomerSubscription;
 use App\Models\User\DocumentEmail;
 use App\Models\User\PosOrder;
 use App\Models\User\SalesPayment;
+use App\Repositories\User\CustomerSubscriptionRepository;
 use App\Repositories\User\DocumentEmailRepository;
 use App\Repositories\User\EmailSettingRepository;
 use App\Repositories\User\PosOrderRepository;
@@ -30,6 +32,7 @@ class DocumentMailer
         protected SalesDocumentRepository $salesDocumentRepository,
         protected SalesPaymentRepository $salesPaymentRepository,
         protected PosOrderRepository $posOrderRepository,
+        protected CustomerSubscriptionRepository $customerSubscriptionRepository,
         protected DocumentPdf $documentPdf,
     ) {}
 
@@ -47,9 +50,11 @@ class DocumentMailer
         $setting   = $this->emailSettingRepository->forWorkspace($workspace);
 
         // A POS sale's receipt (Doc 18 Phase C4) goes as the original: e-mailed, it is not a printed copy.
+        // A subscription's (Doc 20 Phase H3) goes with its confirmation, as it is when it goes.
         [$filename, $pdf] = match (true) {
             $record instanceof SalesPayment => $this->documentPdf->receipt($workspace, $this->salesPaymentRepository->loadForReceipt($record)),
             $record instanceof PosOrder     => $this->documentPdf->posReceipt($workspace, $this->posOrderRepository->loadForReceipt($record), false),
+            $record instanceof CustomerSubscription => $this->documentPdf->subscription($workspace, $this->customerSubscriptionRepository->loadForDocument($record)),
             default                         => $this->documentPdf->sales($workspace, $this->salesDocumentRepository->loadForPdf($record)),
         };
 

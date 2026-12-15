@@ -46,6 +46,8 @@ Route::middleware('throttle:public-documents')->prefix('d')->group(function () {
 Route::middleware('throttle:public-documents')->prefix('portal')->group(function () {
     Route::get('/{token}', [PublicPortalController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->name('portal.show');
     Route::get('/{token}/invoices/{id}', [PublicPortalController::class, 'invoice'])->where('token', '[A-Za-z0-9]{48}')->whereNumber('id')->name('portal.invoice');
+    // Doc 20 Phase H3: a subscription's confirmation, as a PDF.
+    Route::get('/{token}/subscriptions/{id}/pdf', [PublicPortalController::class, 'subscription'])->where('token', '[A-Za-z0-9]{48}')->whereNumber('id')->name('portal.subscription');
 
     // Doc 20 Phase H2a: the customer's answers - a new price, a renewal.
     Route::middleware('throttle:customer-responses')->group(function () {

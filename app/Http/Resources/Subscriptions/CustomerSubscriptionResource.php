@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Subscriptions;
 
+use App\Http\Resources\Sales\DocumentEmailResource;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionEvent;
 use App\Models\User\CustomerSubscriptionLine;
@@ -104,6 +105,8 @@ class CustomerSubscriptionResource extends JsonResource
             'addons'             => $this->addons->map(fn (CustomerSubscriptionLine $line) => $this->line($line))->values()->all(),
             // Phase D2b: its quantities and add-ons changed, the latest first.
             'changes'            => CustomerSubscriptionChangeResource::collection($this->changes)->resolve($request),
+            // Phase H3: its confirmation e-mailed, newest first - queued, sent or failed.
+            'emails'             => DocumentEmailResource::collection($this->emails)->resolve($request),
             'history'            => $this->events->map(fn (CustomerSubscriptionEvent $event) => [
                 'id'           => $event->id,
                 'event'        => $event->event,

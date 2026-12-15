@@ -3,6 +3,7 @@
 namespace App\Services\Documents;
 
 use App\Enums\DocumentType;
+use App\Models\User\CustomerSubscription;
 use App\Models\User\PosOrder;
 use App\Models\User\SalesDocument;
 use App\Models\User\SalesPayment;
@@ -82,6 +83,31 @@ class DocumentEmailText
             'amount'          => $format->money((string) $order->grand_total, $order->currency),
             'balance'         => $format->money((string) $invoice->balance_due, $order->currency),
             'document_link'   => '',
+        ];
+    }
+
+    /**
+     * Doc 20 Phase H3: a subscription's confirmation's - its number, its
+     * start as the date, its next invoice as the due date, what each period
+     * comes to before tax, and $link: its customer's portal, while one works.
+     * Expects it with its customer and location whole.
+     *
+     * @return array<string, string> placeholder => value
+     */
+    public function forSubscription(Workspace $workspace, CustomerSubscription $subscription, ?string $link): array
+    {
+        $format   = DocumentFormat::of($this->documentTemplates->settingsFor($workspace, DocumentType::Invoice, null));
+        $customer = $this->salesSnapshots->customer($subscription->contact);
+
+        return [
+            'business_name'   => $this->salesSnapshots->business($workspace, $subscription->location)['name'],
+            'contact_name'    => ($customer['contact_person'] ?? null) ?: ($customer['name'] ?? ''),
+            'document_number' => (string) $subscription->number,
+            'document_date'   => $format->date($subscription->start_date?->toDateString()),
+            'due_date'        => $subscription->hasEnded() ? '' : $format->date($subscription->next_invoice_date?->toDateString()),
+            'amount'          => $format->money((string) $subscription->amount, $subscription->currency),
+            'balance'         => '',
+            'document_link'   => $link ?? '',
         ];
     }
 

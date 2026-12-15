@@ -40,6 +40,8 @@ class CustomerSubscriptionRepository
         // Phase E4b: who confirmed its next term by hand.
         'renewer:id,first_name,last_name',
         'events.user:id,first_name,last_name',
+        // Doc 20 Phase H3: its confirmation e-mailed, newest first.
+        'emails.sender:id,first_name,last_name',
         'lines.item:id,name,is_active', 'lines.usageMetric:id,name,unit,is_active',
         'addons.item:id,name,is_active', 'addons.usageMetric:id,name,unit,is_active',
         // Phase D2b: its changes, with who made or cancelled them and what billed them.
@@ -104,6 +106,20 @@ class CustomerSubscriptionRepository
     public function loadShown(CustomerSubscription $subscription): CustomerSubscription
     {
         return $subscription->load(self::SHOWN_WITH);
+    }
+
+    /**
+     * Doc 20 Phase H3: $subscription with what its confirmation shows - its
+     * customer and location whole, its plan, its lines and add-ons with their
+     * items and metrics, and what its schedule reads for its period and term.
+     */
+    public function loadForDocument(CustomerSubscription $subscription): CustomerSubscription
+    {
+        return $subscription->load([
+            'contact', 'location', 'plan:id,name',
+            'lines.item:id,name', 'lines.usageMetric:id,name,unit', 'addons.item:id,name', 'addons.usageMetric:id,name,unit',
+            'pause', 'anchors', 'planAnchors', 'stoppedPauses',
+        ]);
     }
 
     /** Phase F1: its subscription $id at $locationIds, with what its usage is read against - its lines and add-ons with their metrics, its pauses and re-anchorings. */

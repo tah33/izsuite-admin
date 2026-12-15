@@ -111,6 +111,8 @@ class CustomerPortalScreen
                 ]] : []),
             ],
             'dates'   => $ended ? [] : $this->dates($workspace, $subscription, $today),
+            // Phase H3: its confirmation, as a PDF.
+            'pdf'     => route('portal.subscription', [$link->token, $subscription->id], false),
             // Phase H2a.
             'asks'    => $ended ? ['price' => null, 'renewal' => null, 'cancel' => null] : $this->asks->of($link, $subscription, $settings),
         ];
