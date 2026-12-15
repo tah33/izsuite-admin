@@ -132,6 +132,7 @@ use App\Http\Controllers\Api\EcommerceQuoteRequestController;
 use App\Http\Controllers\Api\StoreQuoteRequestController;
 use App\Http\Controllers\Api\EcommerceRefundController;
 use App\Http\Controllers\Api\EcommerceReportChoiceController;
+use App\Http\Controllers\Api\SubscriptionReportChoiceController;
 use App\Http\Controllers\Api\EcommerceReturnController;
 use App\Http\Controllers\Api\StoreReturnController;
 use App\Http\Controllers\Api\EcommerceReviewController;
@@ -750,6 +751,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/reports/pos/choices', [PosReportChoiceController::class, 'index'])->name('api.reports.pos-choices');
         // Doc 19 Phase J3: the storefronts eCommerce's reports can be narrowed to.
         Route::get('/reports/ecommerce/choices', [EcommerceReportChoiceController::class, 'index'])->name('api.reports.ecommerce-choices');
+        // Doc 20 Phase J1: the plans Subscriptions' reports can be narrowed to.
+        Route::get('/reports/subscriptions/choices', [SubscriptionReportChoiceController::class, 'index'])->name('api.reports.subscription-choices');
         Route::get('/reports/{report}', [ReportController::class, 'show'])->where('report', '[a-z-]+')->name('api.reports.show');
         Route::get('/reports/{report}/export', [ReportController::class, 'export'])->where('report', '[a-z-]+')->name('api.reports.export');
         Route::get('/reports/{report}/excel', [ReportController::class, 'excel'])->where('report', '[a-z-]+')->name('api.reports.excel');

@@ -50,6 +50,11 @@ use App\Services\Reports\Pos\PosSessionsReport;
 use App\Services\Reports\Pos\PosTaxesReport;
 use App\Services\Reports\Pos\PosTopItemsReport;
 use App\Services\Reports\Pos\PosVoidsReport;
+use App\Services\Reports\Subscriptions\SubscriptionForecastReport;
+use App\Services\Reports\Subscriptions\SubscriptionMrrMovementReport;
+use App\Services\Reports\Subscriptions\SubscriptionMrrReport;
+use App\Services\Reports\Subscriptions\SubscriptionRevenueByPlanReport;
+use App\Services\Reports\Subscriptions\SubscriptionRevenueReport;
 use App\Services\Reports\Purchases\OutstandingPurchasesReport;
 use App\Services\Reports\Purchases\PaymentsMadeReport;
 use App\Services\Reports\Purchases\PurchaseSummaryReport;
@@ -92,14 +97,17 @@ use App\Services\User\Apps\WorkspaceApps;
  * 17.29) - its leads', opportunities' and activities' (Phases H1 to H3) -
  * the lead reports while the business uses leads; POS's while the business
  * has its records (Doc 18 section 18.36); eCommerce's while the business has
- * its records (Doc 19 section 19.41). Each only for a
+ * its records (Doc 19 section 19.41); Subscriptions' while the business has
+ * its records (Doc 20 section 20.35). Each only for a
  * role that may see what it shows, values included (PARTS) - the tax reports
  * with Tax Information too, the account's with its balances, CRM's with View
  * CRM Reports and the view of what each counts (CRM), POS's with View POS
  * Reports and the view of what each counts (POS), eCommerce's with View
- * eCommerce Reports and the view of what each counts (ECOMMERCE) - and
- * eCommerce's exported only with Export eCommerce Data (exportable()); another
- * is not found.
+ * eCommerce Reports and the view of what each counts (ECOMMERCE),
+ * Subscriptions' with View Subscription Reports and View Subscriptions
+ * (SUBSCRIPTIONS) - and eCommerce's exported only with Export eCommerce Data,
+ * Subscriptions' with Export Subscription Data (exportable()); another is not
+ * found.
  */
 class ReportCatalog
 {
@@ -113,6 +121,7 @@ class ReportCatalog
         'crm'       => 'CRM',
         'pos'       => 'Point of Sale',
         'ecommerce' => 'eCommerce',
+        'subscriptions' => 'Subscriptions',
     ];
 
     /** Keys a report was known by before, and the report each is now. */
@@ -130,6 +139,8 @@ class ReportCatalog
         // Doc 19 Phase J3: eCommerce Sales Summary, each grouped one way - Sales by Source or Campaign by either of two (DEFAULT_GROUPS).
         'ecommerce-sales-by-storefront' => 'storefront', 'ecommerce-sales-by-product' => 'product', 'ecommerce-sales-by-category' => 'category',
         'ecommerce-sales-by-brand' => 'brand', 'ecommerce-sales-by-country' => 'country', 'ecommerce-sales-by-customer' => 'customer',
+        // Doc 20 Phase J1: Subscription Revenue Summary by customer.
+        'subscription-revenue-by-customer' => 'customer',
     ];
 
     /** How a report with a Group By groups its rows unless told - by month for any not named. */
@@ -137,6 +148,7 @@ class ReportCatalog
         'expenses-by-category' => 'category', 'pipeline-value' => 'stage', 'pos-sales-summary' => 'day', 'pos-average-order' => 'day',
         'ecommerce-sales-summary' => 'day', 'ecommerce-orders-by-status' => 'order_status', 'ecommerce-sales-by-source' => 'source', 'ecommerce-average-order' => 'day',
         'ecommerce-fulfilment' => 'month', 'ecommerce-digital-delivery' => 'product',
+        'subscription-mrr' => 'plan', 'subscription-mrr-movement' => 'month', 'subscription-revenue-summary' => 'month', 'subscription-billing-forecast' => 'month',
     ];
 
     /**
@@ -172,6 +184,13 @@ class ReportCatalog
         'ecommerce_costs'   => ['ecommerce.orders.view', 'items.costs'],
         'ecommerce_reviews' => ['ecommerce.reviews.moderate'],
     ];
+
+    /**
+     * What Subscriptions' reports need (Doc 20 section 20.35 - Phase J1):
+     * View Subscription Reports, and the view of what they count - its
+     * subscriptions and the invoices they make.
+     */
+    private const SUBSCRIPTIONS = ['subscriptions' => ['subscriptions.subscriptions.view']];
 
     /**
      * What the full Sales app's reports need (Doc 16 section 16.26): the app
@@ -311,6 +330,13 @@ class ReportCatalog
         'ecommerce-digital-delivery'    => ['Digital Product Delivery', 'ecommerce', EcommerceDigitalDeliveryReport::class, ['period', 'group_by', 'location', 'storefront'], 'The digital products and services on the online orders of a period - delivered, waiting or revoked, downloads, and days to deliver - by product, how each is delivered, or month.', 'ecommerce_sales'],
         'ecommerce-reviews'             => ['Product Review Summary', 'ecommerce', EcommerceReviewsReport::class, ['period', 'location', 'storefront'], 'The product reviews written in a period, by product - the average rating shown, and how many are shown, waiting, reported, rejected or archived.', 'ecommerce_reviews'],
         'ecommerce-margin'              => ['Estimated Online Sales Margin', 'ecommerce', EcommerceMarginReport::class, ['period', 'location', 'storefront'], "Online sales by product less each item's cost now - an estimate, not a Profit and Loss Statement.", 'ecommerce_costs'],
+        // Doc 20 Phase J1: Subscriptions' recurring revenue (20.35).
+        'subscription-mrr'                 => ['MRR Summary', 'subscriptions', SubscriptionMrrReport::class, ['group_by', 'location', 'plan'], 'The subscriptions billed now and their monthly and annual recurring revenue - by plan, customer, location, currency or billing interval.', 'subscriptions'],
+        'subscription-mrr-movement'        => ['MRR Movement', 'subscriptions', SubscriptionMrrMovementReport::class, ['period', 'group_by', 'location', 'plan'], 'The MRR new subscriptions added and ended ones took in a period, and the net - by month, week or day.', 'subscriptions'],
+        'subscription-revenue-summary'     => ['Subscription Revenue Summary', 'subscriptions', SubscriptionRevenueReport::class, ['period', 'group_by', 'location'], 'Recurring invoices less their credits for a period, before tax - by month, week, day, customer or location.', 'subscriptions'],
+        'subscription-revenue-by-plan'     => ['Revenue by Plan', 'subscriptions', SubscriptionRevenueByPlanReport::class, ['period', 'location'], 'Recurring revenue for a period by the plan each charge was billed on - recurring, one-time, part periods and changes - less credits.', 'subscriptions'],
+        'subscription-revenue-by-customer' => ['Revenue by Customer', 'subscriptions', SubscriptionRevenueReport::class, ['period', 'location'], 'Recurring invoices less their credits for a period, before tax, by customer.', 'subscriptions'],
+        'subscription-billing-forecast'    => ['Billing Forecast', 'subscriptions', SubscriptionForecastReport::class, ['period', 'group_by', 'location', 'plan'], 'What the subscriptions billed now are still to invoice, from today to the end of a period, at their charges now - by month, week, plan or customer.', 'subscriptions'],
     ];
 
     /**
@@ -367,6 +393,8 @@ class ReportCatalog
             'pos_taxes'         => $apps->hasHistory('pos') && ($workspace->usesTaxes() || $this->salesReportRepository->hasTaxHistory($workspace)),
             // eCommerce's (Doc 19 section 19.41): while the business has its records.
             ...array_fill_keys(array_keys(self::ECOMMERCE), $apps->hasHistory('ecommerce')),
+            // Subscriptions' (Doc 20 section 20.35): while the business has its records.
+            ...array_fill_keys(array_keys(self::SUBSCRIPTIONS), $apps->hasHistory('subscriptions')),
         ];
         $entries = [];
 
@@ -404,6 +432,7 @@ class ReportCatalog
                 array_key_exists($needs ?? '', self::CRM)       => 'crm',
                 array_key_exists($needs ?? '', self::POS)       => 'pos',
                 array_key_exists($needs ?? '', self::ECOMMERCE) => 'ecommerce',
+                array_key_exists($needs ?? '', self::SUBSCRIPTIONS) => 'subscriptions',
                 default                                       => $needs,
             };
 
@@ -429,11 +458,16 @@ class ReportCatalog
     /**
      * Whether the signed-in user may take report $key's data away as CSV or
      * Excel, besides Reports' Export: eCommerce's only with Export eCommerce
-     * Data (Doc 19 section 19.42 - Phase J3). Its PDF is printing it.
+     * Data (Doc 19 section 19.42 - Phase J3), Subscriptions' only with Export
+     * Subscription Data (Doc 20 Phase J1). Its PDF is printing it.
      */
     public function exportable(string $key): bool
     {
-        return (self::REPORTS[self::ALIASES[$key] ?? $key][1] ?? null) !== 'ecommerce' || $this->access->can('ecommerce.reports.export');
+        return match (self::REPORTS[self::ALIASES[$key] ?? $key][1] ?? null) {
+            'ecommerce'     => $this->access->can('ecommerce.reports.export'),
+            'subscriptions' => $this->access->can('subscriptions.reports.export'),
+            default         => true,
+        };
     }
 
     /**
@@ -460,6 +494,7 @@ class ReportCatalog
             'crm_leads', 'crm_opportunities', 'crm_activities' => $this->access->can('crm.reports.view') && $this->access->can(self::CRM[$needs]),
             'pos_sales', 'pos_returns', 'pos_taxes', 'pos_costs', 'pos_sessions', 'pos_cash' => $this->access->can('pos.reports.view') && collect(self::POS[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'ecommerce_sales', 'ecommerce_costs', 'ecommerce_reviews' => $this->access->can('ecommerce.reports.view') && collect(self::ECOMMERCE[$needs])->every(fn (string $permission) => $this->access->can($permission)),
+            'subscriptions' => $this->access->can('subscriptions.reports.view') && collect(self::SUBSCRIPTIONS[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'payables'   => $this->sees(['supplier_payments' => $purchases, 'expense_payments' => $expenses]),
             'taxes'      => $this->access->can('taxes.view') && $this->sees(['sales' => $sales, 'purchases' => $purchases, 'expenses' => $expenses]),
             // A statement for either side: a customer's, or a supplier's.

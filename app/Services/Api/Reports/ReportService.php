@@ -16,6 +16,7 @@ use App\Repositories\User\PaymentAccountRepository;
 use App\Repositories\User\PosRegisterRepository;
 use App\Repositories\User\PosReportRepository;
 use App\Repositories\User\StorefrontRepository;
+use App\Repositories\User\CustomerPlanRepository;
 use App\Services\Documents\DocumentFormat;
 use App\Services\Documents\DocumentTemplates;
 use App\Services\Documents\GotenbergClient;
@@ -56,6 +57,7 @@ class ReportService
         protected PosRegisterRepository $posRegisterRepository,
         protected PosReportRepository $posReportRepository,
         protected StorefrontRepository $storefrontRepository,
+        protected CustomerPlanRepository $customerPlanRepository,
     ) {}
 
     public function catalog(Workspace $workspace): array
@@ -179,6 +181,7 @@ class ReportService
             'register_id'         => $input['register_id'] ?? null,
             'cashier_id'          => $input['cashier_id'] ?? null,
             'storefront_id'       => $input['storefront_id'] ?? null,
+            'customer_plan_id'    => $input['customer_plan_id'] ?? null,
             'user'                => $this->access->user(),
             'week_start'          => $workspace->weekStartDay(),
             'date_format'         => $workspace->date_format,
@@ -191,7 +194,7 @@ class ReportService
 
         $max = self::MAX_PERIODS[$filters['group_by']] ?? null;
 
-        if (in_array($key, ['sales-summary', 'purchase-summary', 'pos-sales-summary', 'pos-sales-by-day', 'pos-average-order', 'ecommerce-sales-summary', 'ecommerce-average-order', 'ecommerce-fulfilment', 'ecommerce-cart-conversion', 'ecommerce-returns-refunds'], true) && $max && count($this->reportPeriod->buckets($from, $to, $filters['group_by'])) >= $max) {
+        if (in_array($key, ['sales-summary', 'purchase-summary', 'pos-sales-summary', 'pos-sales-by-day', 'pos-average-order', 'ecommerce-sales-summary', 'ecommerce-average-order', 'ecommerce-fulfilment', 'subscription-mrr-movement', 'subscription-revenue-summary', 'subscription-billing-forecast', 'ecommerce-cart-conversion', 'ecommerce-returns-refunds'], true) && $max && count($this->reportPeriod->buckets($from, $to, $filters['group_by'])) >= $max) {
             throw ValidationException::withMessages(['group_by' => 'That range is too long to show '.($filters['group_by'] === 'day' ? 'day by day' : 'week by week').'. Group it by month instead.']);
         }
 
@@ -239,6 +242,12 @@ class ReportService
         if ($filters['storefront_id']) {
             $filters['storefront'] = $this->storefrontRepository->findFor($workspace, (int) $filters['storefront_id'], $filters['location_ids'])
                 ?? throw ValidationException::withMessages(['storefront_id' => 'Choose one of your storefronts.']);
+        }
+
+        // Subscriptions' (Doc 20 Phase J1): one of the business's plans.
+        if ($filters['customer_plan_id']) {
+            $filters['plan'] = $this->customerPlanRepository->findFor($workspace, (int) $filters['customer_plan_id'])
+                ?? throw ValidationException::withMessages(['customer_plan_id' => 'Choose one of your plans.']);
         }
 
         if ($filters['payment_account_id'] || $key === 'account-transactions') {

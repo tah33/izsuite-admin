@@ -24,6 +24,10 @@ use App\Services\Reports\Sales\OutstandingInvoicesReport;
 use App\Services\Reports\Sales\QuotationReport;
 use App\Services\Reports\Sales\ReturnsReport;
 use App\Services\Reports\Sales\SalesSummaryReport;
+use App\Services\Reports\Subscriptions\SubscriptionForecastReport;
+use App\Services\Reports\Subscriptions\SubscriptionMrrMovementReport;
+use App\Services\Reports\Subscriptions\SubscriptionMrrReport;
+use App\Services\Reports\Subscriptions\SubscriptionRevenueReport;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -43,7 +47,8 @@ class RunReportRequest extends FormRequest
      * Contact Statement shows: customer or supplier - and (Doc 17 Phase H)
      * for CRM's reports a sales team, an owner, a lead source, a pipeline and
      * a stage - and (Doc 18 Phase H1) for POS's a register and a cashier - and
-     * (Doc 19 Phase J3) for eCommerce's a storefront.
+     * (Doc 19 Phase J3) for eCommerce's a storefront - and (Doc 20 Phase J1)
+     * for Subscriptions' a plan.
      */
     public function rules(): array
     {
@@ -57,6 +62,7 @@ class RunReportRequest extends FormRequest
                 ...DeliveryPerformanceReport::GROUPS, ...ReturnsReport::GROUPS, ...LeadReport::GROUPS, ...OpportunityReport::GROUPS, ...ActivityReport::GROUPS,
                 ...PosSalesByReport::GROUPS, ...PosAverageOrderReport::GROUPS, ...EcommerceSalesByReport::GROUPS, ...EcommerceOrdersByStatusReport::GROUPS, ...EcommerceAverageOrderReport::GROUPS,
                 ...EcommerceFulfilmentReport::GROUPS, ...EcommerceCartConversionReport::GROUPS, ...EcommerceReturnsRefundsReport::GROUPS, ...EcommerceDigitalDeliveryReport::GROUPS,
+                ...SubscriptionMrrReport::GROUPS, ...SubscriptionMrrMovementReport::GROUPS, ...SubscriptionRevenueReport::GROUPS, ...SubscriptionForecastReport::GROUPS,
             ]))],
             'location_id'         => ['nullable', 'integer'],
             'contact_id'          => ['nullable', 'integer'],
@@ -77,6 +83,7 @@ class RunReportRequest extends FormRequest
             'register_id'         => ['nullable', 'integer'],
             'cashier_id'          => ['nullable', 'integer'],
             'storefront_id'       => ['nullable', 'integer'],
+            'customer_plan_id'    => ['nullable', 'integer'],
         ];
     }
 

@@ -190,6 +190,8 @@ final class Permissions
         'subscriptions.credits'       => ['Credits and Refunds', 'subscriptions', ['process' => 'Process Credits and Refunds']],
         'subscriptions.usage'         => ['Usage', 'subscriptions', ['record' => 'Record Usage', 'approve' => 'Approve Usage', 'import' => 'Import Usage']],
         'subscriptions.plans'         => ['Plans', 'subscriptions', ['manage' => 'Manage Plans', 'pricing' => 'Manage Pricing']],
+        // Doc 20 Phase J1: its reports (20.35), and their data taken away as CSV or Excel.
+        'subscriptions.reports'       => ['Subscription Reports', 'subscriptions', ['view' => 'View Subscription Reports', 'export' => 'Export Subscription Data']],
         'subscriptions.settings'      => ['Customer Subscriptions Settings', 'subscriptions', self::APP_SETTINGS],
     ];
 
@@ -337,6 +339,9 @@ final class Permissions
         'subscriptions.usage.approve'          => ['subscriptions.subscriptions.view'],
         // Phase F3: a file's usage, each row recorded as Record Usage records it.
         'subscriptions.usage.import'           => ['subscriptions.usage.record'],
+        // Doc 20 Phase J1: its reports need Reports' View and the subscriptions they count; their export Reports' Export.
+        'subscriptions.reports.view'           => ['reports.view', 'subscriptions.subscriptions.view'],
+        'subscriptions.reports.export'         => ['reports.export'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],
