@@ -34,6 +34,8 @@ class SaveCatalogProductRequest extends FormRequest
             'available_from'    => ['nullable', 'date_format:Y-m-d'],
             'available_until'   => ['nullable', 'date_format:Y-m-d'],
             'sales_method'      => ['required', Rule::in(CatalogProduct::SALES_METHODS)],
+            // Doc 20 Phase I4a: the plan sold, sold by subscription (CatalogPlans::check).
+            'customer_plan_id'  => ['nullable', 'integer'],
             'availability'      => ['required', Rule::in(CatalogProduct::AVAILABILITIES)],
             'stock_quantity'    => $amount,
             'weight'            => $amount,

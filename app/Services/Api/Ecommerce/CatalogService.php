@@ -40,6 +40,7 @@ class CatalogService
         protected RecordFileService $recordFiles,
         protected BusinessCalendar $calendar,
         protected \App\Repositories\User\EcommerceOrderRepository $orders,
+        protected CatalogPlans $catalogPlans,
     ) {}
 
     /**
@@ -59,15 +60,19 @@ class CatalogService
      * The item, its listing, and - from Phase B3 - the listing it is a
      * variant of, when that is another item's.
      *
-     * @return array{item: Item, product: ?CatalogProduct, variant_of: ?CatalogProduct, storefronts: Collection, today: string}
+     * Doc 20 Phase I4a: with the plans it may sell (CatalogPlans::options).
+     *
+     * @return array{item: Item, product: ?CatalogProduct, variant_of: ?CatalogProduct, storefronts: Collection, plans: ?Collection, today: string}
      */
     public function show(Workspace $workspace, int $itemId): array
     {
-        $item = $this->item($workspace, $itemId);
+        $item    = $this->item($workspace, $itemId);
+        $product = $this->catalog->forItem($item);
 
         return [
             'item'        => $item,
-            'product'     => $this->catalog->forItem($item),
+            'product'     => $product,
+            'plans'       => $this->catalogPlans->options($workspace, $product),
             'variant_of'  => $this->variantOf($item),
             'storefronts' => $this->catalog->storefrontsOf($workspace),
             'today'       => $this->today($workspace),
@@ -225,6 +230,8 @@ class CatalogService
             'available_from'    => $from,
             'available_until'   => $until,
             'sales_method'      => $data['sales_method'],
+            // Doc 20 Phase I4a: the plan it sells, sold by subscription - checked as CatalogPlans says.
+            'customer_plan_id'  => $this->catalogPlans->check($workspace, $item, $product, $data),
             'availability'      => $data['availability'],
             'stock_quantity'    => $limited ? $data['stock_quantity'] : null,
             'weight'            => $data['weight'] ?? null,

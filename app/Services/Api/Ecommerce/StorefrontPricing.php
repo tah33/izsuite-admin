@@ -40,6 +40,9 @@ class StorefrontPricing
 
     public const PRICE_LIST = 'price_list';
 
+    /** Doc 20 Phase I4a: a plan's first payment, sold By Subscription (StorefrontPlans). */
+    public const PLAN = 'plan';
+
     public function __construct(
         protected EcommerceSettingRepository $settings,
         protected TaxRateRepository $taxRates,
@@ -58,7 +61,10 @@ class StorefrontPricing
      * its currency and within its days: the signed-in customer's own (Phase
      * E3), for the store's location, then the store's.
      *
-     * @return array{currency: string, rate: string, with_tax: ?bool, inclusive: bool, rates: array<int, string>, default: ?int, date: string, lists: list<\App\Models\User\PriceList>}
+     * Doc 20 Phase I4a: and whether its products sold By Subscription sell -
+     * while Subscriptions is on.
+     *
+     * @return array{currency: string, rate: string, with_tax: ?bool, inclusive: bool, rates: array<int, string>, default: ?int, date: string, lists: list<\App\Models\User\PriceList>, plans: bool}
      */
     public function terms(Workspace $workspace, Storefront $storefront, string $date): array
     {
@@ -81,6 +87,7 @@ class StorefrontPricing
             'default'   => $default && $usable->contains('id', $default->id) ? (int) $default->id : null,
             'date'      => $date,
             'lists'     => $own->push($store)->filter()->unique('id')->values()->all(),
+            'plans'     => WorkspaceApps::for($workspace)->has('subscriptions'),
         ];
     }
 
@@ -171,14 +178,17 @@ class StorefrontPricing
      */
     public function shownBase(string $price, ?int $taxId, array $terms): string
     {
-        $tax = $taxId !== null ? ($terms['rates'][$taxId] ?? null) : null;
+        return $this->inCurrency($this->taxShown($price, $taxId, $terms), $terms);
+    }
 
-        if ($tax !== null && $terms['with_tax'] !== null && $terms['with_tax'] !== $terms['inclusive']) {
-            $factor = bcadd('1', bcdiv($tax, '100', 10), 10);
-            $price  = $terms['with_tax'] ? bcmul($price, $factor, 10) : bcdiv($price, $factor, 10);
-        }
-
-        return $this->inCurrency($price, $terms);
+    /**
+     * Doc 20 Phase I4a: $price, in the store's currency already as the
+     * business keeps prices (a plan's), with the tax $taxId, as $terms show
+     * prices - its tax in or out - to the cent.
+     */
+    public function shownPrice(string $price, ?int $taxId, array $terms): string
+    {
+        return $this->cents($this->taxShown($price, $taxId, $terms));
     }
 
     /** Phase D4: $price in the base currency, in the store's, to the cent. */
@@ -234,6 +244,19 @@ class StorefrontPricing
     private function ownPrice(Item $item): mixed
     {
         return $item->isCombo() && $item->combo_pricing === 'sum' ? $item->componentTotal() : $item->sale_price;
+    }
+
+    /** $price, kept as the business keeps prices, with the tax $taxId put in or taken out as $terms show prices - unrounded. */
+    private function taxShown(string $price, ?int $taxId, array $terms): string
+    {
+        $tax = $taxId !== null ? ($terms['rates'][$taxId] ?? null) : null;
+
+        if ($tax !== null && $terms['with_tax'] !== null && $terms['with_tax'] !== $terms['inclusive']) {
+            $factor = bcadd('1', bcdiv($tax, '100', 10), 10);
+            $price  = $terms['with_tax'] ? bcmul($price, $factor, 10) : bcdiv($price, $factor, 10);
+        }
+
+        return $price;
     }
 
     /** The rate of $item's tax, as a percentage - null for none. */

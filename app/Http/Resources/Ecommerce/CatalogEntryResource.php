@@ -5,6 +5,8 @@ namespace App\Http\Resources\Ecommerce;
 use App\Http\Resources\Files\WorkspaceFileResource;
 use App\Models\User\CatalogProduct;
 use App\Models\User\CatalogProductVariant;
+use App\Models\User\CustomerPlan;
+use App\Services\Api\Ecommerce\CatalogPlans;
 use App\Services\Files\FileStorage;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -43,6 +45,20 @@ class CatalogEntryResource extends JsonResource
             // Phase B3: the listing the item is a variant of - its page is then that listing's.
             'variant_of'  => ($listing = $this->resource['variant_of'] ?? null) ? ['item_id' => $listing->item_id, 'title' => $listing->title] : null,
             'storefronts' => $this->resource['storefronts']->map(fn ($storefront) => ['id' => $storefront->id, 'name' => $storefront->name, 'code' => $storefront->code, 'status' => $storefront->status])->values(),
+            // Doc 20 Phase I4a: the plans it may sell (CatalogPlans::options) - none while Subscriptions is off - with what
+            // each comes to, and why one is not sold online now (null: it is).
+            'plans'       => ($plans = $this->resource['plans'] ?? null) === null ? null : $plans->map(fn (CustomerPlan $plan) => [
+                'id'              => $plan->id,
+                'name'            => $plan->name,
+                'code'            => $plan->code,
+                'currency'        => $plan->currency,
+                'amount'          => (string) $plan->amount,
+                'one_time_amount' => (string) $plan->one_time_amount,
+                'interval_count'  => $plan->interval_count,
+                'interval_unit'   => $plan->interval_unit,
+                'usage'           => app(CatalogPlans::class)->usage($plan),
+                'refusal'         => app(CatalogPlans::class)->refusal($plan),
+            ])->values()->all(),
             'today'       => $today,
         ];
     }
@@ -62,6 +78,7 @@ class CatalogEntryResource extends JsonResource
             'available_from'    => $product->available_from?->toDateString(),
             'available_until'   => $product->available_until?->toDateString(),
             'sales_method'      => $product->sales_method,
+            'customer_plan_id'  => $product->customer_plan_id,
             'availability'      => $product->availability,
             'stock_quantity'    => $product->stock_quantity,
             'weight'            => $product->weight,

@@ -28,7 +28,7 @@ class StoreCartResource extends JsonResource
             'token'              => $token,
             'currency'           => $terms['currency'],
             'prices_include_tax' => $terms['with_tax'],
-            'lines'              => array_map(fn (array $line) => $this->line($line), $lines),
+            'lines'              => array_map(fn (array $line) => $this->line($line, $terms), $lines),
             'count'              => (int) array_sum(array_map(fn (array $line) => (float) $line['line']->quantity, $lines)),
             'subtotal'           => $read['shown']['subtotal'] ?? '0.00',
             'tax_total'          => $read['shown']['tax_total'] ?? '0.00',
@@ -37,7 +37,7 @@ class StoreCartResource extends JsonResource
         ];
     }
 
-    private function line(array $read): array
+    private function line(array $read, array $terms): array
     {
         /** @var EcommerceCartLine $line */
         $line    = $read['line'];
@@ -59,6 +59,8 @@ class StoreCartResource extends JsonResource
             'problem'    => $read['problem'],
             'left'       => $read['left'] !== null ? (int) $read['left'] : null,
             'price_was'  => $read['price_was'],
+            // Doc 20 Phase I4a: a subscription's plan, as the store shows it - none for a product.
+            'plan'       => ($plan = $read['plan'] ?? null) ? new StorePlanResource($plan, $read['item'], $terms) : null,
         ];
     }
 }

@@ -419,6 +419,9 @@ class StorefrontOrderPlacement
                 'catalog_product_id'         => $line['product']->id ?? null,
                 'catalog_product_variant_id' => $line['variant']->id ?? null,
                 'item_id'                    => $row['item_id'],
+                // Doc 20 Phase I4a: a subscription bought - its plan and the version bought.
+                'customer_plan_id'           => $line && $line['product']->sellsSubscription() ? $line['product']->customer_plan_id : null,
+                'plan_version'               => $line && $line['product']->sellsSubscription() ? $line['product']->plan?->version : null,
                 'title'                      => $shipping ? $row['name'] : $line['product']->title,
                 'options'                    => $line && $line['variant'] ? array_values(array_map(fn ($value, $i) => ['name' => $line['product']->options[$i]['name'] ?? '', 'value' => $value], $line['variant']->option_values, array_keys($line['variant']->option_values))) : null,
                 'sku'                        => $line['item']->sku ?? null,

@@ -26,6 +26,9 @@ class EcommerceOrderLine extends Model
         'catalog_product_id',
         'catalog_product_variant_id',
         'item_id',
+        // Doc 20 Phase I4a: a subscription bought - its plan and the version bought.
+        'customer_plan_id',
+        'plan_version',
         'title',
         'options',
         'sku',
@@ -54,6 +57,8 @@ class EcommerceOrderLine extends Model
         'catalog_product_id'         => 'integer',
         'catalog_product_variant_id' => 'integer',
         'item_id'                    => 'integer',
+        'customer_plan_id'           => 'integer',
+        'plan_version'               => 'integer',
         'options'                    => 'array',
         'quantity'                   => 'decimal:3',
         'unit_price'                 => 'decimal:2',
@@ -89,6 +94,12 @@ class EcommerceOrderLine extends Model
     public function item(): BelongsTo
     {
         return $this->belongsTo(Item::class);
+    }
+
+    /** Doc 20 Phase I4a: the plan a subscription bought is to - none for a product or its shipping. */
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(CustomerPlan::class, 'customer_plan_id');
     }
 
     /** Phase G3a: a product that does not ship is a service, by its item - else a digital product. */

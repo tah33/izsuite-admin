@@ -10,6 +10,7 @@ use App\Models\User\Workspace;
 use App\Repositories\User\CatalogProductRepository;
 use App\Repositories\User\EcommerceOrderRepository;
 use App\Services\Api\Sales\RefusesConflicts;
+use App\Services\Api\Subscriptions\CustomerSubscriptionOrders;
 use App\Services\Documents\DocumentLinks;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
@@ -45,6 +46,7 @@ class EcommerceOrderConfirmation
         protected DocumentLinks $links,
         protected StoreOrderMailer $mailer,
         protected BusinessCalendar $calendar,
+        protected CustomerSubscriptionOrders $subscriptionOrders,
     ) {}
 
     /**
@@ -105,6 +107,9 @@ class EcommerceOrderConfirmation
         // Logged here, by what happened, so LogApiWriteActivity does not add its own vaguer entry.
         ActivityLogService::record('updated', 'Confirmed '.$this->orderService->describe($order)." and issued invoice {$invoice->number}", $order, ['source' => 'api', 'status' => EcommerceOrder::CONFIRMED]);
         ActivityLogService::record('created', "Issued invoice {$invoice->number} for online order {$order->number}", $invoice, ['source' => 'api']);
+
+        // Doc 20 Phase I4a: each subscription it bought made - its first period billed by this invoice.
+        $this->subscriptionOrders->make($workspace, $user, $order, $checks['contact'], $invoice, $today);
 
         return $invoice;
     }

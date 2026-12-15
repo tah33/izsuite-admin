@@ -38,6 +38,9 @@ use Illuminate\Validation\ValidationException;
  */
 class StorefrontCartService
 {
+    /** Doc 20 Phase I4a: a subscription's quantity, refused otherwise. */
+    private const ONE_SUBSCRIPTION = 'A subscription is bought one at a time.';
+
     public function __construct(
         protected StorefrontCatalogService $stores,
         protected StorefrontCatalogRepository $catalog,
@@ -45,6 +48,7 @@ class StorefrontCartService
         protected EcommerceSettingRepository $settings,
         protected StorefrontPricing $pricing,
         protected StorefrontCartLines $cartLines,
+        protected StorefrontPlans $plans,
     ) {}
 
     /**
@@ -71,13 +75,20 @@ class StorefrontCartService
         $variant = $this->variantOf($product, $data['variant_id'] ?? null);
         $item    = $variant?->item ?? $product->item;
 
-        if ($this->pricing->unitPrice($item, $terms, '1')['price'] === null) {
-            throw ValidationException::withMessages(['product' => 'This product has no price yet: ask the store about it.']);
+        $plan    = $product->sellsSubscription();
+
+        if (($plan ? $this->plans->price($product, $terms) : $this->pricing->unitPrice($item, $terms, '1'))['price'] === null) {
+            throw ValidationException::withMessages(['product' => $plan ? 'This subscription is not sold here now: ask the store about it.' : 'This product has no price yet: ask the store about it.']);
         }
 
         $cart     = $token ? $this->carts->findActive($storefront, $this->hash($token)) : null;
         $line     = $cart ? $this->carts->lineOf($cart, $product->id, $variant?->id) : null;
         $quantity = bcadd($line ? (string) $line->quantity : '0', (string) $data['quantity'], 3);
+
+        // Doc 20 Phase I4a: a plan is bought once a cart - one subscription.
+        if ($plan && ($line !== null || bccomp($quantity, '1', 3) !== 0)) {
+            throw ValidationException::withMessages(['quantity' => $line ? 'This subscription is in your cart already.' : self::ONE_SUBSCRIPTION]);
+        }
 
         if (! $line && $cart && $cart->lines->count() >= EcommerceCart::MAX_LINES) {
             throw ValidationException::withMessages(['product' => 'Your cart holds up to '.EcommerceCart::MAX_LINES.' products: check out, or remove some first.']);
@@ -107,8 +118,12 @@ class StorefrontCartService
         $product = $this->catalog->shownAmong($storefront, [$line->catalog_product_id], $today)->first();
         $variant = $product?->variants->firstWhere('id', $line->catalog_product_variant_id);
 
-        if (! $product || $product->sales_method !== CatalogProduct::FIXED_PRICE || ($line->catalog_product_variant_id !== null && ! $variant)) {
+        if (! $product || ! in_array($product->sales_method, [CatalogProduct::FIXED_PRICE, CatalogProduct::SUBSCRIPTION], true) || ($line->catalog_product_variant_id !== null && ! $variant)) {
             throw ValidationException::withMessages(['quantity' => 'This product is no longer sold here: remove it from your cart.']);
+        }
+
+        if ($product->sellsSubscription() && bccomp($quantity, '1', 3) !== 0) {
+            throw ValidationException::withMessages(['quantity' => self::ONE_SUBSCRIPTION]);
         }
 
         $this->checkStock($variant ?? $product, $quantity);
@@ -228,7 +243,7 @@ class StorefrontCartService
     /** The variant of $product with $id: one it shows, when it has them - none when it has none. */
     private function variantOf(CatalogProduct $product, mixed $id): ?CatalogProductVariant
     {
-        if ($product->sales_method !== CatalogProduct::FIXED_PRICE) {
+        if (! in_array($product->sales_method, [CatalogProduct::FIXED_PRICE, CatalogProduct::SUBSCRIPTION], true)) {
             throw ValidationException::withMessages(['product' => 'This product is not sold online at a price: ask the store about it.']);
         }
 

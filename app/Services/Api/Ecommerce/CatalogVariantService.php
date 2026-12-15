@@ -56,6 +56,12 @@ class CatalogVariantService
     {
         [$item, $product] = $this->listing($workspace, $itemId);
         $options = $this->options($data['options']);
+
+        // Doc 20 Phase I4a: a plan is sold as it is - one subscription, no options.
+        if ($options !== [] && $product->sellsSubscription()) {
+            throw ValidationException::withMessages(['options' => 'A product sold by subscription has no options. Sell it another way to give it options.']);
+        }
+
         $rows    = $options === [] ? $this->none($data['variants']) : $this->rows($workspace, $item, $product, $options, $data['variants']);
         $had     = ($product->options ?? []) !== [];
 

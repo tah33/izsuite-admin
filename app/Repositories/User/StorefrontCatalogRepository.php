@@ -31,8 +31,13 @@ class StorefrontCatalogRepository
     /** What an item shows on a storefront: its prices are StorefrontPricing's to work out - its purchase price for a price list's markup (Phase D3), never shown. */
     private const ITEM = 'id,name,sku,barcode,unit,sale_price,purchase_price,sales_tax_id,type,combo_pricing,brand_id,category_id,is_active';
 
+    /** Doc 20 Phase I4a: what the store reads of the plan a product sells By Subscription (StorefrontPlans), with its lines. */
+    private const PLAN = 'id,name,code,status,timing,trial_days,currency,amount,one_time_amount,interval_count,interval_unit,version';
+
+    private const PLAN_LINES = 'plan.lines:id,customer_plan_id,billing_model,is_addon';
+
     /** What a product card shows. */
-    private const CARD_WITH = ['item:'.self::ITEM, 'item.image', 'item.brand:id,name', 'item.components.component:id,sale_price', 'cover'];
+    private const CARD_WITH = ['item:'.self::ITEM, 'item.image', 'item.brand:id,name', 'item.components.component:id,sale_price', 'cover', 'plan:'.self::PLAN, self::PLAN_LINES];
 
     /** The storefronts' sorts: the newest first by default. */
     public const SORTS = ['newest', 'title', 'price_low', 'price_high'];
@@ -145,7 +150,7 @@ class StorefrontCatalogRepository
             ->where('slug', Str::lower($slug))
             ->with([
                 'item:'.self::ITEM, 'item.image', 'item.brand:id,name', 'item.category:id,name', 'item.category.catalogCategory:id,item_category_id,slug',
-                'item.components.component:id,sale_price', 'pictures',
+                'item.components.component:id,sale_price', 'pictures', 'plan:'.self::PLAN, self::PLAN_LINES,
                 'variants' => $this->shownVariants(), 'variants.item:'.self::ITEM, 'variants.item.image', 'variants.item.components.component:id,sale_price',
             ])
             ->first();
@@ -161,7 +166,7 @@ class StorefrontCatalogRepository
         return $this->shown($storefront, $today, $this->visitor->reachable())
             ->whereKey($ids)
             ->with([
-                'item:'.self::ITEM, 'item.image', 'item.components.component:id,sale_price', 'cover',
+                'item:'.self::ITEM, 'item.image', 'item.components.component:id,sale_price', 'cover', 'plan:'.self::PLAN, self::PLAN_LINES,
                 'variants' => $this->shownVariants(), 'variants.item:'.self::ITEM, 'variants.item.image', 'variants.item.components.component:id,sale_price',
             ])
             ->get()

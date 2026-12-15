@@ -10,6 +10,7 @@ use App\Models\User\EcommerceOrderLine;
 use App\Models\User\Workspace;
 use App\Repositories\User\CatalogProductRepository;
 use App\Repositories\User\EcommerceOrderRepository;
+use App\Services\Api\Subscriptions\CustomerSubscriptionOrders;
 use App\Repositories\User\ItemRepository;
 use Illuminate\Support\Collection;
 
@@ -38,6 +39,7 @@ class EcommerceOrderChecks
         protected ItemRepository $items,
         protected StorefrontPricing $pricing,
         protected StoreVisitor $visitor,
+        protected CustomerSubscriptionOrders $subscriptionOrders,
     ) {}
 
     /**
@@ -71,7 +73,8 @@ class EcommerceOrderChecks
         ['problems' => $short, 'stock' => $stock] = $this->stock($workspace, $order, $lock);
 
         return [
-            'problems' => [...$problems, ...$short, ...$this->contactProblems($contact)],
+            // Doc 20 Phase I4a: and what stops a subscription it bought being made.
+            'problems' => [...$problems, ...$short, ...$this->contactProblems($contact), ...$this->subscriptionOrders->problems($workspace, $order, fn (EcommerceOrderLine $line) => $this->title($line))],
             'notices'  => $contact->id === $order->contact->id ? [] : ["{$order->contact->name} ({$order->contact->contact_number}) was merged into {$contact->name} ({$contact->contact_number}) since: the invoice goes to {$contact->contact_number}."],
             'prices'   => $this->prices($workspace, $order, $products, $items, $today),
             'stock'    => $stock,
@@ -178,6 +181,11 @@ class EcommerceOrderChecks
         $changed = [];
 
         foreach ($products as $line) {
+            // Doc 20 Phase I4a: a subscription is made on the plan's version bought, at its price.
+            if ($line->plan_version !== null) {
+                continue;
+            }
+
             $item = $items->get($line->item_id);
             $now  = $item ? $this->pricing->unitPrice($item, $terms, (string) $line->quantity)['price'] : null;
 

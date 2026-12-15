@@ -4,6 +4,7 @@ namespace App\Http\Resources\Ecommerce;
 
 use App\Models\User\CatalogProduct;
 use App\Models\User\CatalogProductVariant;
+use App\Services\Api\Ecommerce\StorefrontPlans;
 use App\Services\Api\Ecommerce\StorefrontPricing;
 use App\Services\Files\FileStorage;
 use Illuminate\Http\Request;
@@ -43,6 +44,8 @@ class StoreProductCardResource extends JsonResource
             'in_stock'          => $stocked,
             'price'             => $from['price'],
             'price_varies'      => $from['varies'],
+            // Doc 20 Phase I4a: sold By Subscription, a period's price and how often - none while it is not sold.
+            'plan'              => ($plan = app(StorefrontPlans::class)->sold($this->resource, $this->terms)) ? new StorePlanResource($plan, $item, $this->terms, false) : null,
             // Doc 19 Phase I4b: while the store takes reviews, its rating - the average of those it shows, to one place, and
             // their count - once it has any.
             'rating'            => $this->review_count ? ['average' => number_format((float) $this->review_average, 1, '.', ''), 'count' => (int) $this->review_count] : null,

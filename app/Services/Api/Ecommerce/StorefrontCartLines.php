@@ -43,6 +43,7 @@ class StorefrontCartLines
         protected StorefrontPricing $pricing,
         protected SalesLines $salesLines,
         protected SalesCalculator $calculator,
+        protected StorefrontPlans $plans,
     ) {}
 
     /**
@@ -96,11 +97,17 @@ class StorefrontCartLines
     private function line(EcommerceCartLine $line, ?CatalogProduct $product, array $terms): array
     {
         $variant  = $product?->variants->firstWhere('id', $line->catalog_product_variant_id);
-        $fits     = $product && $product->sales_method === CatalogProduct::FIXED_PRICE
+        // Doc 20 Phase I4a: or a plan's subscription, at its first payment (StorefrontPlans).
+        $plan     = (bool) $product?->sellsSubscription();
+        $fits     = $product && in_array($product->sales_method, [CatalogProduct::FIXED_PRICE, CatalogProduct::SUBSCRIPTION], true)
             && ($product->variants->isEmpty() ? $line->catalog_product_variant_id === null : $variant !== null);
         $item     = $fits ? ($variant?->item ?? $product->item) : null;
         $quantity = (string) $line->quantity;
-        $price    = $item ? $this->pricing->unitPrice($item, $terms, $quantity) : ['price' => null, 'source' => null, 'price_list_id' => null, 'price_list_rule_id' => null];
+        $price    = match (true) {
+            $item === null => ['price' => null, 'source' => null, 'price_list_id' => null, 'price_list_rule_id' => null],
+            $plan          => $this->plans->price($product, $terms),
+            default        => $this->pricing->unitPrice($item, $terms, $quantity),
+        };
         $stock    = $variant ?? $product;
         $left     = $stock?->availability === CatalogProduct::LIMITED ? (string) ($stock->stock_quantity ?? '0') : null;
 
@@ -111,7 +118,11 @@ class StorefrontCartLines
             default                                                                      => null,
         };
 
-        $unit = $problem === self::UNAVAILABLE ? null : $this->pricing->priceOf($item, $terms, $quantity);
+        $unit = match (true) {
+            $problem === self::UNAVAILABLE => null,
+            $plan                          => $this->pricing->shownPrice($price['price'], $this->pricing->taxIdOf($item, $terms), $terms),
+            default                        => $this->pricing->priceOf($item, $terms, $quantity),
+        };
 
         return [
             'line'      => $line,
@@ -124,6 +135,8 @@ class StorefrontCartLines
             'unit'      => $unit,
             'amount'    => null,
             'price_was' => $unit !== null && $line->unit_price !== null && bccomp((string) $line->unit_price, $unit, 2) !== 0 ? (string) $line->unit_price : null,
+            // Doc 20 Phase I4a: the plan its subscription is to - none for a product.
+            'plan'      => $plan && $problem !== self::UNAVAILABLE ? $this->plans->sold($product, $terms) : null,
         ];
     }
 

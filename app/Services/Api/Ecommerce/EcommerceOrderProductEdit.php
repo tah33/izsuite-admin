@@ -116,6 +116,13 @@ class EcommerceOrderProductEdit
 
             ['kept' => $kept, 'added' => $added] = $this->sorted($products, $lines);
 
+            // Doc 20 Phase I4a: a subscription bought is kept as it is, or taken out.
+            foreach ($products as $line) {
+                if ($line->plan_version !== null && isset($kept[$line->id]) && bccomp($kept[$line->id], (string) $line->quantity, 3) !== 0) {
+                    $this->refuse("{$this->checks->title($line)} is a subscription, bought one at a time: keep its quantity, or take it out.");
+                }
+            }
+
             $new = $added === [] ? [] : $this->asCustomer($order, fn () => $this->added($workspace, $order, $products, $kept, $added, $today));
 
             $this->checkDelivered($order, $products, $kept, $new);

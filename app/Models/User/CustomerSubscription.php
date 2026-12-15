@@ -121,6 +121,9 @@ class CustomerSubscription extends Model
     /** Phase D1: made active from its trial - by hand, or as it ended. */
     public const SOURCE_TRIAL = 'trial';
 
+    /** Doc 20 Phase I4a: bought at the storefront - made active as its online order was confirmed. */
+    public const SOURCE_ORDER = 'order';
+
     /** Phase D1: how its trial-ending notice went - e-mailed, or not, its customer having no address. */
     public const NOTICE_EMAILED = 'emailed';
 
@@ -142,6 +145,7 @@ class CustomerSubscription extends Model
         // Doc 20 Phase I2b: the quotation or sales order it was made from.
         'source_document_id',
         'opportunity_id',
+        'ecommerce_order_id',
         'customer_plan_id',
         'plan_version',
         'location_id',
@@ -265,6 +269,12 @@ class CustomerSubscription extends Model
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class);
+    }
+
+    /** Doc 20 Phase I4a: the online order it was bought in - none: not bought at the storefront. */
+    public function ecommerceOrder(): BelongsTo
+    {
+        return $this->belongsTo(EcommerceOrder::class, 'ecommerce_order_id');
     }
 
     /** Doc 20 Phase I3: the CRM opportunity it was made from - won, or its quotation's or sales order's - none: made on its own. */

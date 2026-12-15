@@ -55,8 +55,11 @@ class CatalogProduct extends Model
     /** Doc 19 Phase H4a: sold by a request for a quotation (Request a Quote). */
     public const QUOTATION = 'quotation';
 
-    /** Sold at its price; by a request for a quotation; by asking for the price; not sold online. */
-    public const SALES_METHODS = [self::FIXED_PRICE, self::QUOTATION, 'contact', 'not_online'];
+    /** Doc 20 Phase I4a: sold as a subscription to its plan (customer_plan_id), bought at checkout. */
+    public const SUBSCRIPTION = 'subscription';
+
+    /** Sold at its price; by a request for a quotation; by asking for the price; not sold online; (Doc 20) by subscription. */
+    public const SALES_METHODS = [self::FIXED_PRICE, self::QUOTATION, 'contact', 'not_online', self::SUBSCRIPTION];
 
     public const AVAILABLE = 'available';
 
@@ -83,6 +86,8 @@ class CatalogProduct extends Model
         'available_from',
         'available_until',
         'sales_method',
+        // Doc 20 Phase I4a: the plan it sells, sold by subscription.
+        'customer_plan_id',
         'availability',
         'stock_quantity',
         'weight',
@@ -99,6 +104,7 @@ class CatalogProduct extends Model
 
     protected $casts = [
         'item_id'           => 'integer',
+        'customer_plan_id'  => 'integer',
         'available_from'    => 'date',
         'available_until'   => 'date',
         'stock_quantity'    => 'decimal:3',
@@ -137,6 +143,17 @@ class CatalogProduct extends Model
     public function item(): BelongsTo
     {
         return $this->belongsTo(Item::class);
+    }
+
+    /** Doc 20 Phase I4a: the plan it sells, sold by subscription - none otherwise, or its plan deleted. */
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(CustomerPlan::class, 'customer_plan_id');
+    }
+
+    public function sellsSubscription(): bool
+    {
+        return $this->sales_method === self::SUBSCRIPTION;
     }
 
     /** The storefronts it is on, when not every one. */

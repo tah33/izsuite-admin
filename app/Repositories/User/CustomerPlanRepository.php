@@ -155,6 +155,25 @@ class CustomerPlanRepository
         return $plan->versions()->with('creator:id,first_name,last_name')->where('version', $version)->first();
     }
 
+    /**
+     * Doc 20 Phase I4a: $workspace's plans a catalog product may sell, by
+     * name - active, billed in advance, without a trial - and $ownId, the
+     * one it sells now, whatever it has become; each with its lines, to tell
+     * a metered one.
+     */
+    public function sellableOnline(Workspace $workspace, ?int $ownId): Collection
+    {
+        return CustomerPlan::query()
+            ->where('workspace_id', $workspace->id)
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $sold) => $sold->where('status', CustomerPlan::ACTIVE)->where('timing', CustomerPlan::IN_ADVANCE)->where(fn (Builder $trial) => $trial->whereNull('trial_days')->orWhere('trial_days', 0)))
+                ->when($ownId, fn (Builder $own, int $id) => $own->orWhere('id', $id)))
+            ->with('lines:id,customer_plan_id,billing_model,is_addon')
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get();
+    }
+
     /** Whether any plan has a line of $item: then the item is deactivated rather than deleted. */
     public function usesItem(Item $item): bool
     {
