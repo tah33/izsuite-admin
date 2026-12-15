@@ -15,9 +15,13 @@ use App\Repositories\User\CustomerPlanRepository;
 use App\Repositories\User\CustomerSubscriptionEventRepository;
 use App\Repositories\User\CustomerSubscriptionRepository;
 use App\Repositories\User\CustomerSubscriptionSettingRepository;
+use App\Repositories\User\EcommerceOrderRepository;
 use App\Services\Shared\ActivityLogService;
+use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\WorkspaceApps;
 use App\Services\User\Workspaces\WorkspaceSequence;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 /**
  * Subscriptions bought at the storefront (Doc 20 Phase I4a, section 20.34).
@@ -33,6 +37,13 @@ use App\Services\User\Workspaces\WorkspaceSequence;
  * What stops it stops the order's confirmation (EcommerceOrderChecks):
  * Subscriptions off, or the plan or version bought gone, or an item it
  * bills inactive.
+ *
+ * From Phase I4b each page names the other: the order's lists the plans it
+ * sold, each with its subscription once made - to whoever may see
+ * subscriptions - its customer's the plans bought, each with where its
+ * subscription stands, and the subscription's the order, to whoever may
+ * see that order. A line's subscription is the one made from it: the
+ * order's subscriptions on its plan, in the order they were made.
  */
 class CustomerSubscriptionOrders
 {
@@ -44,6 +55,8 @@ class CustomerSubscriptionOrders
         protected CustomerSubscriptionLineMaker $lineMaker,
         protected CustomerSubscriptionPeriods $periods,
         protected WorkspaceSequence $sequence,
+        protected EcommerceOrderRepository $orders,
+        protected WorkspaceAccess $access,
     ) {}
 
     /**
@@ -164,10 +177,103 @@ class CustomerSubscriptionOrders
         return $subscription;
     }
 
+    /**
+     * Phase I4b: $order's lines that bought a plan, for its page, each with
+     * whether its subscription is made and - to whoever may view subscriptions
+     * while Subscriptions is on or has records, at their locations - it. None
+     * for an order that bought no plan.
+     *
+     * @return list<array{line: EcommerceOrderLine, made: bool, subscription: ?CustomerSubscription}>
+     */
+    public function ofOrder(EcommerceOrder $order): array
+    {
+        $lines = $this->planLines($order);
+
+        if ($lines === []) {
+            return [];
+        }
+
+        $workspace = app(Request::class)->attributes->get('workspace');
+        $made      = $order->confirmed_at === null ? [] : $this->byLine($lines, $this->subscriptions->ofOrder($order));
+        $sees      = $workspace instanceof Workspace && $this->access->can('subscriptions.subscriptions.view') && $this->appShown($workspace, 'subscriptions');
+        $locations = $sees ? $this->access->locations() : [];
+
+        return array_map(fn (EcommerceOrderLine $line) => [
+            'line'         => $line,
+            'made'         => isset($made[$line->id]),
+            'subscription' => $sees && isset($made[$line->id]) && ($locations === null || in_array($made[$line->id]->location_id, $locations)) ? $made[$line->id] : null,
+        ], $lines);
+    }
+
+    /**
+     * Phase I4b: $order's lines that bought a plan, for its customer, each
+     * with its subscription once made. None for an order that bought no
+     * plan, or was cancelled before it was confirmed.
+     *
+     * @return list<array{line: EcommerceOrderLine, subscription: ?CustomerSubscription}>
+     */
+    public function forCustomer(EcommerceOrder $order): array
+    {
+        $lines = $this->planLines($order);
+
+        if ($lines === [] || ($order->status === EcommerceOrder::CANCELLED && $order->confirmed_at === null)) {
+            return [];
+        }
+
+        $made = $order->confirmed_at === null ? [] : $this->byLine($lines, $this->subscriptions->ofOrder($order));
+
+        return array_map(fn (EcommerceOrderLine $line) => ['line' => $line, 'subscription' => $made[$line->id] ?? null], $lines);
+    }
+
+    /** Phase I4b: the online order $subscription was bought in, for its page - to whoever may view online orders while eCommerce is on or has records, at their locations. */
+    public function shownOrder(CustomerSubscription $subscription): ?EcommerceOrder
+    {
+        $workspace = app(Request::class)->attributes->get('workspace');
+
+        if ($subscription->ecommerce_order_id === null || ! $workspace instanceof Workspace || ! $this->access->can('ecommerce.orders.view') || ! $this->appShown($workspace, 'ecommerce')) {
+            return null;
+        }
+
+        return $this->orders->linkFor($workspace, $subscription->ecommerce_order_id, $this->access->locations());
+    }
+
+    /** Whether $app's records are shown: while it is on, or has records from before. */
+    private function appShown(Workspace $workspace, string $app): bool
+    {
+        $apps = WorkspaceApps::for($workspace);
+
+        return $apps->has($app) || $apps->hasHistory($app);
+    }
+
+    /**
+     * Each of $lines with the subscription made from it, among $made - the
+     * order's: those on its plan, in the order they were made, as make()
+     * made them. A line without one is left out.
+     *
+     * @param  list<EcommerceOrderLine>  $lines
+     * @return array<int, CustomerSubscription>
+     */
+    private function byLine(array $lines, Collection $made): array
+    {
+        $onPlan = $made->groupBy('customer_plan_id')->map(fn (Collection $group) => $group->values());
+        $taken  = [];
+        $found  = [];
+
+        foreach ($lines as $line) {
+            $at = $taken[$line->customer_plan_id] = ($taken[$line->customer_plan_id] ?? -1) + 1;
+
+            if ($subscription = $onPlan->get($line->customer_plan_id)?->get($at)) {
+                $found[$line->id] = $subscription;
+            }
+        }
+
+        return $found;
+    }
+
     /** $order's lines that bought a plan. @return list<EcommerceOrderLine> */
     private function planLines(EcommerceOrder $order): array
     {
-        return $order->lines->filter(fn (EcommerceOrderLine $line) => $line->kind === EcommerceOrderLine::PRODUCT && $line->plan_version !== null)->values()->all();
+        return $order->lines->filter(fn (EcommerceOrderLine $line) => $line->kind === EcommerceOrderLine::PRODUCT && $line->isSubscription())->values()->all();
     }
 
     /** The plan $line bought and its version's terms - none when either is gone. @return array{plan: CustomerPlan, snapshot: array}|null */

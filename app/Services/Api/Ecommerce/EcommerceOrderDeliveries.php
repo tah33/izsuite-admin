@@ -72,7 +72,7 @@ class EcommerceOrderDeliveries
         $delivered = [];
 
         foreach ($this->progress->deliverable($order) as $line) {
-            if ($line->isService() || $order->deliveries->contains('ecommerce_order_line_id', $line->id)) {
+            if ($line->isService() || $line->isSubscription() || $order->deliveries->contains('ecommerce_order_line_id', $line->id)) {
                 continue;
             }
 
@@ -173,6 +173,11 @@ class EcommerceOrderDeliveries
 
         DB::transaction(function () use ($user, $found, $lineId, $data, $today) {
             [$order, $line, $delivery] = $this->locked($found, $lineId);
+
+            // Doc 20 Phase I4b: a plan bought is its subscription, made as the order is confirmed.
+            if ($line->isSubscription()) {
+                $this->refuse("{$line->title} is a subscription, made as its order is confirmed: there is nothing to perform.");
+            }
 
             if (! $line->isService()) {
                 $this->refuse("{$line->title} is a digital product: it is delivered, not performed.");

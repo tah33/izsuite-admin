@@ -10,6 +10,7 @@ use App\Models\User\CustomerSubscriptionPause;
 use App\Models\User\CustomerSubscriptionPeriod;
 use App\Models\User\CustomerUsageMetric;
 use App\Models\User\CustomerUsageRecord;
+use App\Models\User\EcommerceOrder;
 use App\Models\User\Item;
 use App\Models\User\Location;
 use App\Models\User\Workspace;
@@ -331,6 +332,14 @@ class CustomerSubscriptionRepository
             ->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds))
             ->orderBy('id')
             ->get(['id', 'number']);
+    }
+
+    /** Doc 20 Phase I4b: the subscriptions bought in online order $order, the first first - what its pages show of each. */
+    public function ofOrder(EcommerceOrder $order): Collection
+    {
+        return CustomerSubscription::query()->where('workspace_id', $order->workspace_id)->where('ecommerce_order_id', $order->id)
+            ->orderBy('id')
+            ->get(['id', 'number', 'status', 'dunning', 'customer_plan_id', 'location_id', 'timing', 'next_invoice_date', 'cancels_on']);
     }
 
     public function contactFor(Workspace $workspace, int $id): ?Contact

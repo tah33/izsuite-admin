@@ -37,6 +37,9 @@ class EcommerceOrderRepository
     /** Phases H1 and H2a: the discounts it took, each shown to its customer by its name while its discount is theirs. */
     private const CUSTOMER_DISCOUNTS = ['promotions'];
 
+    /** Doc 20 Phase I4b: the plan each line bought, by name - its subscription shown to its customer. */
+    private const CUSTOMER_PLANS = ['lines.plan:id,name'];
+
     /** Phase I1a: its return requests as its customer is shown them, with their products - and (Phase I2a) its refunds. */
     private const CUSTOMER_RETURNS = ['returns.lines', 'refunds'];
 
@@ -100,7 +103,7 @@ class EcommerceOrderRepository
         return EcommerceOrder::query()
             ->where('storefront_id', $storefront->id)
             ->where('access_token_hash', $keyHash)
-            ->with(['lines', ...self::CUSTOMER_INVOICE, ...self::CUSTOMER_FULFILMENTS, ...self::CUSTOMER_DELIVERIES, ...self::CUSTOMER_DISCOUNTS, ...self::CUSTOMER_RETURNS])
+            ->with(['lines', ...self::CUSTOMER_INVOICE, ...self::CUSTOMER_FULFILMENTS, ...self::CUSTOMER_DELIVERIES, ...self::CUSTOMER_DISCOUNTS, ...self::CUSTOMER_PLANS, ...self::CUSTOMER_RETURNS])
             ->first();
     }
 
@@ -119,7 +122,7 @@ class EcommerceOrderRepository
     /** Phase E2: $customer's order $id, with its lines, and (Phase F2) its invoice's working link - or none. */
     public function findOfAccount(StorefrontCustomer $customer, int $id): ?EcommerceOrder
     {
-        return EcommerceOrder::query()->where('storefront_customer_id', $customer->id)->whereKey($id)->with(['lines', ...self::CUSTOMER_INVOICE, ...self::CUSTOMER_FULFILMENTS, ...self::CUSTOMER_DELIVERIES, ...self::CUSTOMER_DISCOUNTS, ...self::CUSTOMER_RETURNS])->first();
+        return EcommerceOrder::query()->where('storefront_customer_id', $customer->id)->whereKey($id)->with(['lines', ...self::CUSTOMER_INVOICE, ...self::CUSTOMER_FULFILMENTS, ...self::CUSTOMER_DELIVERIES, ...self::CUSTOMER_DISCOUNTS, ...self::CUSTOMER_PLANS, ...self::CUSTOMER_RETURNS])->first();
     }
 
     /** Phase E2: the orders of $customer's e-mail that are no account's - guest orders, or a closed account's - made its own. */
@@ -179,6 +182,8 @@ class EcommerceOrderRepository
                 'fulfilments.lines', 'fulfilments.location:id,name', 'fulfilments.creator:id,first_name,last_name',
                 // Phase G3a: each line's item, for how it is delivered, and its digital products' and services' deliveries, by whom.
                 'lines.item.files', 'deliveries.downloads', 'deliveries.deliverer:id,first_name,last_name', 'deliveries.revoker:id,first_name,last_name',
+                // Doc 20 Phase I4b: the plan each line bought, shown with its subscription.
+                'lines.plan:id,name,code',
                 // Phase I1a: its return requests, with their products.
                 'returns.lines',
                 // Phase I2a: its refunds, each with its credit note, its return and by whom.
@@ -345,6 +350,12 @@ class EcommerceOrderRepository
     public function usesItem(Item $item): bool
     {
         return EcommerceOrderLine::query()->where('item_id', $item->id)->exists();
+    }
+
+    /** Doc 20 Phase I4b: the business's order $id at $locationIds (any, when null), by its number - a subscription's link to it - or none. */
+    public function linkFor(Workspace $workspace, int $id, ?array $locationIds): ?EcommerceOrder
+    {
+        return $this->at($workspace, $locationIds)->find($id, ['id', 'number']);
     }
 
     /** The business's orders, kept to those at $locationIds when given. */

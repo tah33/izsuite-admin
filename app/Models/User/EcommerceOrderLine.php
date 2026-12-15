@@ -108,6 +108,12 @@ class EcommerceOrderLine extends Model
         return $this->item?->type === Item::TYPE_SERVICE;
     }
 
+    /** Doc 20 Phase I4b: a plan bought - its subscription made as the order is confirmed (Phase I4a) - not a service to perform. */
+    public function isSubscription(): bool
+    {
+        return $this->plan_version !== null;
+    }
+
     /** Phase G3b: its item's Digital Files, from its item's files, loaded - in the order they were added. */
     public function digitalFiles(): Collection
     {

@@ -26,6 +26,10 @@ use Illuminate\Support\Collection;
  *   some has, Fulfilled once all have - or, with things that ship, what those
  *   are at, but Partially Fulfilled while the rest is short of them. An order
  *   with neither keeps what it was placed with (Not Required);
+ * - from Doc 20 Phase I4b, a plan bought, among what does not ship, has
+ *   reached its customer once its subscription is made - as the order is
+ *   confirmed - and the order paid, as a digital product delivered once it
+ *   is paid;
  * - its status, while it is confirmed or further: Processing once anything is
  *   sent, ready, delivered or performed, Completed once it has all reached its
  *   customer and is paid - a delivery records no payment (19.27) - and
@@ -156,7 +160,11 @@ class EcommerceOrderProgress
             return null;
         }
 
-        $done = $lines->filter(fn (EcommerceOrderLine $line) => $deliveries->get($line->id)?->isDone() ?? false)->count();
+        // Doc 20 Phase I4b: a plan bought, once its subscription is made and the order paid - paid back since or not.
+        $paid = in_array($order->payment_status, [EcommerceOrder::PAID, EcommerceOrder::PARTIALLY_REFUNDED, EcommerceOrder::REFUNDED], true);
+        $done = $lines->filter(fn (EcommerceOrderLine $line) => $line->isSubscription()
+            ? $order->confirmed_at !== null && $paid
+            : ($deliveries->get($line->id)?->isDone() ?? false))->count();
 
         return match ($done) {
             0                => self::NONE,

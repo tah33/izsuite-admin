@@ -6,6 +6,7 @@ use App\Http\Resources\Sales\DocumentEmailResource;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionEvent;
 use App\Models\User\CustomerSubscriptionLine;
+use App\Services\Api\Subscriptions\CustomerSubscriptionOrders;
 use App\Services\Api\Subscriptions\CustomerSubscriptionSources;
 use App\Services\Crm\OpportunityDocuments;
 use Illuminate\Http\Request;
@@ -42,6 +43,8 @@ class CustomerSubscriptionResource extends JsonResource
             'source'             => app(CustomerSubscriptionSources::class)->shownSource($this->resource),
             // Phase I3: the CRM opportunity it was made from, for whoever sees it while CRM is on.
             'opportunity'        => app(OpportunityDocuments::class)->shownLink($this->resource),
+            // Phase I4b: the online order it was bought in, for whoever may see that order while eCommerce is on or has records.
+            'ecommerce_order'    => ($order = app(CustomerSubscriptionOrders::class)->shownOrder($this->resource)) ? ['id' => $order->id, 'number' => $order->number] : null,
             // Phase E4a: its plan's current version - a newer one than its own offers its new price.
             'plan'               => ['id' => $this->customer_plan_id, 'code' => $this->plan?->code, 'name' => $this->plan?->name, 'version' => $this->plan?->version],
             'plan_version'       => $this->plan_version,

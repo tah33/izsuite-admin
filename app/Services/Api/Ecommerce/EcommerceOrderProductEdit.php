@@ -39,7 +39,9 @@ use Illuminate\Validation\ValidationException;
  *   (EcommerceOrderDeliveryEdit::reprice()); an order that delivers nothing
  *   takes no product to deliver, nor does one that delivers lose them all.
  *   The totals and an issued invoice are worked out again, the payment
- *   method still to take the new total.
+ *   method still to take the new total. A plan bought (Doc 20 Phase I4a)
+ *   keeps its quantity, and - its subscription made as the order is
+ *   confirmed (Phase I4b) - stays on a confirmed order.
  */
 class EcommerceOrderProductEdit
 {
@@ -116,10 +118,17 @@ class EcommerceOrderProductEdit
 
             ['kept' => $kept, 'added' => $added] = $this->sorted($products, $lines);
 
-            // Doc 20 Phase I4a: a subscription bought is kept as it is, or taken out.
-            foreach ($products as $line) {
-                if ($line->plan_version !== null && isset($kept[$line->id]) && bccomp($kept[$line->id], (string) $line->quantity, 3) !== 0) {
-                    $this->refuse("{$this->checks->title($line)} is a subscription, bought one at a time: keep its quantity, or take it out.");
+            // Doc 20 Phase I4a: a subscription bought is kept as it is, or taken out - and (Phase I4b), once the order is
+            // confirmed, its subscription made, kept.
+            foreach ($products->filter(fn (EcommerceOrderLine $line) => $line->isSubscription()) as $line) {
+                $title = $this->checks->title($line);
+
+                if (isset($kept[$line->id]) && bccomp($kept[$line->id], (string) $line->quantity, 3) !== 0) {
+                    $this->refuse("{$title} is a subscription, bought one at a time: keep its quantity".($order->confirmed_at === null ? ', or take it out.' : '.'));
+                }
+
+                if (! isset($kept[$line->id]) && $order->confirmed_at !== null) {
+                    $this->refuse("{$title} became a subscription as order {$order->number} was confirmed: it stays on the order. End the subscription on its page if it is not wanted.");
                 }
             }
 

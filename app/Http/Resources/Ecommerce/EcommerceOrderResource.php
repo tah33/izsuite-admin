@@ -15,6 +15,7 @@ use App\Models\User\EcommerceReturn;
 use App\Models\User\EcommerceReturnLine;
 use App\Models\User\SalesPayment;
 use App\Models\User\WorkspaceFile;
+use App\Services\Api\Subscriptions\CustomerSubscriptionOrders;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -160,7 +161,8 @@ class EcommerceOrderResource extends JsonResource
             ])->values(),
             // Phase G3a: its digital products and services - each as its item delivers it and where it stands, with its
             // delivery's license keys, the note to the customer, when and by whom, and when, by whom and why it was revoked.
-            'deliverables'       => $order->lines->where('kind', EcommerceOrderLine::PRODUCT)->where('shipped', false)->map(function (EcommerceOrderLine $line) use ($order) {
+            // Doc 20 Phase I4b: a plan bought is under its subscriptions.
+            'deliverables'       => $order->lines->where('kind', EcommerceOrderLine::PRODUCT)->where('shipped', false)->reject(fn (EcommerceOrderLine $line) => $line->isSubscription())->map(function (EcommerceOrderLine $line) use ($order) {
                 $delivery = $order->deliveries->firstWhere('ecommerce_order_line_id', $line->id);
 
                 return [
@@ -219,6 +221,20 @@ class EcommerceOrderResource extends JsonResource
             'refunds'            => EcommerceRefundResource::collection($order->refunds),
             'refundable'         => $order->invoice !== null && $order->invoice->status === SalesDocumentStatus::Issued
                 && bccomp(bcsub((string) $order->invoice->grand_total, (string) $order->invoice->credited_amount, 2), '0', 2) > 0,
+            // Doc 20 Phase I4b: the plans it sold, each with whether its subscription is made - as the order is confirmed - and,
+            // for whoever may see it, its number and where it stands.
+            'subscriptions'      => array_map(fn (array $row) => [
+                'line_id'      => $row['line']->id,
+                'title'        => $this->titleOf($order, $row['line']->id),
+                'plan'         => $row['line']->plan ? "{$row['line']->plan->name} ({$row['line']->plan->code})" : null,
+                'made'         => $row['made'],
+                'subscription' => $row['subscription'] ? [
+                    'id'      => $row['subscription']->id,
+                    'number'  => $row['subscription']->number,
+                    'status'  => $row['subscription']->status,
+                    'dunning' => $row['subscription']->dunning,
+                ] : null,
+            ], app(CustomerSubscriptionOrders::class)->ofOrder($order)),
         ];
     }
 

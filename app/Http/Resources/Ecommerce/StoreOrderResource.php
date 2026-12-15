@@ -2,12 +2,15 @@
 
 namespace App\Http\Resources\Ecommerce;
 
+use App\Models\User\CustomerPlan;
+use App\Models\User\CustomerSubscription;
 use App\Models\User\EcommerceFulfilment;
 use App\Models\User\EcommerceFulfilmentLine;
 use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceOrderDelivery;
 use App\Models\User\EcommerceOrderLine;
 use App\Models\User\WorkspaceFile;
+use App\Services\Api\Subscriptions\CustomerSubscriptionOrders;
 use App\Services\Documents\DocumentLinks;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -97,7 +100,8 @@ class StoreOrderResource extends JsonResource
             // Phase G3a: its digital products and services, as they stand - a product's keys, the note and its item's
             // instructions only while it is delivered (19.28: nothing protected before it is paid, or once revoked), a
             // service's day and note once performed; never why access was revoked.
-            'deliverables'       => $order->lines->where('kind', EcommerceOrderLine::PRODUCT)->where('shipped', false)->map(function (EcommerceOrderLine $line) use ($order) {
+            // Doc 20 Phase I4b: a plan bought is under its subscriptions.
+            'deliverables'       => $order->lines->where('kind', EcommerceOrderLine::PRODUCT)->where('shipped', false)->reject(fn (EcommerceOrderLine $line) => $line->isSubscription())->map(function (EcommerceOrderLine $line) use ($order) {
                 $delivery = $order->deliveries->firstWhere('ecommerce_order_line_id', $line->id);
                 $state    = EcommerceOrderDelivery::stateOf($order, $line, $delivery);
                 $open     = $state === EcommerceOrderDelivery::DELIVERED;
@@ -134,6 +138,36 @@ class StoreOrderResource extends JsonResource
             'returnable'         => StoreReturnableResource::collection(array_values($order->returnOffer ?? [])),
             // Phase I2a: its refunds - what went back, and what is kept as credit.
             'refunds'            => $order->relationLoaded('refunds') ? StoreRefundResource::collection($order->refunds) : [],
+            // Doc 20 Phase I4b: the plans bought, each with its subscription once made - its number, where it stands, and
+            // when it is billed next or ends - none for an order cancelled before it was confirmed.
+            'subscriptions'      => array_map(fn (array $row) => [
+                'title'          => $row['line']->title,
+                'plan'           => $row['line']->plan?->name,
+                'number'         => $row['subscription']?->number,
+                'status'         => $row['subscription'] ? $this->standing($row['subscription']) : null,
+                'next_billed_on' => $row['subscription'] ? $this->billedNext($row['subscription']) : null,
+                'ends_on'        => in_array($row['subscription']?->status, [CustomerSubscription::ACTIVE, CustomerSubscription::CANCELLATION_SCHEDULED, CustomerSubscription::PAUSED], true) ? $row['subscription']->cancels_on?->toDateString() : null,
+            ], app(CustomerSubscriptionOrders::class)->forCustomer($order)),
         ];
+    }
+
+    /** Doc 20 Phase I4b: where $subscription stands for its customer - active (or past due), its cancellation scheduled, paused, cancelled or expired. */
+    private function standing(CustomerSubscription $subscription): string
+    {
+        return $subscription->status === CustomerSubscription::ACTIVE && $subscription->dunning === CustomerSubscription::PAST_DUE ? CustomerSubscription::PAST_DUE : $subscription->status;
+    }
+
+    /** Doc 20 Phase I4b: the day $subscription is billed next while it runs - none once its cancellation comes first. */
+    private function billedNext(CustomerSubscription $subscription): ?string
+    {
+        $next = $subscription->next_invoice_date;
+        $ends = $subscription->cancels_on;
+
+        if (! in_array($subscription->status, [CustomerSubscription::ACTIVE, CustomerSubscription::CANCELLATION_SCHEDULED], true) || $next === null
+            || ($ends !== null && ($subscription->timing === CustomerPlan::IN_ARREARS ? $next->gt($ends) : $next->gte($ends)))) {
+            return null;
+        }
+
+        return $next->toDateString();
     }
 }
