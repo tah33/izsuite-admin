@@ -139,6 +139,8 @@ class CustomerSubscription extends Model
     protected $fillable = [
         'number',
         'contact_id',
+        // Doc 20 Phase I2b: the quotation or sales order it was made from.
+        'source_document_id',
         'customer_plan_id',
         'plan_version',
         'location_id',
@@ -262,6 +264,12 @@ class CustomerSubscription extends Model
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class);
+    }
+
+    /** Doc 20 Phase I2b: the quotation or sales order it was made from - none: made on its own. */
+    public function sourceDocument(): BelongsTo
+    {
+        return $this->belongsTo(SalesDocument::class, 'source_document_id');
     }
 
     public function plan(): BelongsTo

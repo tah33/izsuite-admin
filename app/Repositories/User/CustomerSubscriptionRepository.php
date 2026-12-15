@@ -323,6 +323,15 @@ class CustomerSubscriptionRepository
         return CustomerPlan::query()->where('workspace_id', $workspace->id)->find($id);
     }
 
+    /** Doc 20 Phase I2b: the subscriptions made from sales document $documentId, at $locationIds (null: every one), the first first. */
+    public function madeFrom(Workspace $workspace, int $documentId, ?array $locationIds): Collection
+    {
+        return CustomerSubscription::query()->where('workspace_id', $workspace->id)->where('source_document_id', $documentId)
+            ->when($locationIds !== null, fn (Builder $query) => $query->whereIn('location_id', $locationIds))
+            ->orderBy('id')
+            ->get(['id', 'number']);
+    }
+
     public function contactFor(Workspace $workspace, int $id): ?Contact
     {
         return Contact::query()->where('workspace_id', $workspace->id)->find($id, ['id', 'name', 'role', 'is_active', 'merged_into_id', 'customer_payment_terms']);

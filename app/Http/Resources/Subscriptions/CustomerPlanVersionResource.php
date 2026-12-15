@@ -48,6 +48,8 @@ class CustomerPlanVersionResource extends JsonResource
     private function line(array $line): array
     {
         return [
+            // Doc 20 Phase I2b: matched to the items of a quotation or sales order a subscription is made from.
+            'item_id'           => $line['item_id'] ?? null,
             'item'              => $line['item'] ?? null,
             'description'       => $line['description'] ?? null,
             'billing_model'     => $line['billing_model'] ?? null,

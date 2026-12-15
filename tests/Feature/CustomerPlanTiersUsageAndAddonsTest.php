@@ -308,7 +308,7 @@ class CustomerPlanTiersUsageAndAddonsTest extends TestCase
         $this->getJson(self::PLANS."/{$plan['id']}/versions/1")->assertOk()
             ->assertJsonCount(4, 'data.addons')
             ->assertJsonPath('data.addons.1', [
-                'item' => 'Onboarding', 'description' => null, 'billing_model' => 'one_time', 'charge_kind' => 'other', 'usage_metric' => null, 'usage_unit' => null,
+                'item_id' => $onboarding->id, 'item' => 'Onboarding', 'description' => null, 'billing_model' => 'one_time', 'charge_kind' => 'other', 'usage_metric' => null, 'usage_unit' => null,
                 'quantity' => '1.000', 'included_quantity' => null, 'unit_price' => '150.00', 'tiers' => [], 'discountable' => false, 'amount' => '150.00',
             ])
             ->assertJsonPath('data.addons.3.usage_metric', 'API Calls')

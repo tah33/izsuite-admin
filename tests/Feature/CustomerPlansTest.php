@@ -254,7 +254,7 @@ class CustomerPlansTest extends TestCase
         $this->getJson(self::PLANS."/{$plan['id']}/versions/1")->assertOk()
             ->assertJsonPath('data.amount', '150.00')
             ->assertJsonPath('data.lines.1', [
-                'item' => 'Cloud Seat', 'description' => 'Per seat, per month', 'billing_model' => 'per_unit', 'charge_kind' => null, 'usage_metric' => null, 'usage_unit' => null,
+                'item_id' => $this->seat->id, 'item' => 'Cloud Seat', 'description' => 'Per seat, per month', 'billing_model' => 'per_unit', 'charge_kind' => null, 'usage_metric' => null, 'usage_unit' => null,
                 'quantity' => '5.000', 'included_quantity' => null, 'unit_price' => '10.00', 'tiers' => [], 'discountable' => true, 'amount' => '50.00',
             ])
             ->assertJsonPath('data.addons', []);

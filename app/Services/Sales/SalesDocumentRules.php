@@ -60,6 +60,8 @@ final class SalesDocumentRules
             ? ['convert_to_proforma', 'convert_to_sales_order', 'convert_to_invoice']
             : ['convert_to_sales_order', 'convert_to_invoice'];
         $answer  = $document->type === DocumentType::Quotation ? ['accept', 'reject'] : [];
+        // A quotation once sent becomes a subscription too, until it is converted (Doc 20 Phase I2b) - while Subscriptions is on (AllowedActions).
+        $subscribe = $document->type === DocumentType::Quotation && ! $document->isDraft() ? ['create_subscription'] : [];
 
         if ($document->type === DocumentType::Invoice) {
             return match ($status) {
@@ -91,9 +93,9 @@ final class SalesDocumentRules
 
         return match ($status) {
             'draft'     => ['edit', 'send', ...$convert, 'delete'],
-            'sent'      => ['edit', 'send', ...$answer, ...$convert, 'cancel'],
-            'expired'   => ['edit', ...$convert, $document->isDraft() ? 'delete' : 'cancel'],
-            'accepted'  => [...$convert, 'cancel'],
+            'sent'      => ['edit', 'send', ...$answer, ...$convert, ...$subscribe, 'cancel'],
+            'expired'   => ['edit', ...$convert, ...$subscribe, $document->isDraft() ? 'delete' : 'cancel'],
+            'accepted'  => [...$convert, ...$subscribe, 'cancel'],
             'converted' => $convert,
             default     => [],
         };
@@ -137,7 +139,7 @@ final class SalesDocumentRules
      * A sales order's (Doc 16 section 16.9): a draft is changed, confirmed or
      * deleted. Confirming locks it: a confirmed one is amended with a reason,
      * held, completed or cancelled, and invoices (Phase B2), deliveries (Phase
-     * C) and a proforma invoice made from it; a
+     * C), a proforma invoice and (Doc 20 Phase I2b) subscriptions made from it; a
      * held one is amended, resumed or cancelled. Any can be duplicated. It is
      * e-mailed and shared once confirmed (delivery()).
      *
@@ -147,7 +149,7 @@ final class SalesDocumentRules
     {
         $actions = match ($order->status) {
             SalesDocumentStatus::Draft     => ['edit', 'confirm', 'record_advance', 'duplicate', 'delete'],
-            SalesDocumentStatus::Confirmed => ['create_invoice', 'create_deposit', 'create_delivery', 'record_advance', 'amend', 'hold', 'complete', 'create_proforma', 'create_return', 'duplicate', 'cancel'],
+            SalesDocumentStatus::Confirmed => ['create_invoice', 'create_deposit', 'create_delivery', 'record_advance', 'amend', 'hold', 'complete', 'create_proforma', 'create_subscription', 'create_return', 'duplicate', 'cancel'],
             SalesDocumentStatus::OnHold    => ['amend', 'resume', 'record_advance', 'duplicate', 'cancel'],
             // Goods delivered on a completed order can still come back (Doc 16 Phase E).
             SalesDocumentStatus::Completed => ['create_return', 'duplicate'],

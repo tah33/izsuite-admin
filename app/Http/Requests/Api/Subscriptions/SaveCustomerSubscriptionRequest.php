@@ -62,21 +62,24 @@ class SaveCustomerSubscriptionRequest extends FormRequest
             // Activated at once: the customer's agreement confirmed (20.11) - for a trial, to be billed after it, optional.
             'agreed'             => ['exclude_unless:status,'.CustomerSubscription::ACTIVE, 'boolean'],
             'agreement'          => ['nullable', 'string', 'max:255'],
+            // Phase I2b: a new one made from a quotation or sales order - checked by CustomerSubscriptionSources.
+            'source_document_id' => ['nullable', 'integer'],
         ];
     }
 
     public function attributes(): array
     {
         return [
-            'contact_id'        => 'customer',
-            'customer_plan_id'  => 'plan',
-            'location_id'       => 'location',
-            'anchor_date'       => 'billing anchor',
-            'trial_end_date'    => 'trial\'s end',
-            'lines.*.quantity'  => 'quantity',
-            'addons.*.quantity' => 'quantity',
-            'invoice_method'    => 'invoices',
-            'discount_value'    => 'discount',
+            'contact_id'         => 'customer',
+            'customer_plan_id'   => 'plan',
+            'location_id'        => 'location',
+            'anchor_date'        => 'billing anchor',
+            'trial_end_date'     => 'trial\'s end',
+            'lines.*.quantity'   => 'quantity',
+            'addons.*.quantity'  => 'quantity',
+            'invoice_method'     => 'invoices',
+            'discount_value'     => 'discount',
+            'source_document_id' => 'quotation or sales order',
         ];
     }
 

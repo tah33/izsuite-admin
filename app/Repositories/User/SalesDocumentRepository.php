@@ -83,6 +83,17 @@ class SalesDocumentRepository
         return $workspace->salesDocuments()->where('type', $type->value)->with(self::SHOWN_WITH)->find($id);
     }
 
+    /**
+     * Document $id, of one of $types, with its lines and customer (Doc 20
+     * Phase I2b: the quotation or sales order a subscription is made from).
+     *
+     * @param  list<DocumentType>  $types
+     */
+    public function findOfTypes(Workspace $workspace, array $types, int $id): ?SalesDocument
+    {
+        return $workspace->salesDocuments()->whereIn('type', array_map(fn (DocumentType $type) => $type->value, $types))->with(['lines', 'contact'])->find($id);
+    }
+
     /** Read again after a save, with what its page shows. */
     /**
      * The documents of $types (DocumentType values) for the contact, or made

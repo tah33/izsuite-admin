@@ -12,7 +12,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * plans it may take - each with its status, currency, interval, timing,
  * current version and payment terms - how a new subscription's invoices are
  * made, the business's today, and the people and sales teams it may name -
- * and (Phase I2a) the customer a new one is for, opened from their page.
+ * and (Phase I2a) the customer a new one is for, opened from their page;
+ * (Phase I2b) what a quotation or sales order it is made from carries to it.
  */
 class CustomerSubscriptionOptionsResource extends JsonResource
 {
@@ -37,6 +38,7 @@ class CustomerSubscriptionOptionsResource extends JsonResource
             'people'         => $this->resource['people']->values()->all(),
             'teams'          => $this->resource['teams']->map(fn (SalesTeam $team) => ['id' => $team->id, 'name' => $team->name])->values()->all(),
             'customer'       => $this->resource['customer'],
+            'source'         => $this->resource['source'],
         ];
     }
 }

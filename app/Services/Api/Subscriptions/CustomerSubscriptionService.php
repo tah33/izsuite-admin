@@ -103,6 +103,7 @@ class CustomerSubscriptionService
         protected CustomerSubscriptionPeriods $reckon,
         protected CustomerSubscriptionPauseAdjustment $adjustment,
         protected CustomerSubscriptionRenewals $renewals,
+        protected CustomerSubscriptionSources $sources,
     ) {}
 
     public function list(Workspace $workspace, array $filters, int $perPage): LengthAwarePaginator
@@ -120,11 +121,13 @@ class CustomerSubscriptionService
      * ones, and $keepPlan, a draft's own - how a new one's invoices are made,
      * the business's today, and (Phase B2) who may be named its salesperson
      * and the sales teams switched on. Phase I2a: opened from customer
-     * $contactId's page, them - if a subscription may be theirs.
+     * $contactId's page, them - if a subscription may be theirs. Phase I2b:
+     * opened from quotation or sales order $documentId's, what it carries to a
+     * new one (CustomerSubscriptionSources::prefill()).
      *
      * @return array{plans: \Illuminate\Database\Eloquent\Collection, invoice_method: string, today: string, people: \Illuminate\Support\Collection, teams: \Illuminate\Database\Eloquent\Collection, customer: ?array{id: int, name: string}}
      */
-    public function options(Workspace $workspace, ?int $keepPlan, ?int $contactId = null): array
+    public function options(Workspace $workspace, ?int $keepPlan, ?int $contactId = null, ?int $documentId = null): array
     {
         $contact = $contactId === null ? null : $this->subscriptions->contactFor($workspace, $contactId);
 
@@ -134,8 +137,8 @@ class CustomerSubscriptionService
             'today'          => $this->today($workspace)->toDateString(),
             'people'         => $this->teams->salespeople($workspace),
             'teams'          => $this->teams->forWorkspace($workspace, activeOnly: true),
-            // As a new one's customer is checked: a customer, active, not merged into another.
-            'customer'       => $contact !== null && $contact->isCustomer() && $contact->is_active && ! $contact->isMerged() ? ['id' => $contact->id, 'name' => $contact->name] : null,
+            'customer'       => $this->sources->customer($contact),
+            'source'         => $documentId === null ? null : $this->sources->prefill($workspace, $documentId),
         ];
     }
 
@@ -215,17 +218,25 @@ class CustomerSubscriptionService
 
         [$fields, $lines] = $this->terms($workspace, $user, $data, null);
 
+        // Phase I2b: made from a quotation or sales order - its customer's, as it allows.
+        $source = empty($data['source_document_id']) ? null : $this->sources->check($workspace, (int) $data['source_document_id'], (int) $data['contact_id']);
+
         $setup        = null;
-        $subscription = DB::transaction(function () use ($workspace, $user, $data, $fields, $lines, $activate, &$setup) {
+        $subscription = DB::transaction(function () use ($workspace, $user, $data, $fields, $lines, $activate, $source, &$setup) {
             $prefix       = $this->settings->forWorkspace($workspace)->subscription_prefix;
             $subscription = $this->subscriptions->create($workspace, [
                 ...$fields,
-                'number'     => $prefix.sprintf('%05d', $this->sequence->next($workspace->id, CustomerSubscription::NUMBER_SEQUENCE)),
-                'status'     => CustomerSubscription::DRAFT,
-                'created_by' => $user->id,
-                'updated_by' => $user->id,
+                'number'             => $prefix.sprintf('%05d', $this->sequence->next($workspace->id, CustomerSubscription::NUMBER_SEQUENCE)),
+                'status'             => CustomerSubscription::DRAFT,
+                'source_document_id' => $source?->id,
+                'created_by'         => $user->id,
+                'updated_by'         => $user->id,
             ]);
             $this->subscriptions->replaceLines($subscription, $lines);
+
+            if ($source !== null) {
+                $this->sources->made($source, $user);
+            }
 
             if ($activate) {
                 $setup = $this->activated($workspace, $this->subscriptions->loadShown($subscription), $user, (bool) ($data['agreed'] ?? false), $data['agreement'] ?? null);
@@ -240,7 +251,7 @@ class CustomerSubscriptionService
             CustomerSubscription::ACTIVE   => ', active',
             CustomerSubscription::TRIALING => ", in its trial to {$this->dayOf($workspace, $subscription->trial_end_date->toDateString())}",
             default                        => ', as a draft',
-        }, $subscription, ['source' => 'api']);
+        }.($source !== null ? ', from '.$this->sources->describe($source) : ''), $subscription, ['source' => 'api']);
         $this->trials->started($workspace, $setup);
 
         return $subscription;

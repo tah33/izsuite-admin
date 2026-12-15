@@ -43,6 +43,11 @@ class AllowedActions
             $actions = array_values(array_diff($actions, ['record_advance']));
         }
 
+        // A subscription is made from a quotation or order only while Subscriptions is on (Doc 20 Phase I2b).
+        if (in_array('create_subscription', $actions, true) && ! $this->subscriptionsOn()) {
+            $actions = array_values(array_diff($actions, ['create_subscription']));
+        }
+
         return $this->keep($actions, [
             'edit'                   => "{$kind}.edit",
             'accept'                 => "{$kind}.edit",
@@ -66,6 +71,7 @@ class AllowedActions
             'create_deposit'         => 'sales.invoices.create',
             'create_return'          => 'sales.returns.create',
             'create_delivery'        => 'sales.deliveries.create',
+            'create_subscription'    => 'subscriptions.subscriptions.create',
             'record_advance'         => 'sales.advances.record',
             'apply_credit'           => 'sales.advances.apply',
             'record_payment'         => 'sales.payments.record',
@@ -153,7 +159,6 @@ class AllowedActions
         ]);
     }
 
-    /** Whether the business the request is for has the full Sales app on. */
     /** Settings > Sales's Customer Advances, read once a request. */
     private function advancesOn(): bool
     {
@@ -169,11 +174,26 @@ class AllowedActions
         return (bool) $request->attributes->get('sales.advances_on');
     }
 
+    /** Whether the business the request is for has the full Sales app on. */
     private function fullSales(): bool
     {
         $workspace = app(Request::class)->attributes->get('workspace');
 
         return $workspace instanceof Workspace && WorkspaceApps::for($workspace)->has('sales', Edition::Full);
+    }
+
+    /** Whether the business the request is for has Subscriptions on (Doc 20 Phase I2b), read once a request - a list asks for each row. */
+    private function subscriptionsOn(): bool
+    {
+        $request = app(Request::class);
+
+        if (! $request->attributes->has('subscriptions.on')) {
+            $workspace = $request->attributes->get('workspace');
+
+            $request->attributes->set('subscriptions.on', $workspace instanceof Workspace && WorkspaceApps::for($workspace)->has('subscriptions'));
+        }
+
+        return (bool) $request->attributes->get('subscriptions.on');
     }
 
     /** A purchase's or an expense's actions - $group "purchases.purchases" or "expenses.expenses". */
