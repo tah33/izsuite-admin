@@ -78,6 +78,7 @@ class CustomerSubscriptionRepository
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $this->withStatus($query, $status))
             ->when($filters['plan_id'] ?? null, fn (Builder $query, int|string $plan) => $query->where('customer_plan_id', (int) $plan))
             ->when($filters['contact_id'] ?? null, fn (Builder $query, int|string $contact) => $query->where('contact_id', (int) $contact))
+            ->when($filters['opportunity_id'] ?? null, fn (Builder $query, int|string $opportunity) => $query->where('opportunity_id', (int) $opportunity))
             ->orderByDesc('id')
             ->paginate($perPage);
     }

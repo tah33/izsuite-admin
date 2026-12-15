@@ -5,6 +5,7 @@ namespace App\Services\Crm;
 use App\Enums\DocumentType;
 use App\Models\User\CrmOpportunity;
 use App\Models\User\CrmOpportunityItem;
+use App\Models\User\CustomerSubscription;
 use App\Models\User\SalesDocument;
 use App\Models\User\User;
 use App\Models\User\Workspace;
@@ -123,12 +124,12 @@ class OpportunityDocuments
         return $this->documents->madeFor($workspace, $where, $types, $this->access->locations(), self::LISTED);
     }
 
-    /** The opportunity a document's page names, for whoever sees it while CRM is on - else null. */
-    public function shownLink(SalesDocument $document): ?array
+    /** The opportunity a document's - or (Doc 20 Phase I3) a subscription's - page names, for whoever sees it while CRM is on - else null. */
+    public function shownLink(SalesDocument|CustomerSubscription $record): ?array
     {
         $request     = app(Request::class);
         $workspace   = $request->attributes->get('workspace');
-        $opportunity = $document->opportunity;
+        $opportunity = $record->opportunity;
 
         if (! $opportunity || ! $request->user() || ! $workspace instanceof Workspace || ! WorkspaceApps::for($workspace)->has('crm')
             || ! $this->access->can('crm.opportunities.view') || ! $this->visibility->sees($workspace, $request->user(), $opportunity)) {

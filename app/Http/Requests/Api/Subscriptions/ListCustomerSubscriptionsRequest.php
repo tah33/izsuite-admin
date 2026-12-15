@@ -21,6 +21,8 @@ class ListCustomerSubscriptionsRequest extends FormRequest
             'status'     => ['nullable', Rule::in([...CustomerSubscription::STATUSES, CustomerSubscription::PAST_DUE, CustomerSubscription::SUSPENDED])],
             'plan_id'    => ['nullable', 'integer'],
             'contact_id' => ['nullable', 'integer'],
+            // Doc 20 Phase I3: those made from an opportunity, for its page.
+            'opportunity_id' => ['nullable', 'integer'],
         ];
     }
 }

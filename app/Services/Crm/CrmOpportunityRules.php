@@ -19,9 +19,11 @@ class CrmOpportunityRules
         }
 
         return match ($opportunity->status) {
-            CrmOpportunity::OPEN                       => ['edit', 'stage', 'win', 'lose', 'archive'],
-            CrmOpportunity::WON, CrmOpportunity::LOST => ['reopen', 'archive'],
-            default                                    => [],
+            CrmOpportunity::OPEN => ['edit', 'stage', 'win', 'lose', 'archive'],
+            // Doc 20 Phase I3: a won one makes subscriptions - while Subscriptions is on (AllowedActions).
+            CrmOpportunity::WON  => ['reopen', 'create_subscription', 'archive'],
+            CrmOpportunity::LOST => ['reopen', 'archive'],
+            default              => [],
         };
     }
 

@@ -148,6 +148,11 @@ class AllowedActions
     /** An opportunity's (Doc 17 Phases D1 and D2a), in either way of working. */
     public function opportunity(array $actions): array
     {
+        // A won one makes a subscription only while Subscriptions is on (Doc 20 Phase I3).
+        if (in_array('create_subscription', $actions, true) && ! $this->subscriptionsOn()) {
+            $actions = array_values(array_diff($actions, ['create_subscription']));
+        }
+
         return $this->keep($actions, [
             'edit'    => 'crm.opportunities.manage',
             'stage'   => 'crm.opportunities.stage',
@@ -156,6 +161,8 @@ class AllowedActions
             'reopen'  => 'crm.opportunities.reopen',
             'archive' => 'crm.opportunities.manage',
             'restore' => 'crm.opportunities.manage',
+
+            'create_subscription' => 'subscriptions.subscriptions.create',
         ]);
     }
 

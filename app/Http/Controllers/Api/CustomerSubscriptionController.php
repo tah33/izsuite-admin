@@ -52,7 +52,7 @@ class CustomerSubscriptionController extends Controller
         try {
             $keep = $request->integer('plan_id') ?: null;
 
-            return response()->json(['data' => new CustomerSubscriptionOptionsResource($this->subscriptionService->options($this->currentWorkspace($request), $keep, $request->integer('contact_id') ?: null, $request->integer('document_id') ?: null))]);
+            return response()->json(['data' => new CustomerSubscriptionOptionsResource($this->subscriptionService->options($this->currentWorkspace($request), $keep, $request->integer('contact_id') ?: null, $request->integer('document_id') ?: null, $request->user(), $request->integer('opportunity_id') ?: null))]);
 
         } catch (\Throwable $e) {
             report($e);

@@ -141,6 +141,7 @@ class CustomerSubscription extends Model
         'contact_id',
         // Doc 20 Phase I2b: the quotation or sales order it was made from.
         'source_document_id',
+        'opportunity_id',
         'customer_plan_id',
         'plan_version',
         'location_id',
@@ -264,6 +265,12 @@ class CustomerSubscription extends Model
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class);
+    }
+
+    /** Doc 20 Phase I3: the CRM opportunity it was made from - won, or its quotation's or sales order's - none: made on its own. */
+    public function opportunity(): BelongsTo
+    {
+        return $this->belongsTo(CrmOpportunity::class, 'opportunity_id');
     }
 
     /** Doc 20 Phase I2b: the quotation or sales order it was made from - none: made on its own. */

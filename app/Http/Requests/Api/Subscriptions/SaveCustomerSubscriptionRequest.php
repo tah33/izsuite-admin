@@ -64,6 +64,8 @@ class SaveCustomerSubscriptionRequest extends FormRequest
             'agreement'          => ['nullable', 'string', 'max:255'],
             // Phase I2b: a new one made from a quotation or sales order - checked by CustomerSubscriptionSources.
             'source_document_id' => ['nullable', 'integer'],
+            // Phase I3: or from a won opportunity - checked by CustomerSubscriptionOpportunities; not both.
+            'opportunity_id'     => ['nullable', 'integer', 'prohibits:source_document_id'],
         ];
     }
 
@@ -80,6 +82,7 @@ class SaveCustomerSubscriptionRequest extends FormRequest
             'invoice_method'     => 'invoices',
             'discount_value'     => 'discount',
             'source_document_id' => 'quotation or sales order',
+            'opportunity_id'     => 'opportunity',
         ];
     }
 

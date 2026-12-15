@@ -39,6 +39,7 @@ class CustomerSubscriptionOptionsResource extends JsonResource
             'teams'          => $this->resource['teams']->map(fn (SalesTeam $team) => ['id' => $team->id, 'name' => $team->name])->values()->all(),
             'customer'       => $this->resource['customer'],
             'source'         => $this->resource['source'],
+            'opportunity'    => $this->resource['opportunity'],
         ];
     }
 }
