@@ -52,6 +52,8 @@ class SaveCustomerSubscriptionSettingsRequest extends FormRequest
             // Phase H2a: what a customer may answer from their portal.
             'portal_price_answers'     => ['sometimes', 'boolean'],
             'portal_renewals'          => ['sometimes', 'boolean'],
+            // Phase H2b: and cancel from it.
+            'portal_cancellations'     => ['sometimes', 'boolean'],
         ];
     }
 

@@ -10,6 +10,7 @@ use App\Models\Shared\UserNotification;
 use App\Models\User\Contact;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionChange;
+use App\Models\User\CustomerSubscriptionEvent;
 use App\Models\User\Location;
 use App\Models\User\User;
 use App\Models\User\Workspace;
@@ -35,6 +36,7 @@ use Tests\TestCase;
  * term of a subscription on Manual Renewal, confirmed - each with their
  * name, recorded as theirs, logged as their doing and told to the business;
  * once only, never another customer's, and only as the settings let them.
+ * Phase H2b: and a subscription cancelled by its customer there.
  */
 class CustomerPortalAnswersTest extends TestCase
 {
@@ -284,6 +286,9 @@ class CustomerPortalAnswersTest extends TestCase
         $this->getJson(self::SUBSCRIPTIONS."/{$manual['id']}")->assertOk()
             ->assertJsonPath('data.schedule.term.renewed.by', null)
             ->assertJsonPath('data.schedule.term.renewed.confirmation', 'Through the customer portal, by Karim Rahman');
+        // Phase H2b: in its history as the customer's, not the schedule's.
+        $confirmed = collect($this->getJson(self::SUBSCRIPTIONS."/{$manual['id']}")->json('data.history'))->firstWhere('event', 'renewal_confirmed');
+        $this->assertSame(['by' => null, 'by_customer' => true], Arr::only($confirmed, ['by', 'by_customer']));
 
         // Once is all.
         $this->said($this->post($renew, ['name' => 'Karim Rahman']), $portal, $manual, false, "SUB-00001's next term is not waiting for your confirmation here.");
@@ -296,5 +301,97 @@ class CustomerPortalAnswersTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->artisan('customer-subscriptions:invoice')->assertSuccessful();
         $this->assertTrue(ActivityLog::query()->where('description', 'Renewed subscription SUB-00001 for another 2 months from 01 Mar 2027 (term 2), as its customer confirmed it: through the customer portal, by Karim Rahman')->exists());
+    }
+
+    /** Phase H2b: cancelled by its customer from their portal - as its billing period ends, or its term that renews - where the business lets them. */
+    public function test_a_customer_cancels_one_from_their_portal_as_its_period_or_term_ends_where_the_business_lets_them(): void
+    {
+        $open   = $this->subscribed($this->karim, $this->plan('OPEN'));
+        $term   = $this->subscribed($this->karim, $this->plan('TERM', ['term_periods' => 2, 'renewal' => 'automatic']));
+        $manual = $this->subscribed($this->karim, $this->plan('MANUAL', ['term_periods' => 2, 'renewal' => 'manual']));
+        $nadia  = $this->business->contacts()->create(['name' => 'Nadia Islam', 'role' => 'customer', 'email' => 'nadia@example.test', 'customer_payment_terms' => 7]);
+        $other  = $this->subscribed($nadia, $this->plan('OTHER'));
+        $portal = $this->portalOf($open);
+        $cancel = fn (array $subscription): string => "{$portal}/subscriptions/{$subscription['id']}/cancel";
+        $asked  = 'Cancel it as its billing period ends? It is billed until then, and is cancelled on 01 Feb 2027.';
+        $member = fn (string $role, array $permissions): User => tap(User::factory()->create(), fn (User $user) => $this->business->members()->create([
+            'user_id' => $user->id, 'status' => 'active', 'location_access' => WorkspaceMember::ALL_LOCATIONS,
+            'role_id' => $this->business->roles()->create(['name' => $role, 'permissions' => Permissions::expand($permissions)])->id,
+        ]));
+        $member('Clerk', ['subscriptions.subscriptions.view']);
+        $canceller = $member('Canceller', ['subscriptions.subscriptions.schedule_cancellation']);
+        $yes       = ['name' => 'Karim Rahman', 'confirmed' => '1'];
+
+        // Off at first: not asked, and refused.
+        $this->get($portal)->assertOk()->assertDontSeeText('Cancel it as');
+        $this->said($this->post($cancel($open), $yes), $portal, $open, false, 'SUB-00001 may not be cancelled here.');
+
+        // Let: asked of the open one and the term that renews by itself - not of one on Manual Renewal, ending with its term unless renewed.
+        $this->settings(['portal_cancellations' => true]);
+        $page = $this->get($portal)->assertOk()->assertSeeText($asked)->assertSeeText('Cancel it as its term ends? It is not renewed, and is cancelled on 01 Mar 2027.')
+            ->assertSee('action="'.$cancel($open).'"', false)->assertDontSee("/subscriptions/{$manual['id']}/cancel", false);
+        $this->assertSame(2, substr_count($page->getContent(), 'Cancel it as'));
+        $this->said($this->post($cancel($manual), $yes), $portal, $manual, false, 'SUB-00003 may not be cancelled here.');
+        $this->said($this->post($cancel($other), $yes), $portal, $other, false, 'There is no such subscription of yours.');
+
+        // Not without his name, nor his tick.
+        $this->post($cancel($open), ['name' => '', 'confirmed' => '1'])->assertSessionHasErrors(['name' => 'Please enter your name: who cancels it.']);
+        $this->post($cancel($open), ['name' => 'Karim Rahman'])->assertSessionHasErrors(['confirmed' => 'Tick that you want it cancelled.']);
+        $this->assertSame(CustomerSubscription::ACTIVE, CustomerSubscription::query()->findOrFail($open['id'])->status);
+        $this->assertSame([], $this->notices());
+
+        // Cancelled as its billing period ends - at his request, by no member, nothing credited - logged as his doing, and told those who schedule cancellations.
+        $this->said($this->post($cancel($open), [...$yes, 'reason' => 'Too dear for us now']), $portal, $open, true, 'Done: SUB-00001 is cancelled on 01 Feb 2027, and not billed after it.');
+        $scheduled = CustomerSubscription::query()->findOrFail($open['id']);
+        $why       = 'Too dear for us now - through the customer portal, by Karim Rahman';
+        $this->assertSame([CustomerSubscription::CANCELLATION_SCHEDULED, '2027-02-01', CustomerSubscription::CANCEL_PERIOD_END, $why, 'customer', false, null],
+            [$scheduled->status, $scheduled->cancels_on->toDateString(), $scheduled->cancel_when, $scheduled->cancel_reason, $scheduled->cancel_requested_by, (bool) $scheduled->cancel_credit, $scheduled->cancel_scheduled_by]);
+        $event = CustomerSubscriptionEvent::query()->where('customer_subscription_id', $open['id'])->where('event', CustomerSubscriptionEvent::CANCELLATION_SCHEDULED)->sole();
+        $this->assertSame(['2027-02-01', $why, null], [CarbonImmutable::parse($event->effective_on)->toDateString(), $event->note, $event->user_id]);
+        $this->loggedByCustomer("Karim Rahman scheduled subscription SUB-00001's cancellation for 01 Feb 2027 through the customer portal (as Karim Rahman): Too dear for us now");
+        $told = ['Karim Rahman cancelled SUB-00001', 'It is cancelled on 01 Feb 2027: through the customer portal, by Karim Rahman. Why: Too dear for us now', "/subscriptions/{$open['id']}"];
+        $this->assertSame([[$this->user->id, ...$told], [$canceller->id, ...$told]], $this->notices());
+        $shown = $this->getJson(self::SUBSCRIPTIONS."/{$open['id']}")->assertOk()->assertJsonPath('data.cancel_from_portal', true)->assertJsonPath('data.cancel_scheduled_by', null);
+        $this->assertSame(['by' => null, 'by_customer' => true], Arr::only(collect($shown->json('data.history'))->firstWhere('event', 'cancellation_scheduled'), ['by', 'by_customer']));
+
+        // His portal: it ends then, no longer asked of - nor cancelled again from a page opened before.
+        $page = $this->get($portal)->assertOk()->assertSeeText('It ends on 01 Feb 2027.')->assertDontSeeText($asked);
+        $this->assertSame(1, substr_count($page->getContent(), 'Cancel it as'));
+        $this->said($this->post($cancel($open), $yes), $portal, $open, false, 'SUB-00001 may not be cancelled here.');
+        $this->assertCount(2, $this->notices());
+
+        // The term that renews by itself: as its term ends, not renewed - why not said.
+        $this->said($this->post($cancel($term), ['name' => 'Karim', 'confirmed' => 'on']), $portal, $term, true, 'Done: SUB-00002 is cancelled on 01 Mar 2027, and not billed after it.');
+        $ending = CustomerSubscription::query()->findOrFail($term['id']);
+        $this->assertSame(['2027-03-01', CustomerSubscription::CANCEL_DATE, 'Through the customer portal, by Karim'], [$ending->cancels_on->toDateString(), $ending->cancel_when, $ending->cancel_reason]);
+        $this->loggedByCustomer("Karim Rahman scheduled subscription SUB-00002's cancellation for 01 Mar 2027 through the customer portal (as Karim)");
+
+        // The business keeps it after all: asked of again.
+        $this->deleteJson(self::SUBSCRIPTIONS."/{$term['id']}/cancellation")->assertOk()->assertJsonPath('data.cancel_from_portal', false);
+        $this->assertSame(1, substr_count($this->get($portal)->assertOk()->getContent(), 'Cancel it as its term ends?'));
+
+        // Cancelled again, with the longest name and why: its reason holds them; its log entry is cut to what the column holds, kept whole beside it.
+        $name = rtrim(substr(str_repeat('Karim Rahman of Rahman Traders ', 4), 0, 100));
+        $long = rtrim(substr(str_repeat('We are moving every service to one supplier this year. ', 6), 0, 300));
+        $this->said($this->post($cancel($term), ['name' => $name, 'reason' => $long, 'confirmed' => '1']), $portal, $term, true, 'Done: SUB-00002 is cancelled on 01 Mar 2027, and not billed after it.');
+        $this->assertSame("{$long} - through the customer portal, by {$name}", CustomerSubscription::query()->findOrFail($term['id'])->cancel_reason);
+        $entry = ActivityLog::query()->where('model_type', CustomerSubscription::class)->where('model_id', $term['id'])->whereNull('user_id')->latest('id')->firstOrFail();
+        $this->assertSame([255, "Karim Rahman scheduled subscription SUB-00002's cancellation for 01 Mar 2027 through the customer portal (as {$name}): {$long}"],
+            [mb_strlen($entry->description), $entry->properties['description']]);
+
+        // On its day, cancelled as scheduled, nothing credited.
+        $this->travelTo(CarbonImmutable::parse('2027-02-01 10:00', app(BusinessCalendar::class)->timezone($this->business)));
+        $this->app['auth']->forgetGuards();
+        $this->artisan('customer-subscriptions:invoice')->assertSuccessful();
+        Sanctum::actingAs($this->user);
+        $ended = CustomerSubscription::query()->findOrFail($open['id']);
+        $this->assertSame([CustomerSubscription::CANCELLED, $why, null], [$ended->status, $ended->end_reason, $ended->cancel_credit_note_id]);
+        $this->assertSame(0, substr_count($this->get($portal)->assertOk()->getContent(), 'Cancel it as its billing period ends?'));
+
+        // Its link revoked: nothing cancelled.
+        $this->deleteJson(self::SUBSCRIPTIONS."/{$term['id']}/portal-link")->assertOk();
+        $this->post($cancel($open), $yes)->assertStatus(410);
+        $this->post($cancel($manual), $yes)->assertStatus(410);
+        $this->assertSame(CustomerSubscription::ACTIVE, CustomerSubscription::query()->findOrFail($manual['id'])->status);
     }
 }

@@ -183,7 +183,7 @@ class CustomerSubscriptionRenewals
                 'renewal_confirmation' => $how,
                 'updated_by'           => $user?->id,
             ]);
-            $this->events->record($subscription, CustomerSubscriptionEvent::RENEWAL_CONFIRMED, null, $term['renews_on'], ucfirst($this->nextWords($workspace, $subscription, $term)).'.'.($how ? " The customer confirmed it: {$how}." : ''), $user);
+            $this->events->record($subscription, CustomerSubscriptionEvent::RENEWAL_CONFIRMED, null, $term['renews_on'], ucfirst($this->nextWords($workspace, $subscription, $term)).'.'.($how ? " The customer confirmed it: {$how}." : ''), $user, byCustomer: $user === null);
 
             return [$subscription, $term];
         });

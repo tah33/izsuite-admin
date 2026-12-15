@@ -69,6 +69,8 @@ class CustomerSubscriptionResource extends JsonResource
             'cancel_credit'      => $this->cancel_credit,
             'cancel_scheduled_by' => $this->cancelScheduler ? trim("{$this->cancelScheduler->first_name} {$this->cancelScheduler->last_name}") : null,
             'cancel_scheduled_at' => $this->cancel_scheduled_at?->toIso8601String(),
+            // Phase H2b: scheduled by its customer, from their portal.
+            'cancel_from_portal' => (bool) $this->cancel_from_portal,
             'cancel_credit_note' => $this->cancelCreditNote ? ['id' => $this->cancelCreditNote->id, 'number' => $this->cancelCreditNote->number] : null,
             // Phase E2a: the pause it is in - from when, why, the day it is expected to resume, its billing and service access meanwhile, by whom.
             'pause'              => $this->status === CustomerSubscription::PAUSED && $this->pause ? [
@@ -110,6 +112,8 @@ class CustomerSubscriptionResource extends JsonResource
                 'effective_on' => $event->effective_on?->toDateString(),
                 'note'         => $event->note,
                 'by'           => $event->user ? trim("{$event->user->first_name} {$event->user->last_name}") : null,
+                // Phase H2b: by no member, but its customer, from their portal - not the schedule.
+                'by_customer'  => (bool) $event->by_customer,
                 'at'           => $event->created_at?->toIso8601String(),
             ])->values()->all(),
         ];

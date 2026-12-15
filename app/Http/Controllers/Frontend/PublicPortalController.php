@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Frontend;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Frontend\AnswerPortalPriceRequest;
+use App\Http\Requests\Frontend\CancelFromPortalRequest;
 use App\Http\Requests\Frontend\RenewFromPortalRequest;
 use App\Services\Api\Subscriptions\CustomerPortal;
 use App\Services\Api\Subscriptions\CustomerPortalAnswers;
@@ -79,6 +80,20 @@ class PublicPortalController extends Controller
     {
         try {
             $said = $this->answers->renew($token, $id, $request->validated('name'));
+
+            return $said ? $this->back($token, $id, $said) : $this->unavailable();
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** Phase H2b: their cancellation of their subscription $id. */
+    public function cancel(CancelFromPortalRequest $request, string $token, int $id): BaseResponse
+    {
+        try {
+            $said = $this->answers->cancel($token, $id, $request->validated('name'), $request->validated('reason'));
 
             return $said ? $this->back($token, $id, $said) : $this->unavailable();
 

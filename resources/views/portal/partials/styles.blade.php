@@ -44,6 +44,8 @@
     .ask__name input { font: inherit; padding: 7px 10px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; }
     .ask__go { font: inherit; font-weight: 600; padding: 8px 18px; border: 1px solid #2563eb; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
     .ask__go--quiet { background: #fff; color: #374151; border-color: #d1d5db; }
+    .ask__go--danger { background: #dc2626; border-color: #dc2626; }
+    .ask__check { display: flex; align-items: center; gap: 6px; padding: 8px 0; white-space: nowrap; }
 
     .lines { width: 100%; border-collapse: collapse; margin-top: 12px; }
     .lines td { padding: 8px 0; border-top: 1px solid #f0f1f3; vertical-align: top; }

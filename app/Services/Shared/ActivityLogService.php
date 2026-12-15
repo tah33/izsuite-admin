@@ -51,12 +51,7 @@ class ActivityLogService
     {
         $actor ??= auth()->user();
 
-        // The description holds 255 characters (MySQL refuses more; the tests' SQLite does not mind): a longer one -
-        // a reason given at length - is cut, and kept whole in the properties (Doc 19 Phase F5a).
-        if (mb_strlen($description) > self::DESCRIPTION_LENGTH) {
-            $properties  = [...($properties ?? []), 'description' => $description];
-            $description = mb_substr($description, 0, self::DESCRIPTION_LENGTH - 1).'…';
-        }
+        [$description, $properties] = self::fitted($description, $properties);
 
         $changes = $action === 'updated' && $subject && ! isset($properties['changes']) ? SettingChanges::of($subject) : [];
 
@@ -112,6 +107,7 @@ class ActivityLogService
     {
         // Named here, so LogApiWriteActivity writes no generic entry for the same request.
         static::skipForThisRequest();
+        [$description, $properties] = self::fitted($description, $properties);
 
         return app(ActivityLogRepository::class)->create([
             'user_id'      => null,
@@ -134,6 +130,8 @@ class ActivityLogService
     public static function recordCustomer(Workspace $workspace, string $action, string $description, Model $subject, array $properties = []): ActivityLog
     {
         static::skipForThisRequest();
+        // Doc 20 Phase H2b: a name and a why typed at length too.
+        [$description, $properties] = self::fitted($description, $properties);
 
         return app(ActivityLogRepository::class)->create([
             'user_id'      => null,
@@ -211,5 +209,22 @@ class ActivityLogService
         }
 
         return app(Request::class)->ip();
+    }
+
+    /**
+     * $description as activity_logs.description holds it - 255 characters
+     * (MySQL refuses more; the tests' SQLite does not mind): a longer one - a
+     * reason given at length - cut, and kept whole in $properties (Doc 19
+     * Phase F5a; Doc 20 Phase H2b: a customer's and support's too).
+     *
+     * @return array{0: string, 1: ?array}
+     */
+    private static function fitted(string $description, ?array $properties): array
+    {
+        if (mb_strlen($description) <= self::DESCRIPTION_LENGTH) {
+            return [$description, $properties];
+        }
+
+        return [mb_substr($description, 0, self::DESCRIPTION_LENGTH - 1).'…', [...($properties ?? []), 'description' => $description]];
     }
 }

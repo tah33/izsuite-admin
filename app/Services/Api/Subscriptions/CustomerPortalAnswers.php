@@ -20,7 +20,8 @@ use Illuminate\Http\Exceptions\HttpResponseException;
  * answer recorded by hand is; each in the Activity Log as the customer's
  * doing, and told to those who would record it by hand. Each is refused,
  * and said so on the portal, once it no longer waits for them or the
- * settings no longer let them give it there.
+ * settings no longer let them give it there. Phase H2b: their cancellation,
+ * as its billing period ends - or its term - told to those who schedule one.
  */
 class CustomerPortalAnswers
 {
@@ -34,6 +35,7 @@ class CustomerPortalAnswers
         protected CustomerSubscriptionSettingRepository $settings,
         protected CustomerSubscriptionPriceChanges $priceChanges,
         protected CustomerSubscriptionRenewals $renewals,
+        protected CustomerSubscriptionCancellation $cancellation,
         protected Notifier $notifier,
         protected NotificationAudience $audience,
     ) {}
@@ -132,6 +134,54 @@ class CustomerPortalAnswers
             "{$customer} renewed {$number}", "For another {$next}: confirmed through the customer portal by {$name}.");
 
         return [true, "Thank you: {$number} renews for another {$next}."];
+    }
+
+    /**
+     * Phase H2b: $token's customer cancelling their subscription $id, by
+     * $name - why, where they say - as its billing period ends, or its term.
+     *
+     * @return array{0: bool, 1: string}|null whether it was scheduled, and what to tell them - none: the link no longer works
+     */
+    public function cancel(string $token, int $id, string $name, ?string $reason): ?array
+    {
+        if (! $link = $this->portal->link($token)) {
+            return null;
+        }
+
+        $workspace    = $link->workspace;
+        $subscription = $this->subscriptions->findOfCustomer($workspace, $link->contact_id, $id);
+
+        if (! $subscription) {
+            return [false, 'There is no such subscription of yours.'];
+        }
+
+        $nothing = [false, "{$subscription->number} may not be cancelled here."];
+
+        if (! $this->asks->cancellable($workspace, $subscription, $this->settings->forWorkspace($workspace))) {
+            return $nothing;
+        }
+
+        $reason = trim((string) $reason);
+        $how    = sprintf(self::HOW, $name);
+
+        try {
+            [$subscription, $on] = $this->cancellation->scheduleByCustomer($workspace, $id, $reason !== '' ? "{$reason} - ".lcfirst($how) : $how);
+        } catch (HttpResponseException) {
+            // Cancelled, or no longer active, as they sent theirs.
+            return $nothing;
+        }
+
+        $customer = $link->contact->name;
+        $number   = $subscription->number;
+        $day      = $this->day($workspace, $on);
+
+        ActivityLogService::recordCustomer($workspace, 'updated', "{$customer} scheduled subscription {$number}'s cancellation for {$day} through the customer portal (as {$name})"
+            .($reason !== '' ? ": {$reason}" : ''), $subscription, ['source' => 'customer_portal']);
+
+        $this->tell($workspace, $subscription, CustomerSubscriptionCancellation::SCHEDULE, "subscriptions.portal_cancel:{$subscription->id}:{$on}",
+            "{$customer} cancelled {$number}", "It is cancelled on {$day}: through the customer portal, by {$name}.".($reason !== '' ? " Why: {$reason}" : ''));
+
+        return [true, "Done: {$number} is cancelled on {$day}, and not billed after it."];
     }
 
     /** Told to those at its location who would record it by hand - by e-mail too, as the business chose. */

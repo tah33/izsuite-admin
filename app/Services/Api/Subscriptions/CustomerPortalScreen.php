@@ -112,7 +112,7 @@ class CustomerPortalScreen
             ],
             'dates'   => $ended ? [] : $this->dates($workspace, $subscription, $today),
             // Phase H2a.
-            'asks'    => $ended ? ['price' => null, 'renewal' => null] : $this->asks->of($link, $subscription, $settings),
+            'asks'    => $ended ? ['price' => null, 'renewal' => null, 'cancel' => null] : $this->asks->of($link, $subscription, $settings),
         ];
     }
 

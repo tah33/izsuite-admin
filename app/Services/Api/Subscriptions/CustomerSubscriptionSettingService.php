@@ -28,7 +28,7 @@ use Illuminate\Validation\ValidationException;
 class CustomerSubscriptionSettingService
 {
     /** What the settings form saves. */
-    private const SAVED = ['subscription_prefix', 'default_interval_count', 'default_interval_unit', 'default_timing', 'default_invoice_method', 'missed_invoices', 'consolidate_invoices', 'trial_notice_days', 'default_proration', 'plan_change_confirmation', 'price_change_notice_days', 'renewal_notice_days', 'renewal_confirmation', 'reminder_days', 'suspend_after_days', 'cancel_after_days', 'portal_price_answers', 'portal_renewals'];
+    private const SAVED = ['subscription_prefix', 'default_interval_count', 'default_interval_unit', 'default_timing', 'default_invoice_method', 'missed_invoices', 'consolidate_invoices', 'trial_notice_days', 'default_proration', 'plan_change_confirmation', 'price_change_notice_days', 'renewal_notice_days', 'renewal_confirmation', 'reminder_days', 'suspend_after_days', 'cancel_after_days', 'portal_price_answers', 'portal_renewals', 'portal_cancellations'];
 
     public function __construct(
         protected CustomerSubscriptionSettingRepository $settings,

@@ -74,10 +74,12 @@ class CustomerSubscriptionEvent extends Model
         'effective_on',
         'note',
         'user_id',
+        'by_customer',
     ];
 
     protected $casts = [
         'effective_on' => 'date:Y-m-d',
+        'by_customer'  => 'boolean',
     ];
 
     public function subscription(): BelongsTo

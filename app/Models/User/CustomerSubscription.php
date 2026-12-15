@@ -199,6 +199,7 @@ class CustomerSubscription extends Model
         'cancel_credit',
         'cancel_scheduled_by',
         'cancel_scheduled_at',
+        'cancel_from_portal',
         'cancel_credit_note_id',
         'created_by',
         'updated_by',
@@ -247,6 +248,7 @@ class CustomerSubscription extends Model
         'past_due_on'       => 'date:Y-m-d',
         'cancel_credit'     => 'boolean',
         'cancel_scheduled_at' => 'datetime',
+        'cancel_from_portal' => 'boolean',
         'next_invoice_date' => 'date:Y-m-d',
         'activated_at'      => 'datetime',
     ];

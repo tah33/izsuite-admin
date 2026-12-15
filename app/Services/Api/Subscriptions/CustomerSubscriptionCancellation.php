@@ -45,6 +45,8 @@ use Throwable;
  * days from the pause were credited then; resumed, the rest of the period
  * charged as it resumed is credited from the invoice that charged it.
  *
+ * Phase H2b: its customer's own, from their portal (scheduleByCustomer()).
+ *
  * Phase G2b: cancelled by the schedule for its overdue invoices
  * (cancelUnpaid()), as the business's rules say.
  */
@@ -100,6 +102,7 @@ class CustomerSubscriptionCancellation
                 'cancel_credit'       => $quote['credit'] !== null,
                 'cancel_scheduled_by' => $user->id,
                 'cancel_scheduled_at' => now(),
+                'cancel_from_portal'  => false,
                 'updated_by'          => $user->id,
                 ...($now ? ['ended_at' => now(), 'ended_by' => $user->id, 'end_reason' => $quote['reason'], 'next_invoice_date' => null] : []),
             ]);
@@ -121,6 +124,62 @@ class CustomerSubscriptionCancellation
         return $this->subscriptions->loadShown($subscription->refresh());
     }
 
+    /**
+     * Phase H2b: the day its customer's own cancellation, from their portal,
+     * would take effect - as its billing period ends; with a term that renews,
+     * as its term ends, not renewed - none: active no more, or its term ends
+     * it anyway.
+     */
+    public function customerCancelsOn(CustomerSubscription $subscription, string $today): ?string
+    {
+        if ($subscription->status !== CustomerSubscription::ACTIVE) {
+            return null;
+        }
+
+        $term = $this->reckon->term($subscription);
+
+        return match (true) {
+            $term === null           => $this->quotes->nextRenewal($subscription, $today),
+            $subscription->renews()  => $term['renews_on'],
+            default                  => null,
+        };
+    }
+
+    /**
+     * Phase H2b: its cancellation scheduled by its customer, from their portal,
+     * for the day customerCancelsOn() gives - by no member, nothing credited;
+     * kept, or cancelled on its day, as any scheduled one is. Refused once it
+     * may no longer be.
+     *
+     * @return array{0: CustomerSubscription, 1: string} it, and the day it is cancelled on
+     */
+    public function scheduleByCustomer(Workspace $workspace, int $id, string $reason): array
+    {
+        $today = $this->today($workspace);
+
+        return DB::transaction(function () use ($workspace, $id, $reason, $today) {
+            $subscription = $this->subscriptions->lockForBilling($workspace, $id);
+            $on           = $this->customerCancelsOn($subscription, $today) ?? $this->refuse("{$subscription->number} may not be cancelled so.");
+
+            $this->subscriptions->update($subscription, [
+                'status'              => CustomerSubscription::CANCELLATION_SCHEDULED,
+                'cancels_on'          => $on,
+                'cancel_when'         => $subscription->hasTerm() ? CustomerSubscription::CANCEL_DATE : CustomerSubscription::CANCEL_PERIOD_END,
+                'cancel_reason'       => $reason,
+                'cancel_requested_by' => 'customer',
+                'cancel_credit'       => false,
+                'cancel_scheduled_by' => null,
+                'cancel_scheduled_at' => now(),
+                'cancel_from_portal'  => true,
+                'updated_by'          => null,
+            ]);
+            $this->dropChangeBefore($subscription, $on, null);
+            $this->events->record($subscription, CustomerSubscriptionEvent::CANCELLATION_SCHEDULED, CustomerSubscription::ACTIVE, $on, $reason, null, byCustomer: true);
+
+            return [$subscription, $on];
+        });
+    }
+
     /** Its scheduled cancellation withdrawn: active again, billed on as it was. */
     public function keep(Workspace $workspace, int $id, User $user): CustomerSubscription
     {
@@ -135,7 +194,7 @@ class CustomerSubscriptionCancellation
 
             $this->subscriptions->update($subscription, [
                 'status' => CustomerSubscription::ACTIVE, 'cancels_on' => null, 'cancel_when' => null, 'cancel_reason' => null, 'cancel_requested_by' => null,
-                'cancel_credit' => false, 'cancel_scheduled_by' => null, 'cancel_scheduled_at' => null, 'updated_by' => $user->id,
+                'cancel_credit' => false, 'cancel_scheduled_by' => null, 'cancel_scheduled_at' => null, 'cancel_from_portal' => false, 'updated_by' => $user->id,
             ]);
             $this->events->record($subscription, CustomerSubscriptionEvent::CANCELLATION_WITHDRAWN, CustomerSubscription::CANCELLATION_SCHEDULED, $this->today($workspace), null, $user);
 

@@ -51,6 +51,8 @@ Route::middleware('throttle:public-documents')->prefix('portal')->group(function
     Route::middleware('throttle:customer-responses')->group(function () {
         Route::post('/{token}/subscriptions/{id}/changes/{changeId}/answer', [PublicPortalController::class, 'answer'])->where('token', '[A-Za-z0-9]{48}')->whereNumber(['id', 'changeId'])->name('portal.answer');
         Route::post('/{token}/subscriptions/{id}/renew', [PublicPortalController::class, 'renew'])->where('token', '[A-Za-z0-9]{48}')->whereNumber('id')->name('portal.renew');
+        // Phase H2b: their cancellation.
+        Route::post('/{token}/subscriptions/{id}/cancel', [PublicPortalController::class, 'cancel'])->where('token', '[A-Za-z0-9]{48}')->whereNumber('id')->name('portal.cancel');
     });
 });
 

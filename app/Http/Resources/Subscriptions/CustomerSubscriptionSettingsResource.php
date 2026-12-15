@@ -35,6 +35,8 @@ class CustomerSubscriptionSettingsResource extends JsonResource
             // Phase H2a: what a customer may answer from their portal.
             'portal_price_answers'     => (bool) $this->portal_price_answers,
             'portal_renewals'          => (bool) $this->portal_renewals,
+            // Phase H2b: and cancel from it.
+            'portal_cancellations'     => (bool) $this->portal_cancellations,
         ];
     }
 }
