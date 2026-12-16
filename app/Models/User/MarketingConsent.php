@@ -29,7 +29,7 @@ class MarketingConsent extends Model
     public const ANSWERS = [self::GIVEN, self::REFUSED];
 
     /** How the business may reach them. */
-    public const CHANNELS = ['email', 'sms', 'messaging', 'phone'];
+    public const CHANNELS = ['email', 'sms', 'messaging', 'push', 'phone'];
 
     /** Where the answer came from. */
     public const SOURCES = ['web_form', 'in_person', 'phone', 'email', 'paper', 'event', 'import', 'other'];
@@ -41,6 +41,8 @@ class MarketingConsent extends Model
         'channel',
         'status',
         'source',
+        'statement',
+        'region',
         'recorded_at',
         'recorded_by',
         'expires_on',

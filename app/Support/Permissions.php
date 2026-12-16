@@ -193,6 +193,12 @@ final class Permissions
         // Doc 20 Phase J1: its reports (20.35), and their data taken away as CSV or Excel.
         'subscriptions.reports'       => ['Subscription Reports', 'subscriptions', ['view' => 'View Subscription Reports', 'export' => 'Export Subscription Data']],
         'subscriptions.settings'      => ['Customer Subscriptions Settings', 'subscriptions', self::APP_SETTINGS],
+
+        // Marketing (Doc 21 section 21.36): each phase adds its own - Phase A1 viewing the app, a contact's consent
+        // recorded and withdrawn, and Settings → Marketing, Loyalty and Engagement.
+        'marketing.marketing' => ['Marketing', 'marketing', ['view' => 'View Marketing']],
+        'marketing.consent'   => ['Consent', 'marketing', ['manage' => 'Manage Consent']],
+        'marketing.settings'  => ['Marketing Settings', 'marketing', self::APP_SETTINGS],
     ];
 
     /**
@@ -342,6 +348,9 @@ final class Permissions
         // Doc 20 Phase J1: its reports need Reports' View and the subscriptions they count; their export Reports' Export.
         'subscriptions.reports.view'           => ['reports.view', 'subscriptions.subscriptions.view'],
         'subscriptions.reports.export'         => ['reports.export'],
+        // Doc 21 Phase A1: consent is changed on a contact's page; Marketing's settings are among Settings.
+        'marketing.consent.manage'   => ['marketing.marketing.view', 'contacts.view'],
+        'marketing.settings.manage'  => ['settings.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],

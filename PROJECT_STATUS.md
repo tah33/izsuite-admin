@@ -3,9 +3,9 @@
 What is done, what comes next, and how to carry on from another PC.
 
 - **Last updated:** 2026-12-17
-- **Code:** Doc 20 (Customer Subscriptions and Recurring Billing) is done: Phase J5 is built on 2026-12-16 and 17 (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-done-2026-12-16)). Doc 20's own text turned up in the requirements PDF on this PC, and J4 was read against its section 20.38: turning Subscriptions off now says what stops as 20.38 lists it - active subscriptions, upcoming invoices, trials, Past Due customers and service-access automations, with the customer portal and plans sold online - and its issued invoices stay payable through their payment links; turning it on again lists the billing periods missed while it was off and asks how to invoice them; a move down to a plan without it - or cancelling the plan, which moves the business to Billing Starter - says beforehand what stops, and is made only once that is ticked as reviewed. J1 to J5 have no migration. Three of J5's defaults are for the user to confirm (see [Open decisions](#open-decisions)).
-- **Tests:** 1596 backend tests. The last full run, 2026-12-17 on the second PC (on Doc 20 Phase J5's backend, in two halves - see [Things that catch you out](#things-that-catch-you-out)), passed 1595 of 1596. `SalesSettingsApiTest` fails since shuvo's `a5e46cb`, not because of Docs 17 to 20 (see [Small things left](#small-things-left)).
-- **Next step:** Doc 21 (Marketing, Loyalty and Customer Engagement), Phase A: the Marketing app turned on, its settings, consent by channel and the suppression list. Its gap check is done (2026-12-17): what is built, what it adds, what waits for other apps, and its phases with suggested defaults (see [Doc 21](#9-doc-21-marketing-loyalty-and-customer-engagement)). Doc 20 is done (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-done-2026-12-16)).
+- **Code:** Doc 21 (Marketing, Loyalty and Customer Engagement) is begun: Phase A1 is built on 2026-12-17 (see [Doc 21](#9-doc-21-marketing-loyalty-and-customer-engagement)) - the Marketing app turned on with its Overview of marketing contacts by channel; Settings → Marketing, Loyalty and Engagement with the sender, the reply-to address, the default language and the consent purposes, one list with CRM's; and a contact's consent through Marketing, by push notifications too, with the statement agreed to and its region (migration 000290). Doc 20 (Customer Subscriptions and Recurring Billing) is done: its last phase, J5, brought turning it off and on in line with its section 20.38 (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-done-2026-12-16)); three of J5's defaults are for the user to confirm (see [Open decisions](#open-decisions)).
+- **Tests:** 1599 backend tests. The last full run, 2026-12-17 on the second PC (on Doc 21 Phase A1's backend, in two halves - see [Things that catch you out](#things-that-catch-you-out)), passed 1598 of 1599. `SalesSettingsApiTest` fails since shuvo's `a5e46cb`, not because of Docs 17 to 21 (see [Small things left](#small-things-left)).
+- **Next step:** Doc 21 (Marketing, Loyalty and Customer Engagement), Phase A2: the suppression list - an address or number Suppressed or Invalid - each contact's communication status by channel on their page and in the Overview, confirmed opt-in (Pending Confirmation) where Settings → Marketing ask for it, and the one-click unsubscribe page. Phase A1 is built (2026-12-17): Marketing on, its Overview, its settings and consent by channel (see [Doc 21](#9-doc-21-marketing-loyalty-and-customer-engagement)). Doc 20 is done (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-done-2026-12-16)).
 - **Since A1, every admin signs in with an authenticator app as well.** `admin@izsuite.io` is asked to set it up at its next sign-in.
 
 Update this file at the end of every phase and commit it with that phase.
@@ -29,10 +29,10 @@ Update this file at the end of every phase and commit it with that phase.
    docker compose restart
    ```
 
-   Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). Up to Doc 20 Phase J4 the latest is 000289, I4a's: F3, G1, G3b, H3, I2a, I4b, J1, J2a, J2b, J3a, J3b and J4 have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
+   Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). Up to Doc 21 Phase A1 the latest is 000290, A1's: Doc 20's F3, G1, G3b, H3, I2a, I4b, J1, J2a, J2b, J3a, J3b, J4 and J5 have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
 2. Open `izsuite-admin` in Claude Code and say:
 
-   > Read PROJECT_STATUS.md, then start Doc 21's Phase A.
+   > Read PROJECT_STATUS.md, then start Doc 21's Phase A2.
 
 A new Claude session does not read this file by itself, so ask it to. It reads `CLAUDE.md` (the code rules) on its own.
 
@@ -63,7 +63,7 @@ The requirements are numbered documents. Doc 00 sets the order: Docs 01 to 15 fi
 | **18** | **Point of Sale** | **Done (2026-11-20): gap check and Phases A to I; offline mode (18.29) later, and what waits for Inventory and the integrations (see below)** |
 | **19** | **eCommerce** | **Done (2026-12-04): gap check and Phases A to J; what waits for Inventory, a payment gateway for its customers and the integrations (see below)** |
 | **20** | **Customer Subscriptions and Recurring Billing** | **Done (2026-12-16): gap check and Phases A to J; Phase J5 brought turning it off and on in line with its section 20.38; automatic payment collection waits for a payment gateway (20.24)** |
-| 21 | Marketing, Loyalty and Customer Engagement | Gap check done (2026-12-17); Phase A next |
+| **21** | **Marketing, Loyalty and Customer Engagement** | **Begun: gap check done (2026-12-17); Phase A1 built (2026-12-17); Phase A2 next** |
 | 22 to 52 | Planned in Doc 00 | Not written yet |
 
 Stock, full Sales, OCR and full Accounting features are left out of the Lite apps on purpose. They wait for their own docs.
@@ -5484,6 +5484,29 @@ The gap check was done on 2026-12-17, from Doc 21's own text in the requirements
 
 Each phase may be split on starting it, as Doc 20's were.
 
+**Phase A is split** on starting it (2026-12-17), as Doc 20's phases were, at the user's word to go on with the defaults offered:
+
+- **A1, Marketing on, its settings and consent by channel:** built (below).
+- **A2, the suppression list and unsubscribing:** the suppression list - an address or number Suppressed or Invalid, put on it by hand, by unsubscribing, or later by a bounce or complaint (Integrations); each contact's communication status by channel (Subscribed, Unsubscribed, Pending Confirmation, Suppressed, Invalid or Not Set) on their page and in the Overview; confirmed opt-in where Settings → Marketing ask for it; and the one-click unsubscribe page, public, as the secure links are.
+
+- **Phase A1 is built** (migration 000290): Marketing turned on, its Overview, its settings and consent by channel. Built and checked on 2026-12-17, at the user's word to go on with the other phases. What building it settled:
+  - **Marketing comes on** in the Apps Center: available with Premium and up, as the gap check said. Its menu has its Overview for now (`/marketing`, under View Marketing); Campaigns, Audiences, Templates, Journeys and Feedback come with their phases. Its Apps Center page has its words and four features (`AppCatalogSeeder`).
+  - **The Overview** (21.4, 21.5): Active Marketing Contacts - the active contacts subscribed on at least one channel - and the active contacts, then each channel - E-mail, SMS, Messaging Apps, Push Notifications and Phone Calls - with how many are Subscribed, Unsubscribed and Not Set:
+    - Subscribed: a consent given stands for at least one purpose on that channel, not past its expiry (it holds through its last day);
+    - Unsubscribed: none given stands, and one refused or withdrawn does;
+    - Not Set: never asked, or a consent given that expired.
+    - Archived contacts - merged ones among them - are not counted; leads are not, until converted. Pending Confirmation, Suppressed and Invalid come with Phase A2, its other figures with the phases that make them.
+  - **Settings → Marketing, Loyalty and Engagement** (21.31), while Marketing is on, under Marketing Settings → Manage: Sender Name, Reply-To Address and Default Language - each the business profile's own while left empty (its trading or business name, e-mail and language), shown as the field's placeholder - and the Consent Purposes. Saving logs "Updated the Marketing, Loyalty and Engagement settings" with what changed. The sending limits, quiet hours, tracking and attribution period come with Phases C and D, which use them: a setting nothing reads yet would mislead.
+  - **The consent purposes** are one list with CRM's (Settings → CRM's Consent Purposes, `crm_options` of kind `consent_purpose`), read and changed from either: added, renamed, switched on or off, and deleted. izSuite's five, and one consent was recorded for, are switched off, not deleted. A name is unique in the list.
+  - **A contact's consent** (21.6) is Doc 17 Phase I3's record, with two more fields - the statement agreed to, or its version (up to 500 characters), and the country or region (100) - shown in the card's history, and a fifth channel, Push Notifications. The contact's Marketing Consent card shows while Marketing or CRM is on, and read only while Marketing is off with its history. While Marketing is on it reads and records through Marketing's routes (`/marketing/contacts/{id}/consents`), and recording or withdrawing needs Manage Consent; with CRM alone, CRM's routes and Edit Contacts, as before. A lead's consent stays CRM's.
+  - **Permissions** (21.36, as the phases need them): Marketing → View Marketing; Consent → Manage Consent (with View Marketing and View Contacts); Marketing Settings → Manage (with Settings View). The Manager template has the first two, View Only's View Marketing.
+  - **Checked** on the second PC (2026-12-17):
+    - The full suite, in two halves one after the other, on the backend as built: 1599 tests (966 and 633), 1598 passing, `SalesSettingsApiTest` failing as before. Before it, the catalog, app, permission, role, route, CRM, contact, navigation and consent suites with the Unit tests: 262 tests, 3661 assertions.
+    - The API's tests, `MarketingConsentTest` (3) with CRM's consent tests (6 tests, 184 assertions): Marketing's settings - the business's own while empty, saved and logged, refused when the reply-to is not an e-mail or the language not izSuite's - the purposes shared with CRM, another of CRM's lists out of reach, izSuite's own not deleted; the Overview's counts with consents given, refused, withdrawn and expired, an archived contact not counted; push notifications, the statement and region; and the permissions, with Marketing off (read only).
+    - In a headless Chromium, on `../doc21-a1-setup.php` (business 1 on Premium with Marketing on and CRM off; Karim agreed to newsletters by e-mail, Nadia refused them, Rafiq agreed to promotions by SMS), `../doc-21-phase-a1-ui-check.py` (6 steps): the sidebar and the Overview's counts as the API gives them; Settings → Marketing, Loyalty and Engagement's placeholders, saved and emptied; the purposes added, renamed, switched off and deleted, izSuite's own with no Delete; Karim's consent by push notifications with the statement and region, in the card and its history, and newsletters by e-mail withdrawn, the Overview following; one who sees Marketing but may not manage consent sees the card without Record Consent or Withdraw, and no Marketing settings; and at phone width nothing scrolls sideways. One step failed first on the check's own count (three rows where Karim has two answers standing), and passed run again. Its console showed no error and no failed request.
+    - Every file touched was then checked against CLAUDE.md: the queries in repositories (`MarketingConsentRepository::channelStatuses()`, `MarketingSettingRepository`), each controller action in its try/catch, every answer through a Resource, and the components under 200 lines (`pages/settings.vue` 195, `pages/contacts/[id]/index.vue` 198).
+    - The dev data was then put back from the backup taken before the migration (`../izsuite-dev-before-doc-21-phase-a1.sql`), at 000289, the leftover `marketing_settings` dropped first (see [Things that catch you out](#things-that-catch-you-out)) - the API's start ran 000290 again; migration 000290 was then rolled back and run again on it: its table, the two columns, the menu item and Marketing's status gone, then back.
+
 After Doc 21, Docs 22 and up must be written before they can be built.
 
 ## Testing checklist
@@ -5660,6 +5683,7 @@ Use a test business. Some tests need a second person with a limited role: in Set
 | Doc 20: Phase J3b | none |
 | Doc 20: Phase J4 | none |
 | Doc 20: Phase J5 | none |
+| Doc 21: Phase A1 | 000290 |
 
 ### Doc 16: Sales (the fix of 2026-11-16)
 
@@ -7883,6 +7907,23 @@ On a fresh business, set the days in Settings → CRM to fit what you have, rath
 - [ ] Apps Center → Sales Lite → Turn off, with Subscriptions on: the dialog says Subscriptions turns off too, and lists what it stops after its name.
 - [ ] Admin → Workspaces → a business → Change package, down: under each app it turns off, what it stops.
 
+### Doc 21: Marketing, Loyalty and Customer Engagement
+
+**Phase A1: Marketing turned on, its settings and consent by channel**
+
+**Before you start:** a business on Premium with a few contacts, one of them archived; CRM off at first.
+
+- [ ] Apps Center → Marketing: available, Turn on; the sidebar gains Marketing → Overview.
+- [ ] Marketing → Overview: Active Marketing Contacts and Contacts, then each channel's Subscribed, Unsubscribed and Not Set; the archived contact not counted.
+- [ ] A contact → Marketing Consent → Record Consent: Push Notifications among the channels; the Statement Agreed To and Country or Region shown in the history.
+- [ ] A consent given with an expiry: the day after it, the Overview counts that channel Not Set for them, not Unsubscribed.
+- [ ] Withdraw a consent: the channel is Unsubscribed for them, unless another purpose's consent stands on it.
+- [ ] Settings → Marketing, Loyalty and Engagement: Sender Name, Reply-To Address and Default Language show the business's own while empty; saved; emptied, the business's own again.
+- [ ] Its Consent Purposes: added, renamed, switched off and on, deleted; izSuite's five have no Delete, and one with consent recorded is switched off instead. With CRM on, Settings → CRM's list is the same.
+- [ ] A member with View Marketing and View Contacts, not Manage Consent: the card without Record Consent or Withdraw, and no Marketing tab in Settings.
+- [ ] Marketing turned off: it leaves the sidebar; a contact's card still shows their consent, read only; Settings has no Marketing tab.
+- [ ] CRM on too: with Marketing on, recording needs Manage Consent; with Marketing off, Edit Contacts, as before.
+
 ## How we work
 
 Each document goes the same way:
@@ -7971,6 +8012,7 @@ Each document goes the same way:
 - The dev API is `php artisan serve` - PHP's built-in server - which answers one request at a time, so a page's calls queue behind each other. In a headless check, a save and the reload after it can outlast Playwright's 5-second wait: Phase E2's script sets `expect.set_options(timeout=15000)`.
 - Putting the dev data back after a check from a dump taken just before it (Doc 19 Phase E3): stop `izsuite-api`, `izsuite-queue` and `izsuite-scheduler`, load the dump, forget business 1's cached sidebars (`redis-cli -n 1 --scan --pattern "*nav:1:*"`, then delete them), then `docker compose up -d --wait`. The dump re-creates every table, and from then on mysqldump prints their text columns with `CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci` where it printed `COLLATE utf8mb4_unicode_ci` alone - the same character set, so nothing changes but the words. Compare a dump from before such a restore with one after it only once that is evened out (`sed -E 's/ CHARACTER SET utf8mb4 COLLATE/ COLLATE/g'`).
 - A dump taken before a phase's migration re-creates the tables it has, but leaves a table the migration added. Drop that table after loading the dump (`SET FOREIGN_KEY_CHECKS=0; DROP TABLE ...`) and before `docker compose up -d --wait`: otherwise the app container, migrating as it starts, fails on "Table ... already exists" and restarts over and over (Doc 20 Phase F1, `customer_usage_records`). Columns and rows the migration added go with the tables the dump re-creates.
+- The restore's `grep -v "Using a password"` exits 1 when that warning is all mysql printed, so the steps chained after it with `&&` do not run: chain them with `;`, and check the restore by the migrations table (Doc 21 Phase A1).
 - In development, a public document page (`/d/…`) - or, since Doc 20 Phase H1, the customer portal (`/portal/…`) - logs "Refused to execute inline script" in the browser console: Laravel Boost (`require-dev`) injects its browser logger into every HTML page, and the page's Content Security Policy blocks it. A headless check lists it as a problem; a server without dev packages does not have it (Doc 20 Phase G3a).
 - mysqldump reads AUTO_INCREMENT in a session of its own, so `SET SESSION information_schema_stats_expiry = 0` does not reach it. To compare dumps with AUTO_INCREMENT as it is, `SET GLOBAL information_schema_stats_expiry = 0` before the dump and `= DEFAULT` (86400) after it (Doc 19 Phase F6a).
 - Before a browser check right after `docker restart izsuite-frontend`, fetch the pages it opens with curl first (`curl -s -o /dev/null --max-time 280 http://127.0.0.1:3000/...`): Doc 19 Phase F6a's first run's first page took more than five minutes to build, and the steps after it failed.
@@ -8344,7 +8386,8 @@ The full detail of each phase is in its commit message: `git log -1 --format=%B 
 | Doc 20: Phase J3a, invoicing and what is owed | `9496d7d` | `bb30d0e` | none |
 | Doc 20: Phase J3b, payments, credits, pauses and usage | `a8a77cc` | `0b431aa` | none |
 | Doc 20: Phase J4, turning it off and the data rules | `736fcbd` | `2e06376` | none |
-| Doc 20: Phase J5, turning it off and on as 20.38 says, and a move down | the commit after `736fcbd` | `3ea1782` | none |
+| Doc 20: Phase J5, turning it off and on as 20.38 says, and a move down | `9a009bc` | `3ea1782` | none |
+| Doc 21: Phase A1, Marketing on, its settings and consent by channel | the commit after `ff91480` | `d5feeb5` | 000290 |
 
 Admin Clients and Login as came from shuvo (`1c91dbc`, frontend `b4abf92` and `04ebe7b`). Between I1 and I2, shuvo added rich text for payment instructions and the Sales settings' notes and terms (`a5e46cb` and `9bf4525`, with no frontend commit yet). After F5b, shuvo added an item's attachments (above), a local Gotenberg script for running the API without Docker (`a9c753c`, "issue fixed"), admin profile pictures (`03080c0`, "image issue") and purchases fixes (frontend `bbfdd94`, "fixed some issue"). After G3a, shuvo fixed the admin's app and package access checkboxes (`c2f8bee`, merged in `7479c50`) and added an invoice's create button and item list to the sales form (frontend `95a1eb4`, merged in `8dee396`); they have no migration, and were pulled before G3b's commit - `AdminAppSystemTest` and the 231 eCommerce, store and item tests passing on the two together.
 
@@ -9603,6 +9646,13 @@ These are easy to undo by mistake.
   - `app/Services/Reports/Subscriptions`: `SubscriptionPaymentFailuresReport`, `SubscriptionCreditsReport` (Credits and Refunds), `SubscriptionPausesReport` (Paused Subscriptions) and `SubscriptionUsageReport` (Usage Summary). Their queries: `SubscriptionReportRepository::failedPaymentNotes()`, `reversedPayments()`, `unreceivedPayments()`, `creditNotes()`, `creditOrigins()`, `pauses()`, `usage()` and `usageLines()`.
   - A reversed payment is a failure only with a `payment_failed` event naming its receipt; a credit note's reason comes from the subscription records pointing at it, else Made in Sales; a usage record's Invoiced is worked out as its Usage card works it out, not stored.
   - Frontend: `useReports.ts`'s Credits and Refunds groupings (month, week, customer, reason; month by default) and Usage Summary's (metric, customer, subscription; metric by default).
+- Marketing turned on, its settings and consent by channel (Doc 21 Phase A1, migration 000290):
+  - Migration 000290 creates `marketing_settings` (a business's one row: `sender_name`, `reply_to`, `default_language`, each null for the business profile's own) and adds `statement` (500) and `region` (100) to `marketing_consents`; it makes the `marketing` app available and adds its menu item, Overview, bumping the catalog's version. `AppCatalogSeeder` has the same for new installs.
+  - `app/Services/Api/Marketing`: `MarketingSettingService` (the business's own from `BusinessSettingRepository::findFor()`, saving logged with `SettingChanges::between()`), `MarketingOverviewService` and `MarketingConsentPurposeService` (CRM's options of kind `consent_purpose`, through `CrmSettingService` - another kind's id is a 404). Controllers `MarketingSettingController`, `MarketingOverviewController` and `MarketingConsentPurposeController`; requests in `app/Http/Requests/Api/Marketing` (`SaveConsentPurposeRequest` extends CRM's, its kind forced); resources in `app/Http/Resources/Marketing`, and CRM's `CrmOptionResource`.
+  - `MarketingConsentRepository::channelStatuses()`: the answers standing - the latest for each contact, purpose and channel, by `recorded_at` then id - of active contacts; each channel's subscribed (given, `expires_on` empty or not before today) and unsubscribed (none given, one refused or withdrawn) counted in SQL. Not Set is the rest of the active contacts.
+  - Routes: `GET`/`PUT /business-settings/marketing` and `/business-settings/marketing/purposes` (index, store, update, destroy), under `app:marketing`; `GET /marketing/overview`; `/marketing/contacts/{id}/consents` (index, store, withdraw) to CRM's `CrmConsentController` with `kind` contact. `RoutePermissions` maps them.
+  - `MarketingConsent::CHANNELS` gains `push`; `RecordMarketingConsentRequest` takes `statement` and `region`; `CrmConsentService` keeps them and says "by push notifications".
+  - Frontend: `pages/marketing/index.vue` and `useMarketing.ts`; `SettingsMarketing.vue` and `SettingsMarketingPurposes.vue` in `pages/settings.vue`'s Marketing tab; `CrmConsentCard.vue` takes Marketing's routes for a contact while Marketing is on, or CRM off (`useCrmConsents.ts`'s kind `marketing`); `CrmConsentModal.vue`'s Statement Agreed To and Country or Region, and `CrmConsentHistory.vue` showing them; `utils/crmConsents.ts`'s Push Notifications.
 - Subscriptions turned off and on again as 20.38 says, and a move down (Doc 20 Phase J5, no migration):
   - `AppStops` builds 20.38's list from `AppOpenItemsRepository::subscriptionsAtWork()`'s counts and the settings' suspend and cancel days. `CustomerSubscriptionPaymentLink` no longer asks whether the app is on (J4's pause undone).
   - `AppResumes`, with `AppOpenItemsRepository::subscriptionsFallenDue()`, answers `GET /apps/{appKey}/activation` (`AppActivationController::activation()`, `ActivationImpactResource`). `POST /apps/{appKey}/activate` takes `missed_invoices` (`ActivateAppRequest`), saved by `CustomerSubscriptionSettingService::catchUpAs()` in the turning on's transaction.
@@ -9918,6 +9968,12 @@ These are easy to undo by mistake.
   - Paused Subscriptions lists a pause begun before the period only while it is in force today: one resumed or ended within the period, begun before it, is not listed.
   - Usage Summary's quantities are by the days the usage was for, its Charged in Period by the invoices' dates: billed in advance, a period's usage is charged on the next period's invoice, so one range's quantities and charges need not match.
   - A record waiting for approval on days already billed stays Pending: billed days take no more usage.
+- Doc 21 Phase A1 was checked through the API's tests and its main flows in a headless Chromium (6 steps). Its checklist's other items are still to try by hand: a consent past its expiry in the Overview, Marketing turned off, and CRM and Marketing on together.
+- Things to know about Doc 21 Phase A1:
+  - A contact's consent is one history whichever app records it: Marketing's routes and CRM's keep the same records.
+  - While Marketing is on, recording or withdrawing a contact's consent needs Manage Consent, even with CRM on: one who may edit contacts but not manage consent sees it read only.
+  - The Overview counts contacts, not leads: a lead's consent counts once it is converted, with its contact.
+  - An expired consent is Not Set, not Unsubscribed: asking again is allowed.
 - Doc 20 Phase J5 was checked through the API's tests and its main flows in a headless Chromium (7 steps, in two runs around the schedule's run). Its checklist's other items are still to try by hand: a trial ending and a cancellation falling due while it is off, seen in the Turn on dialog; the admin's Change package page in a browser; Sales Lite's Turn off with Subscriptions on, in a browser; Past Due reminders and suspension after a time off.
 - Things to know about Doc 20 Phase J5:
   - The Turn on dialog's choice is the setting itself: it stays in Settings → Customer Subscriptions for the next time.
@@ -10049,6 +10105,7 @@ Each of these is yours to settle.
 - Doc 20 Phase J5's defaults: the Turn off dialog counts upcoming invoices 30 days ahead; the Turn on dialog's choice for the missed billing periods is kept in Settings → Customer Subscriptions; and an izSuite admin's plan change for a business stands as reviewed, without the box the business ticks.
 - Should Subscriptions' reports stay on the Reports page while the app is off and it has records (the plan's suggestion for Doc 20 Phase J4)? Doc 20's section 20.38 does not say. Today they leave with it and come back with it, as every app's do.
 - Doc 21's suggested defaults (see [Doc 21](#9-doc-21-marketing-loyalty-and-customer-engagement)): Marketing and Loyalty as two apps with Premium, Loyalty needing Sales Lite and coming on with Phase F; e-mail first; consent built on Doc 17's records; customer groups and a contact's birthday added; coupons Loyalty's own, alongside eCommerce's discounts; campaign approval off unless Settings ask for it; and a monthly campaign e-mail allowance per package. They stand, at your word to go on with the defaults, unless you say otherwise.
+- Doc 21 Phase A1's defaults: Phase A split in two, the suppression list and unsubscribing in A2; the sending limits, quiet hours, tracking and attribution period wait for Phases C and D, which use them; while Marketing is on a contact's consent goes through Marketing and Manage Consent, with CRM alone through CRM and Edit Contacts; the Overview counts active contacts, not leads, and an expired consent as Not Set.
 
 ## Deploying to a server
 
@@ -10252,6 +10309,11 @@ Each of these is yours to settle.
 - Doc 20 Phase H3: no migration, no new permission: a subscription's confirmation is under View Subscriptions, its e-mail under Send or Share Invoices. Settings → Email gains the Subscription Confirmation e-mail, its default words used until a business saves its own. The portal's link to it is a web route on the API (APP_URL), as the portal is; Gotenberg makes it, as every PDF. Deploy the frontend with it.
 - Doc 20 Phase J4: no migration, permission, setting, job or e-mail. Deploy the frontend with it: the Turn off dialog's list of what stops.
 - Doc 20 Phase J5: no migration, permission, setting, job or e-mail; two routes more, `GET /apps/{appKey}/activation` (Settings → Apps' permission) and `GET /subscription/cancellation` (Settings → Subscription's). Deploy the frontend with it: the Turn on dialog's missed billing periods and choice, and the plan change and cancel dialogs' apps and review box - the API now refuses a cancellation that stops something - Subscriptions with subscriptions at work - unless it is ticked as reviewed, which the old frontend cannot send.
+- Doc 21 Phase A1:
+  - Migration 000290 creates `marketing_settings`, adds `statement` and `region` to `marketing_consents`, makes the Marketing app available (with Premium and up) and adds its menu item, Overview, bumping the catalog's version so sidebars reload. Its rollback undoes them all, with the settings saved and the statements and regions recorded.
+  - Run `php artisan db:seed --class=AppCatalogSeeder` after it, as for any deploy: it gives Marketing's Apps Center page its words and features.
+  - Three new permissions: Marketing → View Marketing; Consent → Manage Consent; Marketing Settings → Manage. Roles made from the Manager template from now on have the first two, View Only's View Marketing. Give them to the custom roles that need them, in Settings → Users & Roles.
+  - No job or e-mail. Deploy the frontend with it: Marketing's Overview, Settings → Marketing, Loyalty and Engagement, and the consent card's Push Notifications, statement and region.
 - Doc 20 Phase J3b: no migration, permission, setting, job or e-mail: the four reports are under View Subscription Reports and Export Subscription Data (Phase J1). Deploy the frontend with it: the Credits and Refunds and Usage Summary groupings.
 - Doc 20 Phase J3a: no migration, permission, setting, job or e-mail: the four reports are under View Subscription Reports and Export Subscription Data (Phase J1). Deploy the frontend with it: Unpaid Subscription Invoices' groupings.
 - Doc 20 Phase J2b: no migration, permission, setting, job or e-mail: the four reports are under View Subscription Reports and Export Subscription Data (Phase J1). Deploy the frontend with it: Churn Rate's and Trial Conversion's groupings.

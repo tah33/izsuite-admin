@@ -39,7 +39,7 @@ class CrmConsentService
     public const COLUMNS = ['lead' => 'lead_id', 'contact' => 'contact_id'];
 
     /** How each channel is named in the log. */
-    private const BY = ['email' => 'by e-mail', 'sms' => 'by SMS', 'messaging' => 'by messaging apps', 'phone' => 'by phone'];
+    private const BY = ['email' => 'by e-mail', 'sms' => 'by SMS', 'messaging' => 'by messaging apps', 'push' => 'by push notifications', 'phone' => 'by phone'];
 
     public function __construct(
         protected MarketingConsentRepository $consents,
@@ -82,7 +82,7 @@ class CrmConsentService
         $purpose = $this->options->findFor($workspace, (int) $data['purpose_id']);
 
         if (! $purpose || $purpose->kind !== 'consent_purpose' || ! $purpose->is_active) {
-            throw ValidationException::withMessages(['purpose_id' => 'Choose one of the consent purposes switched on in Settings → CRM.']);
+            throw ValidationException::withMessages(['purpose_id' => 'Choose one of the consent purposes switched on in Settings.']);
         }
 
         $at    = $this->moment($workspace, $data['recorded_on'] ?? null, $data['recorded_time'] ?? null, 'recorded_on');
@@ -102,6 +102,8 @@ class CrmConsentService
             'recorded_by'        => $user->id,
             'expires_on'         => $given ? ($data['expires_on'] ?? null) : null,
             'evidence'           => $data['evidence'] ?? null,
+            'statement'          => $data['statement'] ?? null,
+            'region'             => $data['region'] ?? null,
         ]);
 
         ActivityLogService::record('updated', 'Recorded marketing consent '.($given ? 'given' : 'refused').' for '.$this->describe($consent), $record, [

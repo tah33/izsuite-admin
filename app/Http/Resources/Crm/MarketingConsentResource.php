@@ -23,6 +23,8 @@ class MarketingConsentResource extends JsonResource
             'status'          => $this->shown_status ?? $this->status,
             'standing'        => (bool) $this->standing,
             'source'          => $this->source,
+            'statement'       => $this->statement,
+            'region'          => $this->region,
             'recorded_at'     => $this->recorded_at?->toIso8601String(),
             'recorded_by'     => $this->recorder?->name,
             'expires_on'      => $this->expires_on?->toDateString(),

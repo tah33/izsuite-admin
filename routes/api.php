@@ -80,6 +80,9 @@ use App\Http\Controllers\Api\ItemTransactionController;
 use App\Http\Controllers\Api\LanguageController;
 use App\Http\Controllers\Api\LocationController;
 use App\Http\Controllers\Api\LocationUserController;
+use App\Http\Controllers\Api\MarketingConsentPurposeController;
+use App\Http\Controllers\Api\MarketingOverviewController;
+use App\Http\Controllers\Api\MarketingSettingController;
 use App\Http\Controllers\Api\MemberController;
 use App\Http\Controllers\Api\NavigationController;
 use App\Http\Controllers\Api\NotificationSettingController;
@@ -518,6 +521,17 @@ Route::prefix('v1')->group(function () {
         Route::middleware('app:subscriptions')->prefix('subscriptions')->group(function () {
             Route::get('/', [CustomerSubscriptionSettingController::class, 'show'])->name('api.business-settings.subscriptions.show');
             Route::put('/', [CustomerSubscriptionSettingController::class, 'update'])->name('api.business-settings.subscriptions.update');
+        });
+
+        // Settings → Marketing, Loyalty and Engagement (Doc 21 Phase A1): the sender and the default
+        // language, and the consent purposes - one list with CRM's - there while Marketing is on.
+        Route::middleware('app:marketing')->prefix('marketing')->group(function () {
+            Route::get('/', [MarketingSettingController::class, 'show'])->name('api.business-settings.marketing.show');
+            Route::put('/', [MarketingSettingController::class, 'update'])->name('api.business-settings.marketing.update');
+            Route::get('/purposes', [MarketingConsentPurposeController::class, 'index'])->name('api.business-settings.marketing.purposes.index');
+            Route::post('/purposes', [MarketingConsentPurposeController::class, 'store'])->name('api.business-settings.marketing.purposes.store');
+            Route::put('/purposes/{id}', [MarketingConsentPurposeController::class, 'update'])->whereNumber('id')->name('api.business-settings.marketing.purposes.update');
+            Route::delete('/purposes/{id}', [MarketingConsentPurposeController::class, 'destroy'])->whereNumber('id')->name('api.business-settings.marketing.purposes.destroy');
         });
 
         // Settings > CRM (Doc 17 Phase A1): the mode, and the lead sources,
@@ -1542,6 +1556,17 @@ Route::prefix('v1')->group(function () {
         Route::put('/{id}', [CrmActivityController::class, 'update'])->whereNumber('id')->name('api.crm.activities.update');
         Route::post('/{id}/complete', [CrmActivityController::class, 'complete'])->whereNumber('id')->name('api.crm.activities.complete');
         Route::post('/{id}/cancel', [CrmActivityController::class, 'cancel'])->whereNumber('id')->name('api.crm.activities.cancel');
+    });
+
+    /*
+     | Marketing (Doc 21): Phase A1 its Overview, and a contact's marketing
+     | consent - the answers CRM's card shows too - while it is on.
+     */
+    Route::middleware(['auth:sanctum', 'workspace:required', 'app:marketing', 'access'])->prefix('marketing')->group(function () {
+        Route::get('/overview', MarketingOverviewController::class)->name('api.marketing.overview');
+        Route::get('/contacts/{id}/consents', [CrmConsentController::class, 'index'])->whereNumber('id')->defaults('kind', 'contact')->name('api.marketing.contacts.consents.index');
+        Route::post('/contacts/{id}/consents', [CrmConsentController::class, 'store'])->whereNumber('id')->defaults('kind', 'contact')->middleware('idempotent')->name('api.marketing.contacts.consents.store');
+        Route::post('/contacts/{id}/consents/{consentId}/withdraw', [CrmConsentController::class, 'withdraw'])->whereNumber(['id', 'consentId'])->defaults('kind', 'contact')->name('api.marketing.contacts.consents.withdraw');
     });
 
     /*

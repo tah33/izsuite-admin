@@ -31,6 +31,9 @@ class RecordMarketingConsentRequest extends FormRequest
             'recorded_time' => ['nullable', 'date_format:H:i'],
             'expires_on'    => ['nullable', 'date_format:Y-m-d', 'before:2100-01-01', 'prohibited_unless:status,'.MarketingConsent::GIVEN],
             'evidence'      => ['nullable', 'string', 'max:255'],
+            // Doc 21 Phase A1 (21.6): what was agreed to - or its version - and the country or region it was given in.
+            'statement'     => ['nullable', 'string', 'max:500'],
+            'region'        => ['nullable', 'string', 'max:100'],
         ];
     }
 

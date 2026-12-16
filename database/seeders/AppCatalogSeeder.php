@@ -37,7 +37,7 @@ class AppCatalogSeeder extends Seeder
             'pos'              => ['Point of Sale', 'scan-barcode', null, 'available', true, 'Sell over the counter, with receipts and cash sessions.'],
             'ecommerce'        => ['eCommerce', 'shopping-cart', null, 'available', false, 'An online store that shares your items and stock.'],
             'subscriptions'    => ['Subscriptions', 'repeat', null, 'available', false, 'Recurring plans and automatic invoicing.'],
-            'marketing'        => ['Marketing', 'megaphone', null, 'coming_soon', false, 'Campaigns and audiences built from your contacts.'],
+            'marketing'        => ['Marketing', 'megaphone', null, 'available', false, 'Campaigns and audiences built from your contacts.'],
             'loyalty'          => ['Loyalty', 'gift', null, 'coming_soon', false, 'Points and rewards for returning customers.'],
             'business-profile' => ['Digital Business Profile', 'id-card', null, 'coming_soon', true, 'A public page for your business.'],
         ]],
@@ -136,6 +136,15 @@ class AppCatalogSeeder extends Seeder
                 'Plans kept as drafts, active, inactive or archived',
                 'Every change to a plan kept as a version',
                 'Subscriptions numbered your way',
+            ],
+        ],
+        'marketing' => [
+            'Reach your customers with what they agreed to hear about: their consent kept for each purpose and channel, the messages sent in your name, and how each channel stands - with campaigns, audiences and journeys as they come.',
+            [
+                'Consent for each purpose and channel, with where and when it was given',
+                'Push notifications, SMS, messaging apps, e-mail and phone kept apart',
+                'Messages sent in your name, with replies to your address',
+                'How many of your contacts each channel reaches',
             ],
         ],
         'sales_lite' => [
@@ -260,6 +269,8 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'subscriptions', 'Subscriptions', 'repeat', '/subscriptions', 'lite', null],
         ['apps', 'subscriptions', 'Recurring Invoices', 'receipt', '/subscriptions/invoices', 'lite', null],
         ['apps', 'subscriptions', 'Usage', 'gauge', '/subscriptions/usage', 'lite', null],
+        // Marketing (Doc 21), in 21.3's order as each phase adds its own: Phase A1 its Overview.
+        ['apps', 'marketing', 'Overview', 'layout-dashboard', '/marketing', 'lite', null],
         ['apps', 'inventory', 'Stock', 'boxes', '/inventory/stock', 'lite', null],
         ['apps', 'inventory', 'Adjustments', 'sliders-horizontal', '/inventory/adjustments', 'lite', null],
 
@@ -315,6 +326,7 @@ class AppCatalogSeeder extends Seeder
         '/subscriptions'         => 'subscriptions.subscriptions.view',
         '/subscriptions/invoices' => 'subscriptions.subscriptions.view',
         '/subscriptions/usage'    => 'subscriptions.subscriptions.view',
+        '/marketing'              => 'marketing.marketing.view',
         '/purchases'          => 'purchases.purchases.view',
         '/purchases/payments' => 'purchases.payments.view',
         '/expenses'           => 'expenses.expenses.view',

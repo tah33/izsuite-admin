@@ -117,7 +117,7 @@ class CrmMarketingConsentTest extends TestCase
         $this->answer("crm/leads/{$lead}", ['recorded_on' => '2026-11-15', 'expires_on' => '2026-11-15'])->assertUnprocessable()->assertJsonValidationErrors(['expires_on' => 'A consent expires after the day it was given.']);
         $this->answer("crm/leads/{$lead}", ['recorded_on' => '2026-11-19'])->assertUnprocessable()->assertJsonValidationErrors(['recorded_on' => 'That moment has not come yet.']);
         $source = $this->getJson('/api/v1/crm/leads/options')->json('data.sources.0.id');
-        $this->answer("crm/leads/{$lead}", ['purpose_id' => $source])->assertUnprocessable()->assertJsonValidationErrors(['purpose_id' => 'Choose one of the consent purposes switched on in Settings → CRM.']);
+        $this->answer("crm/leads/{$lead}", ['purpose_id' => $source])->assertUnprocessable()->assertJsonValidationErrors(['purpose_id' => 'Choose one of the consent purposes switched on in Settings.']);
         $this->answer("crm/leads/{$lead}", ['channel' => 'fax'])->assertUnprocessable()->assertJsonValidationErrors('channel');
 
         // Withdrawn by its reply: kept, with when, by whom and how - not twice, and never a refusal.

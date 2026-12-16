@@ -208,6 +208,13 @@ final class RoutePermissions
             // Doc 20 Phase A1: Settings → Customer Subscriptions.
             'api.business-settings.subscriptions.show'         => 'subscriptions.settings.manage',
             'api.business-settings.subscriptions.update'       => 'subscriptions.settings.manage',
+            // Doc 21 Phase A1: Settings → Marketing, Loyalty and Engagement, its consent purposes among it.
+            'api.business-settings.marketing.show'             => 'marketing.settings.manage',
+            'api.business-settings.marketing.update'           => 'marketing.settings.manage',
+            'api.business-settings.marketing.purposes.index'   => 'marketing.settings.manage',
+            'api.business-settings.marketing.purposes.store'   => 'marketing.settings.manage',
+            'api.business-settings.marketing.purposes.update'  => 'marketing.settings.manage',
+            'api.business-settings.marketing.purposes.destroy' => 'marketing.settings.manage',
             // Doc 19 Phase I5: the customer e-mails, with the rest of Settings → eCommerce.
             'api.business-settings.ecommerce.customer-emails.show'   => 'ecommerce.settings.manage',
             'api.business-settings.ecommerce.customer-emails.update' => 'ecommerce.settings.manage',
@@ -452,6 +459,11 @@ final class RoutePermissions
             'api.crm.contacts.consents.index'    => 'contacts.view',
             'api.crm.contacts.consents.store'    => 'contacts.edit',
             'api.crm.contacts.consents.withdraw' => 'contacts.edit',
+            // Doc 21 Phase A1: Marketing's Overview, and a contact's consent seen as the contact is - changed with Manage Consent.
+            'api.marketing.overview'                   => 'marketing.marketing.view',
+            'api.marketing.contacts.consents.index'    => 'contacts.view',
+            'api.marketing.contacts.consents.store'    => 'marketing.consent.manage',
+            'api.marketing.contacts.consents.withdraw' => 'marketing.consent.manage',
             // Doc 19 Phase A1: eCommerce's storefronts.
             'api.ecommerce.storefronts.index'   => 'ecommerce.store.view',
             'api.ecommerce.storefronts.options' => 'ecommerce.store.manage',
