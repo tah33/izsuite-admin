@@ -81,8 +81,10 @@ use App\Http\Controllers\Api\LanguageController;
 use App\Http\Controllers\Api\LocationController;
 use App\Http\Controllers\Api\LocationUserController;
 use App\Http\Controllers\Api\MarketingConsentPurposeController;
+use App\Http\Controllers\Api\MarketingContactSuppressionController;
 use App\Http\Controllers\Api\MarketingOverviewController;
 use App\Http\Controllers\Api\MarketingSettingController;
+use App\Http\Controllers\Api\MarketingSuppressionController;
 use App\Http\Controllers\Api\MemberController;
 use App\Http\Controllers\Api\NavigationController;
 use App\Http\Controllers\Api\NotificationSettingController;
@@ -532,6 +534,10 @@ Route::prefix('v1')->group(function () {
             Route::post('/purposes', [MarketingConsentPurposeController::class, 'store'])->name('api.business-settings.marketing.purposes.store');
             Route::put('/purposes/{id}', [MarketingConsentPurposeController::class, 'update'])->whereNumber('id')->name('api.business-settings.marketing.purposes.update');
             Route::delete('/purposes/{id}', [MarketingConsentPurposeController::class, 'destroy'])->whereNumber('id')->name('api.business-settings.marketing.purposes.destroy');
+            // Phase A2a: the suppression list - added to here, taken off it with Remove Suppression.
+            Route::get('/suppressions', [MarketingSuppressionController::class, 'index'])->name('api.business-settings.marketing.suppressions.index');
+            Route::post('/suppressions', [MarketingSuppressionController::class, 'store'])->middleware('idempotent')->name('api.business-settings.marketing.suppressions.store');
+            Route::post('/suppressions/{id}/remove', [MarketingSuppressionController::class, 'remove'])->whereNumber('id')->name('api.business-settings.marketing.suppressions.remove');
         });
 
         // Settings > CRM (Doc 17 Phase A1): the mode, and the lead sources,
@@ -1567,6 +1573,9 @@ Route::prefix('v1')->group(function () {
         Route::get('/contacts/{id}/consents', [CrmConsentController::class, 'index'])->whereNumber('id')->defaults('kind', 'contact')->name('api.marketing.contacts.consents.index');
         Route::post('/contacts/{id}/consents', [CrmConsentController::class, 'store'])->whereNumber('id')->defaults('kind', 'contact')->middleware('idempotent')->name('api.marketing.contacts.consents.store');
         Route::post('/contacts/{id}/consents/{consentId}/withdraw', [CrmConsentController::class, 'withdraw'])->whereNumber(['id', 'consentId'])->defaults('kind', 'contact')->name('api.marketing.contacts.consents.withdraw');
+        // Phase A2a: a contact put on the suppression list from their page, or taken off it.
+        Route::post('/contacts/{id}/suppressions', [MarketingContactSuppressionController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.marketing.contacts.suppressions.store');
+        Route::post('/contacts/{id}/suppressions/{suppressionId}/remove', [MarketingContactSuppressionController::class, 'remove'])->whereNumber(['id', 'suppressionId'])->name('api.marketing.contacts.suppressions.remove');
     });
 
     /*

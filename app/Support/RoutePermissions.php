@@ -215,6 +215,9 @@ final class RoutePermissions
             'api.business-settings.marketing.purposes.store'   => 'marketing.settings.manage',
             'api.business-settings.marketing.purposes.update'  => 'marketing.settings.manage',
             'api.business-settings.marketing.purposes.destroy' => 'marketing.settings.manage',
+            'api.business-settings.marketing.suppressions.index'  => 'marketing.settings.manage',
+            'api.business-settings.marketing.suppressions.store'  => 'marketing.settings.manage',
+            'api.business-settings.marketing.suppressions.remove' => 'marketing.suppression.remove',
             // Doc 19 Phase I5: the customer e-mails, with the rest of Settings → eCommerce.
             'api.business-settings.ecommerce.customer-emails.show'   => 'ecommerce.settings.manage',
             'api.business-settings.ecommerce.customer-emails.update' => 'ecommerce.settings.manage',
@@ -464,6 +467,8 @@ final class RoutePermissions
             'api.marketing.contacts.consents.index'    => 'contacts.view',
             'api.marketing.contacts.consents.store'    => 'marketing.consent.manage',
             'api.marketing.contacts.consents.withdraw' => 'marketing.consent.manage',
+            'api.marketing.contacts.suppressions.store'  => 'marketing.consent.manage',
+            'api.marketing.contacts.suppressions.remove' => 'marketing.suppression.remove',
             // Doc 19 Phase A1: eCommerce's storefronts.
             'api.ecommerce.storefronts.index'   => 'ecommerce.store.view',
             'api.ecommerce.storefronts.options' => 'ecommerce.store.manage',

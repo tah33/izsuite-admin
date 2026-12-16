@@ -82,6 +82,8 @@ class ContactMergeRepository
         DB::table('crm_activities')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
         DB::table('crm_emails')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
         DB::table('marketing_consents')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
+        // Doc 21 Phase A2a: their entries on the suppression list.
+        DB::table('marketing_suppressions')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
         $this->files($from)->update(['attachable_id' => $to->id]);
 
         $this->priceLists($from, $to)->update(['contact_id' => $to->id]);

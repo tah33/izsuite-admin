@@ -6,10 +6,12 @@ use App\Jobs\SendStoreCartRecoveryEmail;
 use App\Mail\StoreCartRecoveryMail;
 use App\Models\User\EcommerceCart;
 use App\Models\User\EcommerceCartLine;
+use App\Models\User\MarketingSuppression;
 use App\Models\User\Storefront;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\EcommerceCartRepository;
+use App\Repositories\User\MarketingSuppressionRepository;
 use App\Services\Documents\DocumentFormat;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\WorkspaceAccess;
@@ -32,6 +34,7 @@ class EcommerceCartRecovery
         protected EcommerceCartRepository $carts,
         protected WorkspaceAccess $access,
         protected StorefrontCustomerContacts $contacts,
+        protected MarketingSuppressionRepository $suppressions,
     ) {}
 
     /** $workspace's abandoned cart $id e-mailed its recovery by $user: the cart, as the page shows it. */
@@ -51,6 +54,11 @@ class EcommerceCartRecovery
 
         if (! $this->agreed($cart)) {
             throw ValidationException::withMessages(['cart' => 'Its customer has not agreed to marketing by e-mail, so it is not e-mailed.']);
+        }
+
+        // Doc 21 Phase A2a: the suppression list is enforced before sending, Marketing on or not.
+        if ($blocked = $this->blocked($workspace, $cart)) {
+            throw ValidationException::withMessages(['cart' => 'Its customer\'s e-mail is on the suppression list ('.MarketingSuppression::REASONS[$blocked->reason].'), so it is not e-mailed.']);
         }
 
         $token = Str::random(48);
@@ -74,6 +82,12 @@ class EcommerceCartRecovery
 
         $storefront = $cart->storefront;
         $workspace  = $storefront->workspace;
+
+        // Put on the suppression list since it was sent for (Doc 21 Phase A2a): not e-mailed.
+        if ($this->blocked($workspace, $cart)) {
+            return;
+        }
+
         $format     = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
         $money      = fn (?string $amount) => $amount === null ? '' : $format->money($amount, $cart->currency);
 
@@ -118,6 +132,14 @@ class EcommerceCartRecovery
         }
 
         return (bool) $cart->marketing && ! $this->contacts->refusedSince($cart->storefront, $cart->account, $cart->last_activity_at ?? $cart->updated_at);
+    }
+
+    /** The entry standing on $workspace's suppression list for $cart's e-mail, if one is. */
+    private function blocked(Workspace $workspace, EcommerceCart $cart): ?MarketingSuppression
+    {
+        $address = MarketingSuppression::normalize('email', $cart->customer_email);
+
+        return $address === null ? null : $this->suppressions->standing($workspace, 'email', $address, null);
     }
 
     /** How the Activity Log names $cart's customer: their name, with their e-mail. */

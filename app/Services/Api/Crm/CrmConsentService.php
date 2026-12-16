@@ -10,6 +10,7 @@ use App\Models\User\Workspace;
 use App\Repositories\User\ContactRepository;
 use App\Repositories\User\CrmOptionRepository;
 use App\Repositories\User\MarketingConsentRepository;
+use App\Services\Api\Marketing\MarketingContactStatus;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
@@ -48,13 +49,14 @@ class CrmConsentService
         protected CrmLeadService $leads,
         protected CrmSettingService $settings,
         protected BusinessCalendar $calendar,
+        protected MarketingContactStatus $statuses,
     ) {}
 
     /**
      * $kind's record $id - one $user sees - with its answers, each marked,
      * and the consent purposes switched on that an answer is recorded for.
      *
-     * @return array{consents: Collection, purposes: \Illuminate\Support\Collection}
+     * @return array{consents: Collection, purposes: \Illuminate\Support\Collection, statuses?: array}
      */
     public function index(Workspace $workspace, User $user, string $kind, int $id): array
     {
@@ -63,9 +65,13 @@ class CrmConsentService
         // The lists start here if Settings → CRM was never opened.
         $this->settings->start($workspace);
 
+        $consents = $this->marked($workspace, $this->consents->forRecord($workspace, self::COLUMNS[$kind], $record->id));
+
         return [
-            'consents' => $this->marked($workspace, $this->consents->forRecord($workspace, self::COLUMNS[$kind], $record->id)),
+            'consents' => $consents,
             'purposes' => $this->options->getFor($workspace)->where('kind', 'consent_purpose')->where('is_active', true)->values(),
+            // Doc 21 Phase A2a: a contact's status on each channel, the suppression list's entries first.
+            ...($record instanceof Contact ? ['statuses' => $this->statuses->of($workspace, $record, $consents)] : []),
         ];
     }
 

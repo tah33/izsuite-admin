@@ -31,6 +31,9 @@ class MarketingConsent extends Model
     /** How the business may reach them. */
     public const CHANNELS = ['email', 'sms', 'messaging', 'push', 'phone'];
 
+    /** Each channel's name, as the app shows it. */
+    public const CHANNEL_NAMES = ['email' => 'E-mail', 'sms' => 'SMS', 'messaging' => 'Messaging Apps', 'push' => 'Push Notifications', 'phone' => 'Phone Calls'];
+
     /** Where the answer came from. */
     public const SOURCES = ['web_form', 'in_person', 'phone', 'email', 'paper', 'event', 'import', 'other'];
 

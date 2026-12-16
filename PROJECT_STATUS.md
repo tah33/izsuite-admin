@@ -3,9 +3,9 @@
 What is done, what comes next, and how to carry on from another PC.
 
 - **Last updated:** 2026-12-17
-- **Code:** Doc 21 (Marketing, Loyalty and Customer Engagement) is begun: Phase A1 is built on 2026-12-17 (see [Doc 21](#9-doc-21-marketing-loyalty-and-customer-engagement)) - the Marketing app turned on with its Overview of marketing contacts by channel; Settings → Marketing, Loyalty and Engagement with the sender, the reply-to address, the default language and the consent purposes, one list with CRM's; and a contact's consent through Marketing, by push notifications too, with the statement agreed to and its region (migration 000290). Doc 20 (Customer Subscriptions and Recurring Billing) is done: its last phase, J5, brought turning it off and on in line with its section 20.38 (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-done-2026-12-16)); three of J5's defaults are for the user to confirm (see [Open decisions](#open-decisions)).
-- **Tests:** 1599 backend tests. The last full run, 2026-12-17 on the second PC (on Doc 21 Phase A1's backend, in two halves - see [Things that catch you out](#things-that-catch-you-out)), passed 1598 of 1599. `SalesSettingsApiTest` fails since shuvo's `a5e46cb`, not because of Docs 17 to 21 (see [Small things left](#small-things-left)).
-- **Next step:** Doc 21 (Marketing, Loyalty and Customer Engagement), Phase A2: the suppression list - an address or number Suppressed or Invalid - each contact's communication status by channel on their page and in the Overview, confirmed opt-in (Pending Confirmation) where Settings → Marketing ask for it, and the one-click unsubscribe page. Phase A1 is built (2026-12-17): Marketing on, its Overview, its settings and consent by channel (see [Doc 21](#9-doc-21-marketing-loyalty-and-customer-engagement)). Doc 20 is done (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-done-2026-12-16)).
+- **Code:** Doc 21 (Marketing, Loyalty and Customer Engagement) is begun: Phases A1 and A2a are built on 2026-12-17 (see [Doc 21](#9-doc-21-marketing-loyalty-and-customer-engagement)) - the Marketing app turned on with its Overview of marketing contacts by channel; Settings → Marketing, Loyalty and Engagement with the sender, the reply-to address, the default language, the consent purposes - one list with CRM's - and the suppression list, an entry taken off only with Remove Suppression and a reason; a contact's consent through Marketing, by push notifications too, with the statement agreed to and its region; and each contact's status by channel on their page and in the Overview, the suppression list first, which the abandoned cart's recovery e-mail now obeys (migrations 000290 and 000291). Doc 20 (Customer Subscriptions and Recurring Billing) is done: its last phase, J5, brought turning it off and on in line with its section 20.38 (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-done-2026-12-16)); three of J5's defaults are for the user to confirm (see [Open decisions](#open-decisions)).
+- **Tests:** 1603 backend tests. The last full run, 2026-12-17 on the second PC (on Doc 21 Phase A2a's backend, in two halves - see [Things that catch you out](#things-that-catch-you-out)), passed 1602 of 1603. `SalesSettingsApiTest` fails since shuvo's `a5e46cb`, not because of Docs 17 to 21 (see [Small things left](#small-things-left)).
+- **Next step:** Doc 21 (Marketing, Loyalty and Customer Engagement), Phase A2b: the one-click unsubscribe page - public, as the secure links are - putting the address on the suppression list as Unsubscribed; confirmed opt-in (Pending Confirmation) where Settings → Marketing ask for it; and Settings' Marketing Contact rules (21.31). Phase A2a is built (2026-12-17): the suppression list and each contact's status by channel (see [Doc 21](#9-doc-21-marketing-loyalty-and-customer-engagement)). Doc 20 is done (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-done-2026-12-16)).
 - **Since A1, every admin signs in with an authenticator app as well.** `admin@izsuite.io` is asked to set it up at its next sign-in.
 
 Update this file at the end of every phase and commit it with that phase.
@@ -29,10 +29,10 @@ Update this file at the end of every phase and commit it with that phase.
    docker compose restart
    ```
 
-   Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). Up to Doc 21 Phase A1 the latest is 000290, A1's: Doc 20's F3, G1, G3b, H3, I2a, I4b, J1, J2a, J2b, J3a, J3b, J4 and J5 have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
+   Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). Up to Doc 21 Phase A2a the latest is 000291, A2a's: Doc 20's F3, G1, G3b, H3, I2a, I4b, J1, J2a, J2b, J3a, J3b, J4 and J5 have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
 2. Open `izsuite-admin` in Claude Code and say:
 
-   > Read PROJECT_STATUS.md, then start Doc 21's Phase A2.
+   > Read PROJECT_STATUS.md, then start Doc 21's Phase A2b.
 
 A new Claude session does not read this file by itself, so ask it to. It reads `CLAUDE.md` (the code rules) on its own.
 
@@ -63,7 +63,7 @@ The requirements are numbered documents. Doc 00 sets the order: Docs 01 to 15 fi
 | **18** | **Point of Sale** | **Done (2026-11-20): gap check and Phases A to I; offline mode (18.29) later, and what waits for Inventory and the integrations (see below)** |
 | **19** | **eCommerce** | **Done (2026-12-04): gap check and Phases A to J; what waits for Inventory, a payment gateway for its customers and the integrations (see below)** |
 | **20** | **Customer Subscriptions and Recurring Billing** | **Done (2026-12-16): gap check and Phases A to J; Phase J5 brought turning it off and on in line with its section 20.38; automatic payment collection waits for a payment gateway (20.24)** |
-| **21** | **Marketing, Loyalty and Customer Engagement** | **Begun: gap check done (2026-12-17); Phase A1 built (2026-12-17); Phase A2 next** |
+| **21** | **Marketing, Loyalty and Customer Engagement** | **Begun: gap check done (2026-12-17); Phases A1 and A2a built (2026-12-17); Phase A2b next** |
 | 22 to 52 | Planned in Doc 00 | Not written yet |
 
 Stock, full Sales, OCR and full Accounting features are left out of the Lite apps on purpose. They wait for their own docs.
@@ -5487,7 +5487,9 @@ Each phase may be split on starting it, as Doc 20's were.
 **Phase A is split** on starting it (2026-12-17), as Doc 20's phases were, at the user's word to go on with the defaults offered:
 
 - **A1, Marketing on, its settings and consent by channel:** built (below).
-- **A2, the suppression list and unsubscribing:** the suppression list - an address or number Suppressed or Invalid, put on it by hand, by unsubscribing, or later by a bounce or complaint (Integrations); each contact's communication status by channel (Subscribed, Unsubscribed, Pending Confirmation, Suppressed, Invalid or Not Set) on their page and in the Overview; confirmed opt-in where Settings → Marketing ask for it; and the one-click unsubscribe page, public, as the secure links are.
+- **A2, the suppression list and unsubscribing:** split in two on starting it (2026-12-17), the same way:
+  - **A2a, the suppression list and each contact's status:** built (below).
+  - **A2b, unsubscribing and confirmed opt-in:** the one-click unsubscribe page, public as the secure links are, putting the address on the list as Unsubscribed; confirmed opt-in where Settings → Marketing ask for it, a contact Pending Confirmation until they confirm; and Settings' Marketing Contact rules (21.31). A bounce or complaint reported by a sending service puts an address on the list with Integrations.
 
 - **Phase A1 is built** (migration 000290): Marketing turned on, its Overview, its settings and consent by channel. Built and checked on 2026-12-17, at the user's word to go on with the other phases. What building it settled:
   - **Marketing comes on** in the Apps Center: available with Premium and up, as the gap check said. Its menu has its Overview for now (`/marketing`, under View Marketing); Campaigns, Audiences, Templates, Journeys and Feedback come with their phases. Its Apps Center page has its words and four features (`AppCatalogSeeder`).
@@ -5507,6 +5509,21 @@ Each phase may be split on starting it, as Doc 20's were.
     - Every file touched was then checked against CLAUDE.md: the queries in repositories (`MarketingConsentRepository::channelStatuses()`, `MarketingSettingRepository`), each controller action in its try/catch, every answer through a Resource, and the components under 200 lines (`pages/settings.vue` 195, `pages/contacts/[id]/index.vue` 198).
     - The dev data was then put back from the backup taken before the migration (`../izsuite-dev-before-doc-21-phase-a1.sql`), at 000289, the leftover `marketing_settings` dropped first (see [Things that catch you out](#things-that-catch-you-out)) - the API's start ran 000290 again; migration 000290 was then rolled back and run again on it: its table, the two columns, the menu item and Marketing's status gone, then back.
 
+
+- **Phase A2a is built** (migration 000291): the suppression list, and each contact's status by channel. Built and checked on 2026-12-17, at the user's word to go on with the defaults offered. What building it settled:
+  - **The suppression list** (21.7) is in Settings → Marketing, Loyalty and Engagement, under Marketing Settings → Manage: an e-mail address, or a number for SMS, Messaging Apps or Phone Calls, with why - Unsubscribed, Invalid Address, Hard Bounce, Abuse Complaint, Blocked or Legally Restricted - and a note. An e-mail is kept lower-cased and a number without spaces, dashes, brackets or dots, so "+880 (1711) 000-111" and "+8801711000111" are one. One entry stands for an address on a channel: the same again is refused. Listed the latest first, by channel and by search (the address or the contact's name), 15 a page.
+  - **From a contact's page**, under Manage Consent, a channel of theirs is suppressed: the entry keeps their address on it (their e-mail; for the others their phone, else their alternative phone) and them, so it holds should their address change. Push Notifications go on the list only this way, for the contact. A merged contact's are refused there; a merge moves their entries to the contact kept.
+  - **Taken off** only with the new Remove Suppression, and a reason (3 to 500 characters), from Settings or the contact's page. The entry is kept - who took it off, when and why - under Removed, and both are in the Activity Log. Taken off, it can go on again.
+  - **A contact's status on each channel** (21.5), on their Marketing Consent card and counted in the Overview: the list first, by an entry for them or for their e-mail, phone or alternative phone - Invalid (Invalid Address, Hard Bounce), then Suppressed (Abuse Complaint, Blocked, Legally Restricted), then Unsubscribed (Unsubscribed) - then their consent as in Phase A1: Subscribed, Unsubscribed or Not Set. Active Marketing Contacts counts those subscribed on a channel and not on the list there. The card's strip shows each channel with the entry's reason and address, and Suppress (Manage Consent) and Remove (Remove Suppression) while Marketing is on; read only while it is off, with its history.
+  - **Enforced by the backend before sending** (21.7), Marketing on or off: the abandoned cart's recovery e-mail (Doc 19 Phase H3b) is refused for an address on the list for e-mail - "Its customer's e-mail is on the suppression list (Abuse Complaint), so it is not e-mailed." - and not sent if it goes on the list between the click and the queue. Turning Marketing off keeps the list, and it is still enforced. Campaigns and journeys will check it as they come.
+  - **The business data export** has it (`marketing-suppressions`).
+  - **Permissions** (21.36): Suppression List → Remove Suppression (with View Marketing). The Manager template has it, View Only not.
+  - **Checked** on the second PC (2026-12-17):
+    - The full suite, in two halves one after the other, on the backend as built: 1603 tests (967 and 636), 1602 passing, `SalesSettingsApiTest` failing as before. Before it, the catalog, app, permission, role, route, CRM, contact, navigation, marketing, consent, privacy and abandoned cart suites with the Unit tests: 295 tests, 4431 assertions.
+    - The API's tests, `MarketingSuppressionTest` (3) with `MarketingConsentTest` and `EcommerceCartRecoveryTest`'s new case (10 tests, 318 assertions): addresses kept lower-cased and without separators, one entry an address and channel, an e-mail that is not one, push notifications refused from Settings, a reason that is not one; the list by channel, search and state; taken off only with Remove Suppression and a reason, once, kept and logged; Marketing off - the list read, nothing added, still enforced; each channel's status - Suppressed and Invalid above a consent given, Unsubscribed on the list by an alternative phone, an entry for the contact still reaching them at a new e-mail; the Overview's counts; adding and removing from a contact's page, a duplicate refused on the channel, an entry not theirs not found; a merge moving the entries; the recovery e-mail refused, sent once taken off, and skipped at delivery when on the list again.
+    - In a headless Chromium, on `../doc21-a2a-setup.php` (business 1 on Premium with Marketing on; Karim and Nadia agreed to newsletters by e-mail and SMS, Karim's e-mail on the list for an abuse complaint, Nadia's alternative phone unsubscribed from SMS), `../doc-21-phase-a2a-ui-check.py` (5 steps): the Overview's Suppressed and Invalid as the API counts them; Settings' list - an address added with a reason and a note, refused twice, filtered and searched, taken off with a reason and kept under Removed; Karim's strip - e-mail Suppressed though he agreed, phone calls suppressed from it, his e-mail taken off and Subscribed again, Nadia's SMS Unsubscribed; one without Remove Suppression adding but never removing; phone width without sideways scrolling. No console errors but the refusal the check asks for. The list's step passed on later runs, once the check expected what the list shows - an address added in Settings without a contact's name, Nadia's number as kept, without a country code - and the list itself was reset; "On the List" became "Listed", which fits the filter on one line.
+    - Every file touched was then checked against CLAUDE.md: the queries in repositories (`MarketingSuppressionRepository`, `MarketingConsentRepository::channelStatuses()` and `suppressed()`), each controller action in its try/catch, every answer through a Resource (`MarketingSuppressionResource`, `MarketingConsentsResource`'s statuses), and the components under 200 lines (`pages/settings.vue` 196, `pages/contacts/[id]/index.vue` 198).
+    - The dev data was then put back from the backup taken before the migration (`../izsuite-dev-before-doc-21-phase-a2a.sql`), at 000290, the leftover `marketing_suppressions` dropped first - the API's start ran 000291 again; migration 000291 was then rolled back and run again on it: the table went and came back.
 After Doc 21, Docs 22 and up must be written before they can be built.
 
 ## Testing checklist
@@ -5684,6 +5701,7 @@ Use a test business. Some tests need a second person with a limited role: in Set
 | Doc 20: Phase J4 | none |
 | Doc 20: Phase J5 | none |
 | Doc 21: Phase A1 | 000290 |
+| Doc 21: Phase A2a | 000291 |
 
 ### Doc 16: Sales (the fix of 2026-11-16)
 
@@ -7924,6 +7942,21 @@ On a fresh business, set the days in Settings → CRM to fit what you have, rath
 - [ ] Marketing turned off: it leaves the sidebar; a contact's card still shows their consent, read only; Settings has no Marketing tab.
 - [ ] CRM on too: with Marketing on, recording needs Manage Consent; with Marketing off, Edit Contacts, as before.
 
+**Phase A2a: the suppression list and each contact's status**
+
+**Before you start:** Marketing on; two contacts who agreed to newsletters by e-mail and SMS, one with a phone and one with only an alternative phone; an abandoned cart whose customer agreed to marketing by e-mail.
+
+- [ ] Settings → Marketing, Loyalty and Engagement → Suppression List → Add to List: the first contact's e-mail in capitals, Abuse Complaint, with a note. It is listed lower-cased; the Overview counts them Suppressed by e-mail, though they agreed.
+- [ ] The same address again: refused, it is on the list already.
+- [ ] The second contact's alternative phone, with spaces and dashes, for SMS, Unsubscribed: their page shows SMS Unsubscribed.
+- [ ] Filter the list by channel; search by an address, and by the name of a contact whose page an entry was made on.
+- [ ] Remove an entry with a reason: it moves to Removed, with who and why; the Activity Log has the adding and the removing.
+- [ ] A contact's page → Marketing Consent: each channel's status; Suppress Push Notifications - Suppressed; Remove it with a reason - back to their consent.
+- [ ] A member without Remove Suppression: Add to List and Suppress, and no Remove anywhere.
+- [ ] Ecommerce → the abandoned cart, its customer's e-mail put on the list: Send Recovery E-mail is refused, naming the reason.
+- [ ] Merge a contact with Push Notifications suppressed into another: the contact kept shows them Suppressed.
+- [ ] Marketing turned off: the cart's recovery e-mail still refused; turned on again, the list is all there.
+
 ## How we work
 
 Each document goes the same way:
@@ -8387,7 +8420,8 @@ The full detail of each phase is in its commit message: `git log -1 --format=%B 
 | Doc 20: Phase J3b, payments, credits, pauses and usage | `a8a77cc` | `0b431aa` | none |
 | Doc 20: Phase J4, turning it off and the data rules | `736fcbd` | `2e06376` | none |
 | Doc 20: Phase J5, turning it off and on as 20.38 says, and a move down | `9a009bc` | `3ea1782` | none |
-| Doc 21: Phase A1, Marketing on, its settings and consent by channel | the commit after `ff91480` | `d5feeb5` | 000290 |
+| Doc 21: Phase A1, Marketing on, its settings and consent by channel | `0b8e356` | `d5feeb5` | 000290 |
+| Doc 21: Phase A2a, the suppression list and each contact's status by channel | the commit after `0b8e356` | `82cf757` | 000291 |
 
 Admin Clients and Login as came from shuvo (`1c91dbc`, frontend `b4abf92` and `04ebe7b`). Between I1 and I2, shuvo added rich text for payment instructions and the Sales settings' notes and terms (`a5e46cb` and `9bf4525`, with no frontend commit yet). After F5b, shuvo added an item's attachments (above), a local Gotenberg script for running the API without Docker (`a9c753c`, "issue fixed"), admin profile pictures (`03080c0`, "image issue") and purchases fixes (frontend `bbfdd94`, "fixed some issue"). After G3a, shuvo fixed the admin's app and package access checkboxes (`c2f8bee`, merged in `7479c50`) and added an invoice's create button and item list to the sales form (frontend `95a1eb4`, merged in `8dee396`); they have no migration, and were pulled before G3b's commit - `AdminAppSystemTest` and the 231 eCommerce, store and item tests passing on the two together.
 
@@ -9646,6 +9680,14 @@ These are easy to undo by mistake.
   - `app/Services/Reports/Subscriptions`: `SubscriptionPaymentFailuresReport`, `SubscriptionCreditsReport` (Credits and Refunds), `SubscriptionPausesReport` (Paused Subscriptions) and `SubscriptionUsageReport` (Usage Summary). Their queries: `SubscriptionReportRepository::failedPaymentNotes()`, `reversedPayments()`, `unreceivedPayments()`, `creditNotes()`, `creditOrigins()`, `pauses()`, `usage()` and `usageLines()`.
   - A reversed payment is a failure only with a `payment_failed` event naming its receipt; a credit note's reason comes from the subscription records pointing at it, else Made in Sales; a usage record's Invoiced is worked out as its Usage card works it out, not stored.
   - Frontend: `useReports.ts`'s Credits and Refunds groupings (month, week, customer, reason; month by default) and Usage Summary's (metric, customer, subscription; metric by default).
+- The suppression list and each contact's status by channel (Doc 21 Phase A2a, migration 000291):
+  - Migration 000291 creates `marketing_suppressions`: `channel`; `address` - an e-mail lower-cased, a number without spaces, dashes, brackets or dots (`MarketingSuppression::normalize()`), null for a contact's push notifications; `contact_id` (null on delete); `reason`, `note`, `added_by`; and `removed_at`, `removed_by`, `removal_reason` - an entry is never deleted. Indexed on (workspace, channel, address) and (workspace, contact).
+  - `MarketingSuppressionRepository`: `page()`; `standing()` - an address's entry on a channel, or a contact's with no address; `standingFor()` - every entry reaching a contact: theirs, their e-mail's, or on the phone channels their phone's or alternative phone's.
+  - `app/Services/Api/Marketing`: `MarketingSuppressionService` (add, addForContact, remove, removeForContact; a duplicate refused on the address, or on the channel from a contact's page; each logged) and `MarketingContactStatus::of()` - a contact's status on each channel, the strongest entry first by `MarketingSuppression::status()`, then the consent standing. `CrmConsentService::index()` adds it as `statuses` for a contact, and `MarketingConsentsResource` gives it.
+  - `MarketingConsentRepository::channelStatuses()` unions the consent rows with `suppressed()`'s four queries over the list - by contact, by e-mail, by phone and by alternative phone, the numbers normalized in SQL with `REPLACE` - weighted 3 Invalid, 2 Suppressed, 1 Unsubscribed; per channel and contact the highest weight decides, else the consent as before.
+  - Routes: `GET`/`POST /business-settings/marketing/suppressions` and `POST /business-settings/marketing/suppressions/{id}/remove`; `POST /marketing/contacts/{id}/suppressions` and `POST /marketing/contacts/{id}/suppressions/{suppressionId}/remove`. `RoutePermissions`: the list and adding to it under Marketing Settings → Manage, adding on a contact under Manage Consent, removing under Remove Suppression.
+  - `EcommerceCartRecovery`: `send()` refuses, and `deliver()` skips, an address standing on the list for e-mail. `ContactMergeRepository` moves a contact's entries; `BusinessDataExport` has `marketing-suppressions`. `MarketingConsent::CHANNEL_NAMES` names the channels.
+  - Frontend: `SettingsMarketingSuppressions.vue` (with `usePagedList` and `useListSearch`), `MarketingSuppressionModal.vue` and `MarketingSuppressionRemoveModal.vue` (Settings', or a contact's with `contactId`), and `CrmConsentStatuses.vue` on `CrmConsentCard.vue`; `useMarketingSuppressions.ts` and `utils/marketingSuppressions.ts`; the Overview's Suppressed and Invalid.
 - Marketing turned on, its settings and consent by channel (Doc 21 Phase A1, migration 000290):
   - Migration 000290 creates `marketing_settings` (a business's one row: `sender_name`, `reply_to`, `default_language`, each null for the business profile's own) and adds `statement` (500) and `region` (100) to `marketing_consents`; it makes the `marketing` app available and adds its menu item, Overview, bumping the catalog's version. `AppCatalogSeeder` has the same for new installs.
   - `app/Services/Api/Marketing`: `MarketingSettingService` (the business's own from `BusinessSettingRepository::findFor()`, saving logged with `SettingChanges::between()`), `MarketingOverviewService` and `MarketingConsentPurposeService` (CRM's options of kind `consent_purpose`, through `CrmSettingService` - another kind's id is a 404). Controllers `MarketingSettingController`, `MarketingOverviewController` and `MarketingConsentPurposeController`; requests in `app/Http/Requests/Api/Marketing` (`SaveConsentPurposeRequest` extends CRM's, its kind forced); resources in `app/Http/Resources/Marketing`, and CRM's `CrmOptionResource`.
@@ -9968,6 +10010,13 @@ These are easy to undo by mistake.
   - Paused Subscriptions lists a pause begun before the period only while it is in force today: one resumed or ended within the period, begun before it, is not listed.
   - Usage Summary's quantities are by the days the usage was for, its Charged in Period by the invoices' dates: billed in advance, a period's usage is charged on the next period's invoice, so one range's quantities and charges need not match.
   - A record waiting for approval on days already billed stays Pending: billed days take no more usage.
+- Doc 21 Phase A2a was checked through the API's tests and its main flows in a headless Chromium (5 steps). Its checklist's other items are still to try by hand: a merge, Marketing turned off and on again, and the cart's recovery e-mail refused in the app.
+- Things to know about Doc 21 Phase A2a:
+  - An entry blocks an address, whoever has it: a contact whose e-mail is on the list is suppressed though they agreed, and so is a new contact given that e-mail.
+  - An entry made on a contact's page reaches them too: change their e-mail, and they are still suppressed.
+  - The list comes before consent: Unsubscribed on the list beats a consent given. An entry taken off leaves their consent as it was.
+  - Nothing is deleted from the list: Removed keeps every entry taken off, with the reason.
+  - The list names a contact only for an entry made on their page: an address added in Settings shows the address alone, and the search finds it by the address, not by the name of a contact who has it.
 - Doc 21 Phase A1 was checked through the API's tests and its main flows in a headless Chromium (6 steps). Its checklist's other items are still to try by hand: a consent past its expiry in the Overview, Marketing turned off, and CRM and Marketing on together.
 - Things to know about Doc 21 Phase A1:
   - A contact's consent is one history whichever app records it: Marketing's routes and CRM's keep the same records.
@@ -10105,6 +10154,7 @@ Each of these is yours to settle.
 - Doc 20 Phase J5's defaults: the Turn off dialog counts upcoming invoices 30 days ahead; the Turn on dialog's choice for the missed billing periods is kept in Settings → Customer Subscriptions; and an izSuite admin's plan change for a business stands as reviewed, without the box the business ticks.
 - Should Subscriptions' reports stay on the Reports page while the app is off and it has records (the plan's suggestion for Doc 20 Phase J4)? Doc 20's section 20.38 does not say. Today they leave with it and come back with it, as every app's do.
 - Doc 21's suggested defaults (see [Doc 21](#9-doc-21-marketing-loyalty-and-customer-engagement)): Marketing and Loyalty as two apps with Premium, Loyalty needing Sales Lite and coming on with Phase F; e-mail first; consent built on Doc 17's records; customer groups and a contact's birthday added; coupons Loyalty's own, alongside eCommerce's discounts; campaign approval off unless Settings ask for it; and a monthly campaign e-mail allowance per package. They stand, at your word to go on with the defaults, unless you say otherwise.
+- Doc 21 Phase A2a's defaults: Phase A2 split in two, unsubscribing and confirmed opt-in in A2b; the list kept by address - or by contact, for push notifications or one with no address - and an entry from a contact's page keeping both; Invalid above Suppressed above Unsubscribed, and the list above consent; Invalid Address and Hard Bounce shown as Invalid, Unsubscribed as Unsubscribed, the rest as Suppressed; adding in Settings under Marketing Settings → Manage and on a contact under Manage Consent, removing under Remove Suppression alone, which the Manager template has; the list enforced Marketing on or off - the cart's recovery e-mail now; the list naming a contact only for an entry made on their page. For the user to confirm.
 - Doc 21 Phase A1's defaults: Phase A split in two, the suppression list and unsubscribing in A2; the sending limits, quiet hours, tracking and attribution period wait for Phases C and D, which use them; while Marketing is on a contact's consent goes through Marketing and Manage Consent, with CRM alone through CRM and Edit Contacts; the Overview counts active contacts, not leads, and an expired consent as Not Set.
 
 ## Deploying to a server
@@ -10314,6 +10364,10 @@ Each of these is yours to settle.
   - Run `php artisan db:seed --class=AppCatalogSeeder` after it, as for any deploy: it gives Marketing's Apps Center page its words and features.
   - Three new permissions: Marketing → View Marketing; Consent → Manage Consent; Marketing Settings → Manage. Roles made from the Manager template from now on have the first two, View Only's View Marketing. Give them to the custom roles that need them, in Settings → Users & Roles.
   - No job or e-mail. Deploy the frontend with it: Marketing's Overview, Settings → Marketing, Loyalty and Engagement, and the consent card's Push Notifications, statement and region.
+- Doc 21 Phase A2a:
+  - Migration 000291 creates `marketing_suppressions`. Its rollback drops it, with every entry.
+  - One new permission: Suppression List → Remove Suppression. Roles made from the Manager template from now on have it. Give it to the custom roles that need it, in Settings → Users & Roles.
+  - No job, setting or e-mail. Deploy the frontend with it: the suppression list in Settings → Marketing, Loyalty and Engagement, the status strip on a contact's consent card, and the Overview's Suppressed and Invalid.
 - Doc 20 Phase J3b: no migration, permission, setting, job or e-mail: the four reports are under View Subscription Reports and Export Subscription Data (Phase J1). Deploy the frontend with it: the Credits and Refunds and Usage Summary groupings.
 - Doc 20 Phase J3a: no migration, permission, setting, job or e-mail: the four reports are under View Subscription Reports and Export Subscription Data (Phase J1). Deploy the frontend with it: Unpaid Subscription Invoices' groupings.
 - Doc 20 Phase J2b: no migration, permission, setting, job or e-mail: the four reports are under View Subscription Reports and Export Subscription Data (Phase J1). Deploy the frontend with it: Churn Rate's and Trial Conversion's groupings.

@@ -52,6 +52,8 @@ class BusinessDataExport
         'lead-duplicate-reviews' => 'crm_duplicate_reviews',
         // Phase I3: contacts' and leads' marketing consent.
         'marketing-consents'   => 'marketing_consents',
+        // Doc 21 Phase A2a: the suppression list.
+        'marketing-suppressions' => 'marketing_suppressions',
         // Phase I4: the custom fields leads' and opportunities' custom_fields name by id.
         'crm-custom-fields'    => 'crm_custom_fields',
         // Point of Sale's (Doc 18): its payment methods, which its payments name.

@@ -32,7 +32,9 @@ class MarketingOverviewService
                 'channel'      => $channel,
                 'subscribed'   => $counts['subscribed'],
                 'unsubscribed' => $counts['unsubscribed'],
-                'not_set'      => max(0, $statuses['contacts'] - $counts['subscribed'] - $counts['unsubscribed']),
+                'suppressed'   => $counts['suppressed'],
+                'invalid'      => $counts['invalid'],
+                'not_set'      => max(0, $statuses['contacts'] - array_sum($counts)),
             ])->values()->all(),
         ];
     }

@@ -198,6 +198,7 @@ final class Permissions
         // recorded and withdrawn, and Settings → Marketing, Loyalty and Engagement.
         'marketing.marketing' => ['Marketing', 'marketing', ['view' => 'View Marketing']],
         'marketing.consent'   => ['Consent', 'marketing', ['manage' => 'Manage Consent']],
+        'marketing.suppression' => ['Suppression List', 'marketing', ['remove' => 'Remove Suppression']],
         'marketing.settings'  => ['Marketing Settings', 'marketing', self::APP_SETTINGS],
     ];
 
@@ -351,6 +352,7 @@ final class Permissions
         // Doc 21 Phase A1: consent is changed on a contact's page; Marketing's settings are among Settings.
         'marketing.consent.manage'   => ['marketing.marketing.view', 'contacts.view'],
         'marketing.settings.manage'  => ['settings.view'],
+        'marketing.suppression.remove' => ['marketing.marketing.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],

@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Mail\StoreCartRecoveryMail;
 use App\Models\User\EcommerceCart;
+use App\Models\User\MarketingSuppression;
 use App\Models\User\User;
 use App\Models\User\WorkspaceMember;
+use App\Services\Api\Ecommerce\EcommerceCartRecovery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -133,6 +135,24 @@ class EcommerceCartRecoveryTest extends TestCase
         $this->postJson(self::CARTS.'/999/recovery')->assertForbidden();
         Sanctum::actingAs($this->member(['ecommerce.orders.confirm']));
         $this->postJson(self::CARTS.'/999/recovery')->assertNotFound();
+    }
+
+    public function test_an_address_on_the_suppression_list_is_not_emailed(): void
+    {
+        // Doc 21 Phase A2a: the suppression list is enforced before sending, Marketing on or not.
+        $karim = $this->cartOf($this->abandoned(['name' => 'Karim Rahman', 'email' => 'Karim@Example.test', 'marketing' => true]));
+        $entry = MarketingSuppression::query()->create(['workspace_id' => $this->business->id, 'channel' => 'email', 'address' => 'karim@example.test', 'reason' => 'complaint']);
+
+        $this->send($karim)->assertUnprocessable()->assertJsonPath('errors.cart.0', 'Its customer\'s e-mail is on the suppression list (Abuse Complaint), so it is not e-mailed.');
+        Mail::assertNothingSent();
+
+        // Taken off it, the e-mail goes; on it again before the queue sends it, it does not.
+        $entry->update(['removed_at' => now()]);
+        $this->send($karim)->assertOk();
+        Mail::assertSentCount(1);
+        MarketingSuppression::query()->create(['workspace_id' => $this->business->id, 'channel' => 'email', 'address' => 'karim@example.test', 'reason' => 'unsubscribed']);
+        app(EcommerceCartRecovery::class)->deliver($karim->id, 'https://example.test/cart');
+        Mail::assertSentCount(1);
     }
 
     public function test_a_signed_in_customers_latest_word_decides(): void
