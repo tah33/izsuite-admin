@@ -75,9 +75,10 @@ class MarketingConsentRepository
      * latest for its contact and purpose - of $workspace's contacts whose
      * e-mail is $email, as the suppression list keeps it, and of contact
      * $contactId; merged ones aside, their answers having gone with them.
-     * Locked until saved: those an unsubscribe withdraws.
+     * From Phase A2c, those waiting to be confirmed too. Locked until saved:
+     * those an unsubscribe withdraws.
      */
-    public function givenByEmail(Workspace $workspace, string $email, ?int $contactId, string $channel): Collection
+    public function agreedByEmail(Workspace $workspace, string $email, ?int $contactId, string $channel): Collection
     {
         $contacts = DB::table('contacts')
             ->where('workspace_id', $workspace->id)
@@ -95,8 +96,26 @@ class MarketingConsentRepository
             ->lockForUpdate()
             ->get()
             ->unique(fn (MarketingConsent $consent) => "{$consent->contact_id}:{$consent->purpose_id}")
-            ->where('status', MarketingConsent::GIVEN)
+            ->whereIn('status', [MarketingConsent::GIVEN, MarketingConsent::PENDING])
             ->values();
+    }
+
+    /** Doc 21 Phase A2c: the consent whose link to confirm it has $token, with its contact, purpose and business; none for a token never made. */
+    public function findByConfirmToken(string $token): ?MarketingConsent
+    {
+        return MarketingConsent::query()->with(['contact', 'purpose:id,name', 'workspace'])->where('confirm_token_hash', hash('sha256', $token))->first();
+    }
+
+    /** Doc 21 Phase A2c: consent $id, with its contact, purpose and business - for the e-mail asking to confirm it. */
+    public function findToConfirm(int $id): ?MarketingConsent
+    {
+        return MarketingConsent::query()->with(['contact', 'purpose:id,name', 'workspace'])->find($id);
+    }
+
+    /** Doc 21 Phase A2c: $consent read again, its row locked until the transaction ends, with what it had loaded. */
+    public function locked(MarketingConsent $consent): MarketingConsent
+    {
+        return MarketingConsent::query()->whereKey($consent->id)->lockForUpdate()->firstOrFail()->setRelations($consent->getRelations());
     }
 
     /** $lead's answers are its contact's now as well (Phase C1's conversion): each names both. */
@@ -145,6 +164,8 @@ class MarketingConsentRepository
             ->select('r.channel', 'r.contact_id')
             ->selectRaw('MAX(CASE WHEN r.status = ? AND (r.expires_on IS NULL OR r.expires_on >= ?) THEN 1 ELSE 0 END) AS subscribed', [MarketingConsent::GIVEN, $today])
             ->selectRaw('MAX(CASE WHEN r.status IN (?, ?) THEN 1 ELSE 0 END) AS declined', [MarketingConsent::REFUSED, MarketingConsent::WITHDRAWN])
+            // Phase A2c: agreed to online, waiting to be confirmed.
+            ->selectRaw('MAX(CASE WHEN r.status = ? THEN 1 ELSE 0 END) AS pending', [MarketingConsent::PENDING])
             ->selectRaw('0 AS blocked');
 
         // With the suppression list's (Phase A2a): per channel and contact, the strongest entry reaching them - 3 Invalid, 2 Suppressed, 1 Unsubscribed.
@@ -157,13 +178,16 @@ class MarketingConsentRepository
             ->select('u.channel', 'u.contact_id')
             ->selectRaw('MAX(u.subscribed) AS subscribed')
             ->selectRaw('MAX(u.declined) AS declined')
+            ->selectRaw('MAX(u.pending) AS pending')
             ->selectRaw('MAX(u.blocked) AS blocked');
 
         $channels = DB::query()->fromSub($perContact, 'c')
             ->groupBy('c.channel')
             ->select('c.channel')
             ->selectRaw('SUM(CASE WHEN c.blocked = 0 AND c.subscribed = 1 THEN 1 ELSE 0 END) AS subscribed')
-            ->selectRaw('SUM(CASE WHEN c.blocked = 1 OR (c.blocked = 0 AND c.subscribed = 0 AND c.declined = 1) THEN 1 ELSE 0 END) AS unsubscribed')
+            // Phase A2c: a consent given over one pending, and one pending over one refused or withdrawn.
+            ->selectRaw('SUM(CASE WHEN c.blocked = 0 AND c.subscribed = 0 AND c.pending = 1 THEN 1 ELSE 0 END) AS pending')
+            ->selectRaw('SUM(CASE WHEN c.blocked = 1 OR (c.blocked = 0 AND c.subscribed = 0 AND c.pending = 0 AND c.declined = 1) THEN 1 ELSE 0 END) AS unsubscribed')
             ->selectRaw('SUM(CASE WHEN c.blocked = 2 THEN 1 ELSE 0 END) AS suppressed')
             ->selectRaw('SUM(CASE WHEN c.blocked = 3 THEN 1 ELSE 0 END) AS invalid')
             ->get()
@@ -174,6 +198,7 @@ class MarketingConsentRepository
             'reached'  => DB::query()->fromSub($perContact, 'c')->where('c.blocked', 0)->where('c.subscribed', 1)->distinct()->count('c.contact_id'),
             'channels' => collect(MarketingConsent::CHANNELS)->mapWithKeys(fn (string $channel) => [$channel => [
                 'subscribed'   => (int) ($channels[$channel]->subscribed ?? 0),
+                'pending'      => (int) ($channels[$channel]->pending ?? 0),
                 'unsubscribed' => (int) ($channels[$channel]->unsubscribed ?? 0),
                 'suppressed'   => (int) ($channels[$channel]->suppressed ?? 0),
                 'invalid'      => (int) ($channels[$channel]->invalid ?? 0),
@@ -202,6 +227,7 @@ class MarketingConsentRepository
             ->select('s.channel', 'k.id as contact_id')
             ->selectRaw('0 AS subscribed')
             ->selectRaw('0 AS declined')
+            ->selectRaw('0 AS pending')
             ->selectRaw("{$weight} AS blocked");
 
         return [

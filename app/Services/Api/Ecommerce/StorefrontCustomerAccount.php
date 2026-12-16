@@ -36,17 +36,22 @@ class StorefrontCustomerAccount
      * at: whether its contact takes marketing by e-mail (null until its e-mail
      * is verified), and the languages to choose from (languagesFor()).
      *
-     * @return array{customer: StorefrontCustomer, marketing: ?bool, languages: list<array{code: string, name: string}>}
+     * @return array{customer: StorefrontCustomer, marketing: ?bool, marketing_pending: bool, languages: list<array{code: string, name: string}>}
      */
     public function view(StorefrontCustomer $customer): array
     {
         $codes = $this->languagesFor($customer);
         $names = $this->languages->getActive()->whereIn('code', $codes)->mapWithKeys(fn (Language $language) => [$language->code => $language->name]);
 
+        // Doc 21 Phase A2c: agreed to and waiting to be confirmed, it shows chosen - with a word that it waits.
+        $marketing = $this->contacts->marketingOf($customer->storefront, $customer);
+        $pending   = $marketing !== null && $this->contacts->pendingOf($customer->storefront, $customer);
+
         return [
-            'customer'  => $customer,
-            'marketing' => $this->contacts->marketingOf($customer->storefront, $customer),
-            'languages' => array_map(fn (string $code) => ['code' => $code, 'name' => $names[$code] ?? strtoupper($code)], $codes),
+            'customer'          => $customer,
+            'marketing'         => $marketing === null ? null : ($marketing || $pending),
+            'marketing_pending' => $pending,
+            'languages'         => array_map(fn (string $code) => ['code' => $code, 'name' => $names[$code] ?? strtoupper($code)], $codes),
         ];
     }
 

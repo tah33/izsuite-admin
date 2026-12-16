@@ -9,8 +9,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Settings → Marketing, Loyalty and Engagement (Doc 21 section 21.31), one
  * row per business: who its marketing messages come from - the sender's
  * name and the reply-to address, the business's own where left empty - and
- * the language they are written in by default. Phase A1's part; the rest
- * comes with the phases that use it.
+ * the language they are written in by default (Phase A1); from Phase A2c
+ * the Marketing Contact rules: whether consent given online waits for the
+ * customer to confirm it by e-mail. The rest comes with the phases that use
+ * it.
  */
 class MarketingSetting extends Model
 {
@@ -19,7 +21,10 @@ class MarketingSetting extends Model
         'sender_name',
         'reply_to',
         'default_language',
+        'confirm_opt_in',
     ];
+
+    protected $casts = ['confirm_opt_in' => 'boolean'];
 
     public function workspace(): BelongsTo
     {

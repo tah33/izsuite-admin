@@ -21,6 +21,8 @@ class MarketingSettingsResource extends JsonResource
             'sender_name'      => $settings->sender_name,
             'reply_to'         => $settings->reply_to,
             'default_language' => $settings->default_language,
+            // Phase A2c: whether consent given online waits for the customer to confirm it by e-mail.
+            'confirm_opt_in'   => (bool) $settings->confirm_opt_in,
             'defaults'         => $this->resource['defaults'],
         ];
     }

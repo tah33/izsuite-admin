@@ -8,7 +8,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /**
  * A lead's or contact's answer about marketing (Doc 17 Phase I3), as its
  * card shows it: the purpose and channel, how it stands - given, refused,
- * withdrawn, or expired once a consent given passed its day - and whether it
+ * withdrawn, expired once a consent given passed its day, or (Doc 21 Phase
+ * A2c) pending until confirmed by e-mail, when asked, when - and whether it
  * is the one standing for them, where it came from, when and by whom, its
  * expiry and evidence, and its withdrawal.
  */
@@ -32,6 +33,8 @@ class MarketingConsentResource extends JsonResource
             'withdrawn_at'    => $this->withdrawn_at?->toIso8601String(),
             'withdrawn_by'    => $this->withdrawer?->name,
             'withdrawal_note' => $this->withdrawal_note,
+            'confirm_sent_at' => $this->confirm_sent_at?->toIso8601String(),
+            'confirmed_at'    => $this->confirmed_at?->toIso8601String(),
         ];
     }
 }

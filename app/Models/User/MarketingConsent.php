@@ -14,6 +14,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * status is then withdrawn. Nothing is deleted, so it is the history too:
  * for a purpose and channel, the latest answer is the one that stands.
  *
+ * From Doc 21 Phase A2c, consent given online can wait - pending - until
+ * the customer confirms it by e-mail: confirm_sent_at when they were asked,
+ * confirmed_at once they did, and it is given then.
+ *
  * It is apart from sales follow-up: CRM's activities and e-mails to the same
  * person go on whatever it says.
  */
@@ -24,6 +28,9 @@ class MarketingConsent extends Model
     public const REFUSED = 'refused';
 
     public const WITHDRAWN = 'withdrawn';
+
+    /** Doc 21 Phase A2c: agreed to online, waiting for the customer to confirm it by e-mail - section 21.5's Pending Confirmation. */
+    public const PENDING = 'pending';
 
     /** What an answer is when recorded; a consent given can be withdrawn later. */
     public const ANSWERS = [self::GIVEN, self::REFUSED];
@@ -53,17 +60,25 @@ class MarketingConsent extends Model
         'withdrawn_at',
         'withdrawn_by',
         'withdrawal_note',
+        'confirm_token_hash',
+        'confirm_sent_at',
+        'confirmed_at',
     ];
 
+    /** Doc 21 Phase A2c: its link's token, kept only as a hash, is never shown. */
+    protected $hidden = ['confirm_token_hash'];
+
     protected $casts = [
-        'contact_id'   => 'integer',
-        'lead_id'      => 'integer',
-        'purpose_id'   => 'integer',
-        'recorded_at'  => 'datetime',
-        'recorded_by'  => 'integer',
-        'expires_on'   => 'date:Y-m-d',
-        'withdrawn_at' => 'datetime',
-        'withdrawn_by' => 'integer',
+        'contact_id'      => 'integer',
+        'lead_id'         => 'integer',
+        'purpose_id'      => 'integer',
+        'recorded_at'     => 'datetime',
+        'recorded_by'     => 'integer',
+        'expires_on'      => 'date:Y-m-d',
+        'withdrawn_at'    => 'datetime',
+        'withdrawn_by'    => 'integer',
+        'confirm_sent_at' => 'datetime',
+        'confirmed_at'    => 'datetime',
     ];
 
     public function workspace(): BelongsTo

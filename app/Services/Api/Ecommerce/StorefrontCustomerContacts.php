@@ -14,6 +14,7 @@ use App\Repositories\User\CrmOptionRepository;
 use App\Repositories\User\EcommerceOrderRepository;
 use App\Repositories\User\MarketingConsentRepository;
 use App\Repositories\User\StorefrontCustomerRepository;
+use App\Services\Api\Marketing\MarketingOptInConfirmations;
 use App\Services\Shared\ActivityLogService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -35,7 +36,8 @@ use Illuminate\Validation\ValidationException;
  * - marketing consent, given apart from the terms, is recorded as the
  *   contact's: Promotions and Offers by e-mail, from the website form - with
  *   the order as its evidence. Settings → CRM's consent purposes are started
- *   for a business that has none yet.
+ *   for a business that has none yet. From Doc 21 Phase A2c, with confirmed
+ *   opt-in asked for, it waits until the customer confirms it by e-mail.
  */
 class StorefrontCustomerContacts
 {
@@ -48,6 +50,7 @@ class StorefrontCustomerContacts
         protected CrmOptionRepository $options,
         protected MarketingConsentRepository $consents,
         protected StorefrontCustomerRepository $accounts,
+        protected MarketingOptInConfirmations $optIn,
     ) {}
 
     /**
@@ -153,29 +156,20 @@ class StorefrontCustomerContacts
     /**
      * The customer's marketing consent, given at checkout: Promotions and
      * Offers by e-mail, from the website form. From Phase E3, as an account's
-     * is, nothing is recorded while it stands given already.
+     * is, nothing is recorded while it stands given already; from Doc 21
+     * Phase A2c it can wait to be confirmed (agree()).
      */
     public function recordConsent(Storefront $storefront, Contact $contact, EcommerceOrder $order): void
     {
         $workspace = $storefront->workspace;
         $purpose   = $this->purposeOf($workspace, true);
+        $standing  = $purpose ? $this->consents->standing($workspace, 'contact_id', $contact->id, $purpose->id, 'email') : null;
 
-        if (! $purpose || $this->gives($this->consents->standing($workspace, 'contact_id', $contact->id, $purpose->id, 'email'))) {
+        if (! $purpose || $this->gives($standing)) {
             return;
         }
 
-        $this->consents->create($workspace, [
-            'contact_id'  => $contact->id,
-            'purpose_id'  => $purpose->id,
-            'channel'     => 'email',
-            'status'      => MarketingConsent::GIVEN,
-            'source'      => 'web_form',
-            'recorded_at' => now(),
-            'recorded_by' => null,
-            'evidence'    => "Online order {$order->number} on {$storefront->name}",
-        ]);
-
-        ActivityLogService::recordCustomer($workspace, 'updated', "Recorded marketing consent given for {$purpose->name} by e-mail, at the online order {$order->number}", $contact);
+        $this->agree($workspace, $contact, $purpose, $standing, "Online order {$order->number} on {$storefront->name}", "at the online order {$order->number}");
     }
 
     /**
@@ -229,22 +223,81 @@ class StorefrontCustomerContacts
 
         DB::transaction(function () use ($workspace, $storefront, $contact, $purpose, $given) {
             $standing = $this->consents->standing($workspace, 'contact_id', $contact->id, $purpose->id, 'email');
+            // Doc 21 Phase A2c: one waiting to be confirmed is agreed to, as one given is.
+            $agreed = $this->gives($standing) || $standing?->status === MarketingConsent::PENDING;
 
-            if ($given === $this->gives($standing)) {
-                return;
-            }
-
-            if ($given) {
-                $this->consents->create($workspace, [
-                    'contact_id' => $contact->id, 'purpose_id' => $purpose->id, 'channel' => 'email', 'status' => MarketingConsent::GIVEN,
-                    'source' => 'web_form', 'recorded_at' => now(), 'recorded_by' => null, 'evidence' => "Store account on {$storefront->name}",
-                ]);
-            } else {
+            if ($given && ! $this->gives($standing)) {
+                $this->agree($workspace, $contact, $purpose, $standing, "Store account on {$storefront->name}", "from the store account on {$storefront->name}");
+            } elseif (! $given && $agreed) {
                 $this->consents->update($standing, ['status' => MarketingConsent::WITHDRAWN, 'withdrawn_at' => now(), 'withdrawn_by' => null, 'withdrawal_note' => "Withdrawn by the customer from their store account on {$storefront->name}."]);
+
+                ActivityLogService::recordCustomer($workspace, 'updated', "Recorded marketing consent withdrawn for {$purpose->name} by e-mail, from the store account on {$storefront->name}", $contact);
+            }
+        });
+    }
+
+    /**
+     * Doc 21 Phase A2c: whether $customer's contact's marketing by e-mail
+     * waits for them to confirm it.
+     */
+    public function pendingOf(Storefront $storefront, StorefrontCustomer $customer): bool
+    {
+        $contact = $customer->contact_id ? $this->contacts->findCurrent($storefront->workspace, $customer->contact_id) : null;
+        $purpose = $contact ? $this->purposeOf($storefront->workspace, false) : null;
+
+        return $purpose !== null && $this->consents->standing($storefront->workspace, 'contact_id', $contact->id, $purpose->id, 'email')?->status === MarketingConsent::PENDING;
+    }
+
+    /**
+     * Doc 21 Phase A2c: whether marketing by e-mail stands given - confirmed,
+     * where that is asked for - for $customer's contact; or, for a guest, for
+     * the contact their e-mail's guest orders made.
+     */
+    public function confirmedFor(Storefront $storefront, ?StorefrontCustomer $customer, string $email): bool
+    {
+        if ($customer) {
+            return $this->marketingOf($storefront, $customer) === true;
+        }
+
+        $contact = trim($email) === '' ? null : $this->orders->contactMadeFor($storefront->workspace, trim($email));
+        $purpose = $contact ? $this->purposeOf($storefront->workspace, false) : null;
+
+        return $purpose !== null && $this->gives($this->consents->standing($storefront->workspace, 'contact_id', $contact->id, $purpose->id, 'email'));
+    }
+
+    /**
+     * Doc 21 Phase A2c: marketing by e-mail agreed to online for $contact -
+     * $standing their answer until now - given; or, with confirmed opt-in
+     * asked for, waiting until they confirm it through the e-mail asking
+     * them: asked again, not recorded again, while one waits. $evidence is
+     * where it was agreed to, and $where how the Activity Log says so.
+     */
+    private function agree(Workspace $workspace, Contact $contact, CrmOption $purpose, ?MarketingConsent $standing, string $evidence, string $where): void
+    {
+        $confirm = $this->optIn->asked($workspace);
+
+        if ($confirm && $standing?->status === MarketingConsent::PENDING) {
+            if ($asked = $this->optIn->ask($workspace, $standing)) {
+                ActivityLogService::recordCustomer($workspace, 'updated', "Marketing consent for {$purpose->name} by e-mail agreed to again {$where}, still pending confirmation: {$asked}", $contact);
             }
 
-            ActivityLogService::recordCustomer($workspace, 'updated', ($given ? 'Recorded marketing consent given' : 'Recorded marketing consent withdrawn')." for {$purpose->name} by e-mail, from the store account on {$storefront->name}", $contact);
-        });
+            return;
+        }
+
+        $consent = $this->consents->create($workspace, [
+            'contact_id'  => $contact->id,
+            'purpose_id'  => $purpose->id,
+            'channel'     => 'email',
+            'status'      => $confirm ? MarketingConsent::PENDING : MarketingConsent::GIVEN,
+            'source'      => 'web_form',
+            'recorded_at' => now(),
+            'recorded_by' => null,
+            'evidence'    => $evidence,
+        ]);
+
+        ActivityLogService::recordCustomer($workspace, 'updated', $confirm
+            ? "Recorded marketing consent pending confirmation for {$purpose->name} by e-mail, {$where}: ".($this->optIn->ask($workspace, $consent) ?? 'asked to confirm by e-mail')
+            : "Recorded marketing consent given for {$purpose->name} by e-mail, {$where}", $contact);
     }
 
     /** Phase E3: the language $customer chose, as their contact's too. */

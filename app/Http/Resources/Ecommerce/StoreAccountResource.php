@@ -17,9 +17,11 @@ class StoreAccountResource extends JsonResource
     {
         return [
             ...(new StoreCustomerResource($this->resource['customer']))->resolve($request),
-            'language'  => $this->resource['customer']->language,
-            'marketing' => $this->resource['marketing'],
-            'languages' => $this->resource['languages'],
+            'language'          => $this->resource['customer']->language,
+            'marketing'         => $this->resource['marketing'],
+            // Doc 21 Phase A2c: agreed to, and waiting for them to confirm it by e-mail.
+            'marketing_pending' => $this->resource['marketing_pending'] ?? false,
+            'languages'         => $this->resource['languages'],
         ];
     }
 }

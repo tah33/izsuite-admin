@@ -3,6 +3,7 @@
 use App\Http\Controllers\Frontend\PageController;
 use App\Http\Controllers\Frontend\PublicPortalController;
 use App\Http\Controllers\Frontend\PublicDocumentController;
+use App\Http\Controllers\Frontend\PublicOptInConfirmationController;
 use App\Http\Controllers\Frontend\PublicUnsubscribeController;
 use Illuminate\Support\Facades\Route;
 
@@ -69,6 +70,18 @@ Route::middleware('throttle:public-documents')->prefix('portal')->group(function
 Route::middleware('throttle:public-documents')->prefix('email/unsubscribe')->group(function () {
     Route::get('/{token}', [PublicUnsubscribeController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->name('marketing.unsubscribe');
     Route::post('/{token}', [PublicUnsubscribeController::class, 'unsubscribe'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:customer-responses')->name('marketing.unsubscribe.store');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Confirming a subscription to a business's marketing e-mails (Doc 21 Phase
+| A2c): the link in the e-mail asking a customer who agreed online - asking
+| first, its form with a CSRF token as the secure links' are
+|--------------------------------------------------------------------------
+*/
+Route::middleware('throttle:public-documents')->prefix('email/confirm')->group(function () {
+    Route::get('/{token}', [PublicOptInConfirmationController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->name('marketing.confirm');
+    Route::post('/{token}', [PublicOptInConfirmationController::class, 'confirm'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:customer-responses')->name('marketing.confirm.store');
 });
 
 Route::get('/', function () {

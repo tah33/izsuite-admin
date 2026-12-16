@@ -14,8 +14,9 @@ use Illuminate\Support\Arr;
  * Settings → Marketing, Loyalty and Engagement (Doc 21 section 21.31 -
  * Phase A1): who marketing messages come from - the sender's name and the
  * reply-to address - and the language they are written in by default, each
- * the business's own where left empty, as its profile says it. Saving logs
- * what changed.
+ * the business's own where left empty, as its profile says it - and, from
+ * Phase A2c, the Marketing Contact rules: whether consent given online
+ * waits for the customer to confirm it by e-mail. Saving logs what changed.
  */
 class MarketingSettingService
 {
@@ -46,14 +47,40 @@ class MarketingSettingService
     public function save(Workspace $workspace, array $data): array
     {
         $fields = array_map(fn ($value) => is_string($value) && trim($value) !== '' ? trim($value) : null, Arr::only($data, self::SAVED));
-        $before = $this->settings->for($workspace)->only(self::SAVED);
+
+        // Phase A2c: the Marketing Contact rules - confirmed opt-in - kept as they are when not sent.
+        if (array_key_exists('confirm_opt_in', $data)) {
+            $fields['confirm_opt_in'] = (bool) $data['confirm_opt_in'];
+        }
+
+        $before = $this->logged($this->settings->for($workspace));
 
         $settings = $this->settings->save($workspace, $fields);
 
         ActivityLogService::record('updated', 'Updated the Marketing, Loyalty and Engagement settings', $workspace, [
-            'source' => 'api', 'changes' => SettingChanges::between($before, $settings->only(self::SAVED)),
+            'source' => 'api', 'changes' => SettingChanges::between($before, $this->logged($settings)),
         ]);
 
         return $this->show($workspace);
+    }
+
+    /**
+     * Phase A2c: who $workspace's marketing comes from - its sender's name
+     * and reply-to address, the business's own where left empty - for the
+     * e-mails Marketing sends.
+     *
+     * @return array{name: string, reply_to: ?string}
+     */
+    public function senderOf(Workspace $workspace): array
+    {
+        ['settings' => $settings, 'defaults' => $defaults] = $this->show($workspace);
+
+        return ['name' => $settings->sender_name ?: (string) $defaults['sender_name'], 'reply_to' => $settings->reply_to ?: $defaults['reply_to']];
+    }
+
+    /** What the Activity Log compares of $settings: the fields saved, and the rule - off until first turned on. */
+    private function logged(MarketingSetting $settings): array
+    {
+        return [...$settings->only(self::SAVED), 'confirm_opt_in' => (bool) $settings->confirm_opt_in];
     }
 }

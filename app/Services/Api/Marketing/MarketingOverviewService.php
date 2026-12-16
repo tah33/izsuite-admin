@@ -31,6 +31,8 @@ class MarketingOverviewService
             'channels'           => collect($statuses['channels'])->map(fn (array $counts, string $channel) => [
                 'channel'      => $channel,
                 'subscribed'   => $counts['subscribed'],
+                // Phase A2c: agreed to online, waiting to be confirmed.
+                'pending'      => $counts['pending'],
                 'unsubscribed' => $counts['unsubscribed'],
                 'suppressed'   => $counts['suppressed'],
                 'invalid'      => $counts['invalid'],

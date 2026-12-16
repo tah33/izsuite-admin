@@ -13,8 +13,10 @@ use Illuminate\Support\Collection;
  * A contact's communication status on each channel (Doc 21 section 21.5 -
  * Phase A2a): the suppression list first - Invalid, then Suppressed, then
  * Unsubscribed - then the answers standing for its purposes: Subscribed
- * with a consent given for one of them, not expired; Unsubscribed with one
- * refused or withdrawn and none given; else Not Set. As the Overview counts
+ * with a consent given for one of them, not expired; Pending Confirmation
+ * with one agreed to online waiting to be confirmed (Phase A2c) and none
+ * given; Unsubscribed with one refused or withdrawn, and none given or
+ * waiting; else Not Set. As the Overview counts
  * them (MarketingConsentRepository::channelStatuses()).
  */
 class MarketingContactStatus
@@ -43,6 +45,8 @@ class MarketingContactStatus
                 'channel'     => $channel,
                 'status'      => $entry?->status() ?? match (true) {
                     $standing->contains('shown_status', MarketingConsent::GIVEN)                                                                        => 'subscribed',
+                    // Phase A2c: agreed to online, waiting to be confirmed.
+                    $standing->contains('shown_status', MarketingConsent::PENDING)                                                                      => 'pending',
                     $standing->contains(fn (MarketingConsent $consent) => in_array($consent->shown_status, [MarketingConsent::REFUSED, MarketingConsent::WITHDRAWN], true)) => 'unsubscribed',
                     default                                                                                                                              => 'not_set',
                 },

@@ -80,7 +80,7 @@ class EcommerceCustomerAccountsTest extends TestCase
         $this->as($token)->getJson(self::STORE.'/account')->assertOk()->assertExactJson([
             'data' => [
                 'name' => 'Karim Rahman', 'email' => 'karim@example.test', 'phone' => '+8801700000001', 'verified' => true, 'since' => now()->toDateString(),
-                'language' => null, 'marketing' => false, 'languages' => [['code' => 'en', 'name' => 'English']],
+                'language' => null, 'marketing' => false, 'marketing_pending' => false, 'languages' => [['code' => 'en', 'name' => 'English']],
             ],
         ]);
 

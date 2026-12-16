@@ -65,7 +65,8 @@ class MarketingUnsubscribeLinks
      * Link $token followed: its address put on the suppression list, unless
      * an entry stands there for it already, and the consents given by e-mail
      * standing for contacts with that address - or for the link's contact -
-     * withdrawn, each logged. Its page, or null for no such link.
+     * withdrawn, each logged; from Phase A2c those waiting to be confirmed
+     * too. Its page, or null for no such link.
      */
     public function unsubscribe(string $token): ?array
     {
@@ -95,7 +96,7 @@ class MarketingUnsubscribeLinks
                 ActivityLogService::recordCustomer($workspace, 'created', "{$link->address} unsubscribed from marketing by e-mail through {$how}: added to the suppression list", $entry);
             }
 
-            $given = $this->consents->givenByEmail($workspace, $link->address, $link->contact_id, $link->channel);
+            $given = $this->consents->agreedByEmail($workspace, $link->address, $link->contact_id, $link->channel);
 
             foreach ($given->groupBy('contact_id') as $theirs) {
                 $purposes = $theirs->map(fn (MarketingConsent $consent) => $consent->purpose?->name)->filter()->implode(', ');
@@ -125,14 +126,7 @@ class MarketingUnsubscribeLinks
     /** The page's words: $already when following it changed nothing - it was done before. */
     private function shown(MarketingUnsubscribeLink $link, string $token, bool $unsubscribed, bool $already): array
     {
-        return ['token' => $token, 'sender' => $link->sender, 'address' => $this->masked($link->address), 'unsubscribed' => $unsubscribed, 'already' => $already];
+        return ['token' => $token, 'sender' => $link->sender, 'address' => MarketingSuppression::masked($link->address), 'unsubscribed' => $unsubscribed, 'already' => $already];
     }
 
-    /** $address as the page shows it - its first letter, dots, then its domain - should the link be passed on. */
-    private function masked(string $address): string
-    {
-        [$name, $domain] = array_pad(explode('@', $address, 2), 2, '');
-
-        return mb_substr($name, 0, 1).str_repeat('•', max(1, min(5, mb_strlen($name) - 1))).($domain === '' ? '' : "@{$domain}");
-    }
 }

@@ -69,6 +69,14 @@ class MarketingSuppression extends Model
         return $channel === 'email' ? mb_strtolower($address) : str_replace([' ', '-', '(', ')', '.'], '', $address);
     }
 
+    /** $address as a public page shows it - its first letter, dots, then its domain - should a link to it be passed on. */
+    public static function masked(string $address): string
+    {
+        [$name, $domain] = array_pad(explode('@', mb_strtolower(trim($address)), 2), 2, '');
+
+        return mb_substr($name, 0, 1).str_repeat('•', max(1, min(5, mb_strlen($name) - 1))).($domain === '' ? '' : "@{$domain}");
+    }
+
     /** How a channel's status reads with this entry: Invalid, Unsubscribed or Suppressed. */
     public function status(): string
     {

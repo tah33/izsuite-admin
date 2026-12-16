@@ -12,6 +12,7 @@ use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\EcommerceCartRepository;
 use App\Repositories\User\MarketingSuppressionRepository;
+use App\Services\Api\Marketing\MarketingOptInConfirmations;
 use App\Services\Api\Marketing\MarketingUnsubscribeLinks;
 use App\Services\Documents\DocumentFormat;
 use App\Services\Shared\ActivityLogService;
@@ -37,6 +38,7 @@ class EcommerceCartRecovery
         protected StorefrontCustomerContacts $contacts,
         protected MarketingSuppressionRepository $suppressions,
         protected MarketingUnsubscribeLinks $unsubscribes,
+        protected MarketingOptInConfirmations $optIn,
     ) {}
 
     /** $workspace's abandoned cart $id e-mailed its recovery by $user: the cart, as the page shows it. */
@@ -55,7 +57,9 @@ class EcommerceCartRecovery
         }
 
         if (! $this->agreed($cart)) {
-            throw ValidationException::withMessages(['cart' => 'Its customer has not agreed to marketing by e-mail, so it is not e-mailed.']);
+            throw ValidationException::withMessages(['cart' => $this->optIn->asked($workspace)
+                ? 'Its customer has not confirmed they want marketing by e-mail, so it is not e-mailed.'
+                : 'Its customer has not agreed to marketing by e-mail, so it is not e-mailed.']);
         }
 
         // Doc 21 Phase A2a: the suppression list is enforced before sending, Marketing on or not.
@@ -123,10 +127,16 @@ class EcommerceCartRecovery
      * Whether $cart's customer agreed to marketing by e-mail, by their latest
      * word: a guest's box ticked at checkout; a signed-in customer's account
      * consent given, or the box ticked - unless they refused or withdrew it
-     * from their account since that checkout.
+     * from their account since that checkout. From Doc 21 Phase A2c, with
+     * confirmed opt-in asked for, only a consent given counts - a box ticked
+     * waits to be confirmed - a guest's their e-mail's contact's.
      */
     private function agreed(EcommerceCart $cart): bool
     {
+        if ($this->optIn->asked($cart->storefront->workspace)) {
+            return $this->contacts->confirmedFor($cart->storefront, $cart->account, (string) $cart->customer_email);
+        }
+
         if (! $cart->account) {
             return (bool) $cart->marketing;
         }

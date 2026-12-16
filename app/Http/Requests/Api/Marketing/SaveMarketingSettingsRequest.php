@@ -20,6 +20,8 @@ class SaveMarketingSettingsRequest extends FormRequest
             'sender_name'      => ['present', 'nullable', 'string', 'max:100'],
             'reply_to'         => ['present', 'nullable', 'email', 'max:255'],
             'default_language' => ['present', 'nullable', Rule::exists(Language::class, 'code')->where('is_active', true)],
+            // Phase A2c: the Marketing Contact rules - kept as they are when not sent.
+            'confirm_opt_in'   => ['sometimes', 'boolean'],
         ];
     }
 
@@ -28,6 +30,7 @@ class SaveMarketingSettingsRequest extends FormRequest
         return [
             'reply_to.email'          => 'Enter the e-mail address replies go to, or leave it empty for the business\'s own.',
             'default_language.exists' => 'Choose one of the languages izSuite offers.',
+            'confirm_opt_in.boolean'  => 'Choose whether consent given online waits for the customer to confirm it.',
         ];
     }
 }

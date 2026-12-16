@@ -107,13 +107,14 @@ class MarketingConsentTest extends TestCase
     {
         // Nothing saved: the business's own name, e-mail and language stand.
         $this->getJson(self::SETTINGS)->assertOk()->assertExactJson(['data' => [
-            'sender_name' => null, 'reply_to' => null, 'default_language' => null,
+            'sender_name' => null, 'reply_to' => null, 'default_language' => null, 'confirm_opt_in' => false,
             'defaults'    => ['sender_name' => 'Main Business', 'reply_to' => 'hello@main.test', 'default_language' => 'en'],
         ]]);
 
-        $this->putJson(self::SETTINGS, ['sender_name' => 'Not an e-mail', 'reply_to' => 'offers', 'default_language' => 'xx'])->assertUnprocessable()->assertJsonValidationErrors([
+        $this->putJson(self::SETTINGS, ['sender_name' => 'Not an e-mail', 'reply_to' => 'offers', 'default_language' => 'xx', 'confirm_opt_in' => 'maybe'])->assertUnprocessable()->assertJsonValidationErrors([
             'reply_to'         => 'Enter the e-mail address replies go to, or leave it empty for the business\'s own.',
             'default_language' => 'Choose one of the languages izSuite offers.',
+            'confirm_opt_in'   => 'Choose whether consent given online waits for the customer to confirm it.',
         ]);
 
         $this->putJson(self::SETTINGS, ['sender_name' => ' Main Deals ', 'reply_to' => 'offers@main.test', 'default_language' => 'bn'])->assertOk()
