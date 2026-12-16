@@ -3,9 +3,9 @@
 What is done, what comes next, and how to carry on from another PC.
 
 - **Last updated:** 2026-12-16
-- **Code:** Doc 20 (Customer Subscriptions and Recurring Billing) Phase J3a is built on 2026-12-16 (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-next-phase-j3b)): Recurring Invoices, Missed and Failed Invoicing, Unpaid Subscription Invoices and Past Due Subscriptions, after Phase J2's eight subscription and churn reports and J1's six recurring revenue reports in the Reports page's Subscriptions group, under View Subscription Reports. Phase J3 is split into J3a and J3b; J1 to J3a have no migration.
-- **Tests:** 1589 backend tests. The last full run, 2026-12-16 on the second PC (on Doc 20 Phase J3a's backend, in two halves - see [Things that catch you out](#things-that-catch-you-out)), passed 1588 of 1589. `SalesSettingsApiTest` fails since shuvo's `a5e46cb`, not because of Docs 17 to 20 (see [Small things left](#small-things-left)).
-- **Next step:** Doc 20 (Customer Subscriptions and Recurring Billing) Phase J3b - payments, pauses and usage: Payment Failures, Credits and Refunds, Paused Subscriptions and Usage Summary - then J4, planned with suggested defaults in [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-next-phase-j3b).
+- **Code:** Doc 20 (Customer Subscriptions and Recurring Billing) Phase J3b is built on 2026-12-16 (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-next-phase-j4)): Payment Failures, Credits and Refunds, Paused Subscriptions and Usage Summary, after J3a's four invoicing reports, Phase J2's eight subscription and churn reports and J1's six recurring revenue reports in the Reports page's Subscriptions group, under View Subscription Reports. Phase J3 is done: J1 to J3b have no migration.
+- **Tests:** 1592 backend tests. The last full run, 2026-12-16 on the second PC (on Doc 20 Phase J3b's backend, in two halves - see [Things that catch you out](#things-that-catch-you-out)), passed 1591 of 1592. `SalesSettingsApiTest` fails since shuvo's `a5e46cb`, not because of Docs 17 to 20 (see [Small things left](#small-things-left)).
+- **Next step:** Doc 20 (Customer Subscriptions and Recurring Billing) Phase J4 - deactivation (20.38) and the data rules (20.39) - planned with defaults for the user to confirm in [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-next-phase-j4).
 - **Since A1, every admin signs in with an authenticator app as well.** `admin@izsuite.io` is asked to set it up at its next sign-in.
 
 Update this file at the end of every phase and commit it with that phase.
@@ -29,10 +29,10 @@ Update this file at the end of every phase and commit it with that phase.
    docker compose restart
    ```
 
-   Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). Up to Doc 20 Phase J3a the latest is 000289, I4a's: F3, G1, G3b, H3, I2a, I4b, J1, J2a, J2b and J3a have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
+   Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). Up to Doc 20 Phase J3b the latest is 000289, I4a's: F3, G1, G3b, H3, I2a, I4b, J1, J2a, J2b, J3a and J3b have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
 2. Open `izsuite-admin` in Claude Code and say:
 
-   > Read PROJECT_STATUS.md, then start Doc 20 Phase J3b.
+   > Read PROJECT_STATUS.md, then start Doc 20 Phase J4.
 
 A new Claude session does not read this file by itself, so ask it to. It reads `CLAUDE.md` (the code rules) on its own.
 
@@ -62,7 +62,7 @@ The requirements are numbered documents. Doc 00 sets the order: Docs 01 to 15 fi
 | **17** | **CRM** | **Done (2026-11-19): gap check and Phases A to I; Campaign-to-Opportunity Results waits for Doc 21** |
 | **18** | **Point of Sale** | **Done (2026-11-20): gap check and Phases A to I; offline mode (18.29) later, and what waits for Inventory and the integrations (see below)** |
 | **19** | **eCommerce** | **Done (2026-12-04): gap check and Phases A to J; what waits for Inventory, a payment gateway for its customers and the integrations (see below)** |
-| **20** | **Customer Subscriptions and Recurring Billing** | **In progress: gap check, Phases A, B, C and D1 done 2026-12-04, D2a, D2b and E1 2026-12-05, E2a, E2b and E2c 2026-12-11 to 2026-12-12, E3a 2026-12-12, E3b and E4a 2026-12-13, E4b 2026-12-13 to 2026-12-14, E4c 2026-12-14 - Phase E done; F1 and F2 2026-12-14; F3 2026-12-15 - Phase F done; G1, G2a, G2b, G3a and G3b 2026-12-15 - Phase G done; H1, H2a, H2b and H3 2026-12-15 - Phase H done; I1, I2a, I2b and I3 2026-12-15, I4a 2026-12-15 to 2026-12-16, I4b 2026-12-16 - Phase I done; J1, J2a, J2b and J3a 2026-12-16; Phase J3b next** |
+| **20** | **Customer Subscriptions and Recurring Billing** | **In progress: gap check, Phases A, B, C and D1 done 2026-12-04, D2a, D2b and E1 2026-12-05, E2a, E2b and E2c 2026-12-11 to 2026-12-12, E3a 2026-12-12, E3b and E4a 2026-12-13, E4b 2026-12-13 to 2026-12-14, E4c 2026-12-14 - Phase E done; F1 and F2 2026-12-14; F3 2026-12-15 - Phase F done; G1, G2a, G2b, G3a and G3b 2026-12-15 - Phase G done; H1, H2a, H2b and H3 2026-12-15 - Phase H done; I1, I2a, I2b and I3 2026-12-15, I4a 2026-12-15 to 2026-12-16, I4b 2026-12-16 - Phase I done; J1, J2a, J2b, J3a and J3b 2026-12-16; Phase J4 next** |
 | 21 | Marketing, Loyalty and Customer Engagement | Written, not started |
 | 22 to 52 | Planned in Doc 00 | Not written yet |
 
@@ -4205,7 +4205,7 @@ The gap check was done on 2026-11-20. Doc 19 is eCommerce: the business's online
     - There were no console messages at all. The screenshots were read one by one. The dev data was then put back from the dump taken before the check (`../izsuite-dev-before-doc-19-phase-j5b-check.sql`); the database matched it, AUTO_INCREMENT included.
     - Built under the user's word to go on, with its defaults chosen as above. Docker Desktop was found stopped after the PC's restart on 2026-12-04 and started again (it is installed for the user alone: `%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe`).
 
-### 8. Doc 20: Customer Subscriptions and Recurring Billing (next: Phase J3b)
+### 8. Doc 20: Customer Subscriptions and Recurring Billing (next: Phase J4)
 
 The gap check was done on 2026-12-04. Doc 20 is Customer Subscriptions: the recurring plans a business sells to its own customers, the customers' subscriptions to them, and the recurring invoices they make on a schedule - through the shared Sales invoices - with their payments, usage, trials, changes, renewals and cancellations. It is separate from the package a business pays izSuite for (Doc 13), whose invoices never appear here (20.2).
 
@@ -5358,12 +5358,25 @@ Each phase may be split on starting it, as Doc 19's were.
     - The run passed at its first try, with no console message.
     - Every file touched was then checked against CLAUDE.md: the queries in `SubscriptionReportRepository` (`madeInvoices()`, `unpaidInvoices()`, `invoicePeriods()`, `emailed()`, `reminders()`, `invoicingIssues()`, `dunned()`, `overdueOf()` and `suspendedOn()`); each report through `ReportTable`, as the others are; no component or view changed.
     - The dev data was then put back from the backup taken before Phase I4b (`../izsuite-dev-before-doc-20-phase-i4b.sql`), at 000289: J3a has no migration.
-- **Phases J3b and J4 are planned, not started** (2026-12-16; J3a, the invoicing reports, is built: above). Each report joins the Subscriptions group under View Subscription Reports, exported under Export Subscription Data, on J1's base: `SubscriptionReport`, `SubscriptionReportRepository` and the Plan filter. A browser check can make its history by stepping the clock, as `../doc20-j1-setup.php` does. The defaults below are suggestions, to settle on starting each phase; Doc 20's own text, if it is found, comes first:
-  - **J3b, payments, pauses and usage** (no migration expected):
-    - **Payment Failures** (`subscription-payment-failures`): payment attempts that failed in the period (`payment_failed` events) and payments a customer reported that were not received (`customer_subscription_payment_reports`): the subscription, invoice, day and why, and whether it has been paid since.
-    - **Credits and Refunds** (`subscription-credits`): credit notes on the app's invoices and their refunds in the period - a cancellation's unused days, a downgrade, or made in Sales - by month unless told, or customer: credit notes, credited, refunded and left as credit.
-    - **Paused Subscriptions** (`subscription-pauses`): pauses in force today or started in the period (`customer_subscription_pauses`): paused on, to resume on, billing going on or stopped, the reason and the MRR paused.
-    - **Usage Summary** (`subscription-usage`): usage recorded in the period (`customer_usage_records`), by metric unless told, or customer or subscription: the quantity pending, approved, invoiced, rejected and reversed, and the amount invoiced.
+- **Phase J3b is built** (no migration): Subscriptions' payments, credits, pauses and usage (20.35) - the last four of Phase J3's reports, after J3a's, in the Subscriptions group under View Subscription Reports, exported under Export Subscription Data - no new permission. Built and checked on 2026-12-16, at the user's word to continue, with the plan's defaults:
+  - **Payment Failures** (`subscription-payment-failures`): each payment for an invoice the app made that failed in the period, the earliest first, opening its invoice - a payment recorded and then reversed as failed (`sales_payments` reversed, found by the receipt its `payment_failed` events' note names: one invoice billing several subscriptions writes one for each), on the day it was reversed; or one its customer reported through the invoice's payment link and marked not received (`customer_subscription_payment_reports` not_received), on the day it was marked (`handled_at`). Invoice, Failed On, Customer, Subscription (those the invoice bills), What Happened, Paid On, Amount (in the base currency at the invoice's rate), Why, Paid Since (Paid, Part paid, Not yet, Refunded or Void, as the invoice stands today) and Balance Due; the totals count an invoice that failed more than once once. Payment Failures, Amount Failed, Paid Since and Still Due above. A payment reversed for another reason - recorded twice, on the wrong invoice - is not a failure, and not listed.
+  - **Credits and Refunds** (`subscription-credits`): the issued credit notes of the app's invoices (`source_id`) dated in the period, by month unless told - or week, customer, or reason: what made each, from the subscription's pointers (`cancel_credit_note_id`; a pause's and a change's `credit_note_id`, a plan change named an upgrade or a downgrade as it was made) - Cancellation, Pause, Upgrade, Downgrade, Plan change, Quantity or add-on change, Price change - else Made in Sales. Credit Notes, Credited (tax included), Applied (to its invoice or others: `applied_amount` and `allocated_amount`), Refunded and Left as Credit (`balance_due`), each as it stands today, in the base currency at the note's rate; a chart by period; Credit Notes, Credited, Refunded and Left as Credit above.
+  - **Paused Subscriptions** (`subscription-pauses`): each pause begun in the period and each in force today, by the day it began, opening its subscription: Standing (Paused; Resumed; Ended - cancelled or expired while paused, its pause left open), Paused On, Resumes On (the day it resumed, or is to by the schedule), Days Paused (to the day before it resumed, today, or the day it ended, its first day the first), Billing (Stopped, Going on, Term extended or Prorated), Access (Kept or Suspended), Why and MRR Paused (today's MRR of one paused today whose billing does not go on); Paused Now, Begun in Period and MRR Paused above.
+  - **Usage Summary** (`subscription-usage`): the usage recorded for days in the period (`used_on`), by metric unless told - or customer or subscription, and metric - each metric in its own unit: Pending, Approved, Invoiced (approved and billed on an invoice that stands - as the subscription's Usage card shows it; not stored), Rejected and Reversed; and Charged in Period - the usage lines (`customer_subscription_charge` usage) on the app's invoices dated in the period, before tax, in the base currency at each invoice's rate. Usage Records, Pending Approval, Rejected or Reversed and Charged in Period above.
+  - `SubscriptionReportRepository`'s invoice queries share `invoicesAt()`; its new ones take the last day whole (`onDays()`), as SQLite in the tests stores a date column with its time.
+  - **Checked** on the second PC (2026-12-16):
+    - The full suite, in two halves one after the other, on the backend as built: 1592 tests (962 and 630), 1591 passing, `SalesSettingsApiTest` failing as before. Before it, the report, role, app, plan and subscription suites (308 tests, 7232 assertions) all passed at the first try.
+    - The API's tests, `SubscriptionPaymentsAndUsageReportsTest` (3, 89 assertions), on stories through the API and the schedule's runs from 1 Oct to 20 Nov 2026 (plans billed in advance, prorated at once; one metered, 100 calls included): Payment Failures - a cheque reversed as failed and paid again, a payment reported through its link and not received, one reversed as a mistake not listed - narrowed to a plan and to days before; Credits and Refunds - a cancellation's unused days, a downgrade, and 30.00 credited in Sales with 20.00 refunded - by month, reason and customer, narrowed to a plan; Paused Subscriptions - resumed, paused, cancelled while paused, and billed on with its access suspended - from the middle of the month; Usage Summary - pending, approved, invoiced, rejected and reversed, and the usage charged on the next period's invoice - by metric and by customer; refused without View Subscription Reports.
+    - In a headless Chromium, on `../doc20-j3b-setup.php` (Subscriptions on; City Bank; plans Gold, Silver and Metered; eleven subscriptions of Karim's, Nadia's and Rafiq's from 1 Oct 2026, the clock stepped in tinker, through the API, the payment link's service and the schedule's runs, the scheduler stopped meanwhile), all 6 steps passed:
+      - the Subscriptions group of twenty-two, opening Payment Failures;
+      - Payment Failures, November: a cheque reversed as failed, paid since, and a payment reported and not received - $140.00 failed, $40.00 still due - a row opening its invoice;
+      - Credits and Refunds, October to December: 4 notes, $150.00 credited, $120.00 applied, $20.00 refunded, $10.00 left as credit, by month with its chart, by reason (Cancellation, Downgrade, Made in Sales, Pause) and by customer, a row opening its contact;
+      - Paused Subscriptions, November: resumed after 10 days, paused 37 days, ended after 5 days while paused (its billing prorated), billed on with its access suspended - $100.00 MRR paused - a row opening its subscription;
+      - Usage Summary, October to December: 20 calls pending, 420 invoiced, 10 rejected, 30 reversed, $90.00 charged, by metric, customer and subscription, a row opening it; at phone width Credits and Refunds and Paused Subscriptions fit.
+    - Five steps passed at the first try; the first, the Reports page, timed out at five minutes while the frontend's dev server compiled after its restart, and passed when run again. No console message.
+    - Every file touched was then checked against CLAUDE.md: the queries in `SubscriptionReportRepository` (`failedPaymentNotes()`, `reversedPayments()`, `unreceivedPayments()`, `creditNotes()`, `creditOrigins()`, `pauses()`, `usage()` and `usageLines()`); each report through `ReportTable`, as the others are; no component or view changed.
+    - The dev data was then put back from the backup taken before Phase I4b (`../izsuite-dev-before-doc-20-phase-i4b.sql`), at 000289: J3b has no migration.
+- **Phase J4 is planned, not started** (2026-12-16; J3, the billing, payment and usage reports, is built: above). The defaults below are suggestions, to settle on starting it; Doc 20's own text, if it is found, comes first:
   - **J4, deactivation (20.38) and the data rules (20.39).** These need Doc 20's own words more than the reports do: the defaults below are for the user to confirm.
     - **J4a, deactivation:** turning Subscriptions off shows what it stops, in the Apps Center's impact (`GET /apps/subscriptions/deactivation`): the subscriptions billed now and the trials - the schedule already skips a business without the app (`CustomerSubscriptionBilling` asks `WorkspaceApps::has('subscriptions')`) - dunning, the customer portal, plans on sale at a storefront (Phase I4a) and payment links. Its records stay to read, and its reports to run, while it has records. Turned back on, a period that fell due while it was off is either billed as missed (the catch-up rule, as drafts where Settings say so) or skipped, its subscription billed from that day on: **a choice for the user**.
     - **J4b, the data rules:** what is kept and what may be deleted, checked against 20.39 and any gaps filled - a draft subscription deleted, any other kept (cancelled, never deleted); a plan with subscriptions archived, not deleted; the customer, items and usage metrics a subscription uses kept (built with Phase B); the app's issued invoices voided or credited in Sales, never deleted; usage records reversed, not deleted; the events and the Activity Log kept.
@@ -5541,6 +5554,7 @@ Use a test business. Some tests need a second person with a limited role: in Set
 | Doc 20: Phase J2a | none |
 | Doc 20: Phase J2b | none |
 | Doc 20: Phase J3a | none |
+| Doc 20: Phase J3b | none |
 
 ### Doc 16: Sales (the fix of 2026-11-16)
 
@@ -7730,6 +7744,18 @@ On a fresh business, set the days in Settings → CRM to fit what you have, rath
 - [ ] The Excel and the PDF of each match the page.
 - [ ] At phone width the reports fit.
 
+**Phase J3b: payments, credits, pauses and usage**
+
+**Before you start:** Subscriptions on, a bank account to take payments, and plans billed in advance and prorated at once - one metered, with a usage metric; subscriptions invoiced by the schedule over a couple of months; someone whose role may record usage but not approve it.
+
+- [ ] Reports: the Subscriptions group gains Payment Failures, Credits and Refunds, Paused Subscriptions and Usage Summary.
+- [ ] Payment Failures: a payment reversed as failed, and one a customer reported through a payment link and marked not received, each with why and whether its invoice has been paid since; a payment reversed for another reason is not listed; each opens its invoice.
+- [ ] Credits and Refunds: the credit for a cancellation's unused days, a pause prorated, a downgrade, and a credit note made in Sales with a refund; by month, week, customer and reason; Applied, Refunded and Left as Credit as each note stands.
+- [ ] Paused Subscriptions: paused, resumed, and cancelled while paused - the days paused, billing and access - and the MRR paused only for one paused today, its billing stopped.
+- [ ] Usage Summary: usage pending, approved, invoiced, rejected and reversed, by metric, customer and subscription; Charged in Period matches the usage lines on the period's invoices.
+- [ ] The Excel and the PDF of each match the page.
+- [ ] At phone width the reports fit.
+
 ## How we work
 
 Each document goes the same way:
@@ -8188,7 +8214,8 @@ The full detail of each phase is in its commit message: `git log -1 --format=%B 
 | Doc 20: Phase J1, recurring revenue reports | `5731824` | `a3ca07f` | none |
 | Doc 20: Phase J2a, subscriptions by status, new and cancelled | `df72993` | `49a5fe0` | none |
 | Doc 20: Phase J2b, churn, trials, plan changes and renewals | `8dd03d6` | `08b3b6b` | none |
-| Doc 20: Phase J3a, invoicing and what is owed | the commit after `8dd03d6` | `bb30d0e` | none |
+| Doc 20: Phase J3a, invoicing and what is owed | `9496d7d` | `bb30d0e` | none |
+| Doc 20: Phase J3b, payments, credits, pauses and usage | the commit after `9496d7d` | `0b431aa` | none |
 
 Admin Clients and Login as came from shuvo (`1c91dbc`, frontend `b4abf92` and `04ebe7b`). Between I1 and I2, shuvo added rich text for payment instructions and the Sales settings' notes and terms (`a5e46cb` and `9bf4525`, with no frontend commit yet). After F5b, shuvo added an item's attachments (above), a local Gotenberg script for running the API without Docker (`a9c753c`, "issue fixed"), admin profile pictures (`03080c0`, "image issue") and purchases fixes (frontend `bbfdd94`, "fixed some issue"). After G3a, shuvo fixed the admin's app and package access checkboxes (`c2f8bee`, merged in `7479c50`) and added an invoice's create button and item list to the sales form (frontend `95a1eb4`, merged in `8dee396`); they have no migration, and were pulled before G3b's commit - `AdminAppSystemTest` and the 231 eCommerce, store and item tests passing on the two together.
 
@@ -9443,6 +9470,10 @@ These are easy to undo by mistake.
   - `app/Services/Reports/Subscriptions`: `SubscriptionInvoicesReport` (Recurring Invoices), `SubscriptionInvoicingIssuesReport` (Missed and Failed Invoicing), `SubscriptionUnpaidReport` and `SubscriptionPastDueReport`. Their queries: `SubscriptionReportRepository::madeInvoices()`, `unpaidInvoices()`, `invoicePeriods()`, `emailed()`, `reminders()`, `invoicingIssues()`, `dunned()`, `overdueOf()` and `suspendedOn()`.
   - An invoice is the app's by `source_app_id` (`SubscriptionReport::appId()`), and its billing periods are found by `customer_subscription_periods.sales_document_id`, named by `SubscriptionReport::reference()` - a change's number from `customer_subscription_changes.billed_period_id`.
   - Frontend: `useReports.ts`'s Unpaid Subscription Invoices groupings and default (customer).
+- Subscriptions' payments, credits, pauses and usage (Doc 20 Phase J3b, no migration):
+  - `app/Services/Reports/Subscriptions`: `SubscriptionPaymentFailuresReport`, `SubscriptionCreditsReport` (Credits and Refunds), `SubscriptionPausesReport` (Paused Subscriptions) and `SubscriptionUsageReport` (Usage Summary). Their queries: `SubscriptionReportRepository::failedPaymentNotes()`, `reversedPayments()`, `unreceivedPayments()`, `creditNotes()`, `creditOrigins()`, `pauses()`, `usage()` and `usageLines()`.
+  - A reversed payment is a failure only with a `payment_failed` event naming its receipt; a credit note's reason comes from the subscription records pointing at it, else Made in Sales; a usage record's Invoiced is worked out as its Usage card works it out, not stored.
+  - Frontend: `useReports.ts`'s Credits and Refunds groupings (month, week, customer, reason; month by default) and Usage Summary's (metric, customer, subscription; metric by default).
 - New Nuxt components may need `docker restart izsuite-frontend` before a running dev server renders them.
 - Two exports of one name in `composables/` or `utils/` are auto-imported as one of them, with only a warning in the frontend's log ("Duplicated imports …"): Doc 19 Phase F1's `ECOMMERCE_PAYMENT_TYPES` hid Phase D2's, of another shape, and broke Settings → eCommerce's Payment Methods until Phase F3. Look for the warning after adding an export.
 
@@ -9741,6 +9772,12 @@ These are easy to undo by mistake.
   - Unpaid Subscription Invoices and Past Due Subscriptions are as they stand today, whatever the range. Days Past Due counts its first day, as the suspension and cancellation rules do, while the aging columns count the days after the due day, as Outstanding Invoices does.
   - Missed and Failed Invoicing lists a failed period until it is made, then as made late if that was after its day; Tries counts each run's try, the one that made it among them.
   - Reminders Sent counts the reminder e-mails not failed - those still queued among them - sent by hand or by the rules, for the invoices overdue today.
+- Doc 20 Phase J3b was checked through the API's tests and its main flows in a headless Chromium (6 steps). Its checklist's other items are still to try by hand: a failed payment by a payment provider rather than a reversed cheque, a pause with its term extended, usage imported from a file, the week and Plan filters in the browser, the Excel and the PDF opened, the member at one location in the browser.
+- Things to know about Doc 20 Phase J3b's reports:
+  - Credits and Refunds' Applied, Refunded and Left as Credit are as each note stands today, whatever the range; a note is in the period by its date.
+  - Paused Subscriptions lists a pause begun before the period only while it is in force today: one resumed or ended within the period, begun before it, is not listed.
+  - Usage Summary's quantities are by the days the usage was for, its Charged in Period by the invoices' dates: billed in advance, a period's usage is charged on the next period's invoice, so one range's quantities and charges need not match.
+  - A record waiting for approval on days already billed stays Pending: billed days take no more usage.
 - A plan saved as a new version is logged "Updated plan "X" (CODE), now version 2" with only its version among the changes: `SettingChanges::of()` reads the plan's last save - the version - not the edit saved before it (found in Doc 20 Phase E4b's log check; older than it).
 - On a first save of settings never saved before, Settings → eCommerce's and Point of Sale's log entries list no changes: `SettingChanges::of()` reads what a save changed from the model, and a row just made has none (Doc 20 Phase D2a found it on Settings → Customer Subscriptions', put right there by comparing with the settings as they read before). Other settings kept as one row per business, made on their first save, may want the same.
 - 35 of the frontend's tables mark their number columns `cell-number`, a class no stylesheet defines, so their amounts are not right-aligned as those marked `num` are (`.data-table .num`, in 23 tables): Doc 20's Plans and Subscriptions lists and lines, Sales' allocations, deliveries and returns, CRM's forecast and leads, POS's lists and eCommerce's orders among them (found in Doc 20 Phase C1, whose own tables use `num`). Defining `.data-table .cell-number` as `.num` is would right-align them all at once - worth a look across those screens first.
@@ -10058,6 +10095,7 @@ Each of these is yours to settle.
 - Doc 20 Phase H1: migration 000283 adds `customer_portal_links`; its rollback drops it, with the links sent. No new permission: Customer Portal is under Send or Share Invoices. The portal is served by the API at `/portal/{token}` (APP_URL), throttled as document pages are; its e-mail goes through the queue: the queue worker needs to run. Deploy the frontend with it.
 - Doc 20 Phase H2b: migration 000285 adds `customer_subscription_settings.portal_cancellations` (off: no customer may cancel from their portal until a business ticks it), `customer_subscriptions.cancel_from_portal` and `customer_subscription_events.by_customer` (false for every existing row - each was a member's, or the schedule's), and widens `customer_subscriptions.end_reason` to 500; its rollback drops the three and narrows it again - refused, on MySQL, where a longer reason was kept meanwhile. No new permission. Deploy the frontend with it.
 - Doc 20 Phase H3: no migration, no new permission: a subscription's confirmation is under View Subscriptions, its e-mail under Send or Share Invoices. Settings → Email gains the Subscription Confirmation e-mail, its default words used until a business saves its own. The portal's link to it is a web route on the API (APP_URL), as the portal is; Gotenberg makes it, as every PDF. Deploy the frontend with it.
+- Doc 20 Phase J3b: no migration, permission, setting, job or e-mail: the four reports are under View Subscription Reports and Export Subscription Data (Phase J1). Deploy the frontend with it: the Credits and Refunds and Usage Summary groupings.
 - Doc 20 Phase J3a: no migration, permission, setting, job or e-mail: the four reports are under View Subscription Reports and Export Subscription Data (Phase J1). Deploy the frontend with it: Unpaid Subscription Invoices' groupings.
 - Doc 20 Phase J2b: no migration, permission, setting, job or e-mail: the four reports are under View Subscription Reports and Export Subscription Data (Phase J1). Deploy the frontend with it: Churn Rate's and Trial Conversion's groupings.
 - Doc 20 Phase J2a: no migration, permission, setting, job or e-mail: the four reports are under View Subscription Reports and Export Subscription Data (Phase J1). Deploy the frontend with it: the summary figures that are counts, New Subscriptions' groupings and its chart of counts.

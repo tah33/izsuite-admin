@@ -194,7 +194,7 @@ class ReportService
 
         $max = self::MAX_PERIODS[$filters['group_by']] ?? null;
 
-        if (in_array($key, ['sales-summary', 'purchase-summary', 'pos-sales-summary', 'pos-sales-by-day', 'pos-average-order', 'ecommerce-sales-summary', 'ecommerce-average-order', 'ecommerce-fulfilment', 'subscription-mrr-movement', 'subscription-revenue-summary', 'subscription-billing-forecast', 'subscription-new', 'subscription-churn', 'subscription-trials', 'ecommerce-cart-conversion', 'ecommerce-returns-refunds'], true) && $max && count($this->reportPeriod->buckets($from, $to, $filters['group_by'])) >= $max) {
+        if (in_array($key, ['sales-summary', 'purchase-summary', 'pos-sales-summary', 'pos-sales-by-day', 'pos-average-order', 'ecommerce-sales-summary', 'ecommerce-average-order', 'ecommerce-fulfilment', 'subscription-mrr-movement', 'subscription-revenue-summary', 'subscription-billing-forecast', 'subscription-new', 'subscription-churn', 'subscription-trials', 'subscription-credits', 'ecommerce-cart-conversion', 'ecommerce-returns-refunds'], true) && $max && count($this->reportPeriod->buckets($from, $to, $filters['group_by'])) >= $max) {
             throw ValidationException::withMessages(['group_by' => 'That range is too long to show '.($filters['group_by'] === 'day' ? 'day by day' : 'week by week').'. Group it by month instead.']);
         }
 

@@ -53,6 +53,7 @@ use App\Services\Reports\Pos\PosVoidsReport;
 use App\Services\Reports\Subscriptions\SubscriptionActivationsReport;
 use App\Services\Reports\Subscriptions\SubscriptionCancellationReasonsReport;
 use App\Services\Reports\Subscriptions\SubscriptionCancellationsReport;
+use App\Services\Reports\Subscriptions\SubscriptionCreditsReport;
 use App\Services\Reports\Subscriptions\SubscriptionChurnReport;
 use App\Services\Reports\Subscriptions\SubscriptionForecastReport;
 use App\Services\Reports\Subscriptions\SubscriptionInvoicesReport;
@@ -60,6 +61,8 @@ use App\Services\Reports\Subscriptions\SubscriptionInvoicingIssuesReport;
 use App\Services\Reports\Subscriptions\SubscriptionMrrMovementReport;
 use App\Services\Reports\Subscriptions\SubscriptionMrrReport;
 use App\Services\Reports\Subscriptions\SubscriptionPastDueReport;
+use App\Services\Reports\Subscriptions\SubscriptionPausesReport;
+use App\Services\Reports\Subscriptions\SubscriptionPaymentFailuresReport;
 use App\Services\Reports\Subscriptions\SubscriptionPlanChangesReport;
 use App\Services\Reports\Subscriptions\SubscriptionRenewalsReport;
 use App\Services\Reports\Subscriptions\SubscriptionRevenueByPlanReport;
@@ -67,6 +70,7 @@ use App\Services\Reports\Subscriptions\SubscriptionRevenueReport;
 use App\Services\Reports\Subscriptions\SubscriptionStatusReport;
 use App\Services\Reports\Subscriptions\SubscriptionTrialsReport;
 use App\Services\Reports\Subscriptions\SubscriptionUnpaidReport;
+use App\Services\Reports\Subscriptions\SubscriptionUsageReport;
 use App\Services\Reports\Purchases\OutstandingPurchasesReport;
 use App\Services\Reports\Purchases\PaymentsMadeReport;
 use App\Services\Reports\Purchases\PurchaseSummaryReport;
@@ -161,7 +165,7 @@ class ReportCatalog
         'ecommerce-sales-summary' => 'day', 'ecommerce-orders-by-status' => 'order_status', 'ecommerce-sales-by-source' => 'source', 'ecommerce-average-order' => 'day',
         'ecommerce-fulfilment' => 'month', 'ecommerce-digital-delivery' => 'product',
         'subscription-mrr' => 'plan', 'subscription-mrr-movement' => 'month', 'subscription-revenue-summary' => 'month', 'subscription-billing-forecast' => 'month',
-        'subscription-new' => 'source', 'subscription-churn' => 'month', 'subscription-trials' => 'month', 'subscription-unpaid' => 'customer',
+        'subscription-new' => 'source', 'subscription-churn' => 'month', 'subscription-trials' => 'month', 'subscription-unpaid' => 'customer', 'subscription-credits' => 'month', 'subscription-usage' => 'metric',
     ];
 
     /**
@@ -365,6 +369,11 @@ class ReportCatalog
         'subscription-invoicing-issues'     => ['Missed and Failed Invoicing', 'subscriptions', SubscriptionInvoicingIssuesReport::class, ['period', 'location', 'plan'], 'The billing periods of a period invoiced after their day - missed and caught up - or failed, with the tries and why.', 'subscriptions'],
         'subscription-unpaid'               => ['Unpaid Subscription Invoices', 'subscriptions', SubscriptionUnpaidReport::class, ['group_by', 'location', 'plan'], "Subscriptions' invoices with something left to pay today, by how long overdue, by customer or subscription.", 'subscriptions'],
         'subscription-past-due'             => ['Past Due Subscriptions', 'subscriptions', SubscriptionPastDueReport::class, ['location', 'plan'], 'The subscriptions Past Due or suspended today - since when, the invoices and amount overdue, the reminders sent and the MRR at risk.', 'subscriptions'],
+        // Doc 20 Phase J3b: payments, credits, pauses and usage.
+        'subscription-payment-failures'     => ['Payment Failures', 'subscriptions', SubscriptionPaymentFailuresReport::class, ['period', 'location', 'plan'], "The payments for subscriptions' invoices that failed in a period - reversed as failed, or reported and not received - why, and whether the invoice has been paid since.", 'subscriptions'],
+        'subscription-credits'              => ['Credits and Refunds', 'subscriptions', SubscriptionCreditsReport::class, ['period', 'group_by', 'location', 'plan'], "The credit notes of Subscriptions' invoices - for cancellations, pauses and changes, or made in Sales - and what became of them: applied, refunded or left as credit.", 'subscriptions'],
+        'subscription-pauses'               => ['Paused Subscriptions', 'subscriptions', SubscriptionPausesReport::class, ['period', 'location', 'plan'], 'The pauses begun in a period and those in force today - for how long, billing and access meanwhile, why, and the MRR paused.', 'subscriptions'],
+        'subscription-usage'                => ['Usage Summary', 'subscriptions', SubscriptionUsageReport::class, ['period', 'group_by', 'location', 'plan'], 'The usage recorded in a period by metric, customer or subscription - pending, approved, invoiced, rejected and reversed - and the usage charged.', 'subscriptions'],
     ];
 
     /**

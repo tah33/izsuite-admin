@@ -291,7 +291,7 @@ class SubscriptionRevenueReportsTest extends TestCase
 
         // The Reports page's Subscriptions group, and the plans to narrow them to.
         $this->assertSame(['MRR Summary', 'MRR Movement', 'Subscription Revenue Summary', 'Revenue by Plan', 'Revenue by Customer', 'Billing Forecast',
-            'Subscriptions by Status', 'New Subscriptions', 'Cancelled Subscriptions', 'Cancellation Reasons', 'Churn Rate', 'Trial Conversion', 'Plan Changes', 'Upcoming Renewals', 'Recurring Invoices', 'Missed and Failed Invoicing', 'Unpaid Subscription Invoices', 'Past Due Subscriptions'],
+            'Subscriptions by Status', 'New Subscriptions', 'Cancelled Subscriptions', 'Cancellation Reasons', 'Churn Rate', 'Trial Conversion', 'Plan Changes', 'Upcoming Renewals', 'Recurring Invoices', 'Missed and Failed Invoicing', 'Unpaid Subscription Invoices', 'Past Due Subscriptions', 'Payment Failures', 'Credits and Refunds', 'Paused Subscriptions', 'Usage Summary'],
             collect($this->getJson('/api/v1/reports')->assertOk()->json('data'))->where('category', 'Subscriptions')->pluck('name')->values()->all());
         $this->getJson('/api/v1/reports/subscriptions/choices')->assertOk()
             ->assertJsonPath('data.plans', [['id' => $this->plans['EURO'], 'name' => 'Euro (EURO)'], ['id' => $this->plans['GOLD'], 'name' => 'Gold (GOLD)'],

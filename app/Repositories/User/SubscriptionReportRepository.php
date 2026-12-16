@@ -7,11 +7,14 @@ use App\Enums\SalesDocumentStatus;
 use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionChange;
+use App\Models\User\CustomerSubscriptionEvent;
 use App\Models\User\CustomerSubscriptionPause;
+use App\Models\User\CustomerSubscriptionPaymentReport;
 use App\Models\User\CustomerSubscriptionPeriod;
 use App\Models\User\DocumentEmail;
 use App\Models\User\SalesDocument;
 use App\Models\User\SalesDocumentLine;
+use App\Models\User\SalesPayment;
 use App\Models\User\Workspace;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
@@ -31,6 +34,9 @@ use Illuminate\Support\Facades\DB;
  * Phase J3a adds every invoice the app made - drafts and void ones too -
  * and those unpaid, the billing periods each bills, their e-mails, the
  * periods missed or failed, and the subscriptions Past Due or suspended.
+ * Phase J3b adds the payments that failed - reversed as failed, or
+ * reported and not received - the app's credit notes and what made them,
+ * the pauses begun or in force, and the usage recorded and charged.
  */
 class SubscriptionReportRepository
 {
@@ -51,6 +57,12 @@ class SubscriptionReportRepository
     /** What a report says of an invoice of the app's: its customer, and what is left to pay and at which rate (Doc 20 Phase J3a). */
     private const INVOICE = [
         'documents.id', 'documents.number', 'documents.currency', 'documents.exchange_rate', 'documents.balance_due', 'documents.contact_id', 'contacts.name as contact_name',
+    ];
+
+    /** What a report says of an invoice a payment failed for: its customer, how it stands, and what is left to pay and at which rate (Doc 20 Phase J3b). */
+    private const PAID = [
+        'documents.id', 'documents.number', 'documents.status', 'documents.payment_status', 'documents.currency', 'documents.exchange_rate', 'documents.balance_due',
+        'documents.contact_id', 'contacts.name as contact_name',
     ];
 
     /** What SalesFigures::lineNet() needs of a line, and the charge it bills. */
@@ -348,6 +360,128 @@ class SubscriptionReportRepository
             ->get([...self::LINE, ...$this->billedOn()]);
     }
 
+    /** The notes of the payment_failed events of days $from to $to naming a payment reversed as failed - "Payment RCT-00001 for invoice …" - with their days (Doc 20 Phase J3b). */
+    public function failedPaymentNotes(Workspace $workspace, string $from, string $to): Collection
+    {
+        return $this->onDays(DB::table('customer_subscription_events'), 'effective_on', $from, $to)
+            ->where('workspace_id', $workspace->id)
+            ->where('event', CustomerSubscriptionEvent::PAYMENT_FAILED)
+            ->where('note', 'like', 'Payment % for invoice %')
+            ->orderBy('id')
+            ->get(['note', 'effective_on']);
+    }
+
+    /** The payments numbered $numbers, reversed, each with its invoice - at the user's locations, narrowed to a location and to a plan the invoice bills. */
+    public function reversedPayments(Workspace $workspace, array $numbers, array $filters): Collection
+    {
+        return $this->invoicesAt($workspace, $filters)
+            ->join('sales_payments as payments', 'payments.sales_document_id', '=', 'documents.id')
+            ->where('payments.workspace_id', $workspace->id)
+            ->where('payments.kind', SalesPayment::PAYMENT)
+            ->where('payments.status', SalesPayment::REVERSED)
+            ->whereIn('payments.number', $numbers)
+            ->orderBy('payments.reversed_at')
+            ->orderBy('payments.id')
+            ->get([...self::PAID, 'payments.number as receipt', 'payments.payment_date as paid_on', 'payments.applied_amount as amount', 'payments.reversal_reason as reason', 'payments.reversed_at as happened_at']);
+    }
+
+    /** The payments customers reported through invoices' links and were marked not received between moments $since and $until, each with its invoice - narrowed alike. */
+    public function unreceivedPayments(Workspace $workspace, CarbonInterface $since, CarbonInterface $until, array $filters): Collection
+    {
+        return $this->invoicesAt($workspace, $filters)
+            ->join('customer_subscription_payment_reports as reports', 'reports.sales_document_id', '=', 'documents.id')
+            ->where('reports.workspace_id', $workspace->id)
+            ->where('reports.status', CustomerSubscriptionPaymentReport::NOT_RECEIVED)
+            ->whereBetween('reports.handled_at', [$since, $until])
+            ->orderBy('reports.handled_at')
+            ->orderBy('reports.id')
+            ->get([...self::PAID, 'reports.paid_on', 'reports.amount', 'reports.reason', 'reports.handled_at as happened_at']);
+    }
+
+    /** credits()' credit notes, narrowed to a plan the invoice each credits bills: what each came to, and what became of it - applied, refunded or left as credit - in its own currency. */
+    public function creditNotes(Workspace $workspace, int $appId, string $from, string $to, array $filters): Collection
+    {
+        return $this->documents($workspace, $filters, DocumentType::CreditNote, $from, $to)
+            ->whereExists(fn (Builder $invoice) => $this->ofApp($invoice, 'documents.source_id', $appId))
+            ->when($filters['customer_plan_id'] ?? null, fn ($query, $id) => $query->whereExists(fn (Builder $billed) => $billed->selectRaw('1')
+                ->from('customer_subscription_periods as billed')->whereColumn('billed.sales_document_id', 'documents.source_id')->where('billed.customer_plan_id', $id)))
+            ->orderBy('documents.document_date')
+            ->orderBy('documents.id')
+            ->get([...self::DOCUMENT, 'documents.currency', 'documents.exchange_rate', 'documents.applied_amount', 'documents.allocated_amount', 'documents.refunded_amount', 'documents.balance_due']);
+    }
+
+    /** What made each of credit notes $ids Subscriptions made - [id => [what, direction]]: a cancellation, a pause, or a change of its kind and direction. One made in Sales is not among them. */
+    public function creditOrigins(Workspace $workspace, array $ids): array
+    {
+        $origins = [];
+
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            foreach (DB::table('customer_subscriptions')->where('workspace_id', $workspace->id)->whereIn('cancel_credit_note_id', $chunk)->pluck('cancel_credit_note_id') as $id) {
+                $origins[(int) $id] = ['cancellation', null];
+            }
+
+            foreach (DB::table('customer_subscription_pauses')->where('workspace_id', $workspace->id)->whereIn('credit_note_id', $chunk)->pluck('credit_note_id') as $id) {
+                $origins[(int) $id] = ['pause', null];
+            }
+
+            foreach (DB::table('customer_subscription_changes')->where('workspace_id', $workspace->id)->whereIn('credit_note_id', $chunk)->get(['credit_note_id', 'kind', 'direction']) as $change) {
+                $origins[(int) $change->credit_note_id] = [$change->kind, $change->direction];
+            }
+        }
+
+        return $origins;
+    }
+
+    /** The pauses begun on days $from to $to, and those in force today - their subscriptions paused - each with its subscription. */
+    public function pauses(Workspace $workspace, string $from, string $to, array $filters): Collection
+    {
+        return $this->subscriptions($workspace, $filters)
+            ->join('customer_subscription_pauses as pauses', 'pauses.customer_subscription_id', '=', 'customer_subscriptions.id')
+            ->where(fn ($query) => $this->onDays($query, 'pauses.paused_on', $from, $to)
+                ->orWhere(fn ($open) => $open->whereNull('pauses.resumed_on')->where('customer_subscriptions.status', CustomerSubscription::PAUSED)))
+            ->orderBy('pauses.paused_on')
+            ->orderBy('pauses.id')
+            ->get([
+                ...self::SUBSCRIPTION, 'customer_subscriptions.status', 'customer_subscriptions.ended_at',
+                'pauses.paused_on', 'pauses.resumes_on', 'pauses.resumed_on', 'pauses.reason', 'pauses.billing', 'pauses.access',
+            ]);
+    }
+
+    /** The usage recorded for days $from to $to, each with its metric, its subscription and customer, and how the billing period it was billed on stands - and that period's invoice. */
+    public function usage(Workspace $workspace, string $from, string $to, array $filters): Collection
+    {
+        return $this->onDays($this->subscriptions($workspace, $filters), 'records.used_on', $from, $to)
+            ->join('customer_usage_records as records', 'records.customer_subscription_id', '=', 'customer_subscriptions.id')
+            ->join('customer_usage_metrics as metrics', 'metrics.id', '=', 'records.usage_metric_id')
+            ->leftJoin('customer_subscription_periods as billed', 'billed.id', '=', 'records.billed_period_id')
+            ->leftJoin('sales_documents as billed_invoices', 'billed_invoices.id', '=', 'billed.sales_document_id')
+            ->orderBy('records.id')
+            ->get([
+                'records.quantity', 'records.status', 'records.usage_metric_id', 'metrics.name as metric_name', 'metrics.unit as metric_unit',
+                'customer_subscriptions.id as subscription_id', 'customer_subscriptions.number', 'customer_subscriptions.contact_id', 'contacts.name as contact_name',
+                'billed.status as billed_status', 'billed_invoices.id as invoice_id', 'billed_invoices.status as invoice_status',
+            ]);
+    }
+
+    /** The usage charges on invoices()' invoices, narrowed to a plan they were billed on: each line's net, with the metric, subscription and customer it bills. */
+    public function usageLines(Workspace $workspace, int $appId, string $from, string $to, array $filters): Collection
+    {
+        return $this->lines($workspace, $filters, DocumentType::Invoice, $from, $to)
+            ->where('sales_documents.source_app_id', $appId)
+            ->where('sales_document_lines.customer_subscription_charge', 'usage')
+            ->leftJoin('customer_subscription_periods as periods', 'periods.id', '=', 'sales_document_lines.customer_subscription_period_id')
+            ->leftJoin('customer_subscriptions', 'customer_subscriptions.id', '=', 'periods.customer_subscription_id')
+            ->leftJoin('customer_subscription_lines as metered', 'metered.id', '=', 'sales_document_lines.customer_subscription_line_id')
+            ->leftJoin('customer_usage_metrics as metrics', 'metrics.id', '=', 'metered.usage_metric_id')
+            ->leftJoin('contacts', 'contacts.id', '=', 'sales_documents.contact_id')
+            ->when($filters['customer_plan_id'] ?? null, fn ($query, $id) => $query->where('periods.customer_plan_id', $id))
+            ->orderBy('sales_document_lines.id')
+            ->get([
+                ...self::LINE, 'metered.usage_metric_id', 'metrics.name as metric_name', 'metrics.unit as metric_unit',
+                'customer_subscriptions.id as subscription_id', 'customer_subscriptions.number', 'sales_documents.contact_id', 'contacts.name as contact_name',
+            ]);
+    }
+
     /** The business's plans, by name - what a report can be narrowed to. */
     public function plans(Workspace $workspace): EloquentCollection
     {
@@ -366,14 +500,20 @@ class SubscriptionReportRepository
         return $query->selectRaw('1')->from('sales_documents as invoices')->whereColumn('invoices.id', $column)->where('invoices.source_app_id', $appId);
     }
 
-    /** App $appId's invoices, at the user's locations - narrowed to a location, and to a plan one of their billing periods was billed on - with their customers. */
+    /** App $appId's invoices, narrowed as invoicesAt() narrows them. */
     private function invoicesOf(Workspace $workspace, int $appId, array $filters): Builder
+    {
+        return $this->invoicesAt($workspace, $filters)
+            ->where('documents.type', DocumentType::Invoice->value)
+            ->where('documents.source_app_id', $appId);
+    }
+
+    /** The business's documents, at the user's locations - narrowed to a location, and to a plan one of their billing periods was billed on - with their customers. */
+    private function invoicesAt(Workspace $workspace, array $filters): Builder
     {
         return DB::table('sales_documents as documents')
             ->leftJoin('contacts', 'contacts.id', '=', 'documents.contact_id')
             ->where('documents.workspace_id', $workspace->id)
-            ->where('documents.type', DocumentType::Invoice->value)
-            ->where('documents.source_app_id', $appId)
             ->when(isset($filters['location_ids']), fn ($query) => $query->whereIn('documents.location_id', $filters['location_ids']))
             ->when($filters['location_id'] ?? null, fn ($query, $id) => $query->where('documents.location_id', $id))
             ->when($filters['customer_plan_id'] ?? null, fn ($query, $id) => $query->whereExists(fn (Builder $billed) => $billed->selectRaw('1')
@@ -397,6 +537,12 @@ class SubscriptionReportRepository
             ->whereIn('emailable_id', $ids)
             ->where('kind', $kind)
             ->where('status', '!=', DocumentEmail::FAILED);
+    }
+
+    /** $query narrowed to the business's days $from to $to by $column - a day kept as a moment, as a day cast may keep it, its last day whole. */
+    private function onDays(Builder $query, string $column, string $from, string $to): Builder
+    {
+        return $query->whereBetween($column, [$from, "{$to} 23:59:59"]);
     }
 
     /** The subscriptions narrowed, each with its plan, customer and location. */
