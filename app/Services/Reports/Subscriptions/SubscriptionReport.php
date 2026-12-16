@@ -3,7 +3,9 @@
 namespace App\Services\Reports\Subscriptions;
 
 use App\Models\User\CustomerPlan;
+use App\Models\User\CustomerSubscriptionPeriod;
 use App\Models\User\Workspace;
+use App\Repositories\User\CustomerSubscriptionSettingRepository;
 use App\Repositories\User\ExpenseReportRepository;
 use App\Repositories\User\PurchaseReportRepository;
 use App\Repositories\User\SalesReportRepository;
@@ -46,6 +48,7 @@ abstract class SubscriptionReport extends Report
         protected SubscriptionReportRepository $reports,
         protected CustomerSubscriptionMrr $mrr,
         protected BusinessCalendar $calendar,
+        protected CustomerSubscriptionSettingRepository $settings,
     ) {
         parent::__construct($sales, $figures, $period, $purchases, $expenses);
     }
@@ -138,5 +141,26 @@ abstract class SubscriptionReport extends Report
             $row->cancel_requested_by === 'business' => 'Business',
             default                                  => '',
         };
+    }
+
+    /** A billing period as its subscription's page names it (Doc 20 Phase J3a): "SUB-00001/3", its third - or .../Setup, .../Partial, .../Change 2, .../Resumed or .../Usage. */
+    protected function reference(object $period): string
+    {
+        $label = match ($period->kind) {
+            CustomerSubscriptionPeriod::SETUP   => 'Setup',
+            CustomerSubscriptionPeriod::PARTIAL => 'Partial',
+            CustomerSubscriptionPeriod::CHANGE  => trim('Change '.$period->change_number),
+            CustomerSubscriptionPeriod::RESUME  => 'Resumed',
+            CustomerSubscriptionPeriod::USAGE   => 'Usage',
+            default                             => (string) ((int) $period->sequence + 1),
+        };
+
+        return "{$period->number}/{$label}";
+    }
+
+    /** A business day kept as a date - "2026-12-01", whatever the database keeps with it - none of none. */
+    protected function dayOn(mixed $date): ?string
+    {
+        return $date === null ? null : substr((string) $date, 0, 10);
     }
 }

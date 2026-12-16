@@ -5,6 +5,7 @@ namespace App\Services\Reports\Subscriptions;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionPeriod;
 use App\Models\User\Workspace;
+use App\Repositories\User\CustomerSubscriptionSettingRepository;
 use App\Repositories\User\ExpenseReportRepository;
 use App\Repositories\User\PurchaseReportRepository;
 use App\Repositories\User\SalesReportRepository;
@@ -45,10 +46,11 @@ class SubscriptionForecastReport extends SubscriptionReport
         SubscriptionReportRepository $reports,
         CustomerSubscriptionMrr $mrr,
         BusinessCalendar $calendar,
+        CustomerSubscriptionSettingRepository $settings,
         protected CustomerSubscriptionPeriods $periods,
         protected ExchangeRateService $rates,
     ) {
-        parent::__construct($sales, $figures, $period, $purchases, $expenses, $reports, $mrr, $calendar);
+        parent::__construct($sales, $figures, $period, $purchases, $expenses, $reports, $mrr, $calendar, $settings);
     }
 
     public function build(Workspace $workspace, array $filters): ReportTable

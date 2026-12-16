@@ -31,6 +31,7 @@ use App\Services\Reports\Subscriptions\SubscriptionMrrMovementReport;
 use App\Services\Reports\Subscriptions\SubscriptionMrrReport;
 use App\Services\Reports\Subscriptions\SubscriptionRevenueReport;
 use App\Services\Reports\Subscriptions\SubscriptionTrialsReport;
+use App\Services\Reports\Subscriptions\SubscriptionUnpaidReport;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -66,7 +67,7 @@ class RunReportRequest extends FormRequest
                 ...PosSalesByReport::GROUPS, ...PosAverageOrderReport::GROUPS, ...EcommerceSalesByReport::GROUPS, ...EcommerceOrdersByStatusReport::GROUPS, ...EcommerceAverageOrderReport::GROUPS,
                 ...EcommerceFulfilmentReport::GROUPS, ...EcommerceCartConversionReport::GROUPS, ...EcommerceReturnsRefundsReport::GROUPS, ...EcommerceDigitalDeliveryReport::GROUPS,
                 ...SubscriptionMrrReport::GROUPS, ...SubscriptionMrrMovementReport::GROUPS, ...SubscriptionRevenueReport::GROUPS, ...SubscriptionForecastReport::GROUPS,
-                ...SubscriptionActivationsReport::GROUPS, ...SubscriptionChurnReport::GROUPS, ...SubscriptionTrialsReport::GROUPS,
+                ...SubscriptionActivationsReport::GROUPS, ...SubscriptionChurnReport::GROUPS, ...SubscriptionTrialsReport::GROUPS, ...SubscriptionUnpaidReport::GROUPS,
             ]))],
             'location_id'         => ['nullable', 'integer'],
             'contact_id'          => ['nullable', 'integer'],

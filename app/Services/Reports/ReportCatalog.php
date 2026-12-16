@@ -55,14 +55,18 @@ use App\Services\Reports\Subscriptions\SubscriptionCancellationReasonsReport;
 use App\Services\Reports\Subscriptions\SubscriptionCancellationsReport;
 use App\Services\Reports\Subscriptions\SubscriptionChurnReport;
 use App\Services\Reports\Subscriptions\SubscriptionForecastReport;
+use App\Services\Reports\Subscriptions\SubscriptionInvoicesReport;
+use App\Services\Reports\Subscriptions\SubscriptionInvoicingIssuesReport;
 use App\Services\Reports\Subscriptions\SubscriptionMrrMovementReport;
 use App\Services\Reports\Subscriptions\SubscriptionMrrReport;
+use App\Services\Reports\Subscriptions\SubscriptionPastDueReport;
 use App\Services\Reports\Subscriptions\SubscriptionPlanChangesReport;
 use App\Services\Reports\Subscriptions\SubscriptionRenewalsReport;
 use App\Services\Reports\Subscriptions\SubscriptionRevenueByPlanReport;
 use App\Services\Reports\Subscriptions\SubscriptionRevenueReport;
 use App\Services\Reports\Subscriptions\SubscriptionStatusReport;
 use App\Services\Reports\Subscriptions\SubscriptionTrialsReport;
+use App\Services\Reports\Subscriptions\SubscriptionUnpaidReport;
 use App\Services\Reports\Purchases\OutstandingPurchasesReport;
 use App\Services\Reports\Purchases\PaymentsMadeReport;
 use App\Services\Reports\Purchases\PurchaseSummaryReport;
@@ -157,7 +161,7 @@ class ReportCatalog
         'ecommerce-sales-summary' => 'day', 'ecommerce-orders-by-status' => 'order_status', 'ecommerce-sales-by-source' => 'source', 'ecommerce-average-order' => 'day',
         'ecommerce-fulfilment' => 'month', 'ecommerce-digital-delivery' => 'product',
         'subscription-mrr' => 'plan', 'subscription-mrr-movement' => 'month', 'subscription-revenue-summary' => 'month', 'subscription-billing-forecast' => 'month',
-        'subscription-new' => 'source', 'subscription-churn' => 'month', 'subscription-trials' => 'month',
+        'subscription-new' => 'source', 'subscription-churn' => 'month', 'subscription-trials' => 'month', 'subscription-unpaid' => 'customer',
     ];
 
     /**
@@ -356,6 +360,11 @@ class ReportCatalog
         'subscription-trials'               => ['Trial Conversion', 'subscriptions', SubscriptionTrialsReport::class, ['period', 'group_by', 'location', 'plan'], 'The trials begun in a period and how they went - converted, not converted or still in trial - with the conversion rate and the days it took, by month, week or plan.', 'subscriptions'],
         'subscription-plan-changes'         => ['Plan Changes', 'subscriptions', SubscriptionPlanChangesReport::class, ['period', 'location', 'plan'], 'The plan changes that took effect in a period, by the plans changed from and to - upgrades, downgrades and the MRR they moved.', 'subscriptions'],
         'subscription-renewals'             => ['Upcoming Renewals', 'subscriptions', SubscriptionRenewalsReport::class, ['period', 'location', 'plan'], 'The terms ending from today to the end of a period - renewing by themselves, waiting for confirmation, or ending - and their MRR.', 'subscriptions'],
+        // Doc 20 Phase J3a: invoicing, and what is owed.
+        'subscription-invoices'             => ['Recurring Invoices', 'subscriptions', SubscriptionInvoicesReport::class, ['period', 'location', 'plan'], 'Every invoice Subscriptions made in a period - a draft to review, issued, e-mailed or void - the billing periods it bills, its total and what is left to pay.', 'subscriptions'],
+        'subscription-invoicing-issues'     => ['Missed and Failed Invoicing', 'subscriptions', SubscriptionInvoicingIssuesReport::class, ['period', 'location', 'plan'], 'The billing periods of a period invoiced after their day - missed and caught up - or failed, with the tries and why.', 'subscriptions'],
+        'subscription-unpaid'               => ['Unpaid Subscription Invoices', 'subscriptions', SubscriptionUnpaidReport::class, ['group_by', 'location', 'plan'], "Subscriptions' invoices with something left to pay today, by how long overdue, by customer or subscription.", 'subscriptions'],
+        'subscription-past-due'             => ['Past Due Subscriptions', 'subscriptions', SubscriptionPastDueReport::class, ['location', 'plan'], 'The subscriptions Past Due or suspended today - since when, the invoices and amount overdue, the reminders sent and the MRR at risk.', 'subscriptions'],
     ];
 
     /**

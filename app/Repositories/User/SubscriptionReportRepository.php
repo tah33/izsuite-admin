@@ -8,6 +8,9 @@ use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionChange;
 use App\Models\User\CustomerSubscriptionPause;
+use App\Models\User\CustomerSubscriptionPeriod;
+use App\Models\User\DocumentEmail;
+use App\Models\User\SalesDocument;
 use App\Models\User\SalesDocumentLine;
 use App\Models\User\Workspace;
 use Carbon\CarbonInterface;
@@ -25,6 +28,9 @@ use Illuminate\Support\Facades\DB;
  * dated between two business days, and the issued credit notes of those
  * invoices - each dated as its own - at the user's locations, narrowed to a
  * location; and the lines of both, each with the plan it was billed on.
+ * Phase J3a adds every invoice the app made - drafts and void ones too -
+ * and those unpaid, the billing periods each bills, their e-mails, the
+ * periods missed or failed, and the subscriptions Past Due or suspended.
  */
 class SubscriptionReportRepository
 {
@@ -40,6 +46,11 @@ class SubscriptionReportRepository
     private const DOCUMENT = [
         'documents.id', 'documents.number', 'documents.document_date', 'documents.contact_id', 'contacts.name as contact_name',
         'documents.location_id', 'locations.name as location_name', 'documents.base_net_total', 'documents.base_tax_total', 'documents.base_grand_total',
+    ];
+
+    /** What a report says of an invoice of the app's: its customer, and what is left to pay and at which rate (Doc 20 Phase J3a). */
+    private const INVOICE = [
+        'documents.id', 'documents.number', 'documents.currency', 'documents.exchange_rate', 'documents.balance_due', 'documents.contact_id', 'contacts.name as contact_name',
     ];
 
     /** What SalesFigures::lineNet() needs of a line, and the charge it bills. */
@@ -179,6 +190,123 @@ class SubscriptionReportRepository
             ]);
     }
 
+    /** Every invoice app $appId made dated $from to $to - a draft, issued or void - the earliest first (Doc 20 Phase J3a). */
+    public function madeInvoices(Workspace $workspace, int $appId, string $from, string $to, array $filters): Collection
+    {
+        return $this->invoicesOf($workspace, $appId, $filters)
+            ->whereBetween('documents.document_date', [$from, $to])
+            ->orderBy('documents.document_date')
+            ->orderBy('documents.id')
+            ->get([...self::INVOICE, 'documents.document_date', 'documents.status', 'documents.base_grand_total']);
+    }
+
+    /** App $appId's issued invoices with something left to pay, as they stand. */
+    public function unpaidInvoices(Workspace $workspace, int $appId, array $filters): Collection
+    {
+        return $this->invoicesOf($workspace, $appId, $filters)
+            ->where('documents.status', SalesDocumentStatus::Issued->value)
+            ->where('documents.balance_due', '>', 0)
+            ->orderBy('documents.due_date')
+            ->orderBy('documents.id')
+            ->get([...self::INVOICE, 'documents.due_date']);
+    }
+
+    /** The billing periods invoices $ids bill, each with its invoice, its subscription and, a change's, the change's number. */
+    public function invoicePeriods(Workspace $workspace, array $ids): Collection
+    {
+        return collect(array_chunk($ids, 1000))->flatMap(fn (array $chunk) => $this->withChange(
+            DB::table('customer_subscription_periods as periods')
+                ->join('customer_subscriptions', 'customer_subscriptions.id', '=', 'periods.customer_subscription_id')
+                ->where('periods.workspace_id', $workspace->id)
+                ->whereIn('periods.sales_document_id', $chunk)
+                ->orderBy('periods.id'),
+            ['periods.sales_document_id', 'periods.kind', 'periods.sequence', 'customer_subscriptions.id as subscription_id', 'customer_subscriptions.number'],
+        ))->values();
+    }
+
+    /** Of invoices $ids, those e-mailed: an e-mail of the document sent, or on its way. */
+    public function emailed(Workspace $workspace, array $ids): array
+    {
+        return collect(array_chunk($ids, 1000))
+            ->flatMap(fn (array $chunk) => $this->emails($workspace, $chunk, DocumentEmail::DOCUMENT)->distinct()->pluck('emailable_id'))
+            ->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    /** @return array<int, int> of invoices $ids, how many payment reminders each was e-mailed - by hand or by the rules - by invoice */
+    public function reminders(Workspace $workspace, array $ids): array
+    {
+        $sent = [];
+
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            foreach ($this->emails($workspace, $chunk, DocumentEmail::REMINDER)->groupBy('emailable_id')->get([DB::raw('emailable_id'), DB::raw('count(*) as sent')]) as $row) {
+                $sent[(int) $row->emailable_id] = (int) $row->sent;
+            }
+        }
+
+        return $sent;
+    }
+
+    /** The billing periods due to be invoiced $from to $to that failed, or were made after their day - missed and caught up - the earliest first. */
+    public function invoicingIssues(Workspace $workspace, string $from, string $to, array $filters): Collection
+    {
+        return $this->withChange(
+            $this->subscriptions($workspace, $filters)
+                ->join('customer_subscription_periods as periods', 'periods.customer_subscription_id', '=', 'customer_subscriptions.id')
+                ->leftJoin('sales_documents as invoices', 'invoices.id', '=', 'periods.sales_document_id')
+                ->whereBetween('periods.bill_on', [$from, $to])
+                ->where(fn ($issue) => $issue->where('periods.status', CustomerSubscriptionPeriod::FAILED)
+                    ->orWhere(fn ($late) => $late->where('periods.status', CustomerSubscriptionPeriod::INVOICED)->where('periods.late', true)))
+                ->orderBy('periods.bill_on')
+                ->orderBy('periods.id'),
+            [
+                'customer_subscriptions.id', 'customer_subscriptions.number', 'contacts.name as contact_name', 'periods.kind', 'periods.sequence', 'periods.bill_on',
+                'periods.invoiced_on', 'periods.status', 'periods.sent_as', 'periods.note', 'periods.attempts', 'invoices.id as invoice_id', 'invoices.number as invoice_number',
+            ],
+        );
+    }
+
+    /** Those Past Due or suspended today, the longest first. */
+    public function dunned(Workspace $workspace, array $filters): Collection
+    {
+        return $this->subscriptions($workspace, $filters)
+            ->whereNotNull('customer_subscriptions.dunning')
+            ->whereIn('customer_subscriptions.status', [CustomerSubscription::ACTIVE, CustomerSubscription::PAUSED])
+            ->orderBy('customer_subscriptions.past_due_on')
+            ->orderBy('customer_subscriptions.id')
+            ->get([...self::SUBSCRIPTION, 'customer_subscriptions.dunning', 'customer_subscriptions.past_due_on']);
+    }
+
+    /** Subscriptions $ids' issued invoices unpaid past their due day on $day: a row per subscription and invoice. */
+    public function overdueOf(Workspace $workspace, array $ids, string $day): Collection
+    {
+        return DB::table('customer_subscription_periods as periods')
+            ->join('sales_documents as invoices', 'invoices.id', '=', 'periods.sales_document_id')
+            ->where('periods.workspace_id', $workspace->id)
+            ->whereIn('periods.customer_subscription_id', $ids)
+            ->where('invoices.type', DocumentType::Invoice->value)
+            ->where('invoices.status', SalesDocumentStatus::Issued->value)
+            ->where('invoices.balance_due', '>', 0)
+            ->whereNotNull('invoices.due_date')
+            ->where('invoices.due_date', '<', $day)
+            ->distinct()
+            ->orderBy('invoices.id')
+            ->get(['periods.customer_subscription_id', 'invoices.id', 'invoices.balance_due', 'invoices.exchange_rate']);
+    }
+
+    /** @return array<int, string> of subscriptions $ids, the day each suspended now was suspended, by subscription */
+    public function suspendedOn(Workspace $workspace, array $ids): array
+    {
+        return DB::table('customer_subscription_pauses')
+            ->where('workspace_id', $workspace->id)
+            ->whereIn('customer_subscription_id', $ids)
+            ->where('access', CustomerSubscriptionPause::SUSPEND)
+            ->whereNull('resumed_on')
+            ->orderBy('id')
+            ->pluck('paused_on', 'customer_subscription_id')
+            ->map(fn ($day) => substr((string) $day, 0, 10))
+            ->all();
+    }
+
     /** The invoices app $appId made, issued and dated $from to $to. */
     public function invoices(Workspace $workspace, int $appId, string $from, string $to, array $filters): Collection
     {
@@ -236,6 +364,39 @@ class SubscriptionReportRepository
     private function ofApp(Builder $query, string $column, int $appId): Builder
     {
         return $query->selectRaw('1')->from('sales_documents as invoices')->whereColumn('invoices.id', $column)->where('invoices.source_app_id', $appId);
+    }
+
+    /** App $appId's invoices, at the user's locations - narrowed to a location, and to a plan one of their billing periods was billed on - with their customers. */
+    private function invoicesOf(Workspace $workspace, int $appId, array $filters): Builder
+    {
+        return DB::table('sales_documents as documents')
+            ->leftJoin('contacts', 'contacts.id', '=', 'documents.contact_id')
+            ->where('documents.workspace_id', $workspace->id)
+            ->where('documents.type', DocumentType::Invoice->value)
+            ->where('documents.source_app_id', $appId)
+            ->when(isset($filters['location_ids']), fn ($query) => $query->whereIn('documents.location_id', $filters['location_ids']))
+            ->when($filters['location_id'] ?? null, fn ($query, $id) => $query->where('documents.location_id', $id))
+            ->when($filters['customer_plan_id'] ?? null, fn ($query, $id) => $query->whereExists(fn (Builder $billed) => $billed->selectRaw('1')
+                ->from('customer_subscription_periods as billed')->whereColumn('billed.sales_document_id', 'documents.id')->where('billed.customer_plan_id', $id)));
+    }
+
+    /** $query's $columns - billing periods' - each with the number of the change a change's period bills. */
+    private function withChange(Builder $query, array $columns): Collection
+    {
+        return $query->select($columns)
+            ->addSelect(['change_number' => DB::table('customer_subscription_changes as billed_changes')->selectRaw('min(billed_changes.number)')->whereColumn('billed_changes.billed_period_id', 'periods.id')])
+            ->get();
+    }
+
+    /** Invoices $ids' e-mails of $kind - the document, or a payment reminder - sent or on their way. */
+    private function emails(Workspace $workspace, array $ids, string $kind): Builder
+    {
+        return DB::table('document_emails')
+            ->where('workspace_id', $workspace->id)
+            ->where('emailable_type', (new SalesDocument)->getMorphClass())
+            ->whereIn('emailable_id', $ids)
+            ->where('kind', $kind)
+            ->where('status', '!=', DocumentEmail::FAILED);
     }
 
     /** The subscriptions narrowed, each with its plan, customer and location. */
