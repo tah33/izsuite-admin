@@ -19,6 +19,8 @@ class ChangePlanRequest extends FormRequest
         return [
             'package' => ['required', 'string', 'max:50'],
             'cycle'   => ['required', Rule::in(WorkspaceSubscription::CYCLES)],
+            // Doc 20 Phase J5b: down, what the apps it turns off stop, reviewed.
+            'reviewed' => ['sometimes', 'boolean'],
         ];
     }
 }

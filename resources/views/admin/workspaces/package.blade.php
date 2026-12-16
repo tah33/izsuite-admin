@@ -56,6 +56,14 @@
                         @else
                             <span class="badge badge-inactive">{{ __('Turned off') }}</span>
                         @endif
+                        {{-- What it stops doing, as its Turn off dialog says it (Doc 20 Phase J5b) --}}
+                        @if($app['stops'])
+                            <ul class="basis-full pl-4 mt-1 text-[var(--text-muted)]" style="list-style: disc">
+                                @foreach($app['stops'] as $line)
+                                    <li>{{ $line }}</li>
+                                @endforeach
+                            </ul>
+                        @endif
                     </li>
                 @endforeach
             </ul>

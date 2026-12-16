@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Billing\CancelSubscriptionRequest;
 use App\Http\Requests\Api\Billing\ChangePlanRequest;
 use App\Http\Requests\Api\Billing\KeepWithinLimitsRequest;
 use App\Http\Requests\Api\Billing\SubscribeRequest;
 use App\Http\Requests\Api\Billing\UpdateBillingDetailsRequest;
 use App\Http\Resources\Billing\BillingDetailsResource;
 use App\Http\Resources\Billing\OverLimitChoicesResource;
+use App\Http\Resources\Billing\PlanCancellationResource;
 use App\Http\Resources\Billing\PlanChangePreviewResource;
 use App\Http\Resources\Billing\SubscriptionOverviewResource;
 use App\Http\Resources\Billing\SubscriptionQuoteResource;
@@ -83,7 +85,7 @@ class SubscriptionController extends Controller
     public function change(ChangePlanRequest $request): JsonResponse
     {
         try {
-            $result = $this->subscriptionService->change($this->currentWorkspace($request), $request->user(), $request->validated('package'), $request->validated('cycle'));
+            $result = $this->subscriptionService->change($this->currentWorkspace($request), $request->user(), $request->validated('package'), $request->validated('cycle'), $request->boolean('reviewed'));
 
             return response()->json([
                 'message' => $result['message'],
@@ -114,10 +116,22 @@ class SubscriptionController extends Controller
     }
 
     /** Cancels the subscription: at the end of its paid period - or at once, on a trial or in grace. */
-    public function cancel(Request $request): JsonResponse
+    /** What cancelling would turn off, said first (Doc 20 Phase J5b). */
+    public function cancellation(Request $request): JsonResponse
     {
         try {
-            $result = $this->subscriptionService->cancel($this->currentWorkspace($request), $request->user());
+            return response()->json(['data' => new PlanCancellationResource($this->subscriptionService->cancellation($this->currentWorkspace($request)))]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    public function cancel(CancelSubscriptionRequest $request): JsonResponse
+    {
+        try {
+            $result = $this->subscriptionService->cancel($this->currentWorkspace($request), $request->user(), $request->boolean('reviewed'));
 
             return response()->json([
                 'message' => $result['message'],

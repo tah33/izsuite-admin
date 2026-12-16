@@ -62,6 +62,25 @@ class CustomerSubscriptionSettingService
         return $settings;
     }
 
+    /**
+     * Phase J5b: how the billing periods missed while Subscriptions was off
+     * are invoiced - chosen in its Turn on dialog, its settings page being
+     * off with it - saved and logged as the settings form's save is, when it
+     * changes.
+     */
+    public function catchUpAs(Workspace $workspace, string $rule): void
+    {
+        $before = $this->settings->forWorkspace($workspace)->only(['missed_invoices']);
+
+        if ($before['missed_invoices'] === $rule) {
+            return;
+        }
+
+        $settings = $this->settings->save($workspace, ['missed_invoices' => $rule]);
+
+        ActivityLogService::record('updated', 'Updated the Customer Subscriptions settings', $workspace, ['source' => 'api', 'changes' => SettingChanges::between($before, $settings->only(['missed_invoices']))]);
+    }
+
     /** Phase G2b: cancelled after more days than it is suspended after, as they read once saved - either may be never. */
     private function checkRules(array $after): void
     {

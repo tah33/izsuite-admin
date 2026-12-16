@@ -101,12 +101,13 @@ class DeactivateApp
      */
     public function impact(Workspace $workspace, Application $app): array
     {
-        $apps     = WorkspaceApps::for($workspace);
-        $fallback = $this->fallbackFor($workspace, $app);
+        $apps       = WorkspaceApps::for($workspace);
+        $fallback   = $this->fallbackFor($workspace, $app);
+        $dependents = $this->dependents($apps, $app->family_key, $fallback?->edition);
 
         return [
             'falls_back_to' => $fallback?->name,
-            'dependents'    => $this->dependents($apps, $app->family_key, $fallback?->edition)->map(fn (WorkspaceApp $row) => $row->app->name)->values()->all(),
+            'dependents'    => $dependents->map(fn (WorkspaceApp $row) => $row->app->name)->values()->all(),
             // The pages it shows now: back to Lite, only those Lite lacks go; turned off, all of them.
             'pages'         => $this->menu->pagesOf($app->family_key)
                 ->filter(fn ($item) => $app->edition->covers($item->min_edition ?? Edition::Lite)
@@ -114,7 +115,11 @@ class DeactivateApp
                 ->pluck('label')->values()->all(),
             'reports'       => $fallback ? [] : array_values(array_column(array_filter(ReportCatalog::namesFor($app->family_key), fn (array $report) => ! $report['shared']), 'name')),
             'open_items'    => $fallback ? [] : $this->openItems->for($workspace, $app->family_key),
-            'stops'         => $fallback ? [] : $this->stops->for($workspace, $app->family_key),
+            // Doc 20 Phase J5: with what the apps that can only go with it stop, by name - Subscriptions with Sales Lite.
+            'stops'         => [
+                ...($fallback ? [] : $this->stops->for($workspace, $app->family_key)),
+                ...$dependents->flatMap(fn (WorkspaceApp $row) => array_map(fn (string $line) => "{$row->app->name} - {$line}", $this->stops->for($workspace, $row->app->family_key)))->values()->all(),
+            ],
         ];
     }
 

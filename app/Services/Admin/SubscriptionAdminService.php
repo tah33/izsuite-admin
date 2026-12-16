@@ -94,7 +94,8 @@ class SubscriptionAdminService
         $this->audit->withReason($reason);
 
         $change    = $this->changes->preview($workspace, $to, $cycle);
-        $this->changes->apply($workspace, $to, $cycle);
+        // An izSuite admin's move, with its reason, stands as reviewed (Doc 20 Phase J5b).
+        $this->changes->apply($workspace, $to, $cycle, reviewed: true);
 
         if ($change['kind'] === SubscriptionChanges::UP) {
             // Just issued: the latest - paid already when izSuite's credit covered it (Doc 15 Phase C2b).

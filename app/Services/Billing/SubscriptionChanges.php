@@ -10,6 +10,7 @@ use App\Repositories\Billing\SubscriptionInvoiceRepository;
 use App\Repositories\Billing\WorkspaceSubscriptionRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
+use App\Services\User\Workspaces\PackageChangeImpact;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,10 @@ use Illuminate\Validation\ValidationException;
  * - down - a lower paid plan, or yearly to monthly - at the end of the paid
  *   period: its renewal is for the new plan and cycle, and the business
  *   moves to it then (SubscriptionCycle, Phase B2's move down). Undone until
- *   then. It and a cancellation replace each other.
+ *   then. It and a cancellation replace each other. Shown first, the apps it
+ *   turns off then, with what each stops doing; one that stops work going on
+ *   - Customer Subscriptions' active schedules - is moved to only once that
+ *   has been reviewed (Doc 20 section 20.38 - Phase J5b).
  *
  * To Billing Starter is cancelling (SubscriptionService::cancel).
  */
@@ -45,6 +49,7 @@ class SubscriptionChanges
         private BusinessCalendar $calendar,
         private PackagePricing $pricing,
         private PlanAvailability $availability,
+        private PackageChangeImpact $impact,
     ) {}
 
     /**
@@ -68,19 +73,33 @@ class SubscriptionChanges
         // No more credit than the new price - nothing is paid back.
         $credit       = bccomp($credit, $amount, 2) > 0 ? $amount : $credit;
 
+        // Phase J5b: down, the apps it turns off then, and whether what they stop is to be reviewed first.
+        $apps         = $kind === self::DOWN ? $this->impact->apps($workspace, $to) : [];
+
         return [
             'kind'         => $kind,
             'package'      => $to,
             'cycle'        => $cycle,
             ...$this->billing->quote($workspace, $to, $cycle, $credit),
             'effective_on' => $kind === self::DOWN ? $subscription->period_ends_on->copy()->addDay()->toDateString() : null,
+            'apps'         => $apps,
+            'review'       => collect($apps)->contains(fn (array $app) => $app['stops'] !== []),
         ];
     }
 
-    /** Moves the business up - its invoice issued - or down at the period's end; answers what happens, as a sentence. */
-    public function apply(Workspace $workspace, Package $to, string $cycle): string
+    /**
+     * Moves the business up - its invoice issued - or down at the period's
+     * end, once what the apps it turns off stop has been $reviewed, where
+     * there is any; answers what happens, as a sentence.
+     */
+    public function apply(Workspace $workspace, Package $to, string $cycle, bool $reviewed = false): string
     {
         $change  = $this->preview($workspace, $to, $cycle);
+
+        if ($change['kind'] === self::DOWN && $change['review'] && ! $reviewed) {
+            throw ValidationException::withMessages(['reviewed' => 'Review what stops when these apps turn off, then tick the box to confirm.']);
+        }
+
         $current = $this->subscriptions->for($workspace)->package->name;
         $open    = $this->invoices->openFor($workspace);
 
@@ -119,7 +138,10 @@ class SubscriptionChanges
 
         $on      = CarbonImmutable::parse($change['effective_on'])->format('j M Y');
 
-        ActivityLogService::record('updated', "Scheduled a move from {$current} to {$to->name}, {$cycle}, on {$on}", $workspace, ['source' => 'api']);
+        $turnsOff = collect($change['apps'])->whereNull('lite')->pluck('name')->implode(', ');
+        $turnsOff = $turnsOff === '' ? '' : ($change['review'] ? "; turns off {$turnsOff}, what stops reviewed" : "; turns off {$turnsOff}");
+
+        ActivityLogService::record('updated', "Scheduled a move from {$current} to {$to->name}, {$cycle}, on {$on}{$turnsOff}", $workspace, ['source' => 'api']);
 
         return "Your plan moves to {$to->name}, {$cycle}, on {$on}, when this paid period ends. Until then you keep {$current}.";
     }

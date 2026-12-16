@@ -682,6 +682,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/', [SubscriptionController::class, 'subscribe'])->middleware('throttle:10,1')->name('api.subscription.subscribe');
         Route::get('/quote', [SubscriptionController::class, 'quote'])->name('api.subscription.quote');
         Route::post('/withdraw', [SubscriptionController::class, 'withdraw'])->name('api.subscription.withdraw');
+        Route::get('/cancellation', [SubscriptionController::class, 'cancellation'])->name('api.subscription.cancellation');
         Route::post('/cancel', [SubscriptionController::class, 'cancel'])->name('api.subscription.cancel');
         Route::post('/resume', [SubscriptionController::class, 'resume'])->name('api.subscription.resume');
         Route::get('/change', [SubscriptionController::class, 'previewChange'])->name('api.subscription.change.preview');
@@ -1696,9 +1697,10 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'workspace', 'access'])->group(function () {
         Route::get('/navigation', NavigationController::class)->name('api.navigation');
         Route::get('/apps-center', AppsCenterController::class)->name('api.apps-center');
-        // An app's own page, and what turning one off would do (Doc 13 sections 6 and 8).
+        // An app's own page, and what turning one off would do (Doc 13 sections 6 and 8) - or on again (Doc 20 Phase J5b).
         Route::get('/apps-center/{family}', AppDetailsController::class)->where('family', '[a-z0-9][a-z0-9_-]*')->name('api.apps-center.show');
         Route::get('/apps/{appKey}/deactivation', [AppActivationController::class, 'impact'])->name('api.apps.deactivation');
+        Route::get('/apps/{appKey}/activation', [AppActivationController::class, 'activation'])->name('api.apps.activation');
         Route::post('/apps/{appKey}/activate', [AppActivationController::class, 'activate'])->name('api.apps.activate');
         Route::post('/apps/{appKey}/deactivate', [AppActivationController::class, 'deactivate'])->name('api.apps.deactivate');
     });

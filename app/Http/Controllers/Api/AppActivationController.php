@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Apps\ActivateAppRequest;
 use App\Http\Requests\Api\Apps\DeactivateAppRequest;
+use App\Http\Resources\Apps\ActivationImpactResource;
 use App\Http\Resources\Apps\DeactivationImpactResource;
 use App\Http\Resources\Navigation\NavigationResource;
 use App\Models\User\Workspace;
@@ -14,7 +16,8 @@ use Illuminate\Http\Request;
 /**
  * Turning apps on and off from the Apps Center. Each answer carries the new
  * navigation, so the sidebar updates without a second request. Before an
- * app goes off, its impact says what will (Doc 13 section 8).
+ * app goes off, its impact says what will (Doc 13 section 8); before one
+ * goes on again, what it resumes (Doc 20 section 20.38 - Phase J5b).
  */
 class AppActivationController extends Controller
 {
@@ -22,10 +25,10 @@ class AppActivationController extends Controller
         protected AppActivationService $appActivationService,
     ) {}
 
-    public function activate(Request $request, string $appKey): JsonResponse
+    public function activate(ActivateAppRequest $request, string $appKey): JsonResponse
     {
         try {
-            $result = $this->appActivationService->activate($this->workspace($request), $appKey, $request->user());
+            $result = $this->appActivationService->activate($this->workspace($request), $appKey, $request->user(), $request->validated('missed_invoices'));
 
             return response()->json([
                 'message' => $result['message'],
@@ -59,6 +62,19 @@ class AppActivationController extends Controller
         try {
             return response()->json([
                 'data' => new DeactivationImpactResource($this->appActivationService->impact($this->workspace($request), $appKey)),
+            ]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    public function activation(Request $request, string $appKey): JsonResponse
+    {
+        try {
+            return response()->json([
+                'data' => new ActivationImpactResource($this->appActivationService->activation($this->workspace($request), $appKey)),
             ]);
 
         } catch (\Throwable $e) {

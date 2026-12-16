@@ -6,23 +6,31 @@ use App\Models\User\CustomerSubscriptionSetting;
 use App\Models\User\Workspace;
 use App\Repositories\User\AppOpenItemsRepository;
 use App\Repositories\User\CustomerSubscriptionSettingRepository;
+use App\Services\Shared\BusinessCalendar;
 
 /**
- * What turning an app off stops doing until it is on again (Doc 20 section
- * 20.38 - Phase J4a), said in full beside what leaves the sidebar and the
- * Reports page and what is still open in it. Subscriptions acts on its own -
- * its schedule, the customer portal, plans sold online, the payment links
- * of its invoices - and says so; the other apps do nothing unasked.
+ * What turning an app off stops doing until it is on again, said in full
+ * beside what leaves the sidebar and the Reports page and what is still
+ * open in it. Subscriptions acts on its own, and says so as Doc 20 section
+ * 20.38 lists it (Phases J4a and J5a): its active subscriptions, upcoming
+ * invoices, trials, Past Due customers and service-access automations - with
+ * its paused subscriptions, the customer portal and the plans sold online.
+ * It has no automatic payment schedules to stop: they wait for a payment
+ * gateway (20.24). Its issued invoices stay payable, through their payment
+ * links too. The other apps do nothing unasked.
  *
  * Turned on again, its schedule catches up: the billing periods that fell
- * due meanwhile are invoiced late, as missed ones are (the default: billed,
- * not skipped - for the user to confirm).
+ * due meanwhile are invoiced late, by the catch-up rule Settings set.
  */
 class AppStops
 {
+    /** How far ahead its upcoming invoices are counted. */
+    private const UPCOMING_DAYS = 30;
+
     public function __construct(
         private AppOpenItemsRepository $items,
         private CustomerSubscriptionSettingRepository $settings,
+        private BusinessCalendar $calendar,
     ) {}
 
     /** @return list<string> */
@@ -34,18 +42,38 @@ class AppStops
     /** @return list<string> */
     private function subscriptions(Workspace $workspace): array
     {
-        $at     = $this->items->subscriptionsAtWork($workspace, WorkspaceApps::for($workspace)->row('subscriptions')?->app_id);
-        $drafts = $this->settings->forWorkspace($workspace)->missed_invoices === CustomerSubscriptionSetting::MISSED_DRAFT;
+        $today    = $this->calendar->today($workspace);
+        $at       = $this->items->subscriptionsAtWork($workspace, $today->toDateString(), $today->addDays(self::UPCOMING_DAYS + 1)->toDateString());
+        $settings = $this->settings->forWorkspace($workspace);
+        $late     = $settings->missed_invoices === CustomerSubscriptionSetting::MISSED_DRAFT ? 'as drafts to review' : "as each subscription's invoices are sent";
+        $upcoming = $at['upcoming'] > 0 ? "{$at['upcoming']} in the next ".self::UPCOMING_DAYS.' days, not made while it is off.' : 'none in the next '.self::UPCOMING_DAYS.' days.';
 
         return array_values(array_filter([
-            $at['running'] > 0
-                ? 'The schedule, for '.$this->some($at['running'], 'running subscription').': invoices on their days, payment reminders and Past Due steps, and the trials, pauses, changes, renewals and cancellations falling due. '
-                    .'Turned on again, it catches up: the periods that fell due meanwhile are invoiced late, '.($drafts ? 'as drafts to review' : "as each subscription's invoices are sent").', as Settings → Customer Subscriptions says.'
+            $at['active'] > 0 ? "Active subscriptions: {$at['active']}. Their renewals, plan changes and cancellations falling due wait until it is on again." : null,
+            $at['active'] + $at['paused'] > 0
+                ? "Upcoming invoices: {$upcoming} Turned on again, the periods that fell due meanwhile are invoiced late, {$late}, as Settings → Customer Subscriptions says."
                 : null,
-            $at['portal'] > 0 ? 'The customer portal, for '.$this->some($at['portal'], 'customer').' with a link.' : null,
-            $at['online'] > 0 ? 'Selling '.$this->some($at['online'], 'plan').' online: an order for one is confirmed once it is on again.' : null,
-            $at['unpaid'] > 0 ? 'Payments reported through the payment links of '.$this->some($at['unpaid'], 'unpaid invoice').'.' : null,
+            $at['trials'] > 0 ? "Trials: {$at['trials']}. One that ends meanwhile turns into a paid subscription, or ends, once it is on again." : null,
+            $at['paused'] > 0 ? "Paused subscriptions: {$at['paused']}. None resumes on its day until it is on again." : null,
+            $at['past_due'] > 0 ? "Past-due customers: {$at['past_due']}. Until it is on again no payment reminder is sent and no subscription is marked Past Due; paying meanwhile still clears it." : null,
+            $at['active'] + $at['paused'] + $at['past_due'] > 0 ? $this->access($settings) : null,
+            $at['portal'] > 0 ? 'Customer portal: '.$this->some($at['portal'], 'customer').' with a link. It is closed until it is on again.' : null,
+            $at['online'] > 0 ? "Plans sold online: {$at['online']}. None can be bought until it is on again, and an order for one is confirmed once it is." : null,
         ]));
+    }
+
+    /** Its service-access automations (20.27): a Past Due subscription suspended, then cancelled, after the days Settings give - none set, or no subscription for them to act on, none said. */
+    private function access(CustomerSubscriptionSetting $settings): ?string
+    {
+        $suspend = $settings->suspend_after_days;
+        $cancel  = $settings->cancel_after_days;
+
+        return match (true) {
+            $suspend !== null && $cancel !== null => 'Service-access automations: suspending a Past Due subscription after '.$this->some($suspend, 'day')." unpaid and cancelling it after {$cancel} stop until it is on again; paying still lifts a suspension.",
+            $suspend !== null                     => 'Service-access automations: suspending a Past Due subscription after '.$this->some($suspend, 'day').' unpaid stops until it is on again; paying still lifts a suspension.',
+            $cancel !== null                      => 'Service-access automations: cancelling a Past Due subscription after '.$this->some($cancel, 'day').' unpaid stops until it is on again.',
+            default                               => null,
+        };
     }
 
     private function some(int $count, string $noun): string

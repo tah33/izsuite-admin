@@ -29,6 +29,9 @@ class PlanChangePreviewResource extends JsonResource
             'tax'          => SubscriptionTaxLineResource::of($this->resource['tax']),
             'total'        => $this->resource['total'],
             'effective_on' => $this->resource['effective_on'],
+            // Down: the apps it turns off then - or back to Lite - with what each stops, to review first where any does (Doc 20 Phase J5b)
+            'apps'         => $this->resource['apps'],
+            'review'       => $this->resource['review'],
         ];
     }
 }

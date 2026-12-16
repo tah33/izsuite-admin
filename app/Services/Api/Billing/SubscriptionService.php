@@ -23,6 +23,7 @@ use App\Services\Billing\SubscriptionPdf;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\User\Apps\SyncAppsWithPackage;
+use App\Services\User\Workspaces\PackageChangeImpact;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -60,6 +61,7 @@ class SubscriptionService
         protected Promotions $promotions,
         protected PackagePricing $pricing,
         protected PlanAvailability $availability,
+        protected PackageChangeImpact $impact,
     ) {}
 
     /** What moving to plan $packageKey, $cycle, would cost and when (Phase C2b, SubscriptionChanges). */
@@ -68,10 +70,10 @@ class SubscriptionService
         return $this->changes->preview($workspace, $this->offered($packageKey), $cycle);
     }
 
-    /** @return array{message: string, overview: array} up at once, its invoice issued; down when the paid period ends */
-    public function change(Workspace $workspace, User $user, string $packageKey, string $cycle): array
+    /** @return array{message: string, overview: array} up at once, its invoice issued; down when the paid period ends - what it turns off $reviewed, where asked (Doc 20 Phase J5b) */
+    public function change(Workspace $workspace, User $user, string $packageKey, string $cycle, bool $reviewed = false): array
     {
-        $message = $this->changes->apply($workspace, $this->offered($packageKey), $cycle);
+        $message = $this->changes->apply($workspace, $this->offered($packageKey), $cycle, $reviewed);
 
         return ['message' => $message, 'overview' => $this->billingService->overview($workspace->fresh(), $user)];
     }
@@ -130,11 +132,38 @@ class SubscriptionService
         return $package;
     }
 
-    /** @return array{message: string, overview: array} */
-    public function cancel(Workspace $workspace, User $user): array
+    /**
+     * What cancelling would turn off (Doc 20 section 20.38 - Phase J5b): the
+     * business then on Billing Starter, the apps it does not include, each
+     * with what it stops, and whether that is to be reviewed first.
+     *
+     * @return array{apps: list<array{name: string, lite: ?string, stops: list<string>}>, review: bool}
+     */
+    public function cancellation(Workspace $workspace): array
+    {
+        $starter = $this->packages->starter();
+        $apps    = $starter === null ? [] : $this->impact->apps($workspace, $starter);
+
+        return ['apps' => $apps, 'review' => collect($apps)->contains(fn (array $app) => $app['stops'] !== [])];
+    }
+
+    /**
+     * Ends the paid plan: at the period's end, or a trial or one in grace at
+     * once - Billing Starter then, a move down: what it turns off $reviewed
+     * first, where it stops anything (Phase J5b).
+     *
+     * @return array{message: string, overview: array}
+     */
+    public function cancel(Workspace $workspace, User $user, bool $reviewed = false): array
     {
         $subscription = $this->subscriptions->for($workspace);
         $plan         = $subscription?->package?->name;
+        $ends         = ($subscription?->status === WorkspaceSubscription::ACTIVE && ! $subscription->cancels_at_period_end)
+            || in_array($subscription?->status, [WorkspaceSubscription::TRIALING, WorkspaceSubscription::GRACE], true);
+
+        if ($ends && ! $reviewed && $this->cancellation($workspace)['review']) {
+            throw ValidationException::withMessages(['reviewed' => 'Review what stops when these apps turn off, then tick the box to confirm.']);
+        }
 
         if ($subscription?->status === WorkspaceSubscription::ACTIVE && ! $subscription->cancels_at_period_end) {
             $end     = $subscription->period_ends_on;
