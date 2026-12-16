@@ -5,7 +5,7 @@ What is done, what comes next, and how to carry on from another PC.
 - **Last updated:** 2026-12-17
 - **Code:** Doc 20 (Customer Subscriptions and Recurring Billing) is done: Phase J5 is built on 2026-12-16 and 17 (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-done-2026-12-16)). Doc 20's own text turned up in the requirements PDF on this PC, and J4 was read against its section 20.38: turning Subscriptions off now says what stops as 20.38 lists it - active subscriptions, upcoming invoices, trials, Past Due customers and service-access automations, with the customer portal and plans sold online - and its issued invoices stay payable through their payment links; turning it on again lists the billing periods missed while it was off and asks how to invoice them; a move down to a plan without it - or cancelling the plan, which moves the business to Billing Starter - says beforehand what stops, and is made only once that is ticked as reviewed. J1 to J5 have no migration. Three of J5's defaults are for the user to confirm (see [Open decisions](#open-decisions)).
 - **Tests:** 1596 backend tests. The last full run, 2026-12-17 on the second PC (on Doc 20 Phase J5's backend, in two halves - see [Things that catch you out](#things-that-catch-you-out)), passed 1595 of 1596. `SalesSettingsApiTest` fails since shuvo's `a5e46cb`, not because of Docs 17 to 20 (see [Small things left](#small-things-left)).
-- **Next step:** Doc 21 (Marketing, Loyalty and Customer Engagement): its gap check, then Phase A. Doc 20 is done (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-done-2026-12-16)). The requirements PDF on this PC holds Docs 1 to 21 (see Phase J5 there): read Doc 21 in it.
+- **Next step:** Doc 21 (Marketing, Loyalty and Customer Engagement), Phase A: the Marketing app turned on, its settings, consent by channel and the suppression list. Its gap check is done (2026-12-17): what is built, what it adds, what waits for other apps, and its phases with suggested defaults (see [Doc 21](#9-doc-21-marketing-loyalty-and-customer-engagement)). Doc 20 is done (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-done-2026-12-16)).
 - **Since A1, every admin signs in with an authenticator app as well.** `admin@izsuite.io` is asked to set it up at its next sign-in.
 
 Update this file at the end of every phase and commit it with that phase.
@@ -32,7 +32,7 @@ Update this file at the end of every phase and commit it with that phase.
    Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). Up to Doc 20 Phase J4 the latest is 000289, I4a's: F3, G1, G3b, H3, I2a, I4b, J1, J2a, J2b, J3a, J3b and J4 have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
 2. Open `izsuite-admin` in Claude Code and say:
 
-   > Read PROJECT_STATUS.md, then start Doc 21 with its gap check.
+   > Read PROJECT_STATUS.md, then start Doc 21's Phase A.
 
 A new Claude session does not read this file by itself, so ask it to. It reads `CLAUDE.md` (the code rules) on its own.
 
@@ -63,7 +63,7 @@ The requirements are numbered documents. Doc 00 sets the order: Docs 01 to 15 fi
 | **18** | **Point of Sale** | **Done (2026-11-20): gap check and Phases A to I; offline mode (18.29) later, and what waits for Inventory and the integrations (see below)** |
 | **19** | **eCommerce** | **Done (2026-12-04): gap check and Phases A to J; what waits for Inventory, a payment gateway for its customers and the integrations (see below)** |
 | **20** | **Customer Subscriptions and Recurring Billing** | **Done (2026-12-16): gap check and Phases A to J; Phase J5 brought turning it off and on in line with its section 20.38; automatic payment collection waits for a payment gateway (20.24)** |
-| 21 | Marketing, Loyalty and Customer Engagement | Written, not started |
+| 21 | Marketing, Loyalty and Customer Engagement | Gap check done (2026-12-17); Phase A next |
 | 22 to 52 | Planned in Doc 00 | Not written yet |
 
 Stock, full Sales, OCR and full Accounting features are left out of the Lite apps on purpose. They wait for their own docs.
@@ -5427,7 +5427,64 @@ Each phase may be split on starting it, as Doc 19's were.
 
 **With Phase J5, Doc 20 is done** (2026-12-16). Automatic payment collection, "Issue and Attempt Payment", a payment method to start a trial and one checked before a renewal wait for a payment gateway for a business's own customers (20.24).
 
-After Doc 20 comes Doc 21 (Marketing, Loyalty and Customer Engagement). Docs 22 and up must be written before they can be built.
+### 9. Doc 21: Marketing, Loyalty and Customer Engagement
+
+The gap check was done on 2026-12-17, from Doc 21's own text in the requirements PDF on this PC (see Doc 20's Phase J5: `pdftotext -enc UTF-8 -layout` reads it, Doc 21 from about line 8932 of its text to the end - sections 21.1 to 21.38). Doc 21 is a business's own marketing to its customers - their consent and the suppression list, audiences, campaigns and their templates, engagement tracking and attribution, journeys - and its loyalty: programmes, points and tiers, rewards and coupons, gift cards, referrals and customer feedback. It works on the shared contacts and makes no sale of its own: its discounts, points and coupons show on the sales they touch, and its attributed sales are estimates, never counted twice.
+
+**Already built, which it uses:**
+
+- The Apps Center lists Marketing ("Campaigns and audiences built from your contacts.") and Loyalty ("Points and rewards for returning customers.") as coming soon (families `marketing` and `loyalty`, not standard).
+- Contacts: type, role, country, preferred language, tags, e-mail and phone. CRM's leads with their source, its custom fields (Doc 17 Phase I) and activities.
+- Marketing consent (Doc 17 Phase I3): each contact's or lead's answer by purpose and channel (E-mail, SMS, Messaging Apps, Phone Calls) - given, refused, withdrawn or expired - with its source, evidence and who recorded it; the purposes in Settings → CRM. The storefront records consent to Promotions and Offers by e-mail from an order or an account (Doc 19).
+- eCommerce's discounts (Doc 19): automatic or by code; a percentage, an amount or free shipping; on the order, chosen products or categories; for everyone, signed-in customers or chosen contacts; a minimum, dates, usage limits overall and per customer, priority and combining; each order keeping its promotions. Its abandoned carts, with a recovery e-mail sent by hand (Phase H3), and its product reviews, which stay eCommerce's (21.29).
+- Sales' line and document discounts and price lists, POS's discounts with approvals (Doc 18), each sale's source app, and credit notes and refunds.
+- Customer Subscriptions (Doc 20): plans, trials, renewals and failed payments, for journeys.
+- E-mail through the queue (the dev stack's to its log), notification templates and triggers (Doc 14), public secure links (`/d/{token}`, the portal), the scheduler (every minute for CRM's reminders), imports with row-level errors, the shared Reports page and Dashboard, roles, permissions and locations, and the Activity Log.
+
+**Missing (what Doc 21 adds):**
+
+- 21.3, 21.31 and 21.36: the menu, Settings → Marketing, Loyalty and Engagement and 21 permissions.
+- 21.5 to 21.7: each contact's communication status by channel (Subscribed, Unsubscribed, Pending Confirmation, Suppressed, Invalid, Not Set); consent records with their statement, region and withdrawal; the suppression list.
+- 21.8 and 21.9: static and dynamic audiences with their filters and preview count, and the marketing contact import with consent.
+- 21.10 to 21.15 and 21.18: campaigns - one-time, scheduled, recurring, event-triggered and test - their fields, statuses, pre-send checks and templates with versions; each recipient's message and delivery status; the sending controls (limits, frequency caps, quiet hours, batches, retries).
+- 21.16 and 21.17: engagement tracking (delivery, opens, clicks, storefront visits, coupons, purchases, unsubscribes, complaints) and basic attribution.
+- 21.19: engagement journeys.
+- 21.20 to 21.25: loyalty programmes, memberships, earning, the point ledger, redemption and tiers.
+- 21.26 to 21.28: coupons and rewards across Sales, POS and eCommerce, gift cards, and referral programmes.
+- 21.29: customer feedback - rating, comment, Net Promoter Score and Customer Satisfaction Score.
+- 21.4, 21.34 and 21.35: the Overview, the Dashboard's figures and 25 reports.
+- 21.32, 21.33, 21.37 and 21.38: the integrations (CRM's leads or activities from campaign responses and its Campaign-to-Opportunity Results, which waits for campaigns; a sale keeping its campaign, coupon, loyalty redemption, referral and discount), deactivation and the data rules.
+
+**Waiting for other apps or services**, as Doc 21 itself says:
+
+- SMS, messaging apps and push notifications: "Every external channel requires an active provider configuration" (21.10) - the Integrations and API application. izSuite sends no text messages yet (the admin's Health page says so). Their costs - usage-based, prepaid or invoiced by the provider (21.30) - come with them.
+- Delivery reports (delivered, bounced, complained) and verified sending domains need the mail provider's webhooks and DNS checks (Integrations). Until then, an e-mail handed to the mail service is Sent, and invalid addresses and complaints go on the suppression list by hand.
+- Accounting: the gift cards' stored-value liability and the financial treatment of loyalty obligations (21.27, 21.32). Helpdesk: follow-up from negative feedback. Automation: complex journeys and cross-application automation. AI: audience suggestions and content. Analytics: multi-touch attribution, predictions and customer lifetime value. External advertising platforms (Integrations).
+
+**Phases, with suggested defaults.** Saying "Start Phase A" accepts them; at the user's word of 2026-12-05 - to go on with the defaults offered - they stand unless the user says otherwise.
+
+- **Availability:** two apps, as the Apps Center lists them, both with Premium, as eCommerce and Subscriptions are. Marketing has the Overview, Campaigns, Audiences, Templates, Engagement Journeys and Feedback. Loyalty has Loyalty, Rewards and Coupons, Gift Cards and Referrals, and needs Sales Lite: its points and coupons work on sales. Each comes on in the Apps Center with its first phase - Marketing with Phase A, Loyalty with Phase F - and is coming soon until then. Settings → Marketing, Loyalty and Engagement holds both, each part shown while its app is on.
+- **Channels:** e-mail first, through izSuite's mail service, in the business's name, with its reply-to address and its postal address in the footer. SMS, messaging and push wait for their providers.
+- **Consent** builds on Doc 17's records, by purpose and channel, the purposes one list for CRM and Marketing. A contact's status for a channel is worked out from them: Subscribed from consent given; Unsubscribed from consent refused or withdrawn; Pending Confirmation while a confirmed opt-in waits (asked for only where Settings say so); Suppressed or Invalid from the suppression list; otherwise Not Set. The consent card shows on a contact while Marketing or CRM is on. Consent and the suppression list are kept, and still enforced, while Marketing is off.
+- **Customer groups**, which Doc 21 filters by without defining them (and eCommerce waits for): named groups, a contact in any number of them, kept with the audiences.
+- **Contacts gain a birthday** (day and month, the year optional), for 21.19's birthday trigger and 21.22's birthday points.
+- **Coupons** are Loyalty's own (Rewards and Coupons), used in Sales, at POS and at the storefront. A code is unique across them and eCommerce's discount codes, which stay as they are.
+- **Approval:** off by default; Settings can make campaigns wait for someone who may Approve Campaigns.
+- **Allowance:** campaign e-mails count against a monthly allowance per package, set by izSuite's admins (none set: no limit), shown in the pre-send checks.
+- **Phase A, Marketing and consent:** Marketing on with its menu - the Overview first, with its marketing contacts by channel and status, its other figures coming with their phases; Settings → Marketing, Loyalty and Engagement (sender name, reply-to, consent purposes, sending limits, quiet hours, tracking, attribution period, default language); the permissions as the phases need them; a contact's communication status by channel, Push Notifications among them; consent records as 21.6 lists them, with the statement and region; the suppression list; and a one-click unsubscribe page.
+- **Phase B, audiences:** static and dynamic audiences with 21.8's filters and a preview count, customer groups, the birthday, and the marketing contact import with consent (21.9).
+- **Phase C, e-mail campaigns:** templates with versions and languages (21.14); one-time, scheduled and test campaigns, their statuses and approval, the pre-send checks, sending in batches within the limits, caps and quiet hours, and each recipient's message and status (21.15).
+- **Phase D, engagement and attribution:** opens, clicks, storefront visits, coupon redemptions, purchases and unsubscribes, tracked as Settings allow (21.16); attribution by campaign link, tracking parameter, coupon, referral code or a purchase within the attribution period, from valid sales only (21.17); CRM's leads or activities from campaign responses, and its Campaign-to-Opportunity Results.
+- **Phase E, journeys:** 21.19's basic journeys - entry trigger, message, wait, simple condition, coupon or reward, exit - with triggers from Contacts, Sales, eCommerce's abandoned carts, Subscriptions and Loyalty; recurring and event-triggered campaigns with them.
+- **Phase F, loyalty:** the Loyalty app on, with programmes, memberships, earning rules and exclusions, pending points activated after payment or the return period, the immutable point ledger, expiry, and tiers (21.20 to 21.23, 21.25).
+- **Phase G, redeeming and coupons:** points redeemed and coupons applied in Sales, at POS and at the storefront - checked by the backend, recorded with the sale, released or restored by the refund and cancellation rules - each sale keeping its campaign, coupon, loyalty redemption, referral and discount (21.24, 21.26, 21.33).
+- **Phase H, gift cards and referrals** (21.27, 21.28): gift cards sold as items and redeemed as a payment method, their liability waiting for Accounting; referral programmes with a code or link for each referrer, rewarded after the qualifying event.
+- **Phase I, feedback and the Overview:** feedback requests and answers with ratings, NPS and CSAT (21.29); the Overview with its filters (21.4) and the Dashboard's figures (21.34).
+- **Phase J:** the 25 reports (21.35), deactivation (21.37) and the data rules (21.38).
+
+Each phase may be split on starting it, as Doc 20's were.
+
+After Doc 21, Docs 22 and up must be written before they can be built.
 
 ## Testing checklist
 
@@ -9991,6 +10048,7 @@ Each of these is yours to settle.
 - Should a merge be able to move the other contact's financial records too, when the user ticks it (section 17.21 forbids only moving them silently)? Doc 17 Phase C3 leaves them on the merged contact. That contact's statement, credit exposure and open invoices stay apart from the kept one's.
 - Doc 20 Phase J5's defaults: the Turn off dialog counts upcoming invoices 30 days ahead; the Turn on dialog's choice for the missed billing periods is kept in Settings → Customer Subscriptions; and an izSuite admin's plan change for a business stands as reviewed, without the box the business ticks.
 - Should Subscriptions' reports stay on the Reports page while the app is off and it has records (the plan's suggestion for Doc 20 Phase J4)? Doc 20's section 20.38 does not say. Today they leave with it and come back with it, as every app's do.
+- Doc 21's suggested defaults (see [Doc 21](#9-doc-21-marketing-loyalty-and-customer-engagement)): Marketing and Loyalty as two apps with Premium, Loyalty needing Sales Lite and coming on with Phase F; e-mail first; consent built on Doc 17's records; customer groups and a contact's birthday added; coupons Loyalty's own, alongside eCommerce's discounts; campaign approval off unless Settings ask for it; and a monthly campaign e-mail allowance per package. They stand, at your word to go on with the defaults, unless you say otherwise.
 
 ## Deploying to a server
 
