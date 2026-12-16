@@ -25,10 +25,12 @@ use App\Services\Reports\Sales\QuotationReport;
 use App\Services\Reports\Sales\ReturnsReport;
 use App\Services\Reports\Sales\SalesSummaryReport;
 use App\Services\Reports\Subscriptions\SubscriptionActivationsReport;
+use App\Services\Reports\Subscriptions\SubscriptionChurnReport;
 use App\Services\Reports\Subscriptions\SubscriptionForecastReport;
 use App\Services\Reports\Subscriptions\SubscriptionMrrMovementReport;
 use App\Services\Reports\Subscriptions\SubscriptionMrrReport;
 use App\Services\Reports\Subscriptions\SubscriptionRevenueReport;
+use App\Services\Reports\Subscriptions\SubscriptionTrialsReport;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -64,7 +66,7 @@ class RunReportRequest extends FormRequest
                 ...PosSalesByReport::GROUPS, ...PosAverageOrderReport::GROUPS, ...EcommerceSalesByReport::GROUPS, ...EcommerceOrdersByStatusReport::GROUPS, ...EcommerceAverageOrderReport::GROUPS,
                 ...EcommerceFulfilmentReport::GROUPS, ...EcommerceCartConversionReport::GROUPS, ...EcommerceReturnsRefundsReport::GROUPS, ...EcommerceDigitalDeliveryReport::GROUPS,
                 ...SubscriptionMrrReport::GROUPS, ...SubscriptionMrrMovementReport::GROUPS, ...SubscriptionRevenueReport::GROUPS, ...SubscriptionForecastReport::GROUPS,
-                ...SubscriptionActivationsReport::GROUPS,
+                ...SubscriptionActivationsReport::GROUPS, ...SubscriptionChurnReport::GROUPS, ...SubscriptionTrialsReport::GROUPS,
             ]))],
             'location_id'         => ['nullable', 'integer'],
             'contact_id'          => ['nullable', 'integer'],

@@ -53,12 +53,16 @@ use App\Services\Reports\Pos\PosVoidsReport;
 use App\Services\Reports\Subscriptions\SubscriptionActivationsReport;
 use App\Services\Reports\Subscriptions\SubscriptionCancellationReasonsReport;
 use App\Services\Reports\Subscriptions\SubscriptionCancellationsReport;
+use App\Services\Reports\Subscriptions\SubscriptionChurnReport;
 use App\Services\Reports\Subscriptions\SubscriptionForecastReport;
 use App\Services\Reports\Subscriptions\SubscriptionMrrMovementReport;
 use App\Services\Reports\Subscriptions\SubscriptionMrrReport;
+use App\Services\Reports\Subscriptions\SubscriptionPlanChangesReport;
+use App\Services\Reports\Subscriptions\SubscriptionRenewalsReport;
 use App\Services\Reports\Subscriptions\SubscriptionRevenueByPlanReport;
 use App\Services\Reports\Subscriptions\SubscriptionRevenueReport;
 use App\Services\Reports\Subscriptions\SubscriptionStatusReport;
+use App\Services\Reports\Subscriptions\SubscriptionTrialsReport;
 use App\Services\Reports\Purchases\OutstandingPurchasesReport;
 use App\Services\Reports\Purchases\PaymentsMadeReport;
 use App\Services\Reports\Purchases\PurchaseSummaryReport;
@@ -153,7 +157,7 @@ class ReportCatalog
         'ecommerce-sales-summary' => 'day', 'ecommerce-orders-by-status' => 'order_status', 'ecommerce-sales-by-source' => 'source', 'ecommerce-average-order' => 'day',
         'ecommerce-fulfilment' => 'month', 'ecommerce-digital-delivery' => 'product',
         'subscription-mrr' => 'plan', 'subscription-mrr-movement' => 'month', 'subscription-revenue-summary' => 'month', 'subscription-billing-forecast' => 'month',
-        'subscription-new' => 'source',
+        'subscription-new' => 'source', 'subscription-churn' => 'month', 'subscription-trials' => 'month',
     ];
 
     /**
@@ -347,6 +351,11 @@ class ReportCatalog
         'subscription-new'                 => ['New Subscriptions', 'subscriptions', SubscriptionActivationsReport::class, ['period', 'group_by', 'location', 'plan'], 'The subscriptions made active in a period and the MRR they added - by source, month, week, day, plan or location.', 'subscriptions'],
         'subscription-cancellations'       => ['Cancelled Subscriptions', 'subscriptions', SubscriptionCancellationsReport::class, ['period', 'location', 'plan'], 'Each subscription cancelled in a period - who asked and when, why, how long it was active, its credit note and the MRR it took.', 'subscriptions'],
         'subscription-cancellation-reasons' => ['Cancellation Reasons', 'subscriptions', SubscriptionCancellationReasonsReport::class, ['period', 'location', 'plan'], 'The subscriptions cancelled in a period by their reason - how many, who asked, and the MRR lost.', 'subscriptions'],
+        // Doc 20 Phase J2b: churn, trials, plan changes and renewals.
+        'subscription-churn'                => ['Churn Rate', 'subscriptions', SubscriptionChurnReport::class, ['period', 'group_by', 'location', 'plan'], 'Each month\'s or week\'s subscriptions active at its start, made active and ended, and the share that ended - by count and by MRR.', 'subscriptions'],
+        'subscription-trials'               => ['Trial Conversion', 'subscriptions', SubscriptionTrialsReport::class, ['period', 'group_by', 'location', 'plan'], 'The trials begun in a period and how they went - converted, not converted or still in trial - with the conversion rate and the days it took, by month, week or plan.', 'subscriptions'],
+        'subscription-plan-changes'         => ['Plan Changes', 'subscriptions', SubscriptionPlanChangesReport::class, ['period', 'location', 'plan'], 'The plan changes that took effect in a period, by the plans changed from and to - upgrades, downgrades and the MRR they moved.', 'subscriptions'],
+        'subscription-renewals'             => ['Upcoming Renewals', 'subscriptions', SubscriptionRenewalsReport::class, ['period', 'location', 'plan'], 'The terms ending from today to the end of a period - renewing by themselves, waiting for confirmation, or ending - and their MRR.', 'subscriptions'],
     ];
 
     /**

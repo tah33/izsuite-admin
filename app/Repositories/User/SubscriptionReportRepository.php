@@ -6,6 +6,7 @@ use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
 use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
+use App\Models\User\CustomerSubscriptionChange;
 use App\Models\User\CustomerSubscriptionPause;
 use App\Models\User\SalesDocumentLine;
 use App\Models\User\Workspace;
@@ -118,6 +119,63 @@ class SubscriptionReportRepository
             ->get([
                 ...self::SUBSCRIPTION, 'customer_subscriptions.activated_at', 'customer_subscriptions.ended_at', 'customer_subscriptions.cancel_scheduled_at',
                 'customer_subscriptions.cancel_requested_by', 'customer_subscriptions.cancel_from_portal', 'customer_subscriptions.cancel_reason', 'credits.number as credit_number',
+            ]);
+    }
+
+    /** Those made active by $to and not ended before $from: when each was made active and ended (Doc 20 Phase J2b). */
+    public function lifetimes(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
+    {
+        return $this->subscriptions($workspace, $filters)
+            ->whereNotNull('customer_subscriptions.activated_at')
+            ->where('customer_subscriptions.activated_at', '<=', $to)
+            ->where(fn ($query) => $query->whereNull('customer_subscriptions.ended_at')->orWhere('customer_subscriptions.ended_at', '>=', $from))
+            ->get([...self::SUBSCRIPTION, 'customer_subscriptions.status', 'customer_subscriptions.activated_at', 'customer_subscriptions.ended_at']);
+    }
+
+    /** Those whose trial began from $from to $to, and how it went. */
+    public function trials(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
+    {
+        return $this->subscriptions($workspace, $filters)
+            ->whereBetween('customer_subscriptions.trial_started_at', [$from, $to])
+            ->orderBy('customer_subscriptions.trial_started_at')
+            ->get([...self::SUBSCRIPTION, 'customer_subscriptions.status', 'customer_subscriptions.trial_started_at as happened_at', 'customer_subscriptions.activated_at']);
+    }
+
+    /**
+     * The plan changes applied with their days from $from to $to: the plans changed from and to, each period's charges before and
+     * after, and the billing each side kept, where it changed; narrowed to a plan, a change from or to it.
+     */
+    public function planChanges(Workspace $workspace, string $from, string $to, array $filters): Collection
+    {
+        return $this->narrowed(DB::table('customer_subscription_changes as changes'), $workspace, [...$filters, 'customer_plan_id' => null])
+            ->join('customer_subscriptions', 'customer_subscriptions.id', '=', 'changes.customer_subscription_id')
+            ->leftJoin('customer_plans as from_plans', 'from_plans.id', '=', 'changes.from_plan_id')
+            ->leftJoin('customer_plans as to_plans', 'to_plans.id', '=', 'changes.to_plan_id')
+            ->where('changes.kind', CustomerSubscriptionChange::KIND_PLAN)
+            ->where('changes.status', CustomerSubscriptionChange::APPLIED)
+            ->whereBetween('changes.effective_on', [$from, $to])
+            ->when($filters['customer_plan_id'] ?? null, fn ($query, $id) => $query->where(fn ($plan) => $plan->where('changes.from_plan_id', $id)->orWhere('changes.to_plan_id', $id)))
+            ->orderBy('changes.effective_on')
+            ->orderBy('changes.id')
+            ->get([
+                'changes.id', 'changes.direction', 'changes.from_amount', 'changes.to_amount', 'changes.from_plan_id', 'changes.to_plan_id',
+                'changes.from_interval_unit', 'changes.from_interval_count', 'changes.to_interval_unit', 'changes.to_interval_count',
+                'from_plans.name as from_name', 'from_plans.code as from_code', 'to_plans.name as to_name', 'to_plans.code as to_code',
+                'customer_subscriptions.currency', 'customer_subscriptions.interval_unit', 'customer_subscriptions.interval_count',
+            ]);
+    }
+
+    /** Those running or paused whose term ends - its next beginning, or its end - from $from to $to, the soonest first. */
+    public function renewing(Workspace $workspace, string $from, string $to, array $filters): Collection
+    {
+        return $this->subscriptions($workspace, $filters)
+            ->whereIn('customer_subscriptions.status', [...self::RUNNING, CustomerSubscription::PAUSED])
+            ->whereBetween('customer_subscriptions.renews_on', [$from, $to])
+            ->orderBy('customer_subscriptions.renews_on')
+            ->orderBy('customer_subscriptions.id')
+            ->get([
+                ...self::SUBSCRIPTION, 'customer_subscriptions.status', 'customer_subscriptions.renews_on', 'customer_subscriptions.renewal', 'customer_subscriptions.renewal_price',
+                'customer_subscriptions.term_number', 'customer_subscriptions.renewed_term', 'customer_subscriptions.cancels_on',
             ]);
     }
 
