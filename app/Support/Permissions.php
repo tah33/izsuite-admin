@@ -197,6 +197,8 @@ final class Permissions
         // Marketing (Doc 21 section 21.36): each phase adds its own - Phase A1 viewing the app, a contact's consent
         // recorded and withdrawn, and Settings → Marketing, Loyalty and Engagement.
         'marketing.marketing' => ['Marketing', 'marketing', ['view' => 'View Marketing']],
+        // Doc 21 Phase B1: customer groups, and the audiences to come.
+        'marketing.audiences' => ['Audiences', 'marketing', ['manage' => 'Manage Audiences']],
         'marketing.consent'   => ['Consent', 'marketing', ['manage' => 'Manage Consent']],
         'marketing.suppression' => ['Suppression List', 'marketing', ['remove' => 'Remove Suppression']],
         'marketing.settings'  => ['Marketing Settings', 'marketing', self::APP_SETTINGS],
@@ -353,6 +355,7 @@ final class Permissions
         'marketing.consent.manage'   => ['marketing.marketing.view', 'contacts.view'],
         'marketing.settings.manage'  => ['settings.view'],
         'marketing.suppression.remove' => ['marketing.marketing.view'],
+        'marketing.audiences.manage' => ['marketing.marketing.view', 'contacts.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],

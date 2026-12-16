@@ -54,6 +54,8 @@ class BusinessDataExport
         'marketing-consents'   => 'marketing_consents',
         // Doc 21 Phase A2a: the suppression list.
         'marketing-suppressions' => 'marketing_suppressions',
+        // Doc 21 Phase B1: customer groups.
+        'customer-groups'      => 'customer_groups',
         // Phase I4: the custom fields leads' and opportunities' custom_fields name by id.
         'crm-custom-fields'    => 'crm_custom_fields',
         // Point of Sale's (Doc 18): its payment methods, which its payments name.
@@ -94,6 +96,8 @@ class BusinessDataExport
         'price-list-rules'     => ['price_list_rules', 'price_list_id', 'price_lists'],
         'price-list-customers' => ['price_list_contacts', 'price_list_id', 'price_lists', ['price_list_id', 'contact_id']],
         'price-list-locations' => ['price_list_locations', 'price_list_id', 'price_lists', ['price_list_id', 'location_id']],
+        // Doc 21 Phase B1: the contacts in each customer group.
+        'customer-group-contacts' => ['customer_group_contacts', 'customer_group_id', 'customer_groups', ['customer_group_id', 'contact_id']],
         'sales-team-members'   => ['sales_team_members', 'sales_team_id', 'sales_teams', ['sales_team_id', 'user_id']],
         // Doc 18 Phase A2: what each register takes, and who sells at it.
         'pos-register-payment-methods' => ['pos_register_payment_methods', 'pos_register_id', 'pos_registers', ['pos_register_id', 'pos_payment_method_id']],

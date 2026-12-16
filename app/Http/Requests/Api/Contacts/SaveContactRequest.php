@@ -96,6 +96,10 @@ class SaveContactRequest extends FormRequest
             'preferred_language'       => ['nullable', Rule::exists(Language::class, 'code')->where('is_active', true)],
             'tags'                     => ['nullable', 'array', 'max:20'],
             'tags.*'                   => ['string', 'max:50'],
+            // Doc 21 Phase B1: an individual's birthday - the day and month, the year if known.
+            'birthday_day'             => ['nullable', 'integer', 'between:1,31', 'required_with:birthday_month,birth_year', 'prohibited_if:contact_type,'.Contact::TYPE_BUSINESS],
+            'birthday_month'           => ['nullable', 'integer', 'between:1,12', 'required_with:birthday_day,birth_year', 'prohibited_if:contact_type,'.Contact::TYPE_BUSINESS],
+            'birth_year'               => ['nullable', 'integer', 'min:1900', 'max:'.now()->year, 'prohibited_if:contact_type,'.Contact::TYPE_BUSINESS],
             ...$address('billing'),
             'shipping_same_as_billing' => ['sometimes', 'boolean'],
             ...$address('shipping'),
@@ -111,6 +115,27 @@ class SaveContactRequest extends FormRequest
             'is_active'                => ['sometimes', 'boolean'],
             'allow_duplicates'         => ['sometimes', 'boolean'],
         ];
+    }
+
+    /**
+     * Doc 21 Phase B1: a birthday is a day its month has - 29 February with
+     * no year, or a leap one - and not one still to come.
+     */
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            [$day, $month, $year] = [$this->input('birthday_day'), $this->input('birthday_month'), $this->input('birth_year')];
+
+            if ($day === null || $month === null || $validator->errors()->hasAny(['birthday_day', 'birthday_month', 'birth_year'])) {
+                return;
+            }
+
+            if (! checkdate((int) $month, (int) $day, $year === null ? 2000 : (int) $year)) {
+                $validator->errors()->add('birthday_day', 'There is no such day in that month.');
+            } elseif ($year !== null && sprintf('%04d-%02d-%02d', $year, $month, $day) > now()->toDateString()) {
+                $validator->errors()->add('birth_year', 'A birthday cannot be in the future.');
+            }
+        });
     }
 
     public function attributes(): array
@@ -151,6 +176,16 @@ class SaveContactRequest extends FormRequest
             'website.url'                 => 'Enter a web address starting with http:// or https://.',
             'preferred_language.exists'   => 'Choose one of the available languages.',
             'tags.max'                    => 'A contact can have up to 20 tags.',
+            'birthday_day.required_with'   => 'Choose the day of the birthday.',
+            'birthday_day.between'         => 'Choose a day from 1 to 31.',
+            'birthday_month.required_with' => 'Choose the month of the birthday.',
+            'birthday_month.between'       => 'Choose a month from the list.',
+            'birth_year.min'               => 'Enter a year from 1900.',
+            'birth_year.max'               => 'A birthday cannot be in the future.',
+            'birth_year.integer'           => 'Enter the year as four digits.',
+            'birthday_day.prohibited_if'   => 'Only an individual has a birthday.',
+            'birthday_month.prohibited_if' => 'Only an individual has a birthday.',
+            'birth_year.prohibited_if'     => 'Only an individual has a birthday.',
             'sales_currency.in'           => $currency,
             'purchase_currency.in'        => $currency,
             'billing_country.in'          => $country,

@@ -42,6 +42,10 @@ class ContactResource extends JsonResource
             'website'                  => $this->website,
             'preferred_language'       => $this->preferred_language,
             'tags'                     => $this->tags ?? [],
+            // Doc 21 Phase B1: an individual's birthday.
+            'birthday_day'             => $this->birthday_day,
+            'birthday_month'           => $this->birthday_month,
+            'birth_year'               => $this->birth_year,
             'billing_line1'            => $this->billing_line1,
             'billing_line2'            => $this->billing_line2,
             'billing_city'             => $this->billing_city,

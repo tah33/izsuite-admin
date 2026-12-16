@@ -66,6 +66,8 @@ class ContactMergeRepository
             'discounts'           => $this->discounts($from, $to)->count(),
             // Doc 20 Phase B1: its subscriptions.
             'subscriptions'       => DB::table('customer_subscriptions')->where('contact_id', $from->id)->count(),
+            // Doc 21 Phase B1: its places in customer groups.
+            'customer_groups'     => $this->customerGroups($from, $to)->count(),
             'duplicate_decisions' => $this->decisions($from, $to)->count(),
         ];
     }
@@ -98,6 +100,10 @@ class ContactMergeRepository
         // Doc 20 Phase J4b: its customer portal links, so a link the customer has shows the subscriptions moved.
         DB::table('customer_portal_links')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
 
+        // Doc 21 Phase B1: its customer groups - those $to is in already dropped.
+        $this->customerGroups($from, $to)->update(['contact_id' => $to->id]);
+        DB::table('customer_group_contacts')->where('contact_id', $from->id)->delete();
+
         $this->decisions($from, $to)->update(['other_id' => $to->id]);
         $this->reviewsOf($from)->delete();
     }
@@ -127,6 +133,14 @@ class ContactMergeRepository
         return DB::table('price_list_contacts')
             ->where('contact_id', $from->id)
             ->whereNotIn('price_list_id', DB::table('price_list_contacts')->where('contact_id', $to->id)->pluck('price_list_id')->all());
+    }
+
+    /** Doc 21 Phase B1: $from's places in customer groups $to is not in - read first, as above. */
+    private function customerGroups(Contact $from, Contact $to): Builder
+    {
+        return DB::table('customer_group_contacts')
+            ->where('contact_id', $from->id)
+            ->whereNotIn('customer_group_id', DB::table('customer_group_contacts')->where('contact_id', $to->id)->pluck('customer_group_id')->all());
     }
 
     /** Doc 19 Phase H2b: the discounts $from is chosen for that $to is not - read first, as above. */

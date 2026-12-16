@@ -257,11 +257,18 @@ class ContactService
         return false;
     }
 
-    /** A shipping address that is the billing one keeps no fields of its own. */
+    /**
+     * A shipping address that is the billing one keeps no fields of its own;
+     * a business keeps no birthday (Doc 21 Phase B1).
+     */
     private function withoutOwnShipping(array $data, ?Contact $contact = null): array
     {
         if ($data['shipping_same_as_billing'] ?? $contact?->shipping_same_as_billing ?? true) {
             $data = [...$data, ...array_fill_keys(Contact::SHIPPING_FIELDS, null)];
+        }
+
+        if (($data['contact_type'] ?? $contact?->contact_type) === Contact::TYPE_BUSINESS) {
+            $data = [...$data, ...array_fill_keys(ContactMergeFields::BIRTHDAY, null)];
         }
 
         return $data;

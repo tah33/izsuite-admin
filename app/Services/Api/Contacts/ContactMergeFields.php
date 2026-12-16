@@ -14,6 +14,8 @@ use App\Models\User\Contact;
  *   other's number it does not have.
  * - Its address, billing and shipping together, when it has none - a
  *   country alone is not one. Two addresses are never mixed.
+ * - Its birthday (Doc 21 Phase B1), day, month and year together, when it is
+ *   an individual with none.
  * - Its role widens to both when one is a customer and the other a supplier.
  * - Its tags gain the other's, up to the twenty a contact can have.
  * - Its notes gain the other's, under a line naming it, while they fit.
@@ -34,6 +36,9 @@ final class ContactMergeFields
 
     /** Taken together, when the kept contact has no address. */
     public const ADDRESS = [...self::ADDRESS_LINES, 'billing_country', 'shipping_same_as_billing', ...Contact::SHIPPING_FIELDS];
+
+    /** Doc 21 Phase B1: taken together, when the kept contact - an individual - has no birthday. */
+    public const BIRTHDAY = ['birthday_day', 'birthday_month', 'birth_year'];
 
     /** As many as a contact can be saved with (see SaveContactRequest). */
     private const MAX_TAGS = 20;
@@ -63,6 +68,12 @@ final class ContactMergeFields
 
         if (! self::hasAddress($kept) && self::hasAddress($merged)) {
             foreach (self::ADDRESS as $field) {
+                $changes[$field] = $merged->{$field};
+            }
+        }
+
+        if ($kept->contact_type === Contact::TYPE_INDIVIDUAL && $kept->birthday_month === null && $merged->birthday_month !== null) {
+            foreach (self::BIRTHDAY as $field) {
                 $changes[$field] = $merged->{$field};
             }
         }

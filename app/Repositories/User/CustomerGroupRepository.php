@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Repositories\User;
+
+use App\Models\User\Contact;
+use App\Models\User\CustomerGroup;
+use App\Models\User\Workspace;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+
+/** Customer groups and the contacts in them (Doc 21 Phase B1). */
+class CustomerGroupRepository
+{
+    private const MEMBERS = 'customer_group_contacts';
+
+    /** The business's groups by name, each with how many contacts are in it - those matching $search only. */
+    public function list(Workspace $workspace, ?string $search): Collection
+    {
+        return CustomerGroup::query()
+            ->where('workspace_id', $workspace->id)
+            ->when(filled($search), fn ($query) => $query->where('name', 'like', '%'.addcslashes(trim($search), '%_\\').'%'))
+            ->withCount('contacts as members_count')
+            ->orderBy('name')
+            ->get();
+    }
+
+    /** Group $id of the business, with how many contacts are in it. */
+    public function findFor(Workspace $workspace, int $id): ?CustomerGroup
+    {
+        return CustomerGroup::query()->where('workspace_id', $workspace->id)->withCount('contacts as members_count')->find($id);
+    }
+
+    /** Whether another of the business's groups has $name, whatever its case. */
+    public function nameTaken(Workspace $workspace, string $name, ?int $except = null): bool
+    {
+        return CustomerGroup::query()
+            ->where('workspace_id', $workspace->id)
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
+            ->when($except !== null, fn ($query) => $query->whereKeyNot($except))
+            ->exists();
+    }
+
+    public function create(array $data): CustomerGroup
+    {
+        return CustomerGroup::query()->create($data);
+    }
+
+    public function update(CustomerGroup $group, array $data): CustomerGroup
+    {
+        $group->update($data);
+
+        return $group;
+    }
+
+    /** The group gone, and its places with it: its contacts stay as they are. */
+    public function delete(CustomerGroup $group): void
+    {
+        DB::table(self::MEMBERS)->where('customer_group_id', $group->id)->delete();
+        $group->delete();
+    }
+
+    /**
+     * A page of the group's contacts by name, archived ones too, each with
+     * when it was added - those whose name, e-mail or phone has $search.
+     */
+    public function members(CustomerGroup $group, ?string $search, int $page): LengthAwarePaginator
+    {
+        $search = filled($search) ? '%'.addcslashes(trim($search), '%_\\').'%' : null;
+
+        return Contact::query()
+            ->join(self::MEMBERS, self::MEMBERS.'.contact_id', '=', 'contacts.id')
+            ->where(self::MEMBERS.'.customer_group_id', $group->id)
+            ->when($search, fn ($query) => $query->where(fn ($match) => $match
+                ->where('contacts.name', 'like', $search)
+                ->orWhere('contacts.email', 'like', $search)
+                ->orWhere('contacts.phone', 'like', $search)))
+            ->orderBy('contacts.name')
+            ->orderBy('contacts.id')
+            ->select(['contacts.id', 'contacts.name', 'contacts.email', 'contacts.phone', 'contacts.contact_type', 'contacts.is_active', self::MEMBERS.'.added_at'])
+            ->paginate(25, ['*'], 'page', $page);
+    }
+
+    /** Contact $contactId put in the group by user $userId - false when it was in it already. */
+    public function addMember(CustomerGroup $group, int $contactId, ?int $userId): bool
+    {
+        return DB::table(self::MEMBERS)->insertOrIgnore([
+            'customer_group_id' => $group->id,
+            'contact_id'        => $contactId,
+            'added_by'          => $userId,
+            'added_at'          => now(),
+        ]) === 1;
+    }
+
+    /** Contact $contactId taken out of the group - false when it was not in it. */
+    public function removeMember(CustomerGroup $group, int $contactId): bool
+    {
+        return DB::table(self::MEMBERS)->where('customer_group_id', $group->id)->where('contact_id', $contactId)->delete() === 1;
+    }
+
+    /** The groups contact $contactId is in, by name. */
+    public function ofContact(Workspace $workspace, int $contactId): Collection
+    {
+        return CustomerGroup::query()
+            ->where('workspace_id', $workspace->id)
+            ->whereIn('id', DB::table(self::MEMBERS)->where('contact_id', $contactId)->select('customer_group_id'))
+            ->orderBy('name')
+            ->get(['id', 'name']);
+    }
+
+    /** The business's groups among $ids. */
+    public function among(Workspace $workspace, array $ids): Collection
+    {
+        return CustomerGroup::query()->where('workspace_id', $workspace->id)->whereIn('id', $ids)->orderBy('name')->get(['id', 'name']);
+    }
+}

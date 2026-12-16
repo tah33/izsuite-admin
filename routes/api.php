@@ -81,7 +81,10 @@ use App\Http\Controllers\Api\LanguageController;
 use App\Http\Controllers\Api\LocationController;
 use App\Http\Controllers\Api\LocationUserController;
 use App\Http\Controllers\Api\MarketingConsentPurposeController;
+use App\Http\Controllers\Api\MarketingContactGroupController;
 use App\Http\Controllers\Api\MarketingContactSuppressionController;
+use App\Http\Controllers\Api\MarketingCustomerGroupController;
+use App\Http\Controllers\Api\MarketingCustomerGroupMemberController;
 use App\Http\Controllers\Api\MarketingOverviewController;
 use App\Http\Controllers\Api\MarketingSettingController;
 use App\Http\Controllers\Api\MarketingSuppressionController;
@@ -1576,6 +1579,17 @@ Route::prefix('v1')->group(function () {
         // Phase A2a: a contact put on the suppression list from their page, or taken off it.
         Route::post('/contacts/{id}/suppressions', [MarketingContactSuppressionController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.marketing.contacts.suppressions.store');
         Route::post('/contacts/{id}/suppressions/{suppressionId}/remove', [MarketingContactSuppressionController::class, 'remove'])->whereNumber(['id', 'suppressionId'])->name('api.marketing.contacts.suppressions.remove');
+        // Phase B1: customer groups, the contacts in each, and a contact's own.
+        Route::get('/customer-groups', [MarketingCustomerGroupController::class, 'index'])->name('api.marketing.customer-groups.index');
+        Route::post('/customer-groups', [MarketingCustomerGroupController::class, 'store'])->middleware('idempotent')->name('api.marketing.customer-groups.store');
+        Route::get('/customer-groups/{id}', [MarketingCustomerGroupController::class, 'show'])->whereNumber('id')->name('api.marketing.customer-groups.show');
+        Route::put('/customer-groups/{id}', [MarketingCustomerGroupController::class, 'update'])->whereNumber('id')->name('api.marketing.customer-groups.update');
+        Route::delete('/customer-groups/{id}', [MarketingCustomerGroupController::class, 'destroy'])->whereNumber('id')->name('api.marketing.customer-groups.destroy');
+        Route::get('/customer-groups/{id}/contacts', [MarketingCustomerGroupMemberController::class, 'index'])->whereNumber('id')->name('api.marketing.customer-groups.contacts.index');
+        Route::post('/customer-groups/{id}/contacts', [MarketingCustomerGroupMemberController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.marketing.customer-groups.contacts.store');
+        Route::delete('/customer-groups/{id}/contacts/{contactId}', [MarketingCustomerGroupMemberController::class, 'destroy'])->whereNumber(['id', 'contactId'])->name('api.marketing.customer-groups.contacts.destroy');
+        Route::get('/contacts/{id}/customer-groups', [MarketingContactGroupController::class, 'show'])->whereNumber('id')->name('api.marketing.contacts.customer-groups.show');
+        Route::put('/contacts/{id}/customer-groups', [MarketingContactGroupController::class, 'update'])->whereNumber('id')->name('api.marketing.contacts.customer-groups.update');
     });
 
     /*

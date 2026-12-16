@@ -469,6 +469,17 @@ final class RoutePermissions
             'api.marketing.contacts.consents.withdraw' => 'marketing.consent.manage',
             'api.marketing.contacts.suppressions.store'  => 'marketing.consent.manage',
             'api.marketing.contacts.suppressions.remove' => 'marketing.suppression.remove',
+            // Doc 21 Phase B1: customer groups - seen with View Marketing, changed under Manage Audiences.
+            'api.marketing.customer-groups.index'            => 'marketing.marketing.view',
+            'api.marketing.customer-groups.show'             => 'marketing.marketing.view',
+            'api.marketing.customer-groups.store'            => 'marketing.audiences.manage',
+            'api.marketing.customer-groups.update'           => 'marketing.audiences.manage',
+            'api.marketing.customer-groups.destroy'          => 'marketing.audiences.manage',
+            'api.marketing.customer-groups.contacts.index'   => 'marketing.marketing.view',
+            'api.marketing.customer-groups.contacts.store'   => 'marketing.audiences.manage',
+            'api.marketing.customer-groups.contacts.destroy' => 'marketing.audiences.manage',
+            'api.marketing.contacts.customer-groups.show'    => 'marketing.marketing.view',
+            'api.marketing.contacts.customer-groups.update'  => 'marketing.audiences.manage',
             // Doc 19 Phase A1: eCommerce's storefronts.
             'api.ecommerce.storefronts.index'   => 'ecommerce.store.view',
             'api.ecommerce.storefronts.options' => 'ecommerce.store.manage',

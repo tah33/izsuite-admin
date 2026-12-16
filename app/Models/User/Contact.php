@@ -9,6 +9,7 @@ use App\Services\User\Workspaces\WorkspaceSequence;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -26,6 +27,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * One merged into another (Doc 17 Phase C3, see ContactMergeService) is kept,
  * archived, with its financial records: merged_into_id names the one it was
  * merged into, and it no longer changes.
+ *
+ * An individual's birthday (Doc 21 Phase B1) is its day and month, with the
+ * year when known; a business has none. Its customer groups are Marketing's.
  */
 class Contact extends Model
 {
@@ -77,6 +81,9 @@ class Contact extends Model
         'website',
         'preferred_language',
         'tags',
+        'birthday_day',
+        'birthday_month',
+        'birth_year',
         'billing_line1',
         'billing_line2',
         'billing_city',
@@ -114,6 +121,9 @@ class Contact extends Model
 
     protected $casts = [
         'tags'                     => 'array',
+        'birthday_day'             => 'integer',
+        'birthday_month'           => 'integer',
+        'birth_year'               => 'integer',
         'shipping_same_as_billing' => 'boolean',
         'credit_sales'             => 'boolean',
         'customer_payment_terms'   => 'integer',
@@ -214,6 +224,12 @@ class Contact extends Model
     }
 
     /** The contacts merged into it, the latest first. */
+    /** Doc 21 Phase B1: the customer groups it is in. */
+    public function customerGroups(): BelongsToMany
+    {
+        return $this->belongsToMany(CustomerGroup::class, 'customer_group_contacts')->withPivot('added_by', 'added_at');
+    }
+
     public function mergedContacts(): HasMany
     {
         return $this->hasMany(self::class, 'merged_into_id')->latest('merged_at')->latest('id');

@@ -123,7 +123,7 @@ class ContactsApiTest extends TestCase
 
         $this->assertSame([
             'id', 'version', 'contact_number', 'contact_type', 'role', 'name', 'trading_name', 'contact_person', 'job_title',
-            'phone', 'alt_phone', 'email', 'website', 'preferred_language', 'tags',
+            'phone', 'alt_phone', 'email', 'website', 'preferred_language', 'tags', 'birthday_day', 'birthday_month', 'birth_year',
             'billing_line1', 'billing_line2', 'billing_city', 'billing_state', 'billing_postal_code', 'billing_country',
             'shipping_same_as_billing', 'shipping_line1', 'shipping_line2', 'shipping_city', 'shipping_state', 'shipping_postal_code', 'shipping_country',
             'sales_currency', 'customer_payment_terms', 'purchase_currency', 'supplier_payment_terms',
