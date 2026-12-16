@@ -98,7 +98,7 @@ class PrivacyRequestTest extends TestCase
         $this->assertStringContainsString('Nadia Rahman', $zip->getFromName('contacts.csv'));
         $this->assertStringNotContainsString('password', $zip->getFromName('members.csv'));
 
-        foreach (['sales-deliveries', 'sales-delivery-lines', 'sales-returns', 'customer-advances', 'price-list-customers', 'leads', 'crm-lists', 'customer-groups', 'customer-group-contacts'] as $file) {
+        foreach (['sales-deliveries', 'sales-delivery-lines', 'sales-returns', 'customer-advances', 'price-list-customers', 'leads', 'crm-lists', 'customer-groups', 'customer-group-contacts', 'audiences', 'audience-contacts'] as $file) {
             $this->assertNotFalse($zip->locateName("{$file}.csv"), "{$file}.csv is missing.");
         }
 

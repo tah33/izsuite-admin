@@ -68,6 +68,8 @@ class ContactMergeRepository
             'subscriptions'       => DB::table('customer_subscriptions')->where('contact_id', $from->id)->count(),
             // Doc 21 Phase B1: its places in customer groups.
             'customer_groups'     => $this->customerGroups($from, $to)->count(),
+            // Doc 21 Phase B2a: its places in static audiences.
+            'audiences'           => $this->audiences($from, $to)->count(),
             'duplicate_decisions' => $this->decisions($from, $to)->count(),
         ];
     }
@@ -103,6 +105,9 @@ class ContactMergeRepository
         // Doc 21 Phase B1: its customer groups - those $to is in already dropped.
         $this->customerGroups($from, $to)->update(['contact_id' => $to->id]);
         DB::table('customer_group_contacts')->where('contact_id', $from->id)->delete();
+        // Doc 21 Phase B2a: its static audiences likewise.
+        $this->audiences($from, $to)->update(['contact_id' => $to->id]);
+        DB::table('audience_contacts')->where('contact_id', $from->id)->delete();
 
         $this->decisions($from, $to)->update(['other_id' => $to->id]);
         $this->reviewsOf($from)->delete();
@@ -141,6 +146,14 @@ class ContactMergeRepository
         return DB::table('customer_group_contacts')
             ->where('contact_id', $from->id)
             ->whereNotIn('customer_group_id', DB::table('customer_group_contacts')->where('contact_id', $to->id)->pluck('customer_group_id')->all());
+    }
+
+    /** Doc 21 Phase B2a: $from's places in static audiences $to is not in - read first, as above. */
+    private function audiences(Contact $from, Contact $to): Builder
+    {
+        return DB::table('audience_contacts')
+            ->where('contact_id', $from->id)
+            ->whereNotIn('audience_id', DB::table('audience_contacts')->where('contact_id', $to->id)->pluck('audience_id')->all());
     }
 
     /** Doc 19 Phase H2b: the discounts $from is chosen for that $to is not - read first, as above. */

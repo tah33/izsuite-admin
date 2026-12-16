@@ -269,8 +269,9 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'subscriptions', 'Subscriptions', 'repeat', '/subscriptions', 'lite', null],
         ['apps', 'subscriptions', 'Recurring Invoices', 'receipt', '/subscriptions/invoices', 'lite', null],
         ['apps', 'subscriptions', 'Usage', 'gauge', '/subscriptions/usage', 'lite', null],
-        // Marketing (Doc 21), in 21.3's order as each phase adds its own: Phase A1 its Overview; Phase B1 its customer groups, which 21.3's Audiences will come before.
+        // Marketing (Doc 21), in 21.3's order as each phase adds its own: Phase A1 its Overview; Phase B2a its Audiences; Phase B1 its customer groups.
         ['apps', 'marketing', 'Overview', 'layout-dashboard', '/marketing', 'lite', null],
+        ['apps', 'marketing', 'Audiences', 'target', '/marketing/audiences', 'lite', null],
         ['apps', 'marketing', 'Customer Groups', 'users-round', '/marketing/customer-groups', 'lite', null],
         ['apps', 'inventory', 'Stock', 'boxes', '/inventory/stock', 'lite', null],
         ['apps', 'inventory', 'Adjustments', 'sliders-horizontal', '/inventory/adjustments', 'lite', null],
@@ -328,6 +329,7 @@ class AppCatalogSeeder extends Seeder
         '/subscriptions/invoices' => 'subscriptions.subscriptions.view',
         '/subscriptions/usage'    => 'subscriptions.subscriptions.view',
         '/marketing'              => 'marketing.marketing.view',
+        '/marketing/audiences'       => 'marketing.marketing.view',
         '/marketing/customer-groups' => 'marketing.marketing.view',
         '/purchases'          => 'purchases.purchases.view',
         '/purchases/payments' => 'purchases.payments.view',

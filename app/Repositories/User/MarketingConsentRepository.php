@@ -8,6 +8,7 @@ use App\Models\User\CrmOption;
 use App\Models\User\MarketingConsent;
 use App\Models\User\MarketingSuppression;
 use App\Models\User\Workspace;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
@@ -146,40 +147,14 @@ class MarketingConsentRepository
      * expired - Not Set. Reached: the contacts subscribed on any channel, and
      * not blocked there. A lead's answers are CRM's; an archived or merged
      * contact is not counted. As MarketingContactStatus says it for one.
+     * With $among (Phase B2a), only the contacts it selects - a subquery of
+     * their ids, an audience's - are counted.
      *
      * @return array{contacts: int, reached: int, channels: array<string, array{subscribed: int, unsubscribed: int, suppressed: int, invalid: int}>}
      */
-    public function channelStatuses(Workspace $workspace, string $today): array
+    public function channelStatuses(Workspace $workspace, string $today, ?Closure $among = null): array
     {
-        // Per channel and contact, from the answers standing: subscribed on it, and whether one declines.
-        $answers = DB::table('marketing_consents as r')
-            ->join('contacts', 'contacts.id', '=', 'r.contact_id')
-            ->where('r.workspace_id', $workspace->id)
-            ->where('contacts.is_active', true)
-            ->whereNotExists(fn (Builder $later) => $later->select(DB::raw(1))->from('marketing_consents as l')
-                ->whereColumn('l.contact_id', 'r.contact_id')->whereColumn('l.purpose_id', 'r.purpose_id')->whereColumn('l.channel', 'r.channel')
-                ->where(fn (Builder $after) => $after->whereColumn('l.recorded_at', '>', 'r.recorded_at')
-                    ->orWhere(fn (Builder $same) => $same->whereColumn('l.recorded_at', 'r.recorded_at')->whereColumn('l.id', '>', 'r.id'))))
-            ->groupBy('r.channel', 'r.contact_id')
-            ->select('r.channel', 'r.contact_id')
-            ->selectRaw('MAX(CASE WHEN r.status = ? AND (r.expires_on IS NULL OR r.expires_on >= ?) THEN 1 ELSE 0 END) AS subscribed', [MarketingConsent::GIVEN, $today])
-            ->selectRaw('MAX(CASE WHEN r.status IN (?, ?) THEN 1 ELSE 0 END) AS declined', [MarketingConsent::REFUSED, MarketingConsent::WITHDRAWN])
-            // Phase A2c: agreed to online, waiting to be confirmed.
-            ->selectRaw('MAX(CASE WHEN r.status = ? THEN 1 ELSE 0 END) AS pending', [MarketingConsent::PENDING])
-            ->selectRaw('0 AS blocked');
-
-        // With the suppression list's (Phase A2a): per channel and contact, the strongest entry reaching them - 3 Invalid, 2 Suppressed, 1 Unsubscribed.
-        foreach ($this->suppressed($workspace) as $entries) {
-            $answers->unionAll($entries);
-        }
-
-        $perContact = DB::query()->fromSub($answers, 'u')
-            ->groupBy('u.channel', 'u.contact_id')
-            ->select('u.channel', 'u.contact_id')
-            ->selectRaw('MAX(u.subscribed) AS subscribed')
-            ->selectRaw('MAX(u.declined) AS declined')
-            ->selectRaw('MAX(u.pending) AS pending')
-            ->selectRaw('MAX(u.blocked) AS blocked');
+        $perContact = $this->perContact($workspace, $today, $among);
 
         $channels = DB::query()->fromSub($perContact, 'c')
             ->groupBy('c.channel')
@@ -194,7 +169,7 @@ class MarketingConsentRepository
             ->keyBy('channel');
 
         return [
-            'contacts' => Contact::query()->where('workspace_id', $workspace->id)->where('is_active', true)->count(),
+            'contacts' => Contact::query()->where('workspace_id', $workspace->id)->where('is_active', true)->when($among !== null, fn ($query) => $query->whereIn('id', $among))->count(),
             'reached'  => DB::query()->fromSub($perContact, 'c')->where('c.blocked', 0)->where('c.subscribed', 1)->distinct()->count('c.contact_id'),
             'channels' => collect(MarketingConsent::CHANNELS)->mapWithKeys(fn (string $channel) => [$channel => [
                 'subscribed'   => (int) ($channels[$channel]->subscribed ?? 0),
@@ -207,23 +182,96 @@ class MarketingConsentRepository
     }
 
     /**
-     * Per channel and active contact, the entries standing on $workspace's
-     * suppression list that reach them - for them, or for their e-mail,
-     * phone or alternative phone, compared as the list keeps addresses -
-     * each with its weight: 3 Invalid, 2 Suppressed, 1 Unsubscribed. Four
-     * queries, one for each way an entry reaches a contact, to union.
+     * Doc 21 Phase B2a: on each channel, how many of the active contacts
+     * $among selects may be sent marketing there - 21.8's eligible count:
+     * subscribed and not blocked, with the address the channel needs - an
+     * e-mail; for SMS, messaging apps and calls their phone, else their
+     * alternative one; push none - each address once, as each gets one
+     * message a campaign.
+     *
+     * @return array<string, int>
+     */
+    public function eligible(Workspace $workspace, string $today, Closure $among): array
+    {
+        $phone   = $this->number("COALESCE(NULLIF(TRIM(k.phone), ''), NULLIF(TRIM(k.alt_phone), ''))");
+        $counted = DB::query()->fromSub($this->perContact($workspace, $today, $among), 'c')
+            ->join('contacts as k', 'k.id', '=', 'c.contact_id')
+            ->where('c.blocked', 0)
+            ->where('c.subscribed', 1)
+            ->groupBy('c.channel')
+            ->select('c.channel')
+            ->selectRaw("COUNT(DISTINCT NULLIF(LOWER(TRIM(k.email)), '')) AS emails")
+            ->selectRaw("COUNT(DISTINCT NULLIF({$phone}, '')) AS phones")
+            ->selectRaw('COUNT(DISTINCT k.id) AS contacts')
+            ->get()
+            ->keyBy('channel');
+
+        return collect(MarketingConsent::CHANNELS)->mapWithKeys(fn (string $channel) => [$channel => (int) match (true) {
+            $channel === 'email'                                           => $counted[$channel]->emails ?? 0,
+            in_array($channel, MarketingSuppression::PHONE_CHANNELS, true) => $counted[$channel]->phones ?? 0,
+            default                                                        => $counted[$channel]->contacts ?? 0,
+        }])->all();
+    }
+
+    /**
+     * Per channel and active contact - only those $among selects, with it -
+     * what stands: subscribed on it, whether an answer declines, whether one
+     * waits to be confirmed, and the strongest entry on the suppression list
+     * reaching them (blocked: 3 Invalid, 2 Suppressed, 1 Unsubscribed, else 0).
+     */
+    private function perContact(Workspace $workspace, string $today, ?Closure $among): Builder
+    {
+        // Per channel and contact, from the answers standing: subscribed on it, and whether one declines.
+        $answers = DB::table('marketing_consents as r')
+            ->join('contacts', 'contacts.id', '=', 'r.contact_id')
+            ->where('r.workspace_id', $workspace->id)
+            ->where('contacts.is_active', true)
+            ->when($among !== null, fn (Builder $query) => $query->whereIn('contacts.id', $among))
+            ->whereNotExists(fn (Builder $later) => $later->select(DB::raw(1))->from('marketing_consents as l')
+                ->whereColumn('l.contact_id', 'r.contact_id')->whereColumn('l.purpose_id', 'r.purpose_id')->whereColumn('l.channel', 'r.channel')
+                ->where(fn (Builder $after) => $after->whereColumn('l.recorded_at', '>', 'r.recorded_at')
+                    ->orWhere(fn (Builder $same) => $same->whereColumn('l.recorded_at', 'r.recorded_at')->whereColumn('l.id', '>', 'r.id'))))
+            ->groupBy('r.channel', 'r.contact_id')
+            ->select('r.channel', 'r.contact_id')
+            ->selectRaw('MAX(CASE WHEN r.status = ? AND (r.expires_on IS NULL OR r.expires_on >= ?) THEN 1 ELSE 0 END) AS subscribed', [MarketingConsent::GIVEN, $today])
+            ->selectRaw('MAX(CASE WHEN r.status IN (?, ?) THEN 1 ELSE 0 END) AS declined', [MarketingConsent::REFUSED, MarketingConsent::WITHDRAWN])
+            // Phase A2c: agreed to online, waiting to be confirmed.
+            ->selectRaw('MAX(CASE WHEN r.status = ? THEN 1 ELSE 0 END) AS pending', [MarketingConsent::PENDING])
+            ->selectRaw('0 AS blocked');
+
+        // With the suppression list's (Phase A2a): per channel and contact, the strongest entry reaching them - 3 Invalid, 2 Suppressed, 1 Unsubscribed.
+        foreach ($this->suppressed($workspace, $among) as $entries) {
+            $answers->unionAll($entries);
+        }
+
+        return DB::query()->fromSub($answers, 'u')
+            ->groupBy('u.channel', 'u.contact_id')
+            ->select('u.channel', 'u.contact_id')
+            ->selectRaw('MAX(u.subscribed) AS subscribed')
+            ->selectRaw('MAX(u.declined) AS declined')
+            ->selectRaw('MAX(u.pending) AS pending')
+            ->selectRaw('MAX(u.blocked) AS blocked');
+    }
+
+    /**
+     * Per channel and active contact - only those $among selects, with it -
+     * the entries standing on $workspace's suppression list that reach them -
+     * for them, or for their e-mail, phone or alternative phone, compared as
+     * the list keeps addresses - each with its weight: 3 Invalid, 2
+     * Suppressed, 1 Unsubscribed. Four queries, one for each way an entry
+     * reaches a contact, to union.
      *
      * @return list<Builder>
      */
-    private function suppressed(Workspace $workspace): array
+    private function suppressed(Workspace $workspace, ?Closure $among): array
     {
         $weight = "CASE WHEN s.reason IN ('invalid', 'bounced') THEN 3 WHEN s.reason = 'unsubscribed' THEN 1 ELSE 2 END";
-        $number = fn (string $column) => DB::raw("REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM({$column}), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '')");
         $part   = fn (\Closure $reaches) => DB::table('marketing_suppressions as s')
             ->join('contacts as k', $reaches)
             ->where('s.workspace_id', $workspace->id)
             ->whereNull('s.removed_at')
             ->where('k.is_active', true)
+            ->when($among !== null, fn (Builder $query) => $query->whereIn('k.id', $among))
             ->select('s.channel', 'k.id as contact_id')
             ->selectRaw('0 AS subscribed')
             ->selectRaw('0 AS declined')
@@ -233,8 +281,14 @@ class MarketingConsentRepository
         return [
             $part(fn (JoinClause $join) => $join->on('k.id', '=', 's.contact_id')),
             $part(fn (JoinClause $join) => $join->on('k.workspace_id', '=', 's.workspace_id')->where('s.channel', 'email')->on('s.address', '=', DB::raw('LOWER(TRIM(k.email))'))),
-            $part(fn (JoinClause $join) => $join->on('k.workspace_id', '=', 's.workspace_id')->whereIn('s.channel', MarketingSuppression::PHONE_CHANNELS)->on('s.address', '=', $number('k.phone'))),
-            $part(fn (JoinClause $join) => $join->on('k.workspace_id', '=', 's.workspace_id')->whereIn('s.channel', MarketingSuppression::PHONE_CHANNELS)->on('s.address', '=', $number('k.alt_phone'))),
+            $part(fn (JoinClause $join) => $join->on('k.workspace_id', '=', 's.workspace_id')->whereIn('s.channel', MarketingSuppression::PHONE_CHANNELS)->on('s.address', '=', DB::raw($this->number('k.phone')))),
+            $part(fn (JoinClause $join) => $join->on('k.workspace_id', '=', 's.workspace_id')->whereIn('s.channel', MarketingSuppression::PHONE_CHANNELS)->on('s.address', '=', DB::raw($this->number('k.alt_phone')))),
         ];
+    }
+
+    /** A phone number in SQL as the suppression list keeps one: without spaces, dashes, brackets or dots. */
+    private function number(string $column): string
+    {
+        return "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM({$column}), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '')";
     }
 }

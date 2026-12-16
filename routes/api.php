@@ -81,6 +81,8 @@ use App\Http\Controllers\Api\LanguageController;
 use App\Http\Controllers\Api\LocationController;
 use App\Http\Controllers\Api\LocationUserController;
 use App\Http\Controllers\Api\MarketingConsentPurposeController;
+use App\Http\Controllers\Api\MarketingAudienceController;
+use App\Http\Controllers\Api\MarketingAudienceMemberController;
 use App\Http\Controllers\Api\MarketingContactGroupController;
 use App\Http\Controllers\Api\MarketingContactSuppressionController;
 use App\Http\Controllers\Api\MarketingCustomerGroupController;
@@ -1579,6 +1581,16 @@ Route::prefix('v1')->group(function () {
         // Phase A2a: a contact put on the suppression list from their page, or taken off it.
         Route::post('/contacts/{id}/suppressions', [MarketingContactSuppressionController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.marketing.contacts.suppressions.store');
         Route::post('/contacts/{id}/suppressions/{suppressionId}/remove', [MarketingContactSuppressionController::class, 'remove'])->whereNumber(['id', 'suppressionId'])->name('api.marketing.contacts.suppressions.remove');
+        // Phase B2a: audiences - static for now - with the contacts in each and the preview of who they would reach.
+        Route::get('/audiences', [MarketingAudienceController::class, 'index'])->name('api.marketing.audiences.index');
+        Route::post('/audiences', [MarketingAudienceController::class, 'store'])->middleware('idempotent')->name('api.marketing.audiences.store');
+        Route::get('/audiences/{id}', [MarketingAudienceController::class, 'show'])->whereNumber('id')->name('api.marketing.audiences.show');
+        Route::put('/audiences/{id}', [MarketingAudienceController::class, 'update'])->whereNumber('id')->name('api.marketing.audiences.update');
+        Route::delete('/audiences/{id}', [MarketingAudienceController::class, 'destroy'])->whereNumber('id')->name('api.marketing.audiences.destroy');
+        Route::get('/audiences/{id}/preview', [MarketingAudienceController::class, 'preview'])->whereNumber('id')->name('api.marketing.audiences.preview');
+        Route::get('/audiences/{id}/contacts', [MarketingAudienceMemberController::class, 'index'])->whereNumber('id')->name('api.marketing.audiences.contacts.index');
+        Route::post('/audiences/{id}/contacts', [MarketingAudienceMemberController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.marketing.audiences.contacts.store');
+        Route::delete('/audiences/{id}/contacts/{contactId}', [MarketingAudienceMemberController::class, 'destroy'])->whereNumber(['id', 'contactId'])->name('api.marketing.audiences.contacts.destroy');
         // Phase B1: customer groups, the contacts in each, and a contact's own.
         Route::get('/customer-groups', [MarketingCustomerGroupController::class, 'index'])->name('api.marketing.customer-groups.index');
         Route::post('/customer-groups', [MarketingCustomerGroupController::class, 'store'])->middleware('idempotent')->name('api.marketing.customer-groups.store');
