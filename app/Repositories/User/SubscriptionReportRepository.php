@@ -85,6 +85,42 @@ class SubscriptionReportRepository
             ->get([...self::SUBSCRIPTION, 'customer_subscriptions.ended_at as happened_at']);
     }
 
+    /** Every one of its subscriptions, of any status, with its status and dunning (Doc 20 Phase J2a). */
+    public function standing(Workspace $workspace, array $filters): Collection
+    {
+        return $this->narrowed(DB::table('customer_subscriptions'), $workspace, $filters)
+            ->get(['customer_subscriptions.id', 'customer_subscriptions.status', 'customer_subscriptions.dunning']);
+    }
+
+    /** As activated(), with where each came from: its online order, the quotation or sales order it was made from, its opportunity, how it was made active. */
+    public function made(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
+    {
+        return $this->subscriptions($workspace, $filters)
+            ->leftJoin('sales_documents as sources', 'sources.id', '=', 'customer_subscriptions.source_document_id')
+            ->whereBetween('customer_subscriptions.activated_at', [$from, $to])
+            ->orderBy('customer_subscriptions.activated_at')
+            ->get([
+                ...self::SUBSCRIPTION, 'customer_subscriptions.activated_at as happened_at', 'customer_subscriptions.activation_source',
+                'customer_subscriptions.ecommerce_order_id', 'customer_subscriptions.opportunity_id', 'sources.type as source_type',
+            ]);
+    }
+
+    /** Those cancelled from $from to $to, having been active, in the order they ended: who asked and when, why, and the credit note of their unused days. */
+    public function cancelled(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
+    {
+        return $this->subscriptions($workspace, $filters)
+            ->leftJoin('sales_documents as credits', 'credits.id', '=', 'customer_subscriptions.cancel_credit_note_id')
+            ->where('customer_subscriptions.status', CustomerSubscription::CANCELLED)
+            ->whereNotNull('customer_subscriptions.activated_at')
+            ->whereBetween('customer_subscriptions.ended_at', [$from, $to])
+            ->orderBy('customer_subscriptions.ended_at')
+            ->orderBy('customer_subscriptions.id')
+            ->get([
+                ...self::SUBSCRIPTION, 'customer_subscriptions.activated_at', 'customer_subscriptions.ended_at', 'customer_subscriptions.cancel_scheduled_at',
+                'customer_subscriptions.cancel_requested_by', 'customer_subscriptions.cancel_from_portal', 'customer_subscriptions.cancel_reason', 'credits.number as credit_number',
+            ]);
+    }
+
     /** The invoices app $appId made, issued and dated $from to $to. */
     public function invoices(Workspace $workspace, int $appId, string $from, string $to, array $filters): Collection
     {

@@ -115,4 +115,28 @@ abstract class SubscriptionReport extends Report
 
         return $count > 1 ? "Every {$count} {$word}s" : "Every {$word}";
     }
+
+    /** A cancellation's reason as written, its spaces closed up - none of none. */
+    protected function cancelReason(object $row): string
+    {
+        return trim((string) preg_replace('/\s+/', ' ', (string) $row->cancel_reason));
+    }
+
+    /** Whether the business's rules cancelled it for its overdue invoices (Doc 20 Phase G2b), its reason naming the invoice. */
+    protected function overdue(object $row): bool
+    {
+        return $row->cancel_requested_by === 'business' && preg_match('/^Past due \d+ days: invoice /', $this->cancelReason($row)) === 1;
+    }
+
+    /** Who asked for a cancellation: the customer - in the portal or through the business - or the business, by hand or by its rules for overdue invoices. */
+    protected function askedBy(object $row): string
+    {
+        return match (true) {
+            (bool) $row->cancel_from_portal          => 'Customer, in the portal',
+            $row->cancel_requested_by === 'customer' => 'Customer',
+            $this->overdue($row)                     => 'Business, for overdue invoices',
+            $row->cancel_requested_by === 'business' => 'Business',
+            default                                  => '',
+        };
+    }
 }

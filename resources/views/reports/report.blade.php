@@ -60,7 +60,7 @@
     @if ($table->summary)
         <div class="summary">
             @foreach ($table->summary as $figure)
-                <div class="figure"><span>{{ $figure['label'] }}</span><strong>{{ $format->money($figure['value'], $figure['currency']) }}</strong></div>
+                <div class="figure"><span>{{ $figure['label'] }}</span><strong>{{ $cell(['key' => 'value', 'type' => $figure['type'] ?? 'money', 'currency' => $figure['currency']], $figure) }}</strong></div>
             @endforeach
         </div>
     @endif

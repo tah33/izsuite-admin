@@ -290,7 +290,8 @@ class SubscriptionRevenueReportsTest extends TestCase
         $this->report('subscription-billing-forecast', ['date_to' => '2026-12-31'])->assertJsonPath('data.rows', [])->assertJsonPath('data.notes.0', 'The range is over: choose one that ends today or later, to see what is still to be invoiced.');
 
         // The Reports page's Subscriptions group, and the plans to narrow them to.
-        $this->assertSame(['MRR Summary', 'MRR Movement', 'Subscription Revenue Summary', 'Revenue by Plan', 'Revenue by Customer', 'Billing Forecast'],
+        $this->assertSame(['MRR Summary', 'MRR Movement', 'Subscription Revenue Summary', 'Revenue by Plan', 'Revenue by Customer', 'Billing Forecast',
+            'Subscriptions by Status', 'New Subscriptions', 'Cancelled Subscriptions', 'Cancellation Reasons'],
             collect($this->getJson('/api/v1/reports')->assertOk()->json('data'))->where('category', 'Subscriptions')->pluck('name')->values()->all());
         $this->getJson('/api/v1/reports/subscriptions/choices')->assertOk()
             ->assertJsonPath('data.plans', [['id' => $this->plans['EURO'], 'name' => 'Euro (EURO)'], ['id' => $this->plans['GOLD'], 'name' => 'Gold (GOLD)'],

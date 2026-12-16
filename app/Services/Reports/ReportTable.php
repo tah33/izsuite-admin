@@ -20,7 +20,8 @@ final readonly class ReportTable
      * @param  list<array{key: string, label: string, type: string, currency?: ?string}>  $columns
      * @param  list<array<string, mixed>>  $rows
      * @param  array<string, mixed>  $totals
-     * @param  list<array{label: string, value: string, currency: string}>  $summary
+     * @param  list<array{label: string, value: string, currency: ?string, type?: string}>  $summary  a figure money in its currency unless
+     *                                                                                          its type says number or percent (Doc 20 Phase J2a)
      * @param  list<string>  $notes
      * @param  array{label: string, value: string}|null  $chart
      */

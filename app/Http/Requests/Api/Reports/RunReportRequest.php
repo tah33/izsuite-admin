@@ -24,6 +24,7 @@ use App\Services\Reports\Sales\OutstandingInvoicesReport;
 use App\Services\Reports\Sales\QuotationReport;
 use App\Services\Reports\Sales\ReturnsReport;
 use App\Services\Reports\Sales\SalesSummaryReport;
+use App\Services\Reports\Subscriptions\SubscriptionActivationsReport;
 use App\Services\Reports\Subscriptions\SubscriptionForecastReport;
 use App\Services\Reports\Subscriptions\SubscriptionMrrMovementReport;
 use App\Services\Reports\Subscriptions\SubscriptionMrrReport;
@@ -63,6 +64,7 @@ class RunReportRequest extends FormRequest
                 ...PosSalesByReport::GROUPS, ...PosAverageOrderReport::GROUPS, ...EcommerceSalesByReport::GROUPS, ...EcommerceOrdersByStatusReport::GROUPS, ...EcommerceAverageOrderReport::GROUPS,
                 ...EcommerceFulfilmentReport::GROUPS, ...EcommerceCartConversionReport::GROUPS, ...EcommerceReturnsRefundsReport::GROUPS, ...EcommerceDigitalDeliveryReport::GROUPS,
                 ...SubscriptionMrrReport::GROUPS, ...SubscriptionMrrMovementReport::GROUPS, ...SubscriptionRevenueReport::GROUPS, ...SubscriptionForecastReport::GROUPS,
+                ...SubscriptionActivationsReport::GROUPS,
             ]))],
             'location_id'         => ['nullable', 'integer'],
             'contact_id'          => ['nullable', 'integer'],
