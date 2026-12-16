@@ -30,7 +30,8 @@ use Illuminate\Validation\ValidationException;
  * turned off with it, each altogether, the furthest first.
  *
  * impact() says beforehand what goes: the pages, the reports, the apps that
- * need it, and what is still open in its records.
+ * need it, what it stops doing until it is on again, and what is still open
+ * in its records.
  */
 class DeactivateApp
 {
@@ -41,6 +42,7 @@ class DeactivateApp
         private WorkspaceAccess $access,
         private MenuItemRepository $menu,
         private AppOpenItemsRepository $openItems,
+        private AppStops $stops,
     ) {}
 
     /**
@@ -91,10 +93,11 @@ class DeactivateApp
     /**
      * What turning $app off does (Doc 13 section 8), said before it is done:
      * the Lite edition that comes back, the apps that need it - turned off
-     * with it, if asked - the pages and reports that go, and what is still
-     * open in its records, which only it can finish.
+     * with it, if asked - the pages and reports that go, what it stops doing
+     * until it is on again (Doc 20 Phase J4a), and what is still open in its
+     * records, which only it can finish.
      *
-     * @return array{falls_back_to: ?string, dependents: list<string>, pages: list<string>, reports: list<string>, open_items: list<array{label: string, count: int}>}
+     * @return array{falls_back_to: ?string, dependents: list<string>, pages: list<string>, reports: list<string>, open_items: list<array{label: string, count: int}>, stops: list<string>}
      */
     public function impact(Workspace $workspace, Application $app): array
     {
@@ -111,6 +114,7 @@ class DeactivateApp
                 ->pluck('label')->values()->all(),
             'reports'       => $fallback ? [] : array_values(array_column(array_filter(ReportCatalog::namesFor($app->family_key), fn (array $report) => ! $report['shared']), 'name')),
             'open_items'    => $fallback ? [] : $this->openItems->for($workspace, $app->family_key),
+            'stops'         => $fallback ? [] : $this->stops->for($workspace, $app->family_key),
         ];
     }
 

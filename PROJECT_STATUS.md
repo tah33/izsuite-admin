@@ -3,9 +3,9 @@
 What is done, what comes next, and how to carry on from another PC.
 
 - **Last updated:** 2026-12-16
-- **Code:** Doc 20 (Customer Subscriptions and Recurring Billing) Phase J3b is built on 2026-12-16 (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-next-phase-j4)): Payment Failures, Credits and Refunds, Paused Subscriptions and Usage Summary, after J3a's four invoicing reports, Phase J2's eight subscription and churn reports and J1's six recurring revenue reports in the Reports page's Subscriptions group, under View Subscription Reports. Phase J3 is done: J1 to J3b have no migration.
-- **Tests:** 1592 backend tests. The last full run, 2026-12-16 on the second PC (on Doc 20 Phase J3b's backend, in two halves - see [Things that catch you out](#things-that-catch-you-out)), passed 1591 of 1592. `SalesSettingsApiTest` fails since shuvo's `a5e46cb`, not because of Docs 17 to 20 (see [Small things left](#small-things-left)).
-- **Next step:** Doc 20 (Customer Subscriptions and Recurring Billing) Phase J4 - deactivation (20.38) and the data rules (20.39) - planned with defaults for the user to confirm in [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-next-phase-j4).
+- **Code:** Doc 20 (Customer Subscriptions and Recurring Billing) is done: Phase J4 is built on 2026-12-16 (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-done-2026-12-16)) - turning Subscriptions off now says what stops until it is on again (the schedule and its catch-up, the customer portal, selling plans online, payments reported through payment links) and what is still open in it, and its payment links take no report while it is off; a location subscriptions are billed from is kept, and a merged customer's portal link follows their subscriptions. With J4, Phase J and Doc 20 are done: J1 to J4 have no migration. Two of J4's defaults are for the user to confirm (see [Open decisions](#open-decisions)).
+- **Tests:** 1595 backend tests. The last full run, 2026-12-16 on the second PC (on Doc 20 Phase J4's backend, in two halves - see [Things that catch you out](#things-that-catch-you-out)), passed 1594 of 1595. `SalesSettingsApiTest` fails since shuvo's `a5e46cb`, not because of Docs 17 to 20 (see [Small things left](#small-things-left)).
+- **Next step:** Doc 21 (Marketing, Loyalty and Customer Engagement): its gap check, then Phase A. Doc 20 is done (see [Doc 20](#8-doc-20-customer-subscriptions-and-recurring-billing-done-2026-12-16)). Two of its Phase J4's defaults are for the user to confirm (see [Open decisions](#open-decisions)): the periods that fell due while Subscriptions was off are invoiced late once it is on again, not skipped; and its reports leave the Reports page with it, as every app's do.
 - **Since A1, every admin signs in with an authenticator app as well.** `admin@izsuite.io` is asked to set it up at its next sign-in.
 
 Update this file at the end of every phase and commit it with that phase.
@@ -29,10 +29,10 @@ Update this file at the end of every phase and commit it with that phase.
    docker compose restart
    ```
 
-   Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). Up to Doc 20 Phase J3b the latest is 000289, I4a's: F3, G1, G3b, H3, I2a, I4b, J1, J2a, J2b, J3a and J3b have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
+   Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). Up to Doc 20 Phase J4 the latest is 000289, I4a's: F3, G1, G3b, H3, I2a, I4b, J1, J2a, J2b, J3a, J3b and J4 have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
 2. Open `izsuite-admin` in Claude Code and say:
 
-   > Read PROJECT_STATUS.md, then start Doc 20 Phase J4.
+   > Read PROJECT_STATUS.md, then start Doc 21 with its gap check.
 
 A new Claude session does not read this file by itself, so ask it to. It reads `CLAUDE.md` (the code rules) on its own.
 
@@ -62,7 +62,7 @@ The requirements are numbered documents. Doc 00 sets the order: Docs 01 to 15 fi
 | **17** | **CRM** | **Done (2026-11-19): gap check and Phases A to I; Campaign-to-Opportunity Results waits for Doc 21** |
 | **18** | **Point of Sale** | **Done (2026-11-20): gap check and Phases A to I; offline mode (18.29) later, and what waits for Inventory and the integrations (see below)** |
 | **19** | **eCommerce** | **Done (2026-12-04): gap check and Phases A to J; what waits for Inventory, a payment gateway for its customers and the integrations (see below)** |
-| **20** | **Customer Subscriptions and Recurring Billing** | **In progress: gap check, Phases A, B, C and D1 done 2026-12-04, D2a, D2b and E1 2026-12-05, E2a, E2b and E2c 2026-12-11 to 2026-12-12, E3a 2026-12-12, E3b and E4a 2026-12-13, E4b 2026-12-13 to 2026-12-14, E4c 2026-12-14 - Phase E done; F1 and F2 2026-12-14; F3 2026-12-15 - Phase F done; G1, G2a, G2b, G3a and G3b 2026-12-15 - Phase G done; H1, H2a, H2b and H3 2026-12-15 - Phase H done; I1, I2a, I2b and I3 2026-12-15, I4a 2026-12-15 to 2026-12-16, I4b 2026-12-16 - Phase I done; J1, J2a, J2b, J3a and J3b 2026-12-16; Phase J4 next** |
+| **20** | **Customer Subscriptions and Recurring Billing** | **Done (2026-12-16): gap check and Phases A to J; automatic payment collection waits for a payment gateway (20.24), and two of Phase J4's defaults are for the user to confirm (see below)** |
 | 21 | Marketing, Loyalty and Customer Engagement | Written, not started |
 | 22 to 52 | Planned in Doc 00 | Not written yet |
 
@@ -4205,7 +4205,7 @@ The gap check was done on 2026-11-20. Doc 19 is eCommerce: the business's online
     - There were no console messages at all. The screenshots were read one by one. The dev data was then put back from the dump taken before the check (`../izsuite-dev-before-doc-19-phase-j5b-check.sql`); the database matched it, AUTO_INCREMENT included.
     - Built under the user's word to go on, with its defaults chosen as above. Docker Desktop was found stopped after the PC's restart on 2026-12-04 and started again (it is installed for the user alone: `%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe`).
 
-### 8. Doc 20: Customer Subscriptions and Recurring Billing (next: Phase J4)
+### 8. Doc 20: Customer Subscriptions and Recurring Billing (done 2026-12-16)
 
 The gap check was done on 2026-12-04. Doc 20 is Customer Subscriptions: the recurring plans a business sells to its own customers, the customers' subscriptions to them, and the recurring invoices they make on a schedule - through the shared Sales invoices - with their payments, usage, trials, changes, renewals and cancellations. It is separate from the package a business pays izSuite for (Doc 13), whose invoices never appear here (20.2).
 
@@ -5376,10 +5376,34 @@ Each phase may be split on starting it, as Doc 19's were.
     - Five steps passed at the first try; the first, the Reports page, timed out at five minutes while the frontend's dev server compiled after its restart, and passed when run again. No console message.
     - Every file touched was then checked against CLAUDE.md: the queries in `SubscriptionReportRepository` (`failedPaymentNotes()`, `reversedPayments()`, `unreceivedPayments()`, `creditNotes()`, `creditOrigins()`, `pauses()`, `usage()` and `usageLines()`); each report through `ReportTable`, as the others are; no component or view changed.
     - The dev data was then put back from the backup taken before Phase I4b (`../izsuite-dev-before-doc-20-phase-i4b.sql`), at 000289: J3b has no migration.
-- **Phase J4 is planned, not started** (2026-12-16; J3, the billing, payment and usage reports, is built: above). The defaults below are suggestions, to settle on starting it; Doc 20's own text, if it is found, comes first:
-  - **J4, deactivation (20.38) and the data rules (20.39).** These need Doc 20's own words more than the reports do: the defaults below are for the user to confirm.
-    - **J4a, deactivation:** turning Subscriptions off shows what it stops, in the Apps Center's impact (`GET /apps/subscriptions/deactivation`): the subscriptions billed now and the trials - the schedule already skips a business without the app (`CustomerSubscriptionBilling` asks `WorkspaceApps::has('subscriptions')`) - dunning, the customer portal, plans on sale at a storefront (Phase I4a) and payment links. Its records stay to read, and its reports to run, while it has records. Turned back on, a period that fell due while it was off is either billed as missed (the catch-up rule, as drafts where Settings say so) or skipped, its subscription billed from that day on: **a choice for the user**.
-    - **J4b, the data rules:** what is kept and what may be deleted, checked against 20.39 and any gaps filled - a draft subscription deleted, any other kept (cancelled, never deleted); a plan with subscriptions archived, not deleted; the customer, items and usage metrics a subscription uses kept (built with Phase B); the app's issued invoices voided or credited in Sales, never deleted; usage records reversed, not deleted; the events and the Activity Log kept.
+- **Phase J4 is built** (no migration): Subscriptions turned off (20.38) and the data rules (20.39) - the last of Phase J and of Doc 20. Built and checked on 2026-12-16, at the user's word to continue, with the plan's defaults; two of them are for the user to confirm (see [Open decisions](#open-decisions)):
+  - **What turning it off says** (J4a): the Apps Center's Turn off dialog (`GET /apps/subscriptions/deactivation`) gains "Stops until it is on again:" - sentences said in full, each only where it applies, after what leaves the sidebar, the Reports page and the Dashboard:
+    - the schedule, for its running subscriptions (in their trial, active, paused or to be cancelled): invoices on their days, payment reminders and Past Due steps, and the trials, pauses, changes, renewals and cancellations falling due - the hourly run already skips a business without the app - and, once it is on again, the catch-up: the periods that fell due meanwhile invoiced late, as Settings → Customer Subscriptions' missed invoices says (as each subscription's invoices are sent, or as drafts to review);
+    - the customer portal, for the customers with a link not revoked - closed while it is off since Phase H1;
+    - selling plans online, for the plans on sale: none can be bought meanwhile, and an order for one is confirmed once it is on again (since Phase I4a);
+    - payments reported through the payment links of its unpaid invoices - new: while it is off, an invoice's secure link shows the invoice and its printed payment details without its Pay This Invoice box, and a report sent all the same is refused ("Payments are not reported here just now: please contact us to pay this invoice."). Payments are still recorded against its invoices in Sales.
+  - "Still open in it" counts its draft subscriptions, the usage waiting for approval and the reported payments to check, as other apps' open items are counted: they stay as they are.
+  - **Its records and reports** are kept, as every app's are: its pages and reports leave the sidebar and the Reports page with it, and come back with it. The plan suggested keeping its reports on the Reports page while it has records; they follow every app's rule instead - **for the user to confirm**.
+  - **Turned on again**, the periods that fell due while it was off are invoiced late by the schedule's catch-up rule - as drafts where Settings → Customer Subscriptions says so - not skipped (the other way: each subscription billed from that day on) - **for the user to confirm**.
+  - **The data rules** (J4b, 20.39), checked against what is built:
+    - Already so: a draft subscription is deleted, any other kept (cancelled, never deleted); a plan once active is kept (archived); a usage metric is kept once a plan meters it or usage is recorded; the customer and the items a subscription uses are kept; issued invoices are voided or credited in Sales, never deleted; usage records are reversed or rejected, and events and the Activity Log have no delete.
+    - Filled: a location a subscription is billed from - a draft's among them - cannot be deleted: "Subscriptions are billed from this location, so it cannot be deleted. Deactivate it instead." (a 409; before, its foreign key refused it with a server error). Deactivated, its subscriptions are still billed from it.
+    - Filled: a contact merged into another takes their customer portal links with their subscriptions, so the link the customer has shows the subscriptions moved. Where both had a working link, both go on working - the subscription's page shows and sends the newest - and Revoke Portal Link now closes every working link of the customer, not only the newest: found in review after the browser check, it is covered by the API's tests.
+    - Left as it is: removing a currency plans are priced in - the payment accounts' rule stands, and such a plan's periods would show as failed until it is back.
+  - **Checked** on the second PC (2026-12-16):
+    - The full suite, in two halves one after the other, on the backend as built: 1595 tests (965 and 630), 1594 passing, `SalesSettingsApiTest` failing as before. Before it, the report, role, app, plan, subscription, portal, usage, location, contact, merge, public document and storefront suites (433 tests, 9094 assertions) all passed, and after Revoke's change the portal, merge and payment link suites with J4's own (18 tests, 624 assertions).
+    - The API's tests, `CustomerSubscriptionDeactivationTest` (3, 86 assertions): the dialog's four sentences and three open items, the drafts' wording once Settings say so, and nothing said for Sales Lite; turned off on 25 Nov 2026, the run of 1 Dec makes nothing, an invoice's page shows no Pay box and refuses a report, and the portal answers 410; on again on 5 Dec, December's invoice made late, as a draft, the Pay box taking a report and the portal open; a location with a draft refused, then deleted once the draft goes; a location deactivated, still billing; a customer merged with both contacts' portal links working, each showing both subscriptions, and one Revoke closing both.
+    - In a headless Chromium, on `../doc20-j4-setup.php` (Subscriptions and eCommerce on; City Bank; plans Gold and Metered; on 1 Dec 2026 three running subscriptions - one paid - a draft at Sylhet, Karim's portal link, Gold on sale online, a payment reported through a link and usage waiting for approval, the scheduler stopped meanwhile), all 5 steps passed at the first try:
+      - the Turn off dialog: its four sentences and "Still open in it: draft subscriptions (1), usage waiting for approval (1), reported payments to check (1)"; Cancel;
+      - turned off: Subscriptions leaves the sidebar, INV-00001's page has no Pay box, and Karim's portal says "This page is no longer available";
+      - turned on again: back in the sidebar, the Pay box and the portal back;
+      - Settings → Locations: Sylhet's Delete refused in its dialog;
+      - at phone width the dialog fits.
+    - Its console showed what the steps meant to cause - the closed portal's 410 and the refused delete's 409 - and the public pages' refused inline script Chromium reports on every secure link (in Phase H1's check too). The screenshots were read one by one.
+    - Every file touched was then checked against CLAUDE.md: the new queries in repositories (`AppOpenItemsRepository::subscriptionsAtWork()` and its Subscriptions open items, `CustomerSubscriptionRepository::usesLocation()`, `ContactMergeRepository::move()`, `CustomerPortalLinkRepository::revokeLive()`); the sentences in a service (`AppStops`); the dialog's field through `DeactivationImpactResource`; `AppsActivationModal.vue` at 160 lines.
+    - The dev data was then put back from the backup taken before Phase I4b (`../izsuite-dev-before-doc-20-phase-i4b.sql`), at 000289: J4 has no migration.
+
+**With Phase J4, Doc 20 is done** (2026-12-16). Automatic payment collection, "Issue and Attempt Payment", a payment method to start a trial and one checked before a renewal wait for a payment gateway for a business's own customers (20.24).
 
 After Doc 20 comes Doc 21 (Marketing, Loyalty and Customer Engagement). Docs 22 and up must be written before they can be built.
 
@@ -5555,6 +5579,7 @@ Use a test business. Some tests need a second person with a limited role: in Set
 | Doc 20: Phase J2b | none |
 | Doc 20: Phase J3a | none |
 | Doc 20: Phase J3b | none |
+| Doc 20: Phase J4 | none |
 
 ### Doc 16: Sales (the fix of 2026-11-16)
 
@@ -7756,6 +7781,16 @@ On a fresh business, set the days in Settings → CRM to fit what you have, rath
 - [ ] The Excel and the PDF of each match the page.
 - [ ] At phone width the reports fit.
 
+**Phase J4: Subscriptions turned off, and the data rules**
+
+**Before you start:** Subscriptions on, with running subscriptions - one invoiced and unpaid - a draft, a customer's portal link sent, a plan on sale at a storefront, a payment reported through a payment link and usage waiting for approval; a second location.
+
+- [ ] Apps Center → Subscriptions → Turn off: the dialog says what leaves, what stops until it is on again - the schedule and its catch-up, the portal, selling plans online, reported payments - and what is still open; Cancel changes nothing.
+- [ ] Turned off: its pages and reports leave; the schedule makes no invoice, reminder or Past Due step; an invoice's secure link shows no Pay This Invoice box; the portal link opens "This page is no longer available"; a plan cannot be bought online.
+- [ ] Turned on again: the periods that fell due meanwhile are invoiced late, as Settings → Customer Subscriptions' missed invoices says; the Pay box, the portal and the plans online come back.
+- [ ] A location a subscription is billed from - a draft's too - cannot be deleted; deactivated, its subscriptions are still billed from it.
+- [ ] Two customers merged, each with a portal link: the one kept has the other's subscriptions, both links show them, and Revoke Portal Link closes both.
+
 ## How we work
 
 Each document goes the same way:
@@ -8215,7 +8250,8 @@ The full detail of each phase is in its commit message: `git log -1 --format=%B 
 | Doc 20: Phase J2a, subscriptions by status, new and cancelled | `df72993` | `49a5fe0` | none |
 | Doc 20: Phase J2b, churn, trials, plan changes and renewals | `8dd03d6` | `08b3b6b` | none |
 | Doc 20: Phase J3a, invoicing and what is owed | `9496d7d` | `bb30d0e` | none |
-| Doc 20: Phase J3b, payments, credits, pauses and usage | the commit after `9496d7d` | `0b431aa` | none |
+| Doc 20: Phase J3b, payments, credits, pauses and usage | `a8a77cc` | `0b431aa` | none |
+| Doc 20: Phase J4, turning it off and the data rules | the commit after `a8a77cc` | `2e06376` | none |
 
 Admin Clients and Login as came from shuvo (`1c91dbc`, frontend `b4abf92` and `04ebe7b`). Between I1 and I2, shuvo added rich text for payment instructions and the Sales settings' notes and terms (`a5e46cb` and `9bf4525`, with no frontend commit yet). After F5b, shuvo added an item's attachments (above), a local Gotenberg script for running the API without Docker (`a9c753c`, "issue fixed"), admin profile pictures (`03080c0`, "image issue") and purchases fixes (frontend `bbfdd94`, "fixed some issue"). After G3a, shuvo fixed the admin's app and package access checkboxes (`c2f8bee`, merged in `7479c50`) and added an invoice's create button and item list to the sales form (frontend `95a1eb4`, merged in `8dee396`); they have no migration, and were pulled before G3b's commit - `AdminAppSystemTest` and the 231 eCommerce, store and item tests passing on the two together.
 
@@ -9474,6 +9510,10 @@ These are easy to undo by mistake.
   - `app/Services/Reports/Subscriptions`: `SubscriptionPaymentFailuresReport`, `SubscriptionCreditsReport` (Credits and Refunds), `SubscriptionPausesReport` (Paused Subscriptions) and `SubscriptionUsageReport` (Usage Summary). Their queries: `SubscriptionReportRepository::failedPaymentNotes()`, `reversedPayments()`, `unreceivedPayments()`, `creditNotes()`, `creditOrigins()`, `pauses()`, `usage()` and `usageLines()`.
   - A reversed payment is a failure only with a `payment_failed` event naming its receipt; a credit note's reason comes from the subscription records pointing at it, else Made in Sales; a usage record's Invoiced is worked out as its Usage card works it out, not stored.
   - Frontend: `useReports.ts`'s Credits and Refunds groupings (month, week, customer, reason; month by default) and Usage Summary's (metric, customer, subscription; metric by default).
+- Subscriptions turned off, and the data rules (Doc 20 Phase J4, no migration):
+  - `app/Services/User/Apps/AppStops.php`: what an app stops until it is on again, in the Turn off dialog (`DeactivateApp::impact()`'s `stops`, through `DeactivationImpactResource`) - only Subscriptions says anything yet. Its counts come from `AppOpenItemsRepository::subscriptionsAtWork()`; its open items from `AppOpenItemsRepository::for()`.
+  - `CustomerSubscriptionPaymentLink::screen()` and `report()` ask whether the app is on; `LocationService::delete()` refuses a location `CustomerSubscriptionRepository::usesLocation()` finds; `ContactMergeRepository::move()` moves `customer_portal_links`, and `CustomerPortalLinks::revoke()` closes them all (`CustomerPortalLinkRepository::revokeLive()`).
+  - Frontend: `useAppsCenter.ts`'s `TurnOffImpact.stops`, and the "Stops until it is on again:" list in `AppsActivationModal.vue`.
 - New Nuxt components may need `docker restart izsuite-frontend` before a running dev server renders them.
 - Two exports of one name in `composables/` or `utils/` are auto-imported as one of them, with only a warning in the frontend's log ("Duplicated imports …"): Doc 19 Phase F1's `ECOMMERCE_PAYMENT_TYPES` hid Phase D2's, of another shape, and broke Settings → eCommerce's Payment Methods until Phase F3. Look for the warning after adding an export.
 
@@ -9778,6 +9818,11 @@ These are easy to undo by mistake.
   - Paused Subscriptions lists a pause begun before the period only while it is in force today: one resumed or ended within the period, begun before it, is not listed.
   - Usage Summary's quantities are by the days the usage was for, its Charged in Period by the invoices' dates: billed in advance, a period's usage is charged on the next period's invoice, so one range's quantities and charges need not match.
   - A record waiting for approval on days already billed stays Pending: billed days take no more usage.
+- Doc 20 Phase J4 was checked through the API's tests and its main flows in a headless Chromium (5 steps). Its checklist's other items are still to try by hand: the catch-up after a longer time off, seen in the browser; a plan's listing at a storefront while it is off; the reminders and Past Due steps of a time off.
+- Things to know about Doc 20 Phase J4:
+  - The Turn off dialog counts what is at work now: running subscriptions (in their trial, active, paused or to be cancelled), customers with a portal link not revoked, plans on sale (published, sold as a subscription) and the app's issued invoices with a balance.
+  - While it is off, payments are still recorded against its invoices in Sales: only reporting one through a payment link waits.
+  - After a merge a customer may have two working portal links: the subscription's page shows and sends the newest, and Revoke closes both.
 - A plan saved as a new version is logged "Updated plan "X" (CODE), now version 2" with only its version among the changes: `SettingChanges::of()` reads the plan's last save - the version - not the edit saved before it (found in Doc 20 Phase E4b's log check; older than it).
 - On a first save of settings never saved before, Settings → eCommerce's and Point of Sale's log entries list no changes: `SettingChanges::of()` reads what a save changed from the model, and a row just made has none (Doc 20 Phase D2a found it on Settings → Customer Subscriptions', put right there by comparing with the settings as they read before). Other settings kept as one row per business, made on their first save, may want the same.
 - 35 of the frontend's tables mark their number columns `cell-number`, a class no stylesheet defines, so their amounts are not right-aligned as those marked `num` are (`.data-table .num`, in 23 tables): Doc 20's Plans and Subscriptions lists and lines, Sales' allocations, deliveries and returns, CRM's forecast and leads, POS's lists and eCommerce's orders among them (found in Doc 20 Phase C1, whose own tables use `num`). Defining `.data-table .cell-number` as `.num` is would right-align them all at once - worth a look across those screens first.
@@ -9894,6 +9939,8 @@ Each of these is yours to settle.
 - Should Settings → CRM let a business rename lead statuses (17.26 lists "Lead statuses" there)? Doc 17 Phase B1 keeps the seven fixed, since 17.7's rules hang on them.
 - May a member take a lead from the queue without Assign Leads? Today only someone who may assign leads sees the queue and gives its leads out.
 - Should a merge be able to move the other contact's financial records too, when the user ticks it (section 17.21 forbids only moving them silently)? Doc 17 Phase C3 leaves them on the merged contact. That contact's statement, credit exposure and open invoices stay apart from the kept one's.
+- When Subscriptions is turned on again, should the periods that fell due while it was off be invoiced late (built, Doc 20 Phase J4: the schedule's catch-up, as drafts where Settings → Customer Subscriptions says so), or skipped, each subscription billed from that day on?
+- Should Subscriptions' reports stay on the Reports page while the app is off and it has records (the plan's suggestion for Doc 20 Phase J4)? Today they leave with it and come back with it, as every app's do.
 
 ## Deploying to a server
 
@@ -10095,6 +10142,7 @@ Each of these is yours to settle.
 - Doc 20 Phase H1: migration 000283 adds `customer_portal_links`; its rollback drops it, with the links sent. No new permission: Customer Portal is under Send or Share Invoices. The portal is served by the API at `/portal/{token}` (APP_URL), throttled as document pages are; its e-mail goes through the queue: the queue worker needs to run. Deploy the frontend with it.
 - Doc 20 Phase H2b: migration 000285 adds `customer_subscription_settings.portal_cancellations` (off: no customer may cancel from their portal until a business ticks it), `customer_subscriptions.cancel_from_portal` and `customer_subscription_events.by_customer` (false for every existing row - each was a member's, or the schedule's), and widens `customer_subscriptions.end_reason` to 500; its rollback drops the three and narrows it again - refused, on MySQL, where a longer reason was kept meanwhile. No new permission. Deploy the frontend with it.
 - Doc 20 Phase H3: no migration, no new permission: a subscription's confirmation is under View Subscriptions, its e-mail under Send or Share Invoices. Settings → Email gains the Subscription Confirmation e-mail, its default words used until a business saves its own. The portal's link to it is a web route on the API (APP_URL), as the portal is; Gotenberg makes it, as every PDF. Deploy the frontend with it.
+- Doc 20 Phase J4: no migration, permission, setting, job or e-mail. Deploy the frontend with it: the Turn off dialog's list of what stops.
 - Doc 20 Phase J3b: no migration, permission, setting, job or e-mail: the four reports are under View Subscription Reports and Export Subscription Data (Phase J1). Deploy the frontend with it: the Credits and Refunds and Usage Summary groupings.
 - Doc 20 Phase J3a: no migration, permission, setting, job or e-mail: the four reports are under View Subscription Reports and Export Subscription Data (Phase J1). Deploy the frontend with it: Unpaid Subscription Invoices' groupings.
 - Doc 20 Phase J2b: no migration, permission, setting, job or e-mail: the four reports are under View Subscription Reports and Export Subscription Data (Phase J1). Deploy the frontend with it: Churn Rate's and Trial Conversion's groupings.

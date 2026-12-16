@@ -22,6 +22,7 @@ use App\Services\Shared\Notifications\Notice;
 use App\Services\Shared\Notifications\NotificationAudience;
 use App\Services\Shared\Notifications\Notifier;
 use App\Services\Shared\WorkspaceAccess;
+use App\Services\User\Apps\WorkspaceApps;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -57,12 +58,12 @@ class CustomerSubscriptionPaymentLink
         protected Notifier $notifier,
     ) {}
 
-    /** What the link's page offers under its invoice: none unless a subscription's, issued with something to pay. */
+    /** What the link's page offers under its invoice: none unless a subscription's, issued with something to pay - and Subscriptions on. */
     public function screen(DocumentLink $link): ?array
     {
         $invoice = $link->linkable;
 
-        if (! $invoice instanceof SalesDocument || ! $this->payable($invoice)) {
+        if (! $invoice instanceof SalesDocument || ! $this->payable($invoice) || ! $this->on($link->workspace)) {
             return null;
         }
 
@@ -102,6 +103,11 @@ class CustomerSubscriptionPaymentLink
         }
 
         $workspace = $link->workspace;
+
+        // Doc 20 Phase J4a: while Subscriptions is off, nobody is there to check it.
+        if (! $this->on($workspace)) {
+            $this->wrong('amount', 'Payments are not reported here just now: please contact us to pay this invoice.');
+        }
 
         [$invoice, $report] = DB::transaction(function () use ($link, $workspace, $data, $source) {
             $invoice = $this->rows->lock($link->linkable);
@@ -227,6 +233,12 @@ class CustomerSubscriptionPaymentLink
             subject: $invoice,
             email: true,
         ));
+    }
+
+    /** Whether $workspace has Subscriptions on, to check a payment reported. */
+    private function on(Workspace $workspace): bool
+    {
+        return WorkspaceApps::for($workspace)->has('subscriptions');
     }
 
     /** Back to the page, its payment form saying what is wrong. */

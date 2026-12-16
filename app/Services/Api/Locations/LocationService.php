@@ -7,6 +7,7 @@ use App\Models\User\Location;
 use App\Models\User\Workspace;
 use App\Repositories\User\CrmLeadRepository;
 use App\Repositories\User\CrmOpportunityRepository;
+use App\Repositories\User\CustomerSubscriptionRepository;
 use App\Repositories\User\LocationRepository;
 use App\Repositories\User\PaymentAccountRepository;
 use App\Repositories\User\PosRegisterRepository;
@@ -49,6 +50,7 @@ class LocationService
         protected CrmLeadRepository $crmLeadRepository,
         protected CrmOpportunityRepository $crmOpportunityRepository,
         protected StorefrontRepository $storefrontRepository,
+        protected CustomerSubscriptionRepository $customerSubscriptionRepository,
     ) {}
 
     public function list(Workspace $workspace): Collection
@@ -179,6 +181,11 @@ class LocationService
         // Doc 19 Phase A1: a storefront sells from one location.
         if ($this->storefrontRepository->usesLocation($location)) {
             $this->refuse('Storefronts sell from this location, so it cannot be deleted. Deactivate it instead.');
+        }
+
+        // Doc 20 Phase J4b: a subscription is billed from one location - a draft's, before any invoice.
+        if ($this->customerSubscriptionRepository->usesLocation($location)) {
+            $this->refuse('Subscriptions are billed from this location, so it cannot be deleted. Deactivate it instead.');
         }
 
         // An account of the location would quietly become the whole business's.

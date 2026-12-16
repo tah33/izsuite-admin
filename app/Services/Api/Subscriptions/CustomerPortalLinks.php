@@ -21,7 +21,9 @@ use Illuminate\Support\Str;
  * from its page: whether it was sent and opened, e-mailing it - the one that
  * works, or a new one where they have none - and revoking it, so it opens
  * nothing more. One link a customer, whichever of their subscriptions it is
- * sent from; a revoked one stays revoked, and sending makes a new one.
+ * sent from - or two, once a merge has brought them another (Doc 20 Phase
+ * J4b), which Revoke closes together; a revoked one stays revoked, and
+ * sending makes a new one.
  */
 class CustomerPortalLinks
 {
@@ -86,7 +88,8 @@ class CustomerPortalLinks
 
     /**
      * Revoke Portal Link: subscription $id's customer's link opens nothing
-     * more - sending again makes a new one.
+     * more - with any other a merge brought them - and sending again makes a
+     * new one.
      *
      * @return array{subscription: CustomerSubscription, contact: ?Contact, link: ?CustomerPortalLink, url: ?string}
      */
@@ -95,9 +98,12 @@ class CustomerPortalLinks
         $subscription = $this->find($workspace, $id);
         $contact      = $this->links->customerOf($subscription);
         $name         = $contact?->name;
-        $link         = $this->links->liveFor($workspace, $subscription->contact_id) ?? $this->refuse("{$name} has no portal link to revoke.");
 
-        $this->links->update($link, ['revoked_at' => now(), 'revoked_by' => $user->id]);
+        if ($this->links->liveFor($workspace, $subscription->contact_id) === null) {
+            $this->refuse("{$name} has no portal link to revoke.");
+        }
+
+        $this->links->revokeLive($workspace, $subscription->contact_id, $user->id);
 
         ActivityLogService::record('updated', "Revoked {$name}'s customer portal link: it opens nothing more", $subscription, ['source' => 'api']);
 

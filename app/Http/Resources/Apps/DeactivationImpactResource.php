@@ -22,6 +22,7 @@ class DeactivationImpactResource extends JsonResource
             'pages'         => $this->resource['pages'],
             'reports'       => $this->resource['reports'],
             'open_items'    => $this->resource['open_items'],
+            'stops'         => $this->resource['stops'],
         ];
     }
 }

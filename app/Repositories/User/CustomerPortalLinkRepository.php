@@ -9,7 +9,8 @@ use App\Models\User\Workspace;
 
 /**
  * Customers' portal links (Doc 20 Phase H1): one working at a time for a
- * customer, until it is revoked.
+ * customer, until it is revoked - or two, once a merge has brought them
+ * another (Doc 20 Phase J4b), until both are revoked together.
  */
 class CustomerPortalLinkRepository
 {
@@ -52,6 +53,16 @@ class CustomerPortalLinkRepository
         $link->update($data);
 
         return $link->load('sender:id,first_name,last_name');
+    }
+
+    /** Revoke every link of $contactId's that works, as $userId: one, or two once a merge brought another (Doc 20 Phase J4b). */
+    public function revokeLive(Workspace $workspace, int $contactId, int $userId): void
+    {
+        CustomerPortalLink::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('contact_id', $contactId)
+            ->whereNull('revoked_at')
+            ->update(['revoked_at' => now(), 'revoked_by' => $userId]);
     }
 
     public function recordView(CustomerPortalLink $link): void

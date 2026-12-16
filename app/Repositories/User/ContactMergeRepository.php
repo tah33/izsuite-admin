@@ -14,9 +14,9 @@ use Illuminate\Support\Facades\DB;
  * The queries of merging one contact into another (Doc 17 Phase C3): the
  * records that move with it - its leads, opportunities, attachments, price
  * lists, (Doc 19 Phase H2b) the online discounts chosen for it, (Doc 20
- * Phase B1) its subscriptions, billed to the contact kept from then on, and
- * the decisions about it as a possible duplicate - and the financial records
- * that stay with it.
+ * Phase B1) its subscriptions, billed to the contact kept from then on, with
+ * (Phase J4b) its customer portal links, and the decisions about it as a
+ * possible duplicate - and the financial records that stay with it.
  */
 class ContactMergeRepository
 {
@@ -91,6 +91,8 @@ class ContactMergeRepository
         DB::table('ecommerce_discount_contacts')->where('contact_id', $from->id)->delete();
 
         DB::table('customer_subscriptions')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
+        // Doc 20 Phase J4b: its customer portal links, so a link the customer has shows the subscriptions moved.
+        DB::table('customer_portal_links')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
 
         $this->decisions($from, $to)->update(['other_id' => $to->id]);
         $this->reviewsOf($from)->delete();
