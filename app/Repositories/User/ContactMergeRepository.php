@@ -84,6 +84,8 @@ class ContactMergeRepository
         DB::table('marketing_consents')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
         // Doc 21 Phase A2a: their entries on the suppression list.
         DB::table('marketing_suppressions')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
+        // Phase A2b: the unsubscribe links e-mailed to them.
+        DB::table('marketing_unsubscribe_links')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
         $this->files($from)->update(['attachable_id' => $to->id]);
 
         $this->priceLists($from, $to)->update(['contact_id' => $to->id]);

@@ -105,13 +105,16 @@ class EcommerceCartRecoveryTest extends TestCase
         Mail::assertSent(StoreCartRecoveryMail::class, function (StoreCartRecoveryMail $mail) {
             $mail->assertSeeInHtml('Return to Your Cart');
             $mail->assertSeeInText('2 × Ceramic Mug');
-            $mail->assertSeeInText('To stop them, reply to this e-mail.');
+            $mail->assertSeeInText('To stop them, unsubscribe: '.$mail->cart['unsubscribe']);
+            $mail->assertSeeInHtml('>unsubscribe</a>', false);
 
             return $mail->hasTo('karim@example.test') && $mail->hasReplyTo('help@rahman.test')
                 && $mail->mailSubject === 'Your cart at Rahman Shop is waiting for you'
                 && array_column($mail->cart['lines'], 'title') === ['Ceramic Mug', 'Tea Towel'] && str_contains($mail->cart['lines'][0]['amount'], '16.00')
                 && str_contains($mail->cart['total'], '19.00') && $mail->cart['account'] === null
-                && str_contains($mail->cart['link'], '/store/rahman-shop/cart?recover=');
+                && str_contains($mail->cart['link'], '/store/rahman-shop/cart?recover=')
+                && preg_match('~/email/unsubscribe/[A-Za-z0-9]{48}$~', $mail->cart['unsubscribe']) === 1
+                && $mail->headers()->text === ['List-Unsubscribe' => '<'.$mail->cart['unsubscribe'].'>', 'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click'];
         });
         $this->assertSame($this->user->id, $karim->refresh()->recovery_sent_by);
         $this->assertNotNull($karim->recovery_token_hash);
@@ -135,6 +138,29 @@ class EcommerceCartRecoveryTest extends TestCase
         $this->postJson(self::CARTS.'/999/recovery')->assertForbidden();
         Sanctum::actingAs($this->member(['ecommerce.orders.confirm']));
         $this->postJson(self::CARTS.'/999/recovery')->assertNotFound();
+    }
+
+    public function test_its_unsubscribe_link_takes_the_customer_off_the_stores_marketing_emails(): void
+    {
+        // Doc 21 Phase A2b: one click off - the address on the suppression list - with Marketing never turned on.
+        $karim = $this->cartOf($this->abandoned(['name' => 'Karim Rahman', 'email' => 'karim@example.test', 'marketing' => true]));
+        $this->send($karim)->assertOk();
+        $link = null;
+        Mail::assertSent(StoreCartRecoveryMail::class, function (StoreCartRecoveryMail $mail) use (&$link) {
+            $link = (string) parse_url($mail->cart['unsubscribe'], PHP_URL_PATH);
+
+            return true;
+        });
+
+        $this->get($link)->assertOk()->assertSee("Unsubscribe from Rahman Shop's e-mails?", false);
+        $this->post($link, ['List-Unsubscribe' => 'One-Click'])->assertOk()->assertSee('You are unsubscribed');
+        $entry = MarketingSuppression::query()->sole();
+        $this->assertSame(['karim@example.test', 'unsubscribed', 'Unsubscribed through the link in the cart recovery e-mail from Rahman Shop'], [$entry->address, $entry->reason, $entry->note]);
+
+        // Another cart of theirs: not e-mailed.
+        $again = $this->cartOf($this->abandoned(['name' => 'Karim Rahman', 'email' => 'Karim@example.test', 'marketing' => true]));
+        $this->send($again)->assertUnprocessable()->assertJsonPath('errors.cart.0', 'Its customer\'s e-mail is on the suppression list (Unsubscribed), so it is not e-mailed.');
+        Mail::assertSentCount(1);
     }
 
     public function test_an_address_on_the_suppression_list_is_not_emailed(): void

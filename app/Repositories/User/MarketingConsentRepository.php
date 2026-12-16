@@ -70,6 +70,35 @@ class MarketingConsentRepository
         return $consent->load(self::SHOWN_WITH);
     }
 
+    /**
+     * Doc 21 Phase A2b: the consents given standing on $channel - each the
+     * latest for its contact and purpose - of $workspace's contacts whose
+     * e-mail is $email, as the suppression list keeps it, and of contact
+     * $contactId; merged ones aside, their answers having gone with them.
+     * Locked until saved: those an unsubscribe withdraws.
+     */
+    public function givenByEmail(Workspace $workspace, string $email, ?int $contactId, string $channel): Collection
+    {
+        $contacts = DB::table('contacts')
+            ->where('workspace_id', $workspace->id)
+            ->whereNull('merged_into_id')
+            ->where(fn (Builder $query) => $query->whereRaw('LOWER(TRIM(email)) = ?', [$email])->when($contactId, fn (Builder $query, int $id) => $query->orWhere('id', $id)))
+            ->pluck('id');
+
+        return MarketingConsent::query()
+            ->where('workspace_id', $workspace->id)
+            ->whereIn('contact_id', $contacts)
+            ->where('channel', $channel)
+            ->with(['purpose:id,name', 'contact:id,name'])
+            ->orderByDesc('recorded_at')
+            ->orderByDesc('id')
+            ->lockForUpdate()
+            ->get()
+            ->unique(fn (MarketingConsent $consent) => "{$consent->contact_id}:{$consent->purpose_id}")
+            ->where('status', MarketingConsent::GIVEN)
+            ->values();
+    }
+
     /** $lead's answers are its contact's now as well (Phase C1's conversion): each names both. */
     public function carryToContact(CrmLead $lead, int $contactId): void
     {

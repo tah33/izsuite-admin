@@ -3,6 +3,7 @@
 use App\Http\Controllers\Frontend\PageController;
 use App\Http\Controllers\Frontend\PublicPortalController;
 use App\Http\Controllers\Frontend\PublicDocumentController;
+use App\Http\Controllers\Frontend\PublicUnsubscribeController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/welcome', fn () => view('welcome'));
@@ -56,6 +57,18 @@ Route::middleware('throttle:public-documents')->prefix('portal')->group(function
         // Phase H2b: their cancellation.
         Route::post('/{token}/subscriptions/{id}/cancel', [PublicPortalController::class, 'cancel'])->where('token', '[A-Za-z0-9]{48}')->whereNumber('id')->name('portal.cancel');
     });
+});
+
+/*
+|--------------------------------------------------------------------------
+| Unsubscribing from a business's marketing e-mails (Doc 21 Phase A2b): the
+| link in each one, asking first; its POST is also the one-click unsubscribe
+| mail providers send (RFC 8058), so it takes no CSRF token (bootstrap/app.php)
+|--------------------------------------------------------------------------
+*/
+Route::middleware('throttle:public-documents')->prefix('email/unsubscribe')->group(function () {
+    Route::get('/{token}', [PublicUnsubscribeController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->name('marketing.unsubscribe');
+    Route::post('/{token}', [PublicUnsubscribeController::class, 'unsubscribe'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:customer-responses')->name('marketing.unsubscribe.store');
 });
 
 Route::get('/', function () {

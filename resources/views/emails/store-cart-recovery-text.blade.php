@@ -13,4 +13,4 @@ Prices, stock and delivery are checked again at checkout.
 
 Return to your cart: {!! $cart['link'] !!}
 
-You get this e-mail because you agreed to news and offers by e-mail from {!! $storeName !!}. To stop them, reply to this e-mail{!! $cart['account'] ? ', or change it in your account: '.$cart['account'] : '' !!}.
+You get this e-mail because you agreed to news and offers by e-mail from {!! $storeName !!}. To stop them, unsubscribe: {!! $cart['unsubscribe'] !!}{!! $cart['account'] ? ' - or change it in your account: '.$cart['account'] : '' !!}

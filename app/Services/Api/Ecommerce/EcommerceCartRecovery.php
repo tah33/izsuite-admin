@@ -12,6 +12,7 @@ use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\EcommerceCartRepository;
 use App\Repositories\User\MarketingSuppressionRepository;
+use App\Services\Api\Marketing\MarketingUnsubscribeLinks;
 use App\Services\Documents\DocumentFormat;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\WorkspaceAccess;
@@ -35,6 +36,7 @@ class EcommerceCartRecovery
         protected WorkspaceAccess $access,
         protected StorefrontCustomerContacts $contacts,
         protected MarketingSuppressionRepository $suppressions,
+        protected MarketingUnsubscribeLinks $unsubscribes,
     ) {}
 
     /** $workspace's abandoned cart $id e-mailed its recovery by $user: the cart, as the page shows it. */
@@ -105,6 +107,8 @@ class EcommerceCartRecovery
                 'total'   => $money((string) $cart->grand_total),
                 'link'    => $link,
                 'account' => $cart->storefront_customer_id ? rtrim((string) config('app.frontend_url'), '/').'/store/'.$storefront->code.'/account' : null,
+                // Doc 21 Phase A2b: one click off the business's marketing e-mails.
+                'unsubscribe' => $this->unsubscribes->make($workspace, $cart->customer_email, $cart->account?->contact_id, $storefront->name, 'cart_recovery'),
             ],
         ));
     }

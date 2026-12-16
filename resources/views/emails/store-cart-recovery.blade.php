@@ -37,7 +37,7 @@
                                 <a href="{{ $cart['link'] }}" style="display:inline-block; padding:10px 20px; border-radius:6px; background-color:#2563eb; color:#ffffff; text-decoration:none; font-weight:600;">Return to Your Cart</a>
                             </p>
                             <p style="margin:0; color:#6b6f80; font-size:13px;">
-                                You get this e-mail because you agreed to news and offers by e-mail from {{ $storeName }}. To stop them, reply to this e-mail{!! $cart['account'] ? ', or change it <a href="'.e($cart['account']).'" style="color:#2563eb;">in your account</a>' : '' !!}.
+                                You get this e-mail because you agreed to news and offers by e-mail from {{ $storeName }}. To stop them, <a href="{{ $cart['unsubscribe'] }}" style="color:#2563eb;">unsubscribe</a>{!! $cart['account'] ? ', or change it <a href="'.e($cart['account']).'" style="color:#2563eb;">in your account</a>' : '' !!}.
                             </p>
                         </td>
                     </tr>

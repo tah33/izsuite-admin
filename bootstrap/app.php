@@ -67,6 +67,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'store.customer' => EnsureStoreCustomer::class,
         ]);
 
+        // Doc 21 Phase A2b: mail providers' one-click unsubscribe (RFC 8058) posts with no CSRF token; the link's own token is the secret.
+        $middleware->validateCsrfTokens(except: ['email/unsubscribe/*']);
+
         $middleware->web(append: [
             SetUserTimezone::class,
             SetSessionLocale::class,
