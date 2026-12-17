@@ -35,7 +35,7 @@ class LoyaltyLedger
      * the sale it is for, its reason, and the user or the scheduler making
      * it. Taking $lot's points, it expires that lot.
      *
-     * @param  array{type: string, points?: int, pending?: int, rule?: ?string, expires_on?: ?string, sales_document_id?: ?int, reason?: ?string, user_id?: ?int, source: string}  $movement
+     * @param  array{type: string, points?: int, pending?: int, rule?: ?string, expires_on?: ?string, sales_document_id?: ?int, value?: ?string, reason?: ?string, user_id?: ?int, source: string}  $movement
      */
     public function post(LoyaltyMembership $membership, string $day, array $movement, ?LoyaltyPointLot $lot = null): LoyaltyPointEntry
     {
@@ -57,6 +57,8 @@ class LoyaltyLedger
             'rule'              => $movement['rule'] ?? null,
             'points'            => $points,
             'pending'           => $pending,
+            // A sale's pending points: what it was worth, in the base currency - its tiers' spending (Phase F3a).
+            'value'             => $movement['value'] ?? null,
             'balance'           => $balance,
             'pending_balance'   => $waiting,
             'sales_document_id' => $movement['sales_document_id'] ?? null,

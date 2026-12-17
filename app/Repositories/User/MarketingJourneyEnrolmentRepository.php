@@ -81,6 +81,28 @@ class MarketingJourneyEnrolmentRepository
     }
 
     /**
+     * Doc 21 Phase F3a: the loyalty members of $journey's business moved to a
+     * tier - up or down, not out of every tier - from $from to $until, their
+     * customer reachable: each change once.
+     *
+     * @return list<array{contact_id: int, key: string, at: CarbonImmutable}>
+     */
+    public function tierChanges(MarketingJourney $journey, CarbonInterface $from, CarbonInterface $until): array
+    {
+        return DB::table('loyalty_tier_changes')
+            ->where('workspace_id', $journey->workspace_id)
+            ->whereNotNull('to_tier_id')
+            ->whereBetween('created_at', [$from, $until])
+            ->whereIn('contact_id', $this->reachable($journey)->select('contacts.id'))
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->limit(self::EVENTS_PER_RUN)
+            ->get(['id', 'contact_id', 'created_at'])
+            ->map(fn ($change) => ['contact_id' => (int) $change->contact_id, 'key' => "tier_change:{$change->id}", 'at' => CarbonImmutable::parse($change->created_at)])
+            ->all();
+    }
+
+    /**
      * The contacts of $journey's business whose birthday is $day - 29
      * February's on the 28th in other years - its start, $at, the event's
      * time: none that entered it on this year's already.

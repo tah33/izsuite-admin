@@ -73,6 +73,7 @@ class LoyaltyPointEntry extends Model
         'rule',
         'points',
         'pending',
+        'value',
         'balance',
         'pending_balance',
         'sales_document_id',
@@ -86,6 +87,7 @@ class LoyaltyPointEntry extends Model
     protected $casts = [
         'points'          => 'integer',
         'pending'         => 'integer',
+        'value'           => 'decimal:2',
         'balance'         => 'integer',
         'pending_balance' => 'integer',
         'occurred_on'     => 'date',

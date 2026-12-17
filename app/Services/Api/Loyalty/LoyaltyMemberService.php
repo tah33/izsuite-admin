@@ -30,7 +30,8 @@ use Illuminate\Validation\ValidationException;
  * active or paused programme - one for some customer groups, from one of
  * them - once at a time, with its joining points while it issues points.
  * Suspended, a membership earns nothing; closed, its points lapse and it
- * changes no more - the customer may join again, as a new member.
+ * changes no more - the customer may join again, as a new member. On
+ * joining, they reach at once a tier they qualify for (Phase F3a).
  */
 class LoyaltyMemberService
 {
@@ -44,6 +45,7 @@ class LoyaltyMemberService
         protected WorkspaceSequence $sequence,
         protected WorkspaceAccess $access,
         protected BusinessCalendar $calendar,
+        protected LoyaltyTierReview $tierReview,
     ) {}
 
     /** A page of the memberships the user sees; $filters are validated (see ListLoyaltyMembersRequest). */
@@ -134,6 +136,8 @@ class LoyaltyMemberService
             $earned = $membership->available_points > 0 ? ", with {$membership->available_points} {$programme->points_name} for joining" : '';
 
             ActivityLogService::record('created', "Added {$contact->name} to loyalty programme {$programme->name}, as member {$membership->number}{$earned}", $membership, ['source' => 'api']);
+
+            $this->tierReview->upgradeNow($workspace, $membership, $today);
 
             return $membership;
         });

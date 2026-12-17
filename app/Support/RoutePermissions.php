@@ -575,6 +575,13 @@ final class RoutePermissions
             'api.loyalty.members.close'       => 'loyalty.members.manage',
             'api.loyalty.members.adjust'      => 'loyalty.points.adjust',
             'api.loyalty.sales.show'          => 'loyalty.loyalty.view',
+            // Doc 21 Phase F3a: tiers.
+            'api.loyalty.tiers.index'          => 'loyalty.loyalty.view',
+            'api.loyalty.tiers.store'          => 'loyalty.programmes.manage',
+            'api.loyalty.tiers.update'         => 'loyalty.programmes.manage',
+            'api.loyalty.tiers.destroy'        => 'loyalty.programmes.manage',
+            'api.loyalty.members.tier-changes' => 'loyalty.loyalty.view',
+            'api.loyalty.members.tier'         => 'loyalty.members.manage',
             // Doc 19 Phase A1: eCommerce's storefronts.
             'api.ecommerce.storefronts.index'   => 'ecommerce.store.view',
             'api.ecommerce.storefronts.options' => 'ecommerce.store.manage',

@@ -51,6 +51,11 @@ class LoyaltyMembership extends Model
         'contact_id',
         'number',
         'status',
+        'tier_id',
+        'tier_since',
+        'tier_grace_until',
+        'tier_by_hand',
+        'tier_reviewed_on',
         'joined_on',
         'available_points',
         'pending_points',
@@ -69,10 +74,15 @@ class LoyaltyMembership extends Model
         'pending_points'   => 0,
         'redeemed_points'  => 0,
         'expired_points'   => 0,
+        'tier_by_hand'     => false,
     ];
 
     protected $casts = [
         'joined_on'        => 'date',
+        'tier_since'       => 'date',
+        'tier_grace_until' => 'date',
+        'tier_by_hand'     => 'boolean',
+        'tier_reviewed_on' => 'date',
         'available_points' => 'integer',
         'pending_points'   => 'integer',
         'redeemed_points'  => 'integer',
@@ -89,6 +99,12 @@ class LoyaltyMembership extends Model
     public function programme(): BelongsTo
     {
         return $this->belongsTo(LoyaltyProgramme::class, 'programme_id');
+    }
+
+    /** Doc 21 Phase F3a: its tier - none until it qualifies for one. */
+    public function tier(): BelongsTo
+    {
+        return $this->belongsTo(LoyaltyTier::class, 'tier_id');
     }
 
     public function contact(): BelongsTo

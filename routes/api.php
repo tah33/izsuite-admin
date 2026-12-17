@@ -90,8 +90,10 @@ use App\Http\Controllers\Api\MarketingContactSuppressionController;
 use App\Http\Controllers\Api\MarketingCustomerGroupController;
 use App\Http\Controllers\Api\MarketingCustomerGroupMemberController;
 use App\Http\Controllers\Api\LoyaltyMemberController;
+use App\Http\Controllers\Api\LoyaltyMemberTierController;
 use App\Http\Controllers\Api\LoyaltyProgrammeController;
 use App\Http\Controllers\Api\LoyaltySaleController;
+use App\Http\Controllers\Api\LoyaltyTierController;
 use App\Http\Controllers\Api\MarketingOverviewController;
 use App\Http\Controllers\Api\MarketingSendingControlController;
 use App\Http\Controllers\Api\MarketingSettingController;
@@ -1717,6 +1719,13 @@ Route::prefix('v1')->group(function () {
         Route::post('/members/{id}/adjust', [LoyaltyMemberController::class, 'adjust'])->whereNumber('id')->middleware('idempotent')->name('api.loyalty.members.adjust');
         // Doc 21 Phase F2d: a sale's points, on its invoice's page.
         Route::get('/sales/{id}', [LoyaltySaleController::class, 'show'])->whereNumber('id')->name('api.loyalty.sales.show');
+        // Doc 21 Phase F3a: a programme's tiers, and members' tiers.
+        Route::get('/programmes/{id}/tiers', [LoyaltyTierController::class, 'index'])->whereNumber('id')->name('api.loyalty.tiers.index');
+        Route::post('/programmes/{id}/tiers', [LoyaltyTierController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.loyalty.tiers.store');
+        Route::put('/tiers/{id}', [LoyaltyTierController::class, 'update'])->whereNumber('id')->name('api.loyalty.tiers.update');
+        Route::delete('/tiers/{id}', [LoyaltyTierController::class, 'destroy'])->whereNumber('id')->name('api.loyalty.tiers.destroy');
+        Route::get('/members/{id}/tier-changes', [LoyaltyMemberTierController::class, 'changes'])->whereNumber('id')->name('api.loyalty.members.tier-changes');
+        Route::post('/members/{id}/tier', [LoyaltyMemberTierController::class, 'update'])->whereNumber('id')->name('api.loyalty.members.tier');
     });
 
     /*

@@ -50,6 +50,7 @@ class SaveLoyaltyProgrammeRequest extends FormRequest
             'exclude_gift_cards'          => ['sometimes', 'boolean'],
             'return_days'                 => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.LoyaltyProgramme::MAX_RETURN_DAYS],
             'expiry_months'               => ['sometimes', 'nullable', 'integer', 'min:1', 'max:'.LoyaltyProgramme::MAX_EXPIRY_MONTHS],
+            'notify_tier_changes'         => ['sometimes', 'boolean'],
             'redeem_points'               => ['nullable', 'required_with:redeem_value', ...$points],
             'redeem_value'                => ['nullable', 'required_with:redeem_points', ...$amount],
             'redeem_minimum'              => ['sometimes', 'nullable', ...$points],

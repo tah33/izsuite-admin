@@ -73,3 +73,6 @@ Schedule::command('loyalty:birthday-points')->hourly()->withoutOverlapping();
 
 // Doc 21 Phase F2c: sales' loyalty points made available once paid in full and their days to return passed.
 Schedule::command('loyalty:settle-sale-points')->hourly()->withoutOverlapping();
+
+// Doc 21 Phase F3a: loyalty members' tiers reviewed once a day, each business by its own today.
+Schedule::command('loyalty:review-tiers')->hourly()->withoutOverlapping();

@@ -40,7 +40,7 @@ class LoyaltyProgrammeService
         'name' => 'text', 'points_name' => 'text', 'starts_on' => 'day', 'ends_on' => 'day', 'all_locations' => 'flag', 'all_customers' => 'flag',
         'earn_points' => 'count', 'earn_per' => 'amount', 'exclude_tax' => 'flag', 'exclude_shipping' => 'flag', 'exclude_discounts' => 'flag', 'exclude_gift_cards' => 'flag',
         'return_days' => 'count', 'expiry_months' => 'count', 'redeem_points' => 'count', 'redeem_value' => 'amount', 'redeem_minimum' => 'count', 'redeem_max_percent' => 'count',
-        'terms' => 'text',
+        'notify_tier_changes' => 'flag', 'terms' => 'text',
     ];
 
     public function __construct(
@@ -354,6 +354,16 @@ class LoyaltyProgrammeService
         }
 
         return $programme;
+    }
+
+    /** Programme $id, refused unless the user may change it, nor once ended or archived: its tiers' (Phase F3a). */
+    public function forChange(Workspace $workspace, int $id): LoyaltyProgramme
+    {
+        $programme = $this->changeable($workspace, $id);
+
+        return $programme->isClosed()
+            ? throw ValidationException::withMessages(['status' => 'It is '.LoyaltyProgramme::STATUS_NAMES[$programme->status].': it is kept as it was.'])
+            : $programme;
     }
 
     /** Programme $id, refused unless the user may change it and it is in one of $statuses. */

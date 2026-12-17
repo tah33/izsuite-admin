@@ -120,6 +120,7 @@ class MarketingJourneyRunner
             MarketingJourney::ABANDONED_CART       => $this->enrolments->abandonedCarts($journey, $from, $until),
             MarketingJourney::TRIAL_ENDING         => $this->daily($journey, $from, $until, fn (CarbonImmutable $day, CarbonImmutable $at) => $this->enrolments->trialsEnding($journey, $day->addDays($days), $at)),
             MarketingJourney::SUBSCRIPTION_RENEWAL => $this->daily($journey, $from, $until, fn (CarbonImmutable $day, CarbonImmutable $at) => $this->enrolments->renewals($journey, $day->addDays($days), $at)),
+            MarketingJourney::LOYALTY_TIER_CHANGE  => $this->enrolments->tierChanges($journey, $from, $until),
             default                                => [],
         };
 

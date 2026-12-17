@@ -39,6 +39,11 @@ use Illuminate\Support\Facades\DB;
  * Once the invoice is paid in full and its days to return have passed, what
  * waits is made available, to expire as the programme's points do. While
  * Loyalty is off, no point moves; the hourly sweep settles what waited.
+ *
+ * Phase F3a: a member's tier, while active, multiplies a sale's points -
+ * all but a first purchase's - rounded down; each sale's pending points
+ * keep what it was worth, in the base currency; and once its points are
+ * made available, its member moves up to a tier it now qualifies for.
  */
 class LoyaltySales
 {
@@ -52,6 +57,7 @@ class LoyaltySales
         protected LoyaltySaleValue $value,
         protected LoyaltyLedger $ledger,
         protected BusinessCalendar $calendar,
+        protected LoyaltyTierReview $tierReview,
     ) {}
 
     /** Invoice $invoice issued - inside the transaction issuing it: the points it gives, pending; then followed. */
@@ -79,10 +85,10 @@ class LoyaltySales
                 continue;
             }
 
-            $points = $this->pointsFor($current, $invoice, $family, $lines);
+            $sale = $this->pointsFor($current, $invoice, $family, $lines);
 
-            if ($points > 0) {
-                $this->ledger->post($current, $day, ['type' => LoyaltyPointEntry::PENDING, 'pending' => $points, 'sales_document_id' => $invoice->id, 'source' => LoyaltyPointEntry::SOURCE_API]);
+            if ($sale['points'] > 0) {
+                $this->ledger->post($current, $day, ['type' => LoyaltyPointEntry::PENDING, 'pending' => $sale['points'], 'value' => $sale['spent'], 'sales_document_id' => $invoice->id, 'source' => LoyaltyPointEntry::SOURCE_API]);
             }
         }
 
@@ -105,7 +111,7 @@ class LoyaltySales
         $day = $this->today($workspace);
 
         foreach ($memberships as $membership) {
-            $this->settle($this->memberships->locked($membership), $invoice, $day, LoyaltyPointEntry::SOURCE_API);
+            $this->settle($workspace, $this->memberships->locked($membership), $invoice, $day, LoyaltyPointEntry::SOURCE_API);
         }
     }
 
@@ -134,7 +140,8 @@ class LoyaltySales
             }
 
             $sale   = $this->sales->heldFrom($current, $invoice->id);
-            $change = max($this->pointsFor($current, $invoice, $family, $lines) - $sale['given'], -$sale['waiting']);
+            $now    = $this->pointsFor($current, $invoice, $family, $lines);
+            $change = max($now['points'] - $sale['given'], -$sale['waiting']);
 
             // Where it no longer earns - suspended, the programme paused - fewer points only, never more.
             if ($change > 0 && ! $this->earnsFrom($current, $invoice, $family)) {
@@ -142,7 +149,7 @@ class LoyaltySales
             }
 
             if ($change !== 0) {
-                $this->ledger->post($current, $day, ['type' => LoyaltyPointEntry::PENDING, 'pending' => $change, 'sales_document_id' => $invoice->id, 'reason' => 'Its order was changed', 'source' => LoyaltyPointEntry::SOURCE_API]);
+                $this->ledger->post($current, $day, ['type' => LoyaltyPointEntry::PENDING, 'pending' => $change, 'value' => bcsub($now['spent'], $sale['worth'], 2), 'sales_document_id' => $invoice->id, 'reason' => 'Its order was changed', 'source' => LoyaltyPointEntry::SOURCE_API]);
             }
         }
 
@@ -167,11 +174,11 @@ class LoyaltySales
             $lastDay = CarbonImmutable::parse($day)->subDays((int) $programme->return_days)->toDateString();
 
             foreach ($this->sales->settledSales($programme, $lastDay, self::PER_RUN) as $sale) {
-                $settled += DB::transaction(function () use ($sale, $day) {
+                $settled += DB::transaction(function () use ($programme, $sale, $day) {
                     $membership = $this->sales->membership((int) $sale->membership_id);
                     $invoice    = $this->sales->invoice((int) $sale->sales_document_id);
 
-                    return $membership && $invoice && $this->settle($this->memberships->locked($membership), $invoice, $day, LoyaltyPointEntry::SOURCE_SCHEDULER) ? 1 : 0;
+                    return $membership && $invoice && $this->settle($programme->workspace, $this->memberships->locked($membership), $invoice, $day, LoyaltyPointEntry::SOURCE_SCHEDULER) ? 1 : 0;
                 });
             }
         }
@@ -182,9 +189,10 @@ class LoyaltySales
     /**
      * $membership's points from $invoice brought in line - taken back as it is
      * credited or voided, given back as a credit note is voided - and what
-     * waits made available once due. Whether any moved.
+     * waits made available once due, its member then moved up to a tier it
+     * qualifies for. Whether any moved.
      */
-    private function settle(?LoyaltyMembership $membership, SalesDocument $invoice, string $day, string $source): bool
+    private function settle(Workspace $workspace, ?LoyaltyMembership $membership, SalesDocument $invoice, string $day, string $source): bool
     {
         if ($membership === null || $membership->isClosed()) {
             return false;
@@ -213,6 +221,8 @@ class LoyaltySales
                 'source'            => $source,
             ]);
             $moved = true;
+
+            $this->tierReview->upgradeNow($workspace, $membership, $day);
         }
 
         return $moved;
@@ -307,21 +317,40 @@ class LoyaltySales
             && ($programme->all_locations || ($invoice->location_id !== null && $programme->locations->contains('id', $invoice->location_id)));
     }
 
-    /** The points $invoice's $lines give $membership, as its programme is now: for what they are worth and its rules - and a first purchase, its first sale. */
-    private function pointsFor(LoyaltyMembership $membership, SalesDocument $invoice, string $family, Collection $lines): int
+    /**
+     * The points $invoice's $lines give $membership, as its programme is now:
+     * for what they are worth and its rules, times its tier's multiplier -
+     * and a first purchase, its first sale; and what they are worth, in the
+     * base currency.
+     *
+     * @return array{points: int, spent: string}
+     */
+    private function pointsFor(LoyaltyMembership $membership, SalesDocument $invoice, string $family, Collection $lines): array
     {
         $programme = $this->sales->withEarning($membership->programme);
         $sale      = $this->value->of($programme, $invoice, $lines, $family);
+        $points    = $this->multiplied($membership, $sale['points']);
         $first     = $programme->ruleOf(LoyaltyEarningRule::FIRST_PURCHASE);
         $counts    = bccomp($sale['value'], '0', 10) > 0 || $sale['units'] > 0;
 
-        if (! $first || ! $counts) {
-            return $sale['points'];
+        if ($first && $counts) {
+            $firstSale = $this->sales->firstSaleOf($membership);
+            $points   += $firstSale === null || $firstSale === $invoice->id ? $first->points : 0;
         }
 
-        $firstSale = $this->sales->firstSaleOf($membership);
+        return ['points' => $points, 'spent' => $sale['spent']];
+    }
 
-        return $sale['points'] + ($firstSale === null || $firstSale === $invoice->id ? $first->points : 0);
+    /** $points times $membership's tier's multiplier - an active tier's - rounded down. */
+    private function multiplied(LoyaltyMembership $membership, int $points): int
+    {
+        $tier = $membership->tier;
+
+        if ($points <= 0 || $tier === null || ! $tier->isActive() || bccomp(Decimal::of($tier->multiplier), '1', 2) <= 0) {
+            return $points;
+        }
+
+        return (int) bcmul((string) $points, Decimal::of($tier->multiplier), 0);
     }
 
     /** Whether $invoice's points are due to be available on $day: issued, paid in full, its days to return passed. */

@@ -21,6 +21,7 @@ class ListLoyaltyMembersRequest extends FormRequest
             'search'       => ['nullable', 'string', 'max:100'],
             'programme_id' => ['nullable', 'integer', 'min:1'],
             'contact_id'   => ['nullable', 'integer', 'min:1'],
+            'tier_id'      => ['nullable', 'integer', 'min:1'],
             'status'       => ['nullable', Rule::in([...LoyaltyMembership::STATUSES, LoyaltyMembershipRepository::ANY_STATUS])],
             'page'         => ['nullable', 'integer', 'min:1'],
         ];

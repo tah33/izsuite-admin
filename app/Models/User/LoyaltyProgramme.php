@@ -87,6 +87,7 @@ class LoyaltyProgramme extends Model
         'exclude_gift_cards',
         'return_days',
         'expiry_months',
+        'notify_tier_changes',
         'redeem_points',
         'redeem_value',
         'redeem_minimum',
@@ -113,6 +114,7 @@ class LoyaltyProgramme extends Model
         'exclude_gift_cards' => 'boolean',
         'return_days'        => 'integer',
         'expiry_months'      => 'integer',
+        'notify_tier_changes' => 'boolean',
         'redeem_points'      => 'integer',
         'redeem_value'       => 'decimal:2',
         'redeem_minimum'     => 'integer',
@@ -145,6 +147,12 @@ class LoyaltyProgramme extends Model
     public function exclusions(): HasMany
     {
         return $this->hasMany(LoyaltyProgrammeExclusion::class, 'programme_id')->orderBy('id');
+    }
+
+    /** Doc 21 Phase F3a: its tiers, the first level first. */
+    public function tiers(): HasMany
+    {
+        return $this->hasMany(LoyaltyTier::class, 'programme_id')->orderBy('level');
     }
 
     public function memberships(): HasMany

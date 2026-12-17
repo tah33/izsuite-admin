@@ -73,9 +73,10 @@ class LoyaltySaleRepository
     /**
      * What $membership has from invoice $invoiceId: how many entries; the
      * points the sale gave, pending; what it holds of them now - given, less
-     * what was taken back - and what of that still waits.
+     * what was taken back - and what of that still waits; and what it was
+     * worth, in the base currency, as it gave them (Phase F3a).
      *
-     * @return array{entries: int, given: int, held: int, waiting: int}
+     * @return array{entries: int, given: int, held: int, waiting: int, worth: string}
      */
     public function heldFrom(LoyaltyMembership $membership, int $invoiceId): array
     {
@@ -84,10 +85,11 @@ class LoyaltySaleRepository
             ->where('sales_document_id', $invoiceId)
             ->selectRaw('COUNT(*) as entries, COALESCE(SUM(CASE WHEN type = ? THEN pending ELSE 0 END), 0) as given', [LoyaltyPointEntry::PENDING])
             ->selectRaw('COALESCE(SUM(points + pending), 0) as held, COALESCE(SUM(pending), 0) as waiting')
+            ->selectRaw('COALESCE(SUM(CASE WHEN type = ? THEN COALESCE(value, 0) ELSE 0 END), 0) as worth', [LoyaltyPointEntry::PENDING])
             ->toBase()
             ->first();
 
-        return ['entries' => (int) $row->entries, 'given' => (int) $row->given, 'held' => (int) $row->held, 'waiting' => (int) $row->waiting];
+        return ['entries' => (int) $row->entries, 'given' => (int) $row->given, 'held' => (int) $row->held, 'waiting' => (int) $row->waiting, 'worth' => number_format((float) $row->worth, 2, '.', '')];
     }
 
     /** The invoice $membership first earned from, not voided - its first purchase - if any. */

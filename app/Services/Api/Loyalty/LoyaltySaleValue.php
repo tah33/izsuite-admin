@@ -29,10 +29,11 @@ class LoyaltySaleValue
     /**
      * $document's $lines (LoyaltySaleRepository::linesOf's) in $programme
      * (loaded withEarning), made by an app of $family: their value, in the
-     * document's currency; the whole units of the items among them; and the
-     * points they earn.
+     * document's currency, and spent, in the base currency - a tier's spending
+     * (Phase F3a); the whole units of the items among them; and the points
+     * they earn.
      *
-     * @return array{value: string, units: int, points: int}
+     * @return array{value: string, spent: string, units: int, points: int}
      */
     public function of(LoyaltyProgramme $programme, SalesDocument $document, Collection $lines, string $family): array
     {
@@ -62,7 +63,9 @@ class LoyaltySaleValue
             $points += (int) $quantity->points;
         }
 
-        return ['value' => $value, 'units' => $units, 'points' => $points + $this->forSpending($programme, $value, (string) $document->exchange_rate)];
+        $spent = Decimal::round(bcmul($value, Decimal::of((string) $document->exchange_rate), self::SCALE));
+
+        return ['value' => $value, 'spent' => $spent, 'units' => $units, 'points' => $points + $this->forSpending($programme, $spent)];
     }
 
     /** Whether $line counts: not a deposit taken off, nor the POS's cash rounding, nor shipping left out, nor an item left out. */
@@ -115,16 +118,14 @@ class LoyaltySaleValue
         })->sum('points');
     }
 
-    /** The points for $value spent, in $programme's base currency at $rate: so many for each whole amount, rounded down. */
-    private function forSpending(LoyaltyProgramme $programme, string $value, string $rate): int
+    /** The points for $spent, in $programme's base currency: so many for each whole amount, rounded down. */
+    private function forSpending(LoyaltyProgramme $programme, string $spent): int
     {
         $per = Decimal::of($programme->earn_per);
 
-        if (! $programme->earn_points || bccomp($per, '0', 2) <= 0 || bccomp($value, '0', self::SCALE) <= 0) {
+        if (! $programme->earn_points || bccomp($per, '0', 2) <= 0 || bccomp($spent, '0', 2) <= 0) {
             return 0;
         }
-
-        $spent = Decimal::round(bcmul($value, Decimal::of($rate), self::SCALE));
 
         return (int) bcdiv($spent, $per, 0) * $programme->earn_points;
     }

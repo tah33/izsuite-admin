@@ -78,10 +78,10 @@ class MarketingJourney extends Model
     /** Phase E3a: a subscription's term renewing so many days on - Subscriptions'. */
     public const SUBSCRIPTION_RENEWAL = 'subscription_renewal';
 
-    /**
-     * Its triggers, as 21.19 names them. Loyalty Tier Change comes with
-     * Loyalty (Phase F); Customer Feedback Request with Feedback.
-     */
+    /** Doc 21 Phase F3a: a loyalty member moved to a tier, up or down - Loyalty's. */
+    public const LOYALTY_TIER_CHANGE = 'loyalty_tier_change';
+
+    /** Its triggers, as 21.19 names them. Customer Feedback Request comes with Feedback. */
     public const TRIGGERS = [
         self::NEW_CONTACT          => 'New Contact',
         self::FIRST_PURCHASE       => 'First Purchase',
@@ -91,6 +91,7 @@ class MarketingJourney extends Model
         self::ABANDONED_CART       => 'Abandoned Cart',
         self::TRIAL_ENDING         => 'Subscription Trial Ending',
         self::SUBSCRIPTION_RENEWAL => 'Subscription Renewal',
+        self::LOYALTY_TIER_CHANGE  => 'Loyalty Tier Change',
     ];
 
     /** The app each trigger of another app's needs on: without it, no one enters, and those in it wait. */
@@ -98,10 +99,11 @@ class MarketingJourney extends Model
         self::ABANDONED_CART       => 'ecommerce',
         self::TRIAL_ENDING         => 'subscriptions',
         self::SUBSCRIPTION_RENEWAL => 'subscriptions',
+        self::LOYALTY_TIER_CHANGE  => 'loyalty',
     ];
 
     /** Those apps' names, as the Apps Center shows them. */
-    public const APP_NAMES = ['ecommerce' => 'eCommerce', 'subscriptions' => 'Subscriptions'];
+    public const APP_NAMES = ['ecommerce' => 'eCommerce', 'subscriptions' => 'Subscriptions', 'loyalty' => 'Loyalty'];
 
     /** The triggers counting days before what they are about. */
     public const DAYS_BEFORE = [self::TRIAL_ENDING, self::SUBSCRIPTION_RENEWAL];

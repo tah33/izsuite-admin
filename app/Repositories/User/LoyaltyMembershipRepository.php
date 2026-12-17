@@ -24,7 +24,7 @@ class LoyaltyMembershipRepository
     /**
      * A page of $workspace's memberships, the newest first: of programmes
      * seen at $filters['location_ids'] (every one for null), whose number or
-     * customer's name has its search, of its programme and customer, with its
+     * customer's name has its search, of its programme, customer and tier, with its
      * status - the closed only when asked for.
      */
     public function list(Workspace $workspace, array $filters, int $page): LengthAwarePaginator
@@ -41,10 +41,11 @@ class LoyaltyMembershipRepository
             })
             ->when($filters['programme_id'] ?? null, fn (Builder $query, $id) => $query->where('programme_id', $id))
             ->when($filters['contact_id'] ?? null, fn (Builder $query, $id) => $query->where('contact_id', $id))
+            ->when($filters['tier_id'] ?? null, fn (Builder $query, $id) => $query->where('tier_id', $id))
             ->when($status !== self::ANY_STATUS, fn (Builder $query) => $status
                 ? $query->where('status', $status)
                 : $query->where('status', '!=', LoyaltyMembership::CLOSED))
-            ->with(['contact:id,name', 'programme:id,name,points_name'])
+            ->with(['contact:id,name', 'programme:id,name,points_name', 'tier:id,name'])
             ->orderByDesc('id')
             ->paginate(self::PER_PAGE, ['*'], 'page', $page);
     }
@@ -54,7 +55,7 @@ class LoyaltyMembershipRepository
     {
         return $this->seen($locationIds)
             ->where('workspace_id', $workspace->id)
-            ->with(['contact:id,name,email,phone', 'programme:id,name,points_name,status,expiry_months', 'creator:'.self::PEOPLE])
+            ->with(['contact:id,name,email,phone', 'programme:id,name,points_name,status,expiry_months', 'tier:id,name', 'creator:'.self::PEOPLE])
             ->find($id);
     }
 
@@ -71,7 +72,7 @@ class LoyaltyMembershipRepository
     /** $membership again, held until the transaction ends, with its programme. */
     public function locked(LoyaltyMembership $membership): ?LoyaltyMembership
     {
-        return LoyaltyMembership::query()->lockForUpdate()->with('programme')->find($membership->id);
+        return LoyaltyMembership::query()->lockForUpdate()->with(['programme', 'tier'])->find($membership->id);
     }
 
     /** $contact's membership of $programme that is not closed, if they have one. */
