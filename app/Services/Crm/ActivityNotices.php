@@ -56,6 +56,30 @@ class ActivityNotices
         ), $by);
     }
 
+    /**
+     * Tells whom $activity is given to of it, planned by izSuite rather than
+     * by a member (Doc 21 Phase D3a: a campaign's response) - $title saying
+     * what for.
+     */
+    public function planned(Workspace $workspace, CrmActivity $activity, string $title): void
+    {
+        $assignee = $activity->assignee;
+
+        if (! $assignee) {
+            return;
+        }
+
+        $this->notifier->send($workspace, [$assignee], new Notice(
+            trigger: 'activities.assigned',
+            key: "activities.assigned:{$activity->id}:{$assignee->id}:".$activity->updated_at?->getTimestamp(),
+            title: $title,
+            body: 'Due '.$this->when($workspace, $activity).($activity->regarding() ? ', for '.$activity->regarding()->name : ''),
+            link: $this->link($workspace, $assignee, $activity),
+            subject: $activity,
+            email: true,
+        ));
+    }
+
     /** Each reminder whose moment has come, sent once (see the class): how many reached someone. */
     public function remindDue(): int
     {

@@ -61,6 +61,9 @@ class MarketingCampaignMessage extends Model
         // Phase D1: the hash of its tracking token, and the links it carried - which its clicks go through.
         'token_hash',
         'links',
+        // Doc 21 Phase D3a: what its recipient's response made in CRM - the lead it went to, or the activity planned.
+        'crm_lead_id',
+        'crm_activity_id',
     ];
 
     protected $casts = [
@@ -71,6 +74,8 @@ class MarketingCampaignMessage extends Model
         'attempts'            => 'integer',
         'retry_at'            => 'datetime',
         'links'               => 'array',
+        'crm_lead_id'         => 'integer',
+        'crm_activity_id'     => 'integer',
     ];
 
     public function campaign(): BelongsTo

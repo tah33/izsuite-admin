@@ -14,6 +14,7 @@ use App\Repositories\User\CrmOptionRepository;
 use App\Repositories\User\LocationRepository;
 use App\Repositories\User\SalesTeamRepository;
 use App\Services\Api\Sales\RefusesConflicts;
+use App\Services\Crm\CampaignChoices;
 use App\Services\Crm\CrmOpportunityRules;
 use App\Services\Crm\FollowUpCutoffs;
 use App\Services\Crm\LeadInterests;
@@ -53,7 +54,7 @@ class CrmOpportunityService
 
     /** What the form saves, its stage, probability, owner and interested items aside. */
     public const FIELDS = [
-        'name', 'contact_id', 'contact_person', 'sales_team_id', 'location_id', 'source_id', 'priority',
+        'name', 'contact_id', 'contact_person', 'sales_team_id', 'location_id', 'source_id', 'marketing_campaign_id', 'priority',
         'expected_value', 'currency', 'expected_close_date', 'requirements', 'next_action', 'competitors', 'tags', 'notes',
     ];
 
@@ -76,6 +77,7 @@ class CrmOpportunityService
         protected PipelineChoice $pipelineChoice,
         protected FollowUpCutoffs $cutoffs,
         protected CustomFieldValues $customValues,
+        protected CampaignChoices $campaignChoices,
     ) {}
 
     /**
@@ -204,6 +206,8 @@ class CrmOpportunityService
             'recent_activity_days' => $periods['recent_activity_days'],
             // Phase I4: its custom fields switched on.
             'custom_fields'        => $this->customValues->forForm($workspace, CrmCustomField::OPPORTUNITY),
+            // Doc 21 Phase D3a: the campaigns it can come from, while Marketing is on.
+            'campaigns'            => $this->campaignChoices->for($workspace),
         ];
     }
 
@@ -359,6 +363,9 @@ class CrmOpportunityService
                 throw ValidationException::withMessages(['contact_id' => 'Choose one of your active contacts.']);
             }
         }
+
+        // Doc 21 Phase D3a: a campaign of the business's that went out - or its own.
+        $fields = $this->campaignChoices->checked($workspace, $fields, $opportunity?->marketing_campaign_id);
 
         if (isset($fields['source_id']) && (int) $fields['source_id'] !== $opportunity?->source_id) {
             $source = $this->options->findFor($workspace, (int) $fields['source_id']);

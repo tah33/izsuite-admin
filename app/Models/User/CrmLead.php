@@ -85,6 +85,8 @@ class CrmLead extends Model
         'phone',
         'source_id',
         'source_details',
+        // Doc 21 Phase D3a: the campaign it came from (17.6).
+        'marketing_campaign_id',
         'status',
         'status_reason',
         'owner_id',
@@ -120,6 +122,7 @@ class CrmLead extends Model
 
     protected $casts = [
         'source_id'              => 'integer',
+        'marketing_campaign_id'  => 'integer',
         'owner_id'               => 'integer',
         'sales_team_id'          => 'integer',
         'location_id'            => 'integer',
@@ -150,6 +153,12 @@ class CrmLead extends Model
     public function source(): BelongsTo
     {
         return $this->belongsTo(CrmOption::class, 'source_id');
+    }
+
+    /** The Marketing campaign it came from (Doc 21 Phase D3a): kept as its source is, and into its opportunity on conversion. */
+    public function campaign(): BelongsTo
+    {
+        return $this->belongsTo(MarketingCampaign::class, 'marketing_campaign_id');
     }
 
     public function owner(): BelongsTo

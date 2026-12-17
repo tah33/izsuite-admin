@@ -104,6 +104,12 @@ class CrmActivityRepository
         return CrmActivity::query()->whereKey($activity->id)->lockForUpdate()->firstOrFail();
     }
 
+    /** $activity with whom it is given to, whole: a notice reaches them by e-mail too (Doc 21 Phase D3a). */
+    public function withAssignee(CrmActivity $activity): CrmActivity
+    {
+        return $activity->load('assignee');
+    }
+
     /** Read again after a save, with what its row shows. */
     public function loadShown(CrmActivity $activity): CrmActivity
     {

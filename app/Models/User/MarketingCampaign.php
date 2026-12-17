@@ -125,6 +125,13 @@ class MarketingCampaign extends Model
 
     public const SEND_METHOD_NAMES = [self::NOW => 'Send Now', self::SCHEDULE => 'Schedule'];
 
+    /** What a recipient's response makes in CRM (Doc 21 Phase D3a): a lead, or a follow-up activity for its contact. */
+    public const FOLLOW_UP_LEAD = 'lead';
+
+    public const FOLLOW_UP_ACTIVITY = 'activity';
+
+    public const FOLLOW_UPS = [self::FOLLOW_UP_LEAD, self::FOLLOW_UP_ACTIVITY];
+
     public const OBJECTIVES = [
         'sales'      => 'Sales and Offers',
         'news'       => 'News and Announcements',
@@ -148,6 +155,9 @@ class MarketingCampaign extends Model
         'objective',
         'tags',
         'notes',
+        // Phase D3a: what its responses make in CRM, and for whom.
+        'crm_follow_up',
+        'crm_follow_up_user_id',
         'send_method',
         'scheduled_for',
         'status',
@@ -179,6 +189,7 @@ class MarketingCampaign extends Model
         'audience_id'        => 'integer',
         'consent_purpose_id' => 'integer',
         'template_id'        => 'integer',
+        'crm_follow_up_user_id' => 'integer',
         'tags'          => 'array',
         'scheduled_for' => 'datetime',
         'requested_at'  => 'datetime',
@@ -194,6 +205,12 @@ class MarketingCampaign extends Model
     public function workspace(): BelongsTo
     {
         return $this->belongsTo(Workspace::class);
+    }
+
+    /** Whom its responses' leads or activities are for (Phase D3a). */
+    public function followUpUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'crm_follow_up_user_id');
     }
 
     public function location(): BelongsTo

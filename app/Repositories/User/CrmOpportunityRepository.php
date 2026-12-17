@@ -26,6 +26,8 @@ class CrmOpportunityRepository
         'contact:id,name,contact_number', 'owner:id,first_name,last_name', 'team:id,name', 'location:id,name', 'source:id,name',
         'stage:id,name,probability,category,stale_after_days,required_fields', 'pipeline.stages', 'lead:id,name', 'creator:id,first_name,last_name',
         'interestedItems', 'stageVisits.stage:id,name', 'stageVisits.mover:id,first_name,last_name',
+        // Doc 21 Phase D3a.
+        'campaign:id,name',
         // How it ended, and who archived it (Phase D2a).
         'closer:id,first_name,last_name', 'lostReason:id,name', 'archiver:id,first_name,last_name',
     ];
@@ -400,9 +402,22 @@ class CrmOpportunityRepository
             ->when($withoutNextActivity, fn (Builder $query) => $this->withoutNextActivity($query))
             ->with(['contact:id,name', 'stage:id,name,position,crm_pipeline_id,stale_after_days', 'stage.pipeline:id,name,position', 'owner:id,first_name,last_name', 'team:id,name', 'source:id,name', 'lostReason:id,name'])
             ->get([
-                'id', 'name', 'contact_id', 'status', 'pipeline_id', 'stage_id', 'owner_id', 'sales_team_id', 'source_id', 'lost_reason_id', 'lost_competitor',
+                'id', 'name', 'contact_id', 'status', 'pipeline_id', 'stage_id', 'owner_id', 'sales_team_id', 'source_id', 'marketing_campaign_id', 'lost_reason_id', 'lost_competitor',
                 'currency', 'expected_value', 'probability', 'expected_close_date', 'closed_on', 'stage_entered_at', 'created_at',
             ]);
+    }
+
+    /**
+     * The opportunities $scope sees added between $from and $to, whatever
+     * they are now - archived ones left out - narrowed by $filters (Doc 21
+     * Phase D3a's Campaign-to-Opportunity Results).
+     */
+    public function addedForReports(Workspace $workspace, array $scope, array $filters, CarbonInterface $from, CarbonInterface $to): Collection
+    {
+        return $this->narrowed($this->visible($workspace, $scope), $filters)
+            ->whereNull('archived_at')
+            ->whereBetween('created_at', [$from, $to])
+            ->get(['id', 'status', 'marketing_campaign_id', 'owner_id', 'sales_team_id', 'created_at']);
     }
 
     /**
@@ -429,7 +444,9 @@ class CrmOpportunityRepository
             ->when($filters['source_id'] ?? null, fn (Builder $query, $id) => $query->where('source_id', $id))
             ->when($filters['pipeline_id'] ?? null, fn (Builder $query, $id) => $query->where('pipeline_id', $id))
             ->when($filters['stage_id'] ?? null, fn (Builder $query, $id) => $query->where('stage_id', $id))
-            ->when($filters['currency'] ?? null, fn (Builder $query, string $code) => $query->where('currency', $code));
+            ->when($filters['currency'] ?? null, fn (Builder $query, string $code) => $query->where('currency', $code))
+            // Doc 21 Phase D3a: only those naming a campaign, each with its name.
+            ->when($filters['campaigned'] ?? false, fn (Builder $query) => $query->whereNotNull('marketing_campaign_id')->with('campaign:id,name'));
     }
 
     /** $workspace's opportunities that $scope sees (OpportunityVisibility::scopeFor). */

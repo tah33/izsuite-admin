@@ -35,6 +35,8 @@ class CrmOpportunityOptionsResource extends JsonResource
             'closing_soon_days'    => $this->resource['closing_soon_days'],
             'recent_activity_days' => $this->resource['recent_activity_days'],
             // Phase I4: the custom fields its form asks, in their order.
+            // Doc 21 Phase D3a: the campaigns it can come from, the latest first - none while Marketing is off.
+            'campaigns'            => $this->resource['campaigns']->map($named)->values(),
             'custom_fields'        => $this->resource['custom_fields']->map(fn ($field) => ['id' => $field->id, 'name' => $field->name, 'type' => $field->type, 'options' => $field->options ?? [], 'is_required' => $field->is_required])->values(),
         ];
     }

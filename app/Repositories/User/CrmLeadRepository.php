@@ -20,6 +20,8 @@ class CrmLeadRepository
     private const SHOWN_WITH = [
         'source:id,name', 'owner:id,first_name,last_name', 'team:id,name', 'location:id,name',
         'creator:id,first_name,last_name',
+        // Doc 21 Phase D3a.
+        'campaign:id,name',
         // Phase B2a.
         'interestedItems',
         // Phase C1: what it was converted to.
@@ -147,6 +149,17 @@ class CrmLeadRepository
         return $lead;
     }
 
+    /** $workspace's oldest open lead with $email, whatever its case, or none (Doc 21 Phase D3a): where a campaign's response goes before a lead is made for it. */
+    public function openWithEmail(Workspace $workspace, string $email): ?CrmLead
+    {
+        return CrmLead::query()
+            ->where('workspace_id', $workspace->id)
+            ->whereIn('status', CrmLead::OPEN)
+            ->whereRaw('LOWER(email) = ?', [mb_strtolower(trim($email))])
+            ->orderBy('id')
+            ->first();
+    }
+
     /** Read again after a save, with what its page shows. */
     public function loadShown(CrmLead $lead): CrmLead
     {
@@ -246,7 +259,7 @@ class CrmLeadRepository
         return $this->narrowed($this->visible($workspace, $scope), $filters)
             ->whereBetween('created_at', [$from, $to])
             ->with(['source:id,name', 'owner:id,first_name,last_name', 'team:id,name'])
-            ->get(['id', 'status', 'source_id', 'owner_id', 'sales_team_id', 'created_at', 'first_contacted_at']);
+            ->get(['id', 'status', 'source_id', 'marketing_campaign_id', 'owner_id', 'sales_team_id', 'created_at', 'first_contacted_at']);
     }
 
     /**
@@ -330,7 +343,9 @@ class CrmLeadRepository
             ->when($filters['location_id'] ?? null, fn (Builder $query, $id) => $query->where('location_id', $id))
             ->when($filters['sales_team_id'] ?? null, fn (Builder $query, $id) => $query->where('sales_team_id', $id))
             ->when($filters['owner_id'] ?? null, fn (Builder $query, $id) => $query->where('owner_id', $id))
-            ->when($filters['source_id'] ?? null, fn (Builder $query, $id) => $query->where('source_id', $id));
+            ->when($filters['source_id'] ?? null, fn (Builder $query, $id) => $query->where('source_id', $id))
+            // Doc 21 Phase D3a: only those naming a campaign, each with its name.
+            ->when($filters['campaigned'] ?? false, fn (Builder $query) => $query->whereNotNull('marketing_campaign_id')->with('campaign:id,name'));
     }
 
     /** $workspace's leads that $scope sees (LeadVisibility::scopeFor). */

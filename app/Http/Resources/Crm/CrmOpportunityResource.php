@@ -70,6 +70,8 @@ class CrmOpportunityResource extends JsonResource
             'team'                => $named($this->team),
             'location'            => $named($this->location),
             'source'              => $named($this->source),
+            // Doc 21 Phase D3a: the Marketing campaign it came from.
+            'campaign'            => $named($this->campaign),
             'priority'            => $this->priority,
             'requirements'        => $this->requirements,
             'next_action'         => $this->next_action,

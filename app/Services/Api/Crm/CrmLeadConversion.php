@@ -265,6 +265,8 @@ class CrmLeadConversion
             'location_id'   => $lead->location_id,
             'sales_team_id' => $lead->sales_team_id,
             'source_id'     => $lead->source_id,
+            // Doc 21 Phase D3a: its campaign too, as its source (17.27).
+            'marketing_campaign_id' => $lead->marketing_campaign_id,
             'priority'      => $lead->priority,
             'requirements'  => $lead->customer_need,
             'next_action'   => $lead->next_action,

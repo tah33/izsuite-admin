@@ -42,6 +42,8 @@ class CrmLeadResource extends JsonResource
             'phone'                  => $this->phone,
             'source'                 => $named($this->source),
             'source_details'         => $this->source_details,
+            // Doc 21 Phase D3a: the Marketing campaign it came from.
+            'campaign'               => $named($this->campaign),
             'owner'                  => $named($this->owner),
             'team'                   => $named($this->team),
             'location'               => $named($this->location),

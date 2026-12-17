@@ -67,6 +67,8 @@ class SaveCrmOpportunityRequest extends FormRequest
             'sales_team_id'       => ['nullable', 'integer'],
             'location_id'         => ['nullable', 'integer'],
             'source_id'           => ['nullable', 'integer'],
+            // Doc 21 Phase D3a: the campaign it came from, checked by CrmOpportunityService.
+            'marketing_campaign_id' => ['nullable', 'integer'],
             'priority'            => ['nullable', Rule::in(CrmLead::PRIORITIES)],
             'expected_value'      => ['required', 'numeric', 'min:0', 'max:9999999999999.99', 'decimal:0,2'],
             'currency'            => ['required', Rule::in($workspace?->currencyCodes() ?? [])],
@@ -93,6 +95,7 @@ class SaveCrmOpportunityRequest extends FormRequest
     {
         return [
             'contact_id.required'  => 'Choose the contact it is for.',
+            'marketing_campaign_id.integer' => 'Choose one of the campaigns listed.',
             'stage_id.required'    => 'Choose the stage it starts at.',
             'stage_id.prohibited'  => 'An opportunity changes stage by moving it.',
             'competitors.max'      => 'Name up to '.CrmOpportunity::MAX_COMPETITORS.' competitors.',

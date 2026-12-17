@@ -108,7 +108,8 @@ class CrmOpportunityReportsTest extends TestCase
     public function test_opportunity_and_activity_reports_are_listed_for_whoever_may_see_them(): void
     {
         $this->assertSame(self::ALL_KEYS, $this->listed(self::ALL_KEYS));
-        $this->assertCount(19, array_filter(\App\Services\Reports\ReportCatalog::namesFor('crm'), fn (array $report) => ! $report['shared']));
+        // Doc 21 Phase D3a: with Campaign-to-Opportunity Results, 20.
+        $this->assertCount(20, array_filter(\App\Services\Reports\ReportCatalog::namesFor('crm'), fn (array $report) => ! $report['shared']));
 
         // View CRM Reports with View Opportunities; the activity reports want View Activities.
         Sanctum::actingAs($this->member(['reports.view', 'crm.reports.view', 'crm.opportunities.view']));

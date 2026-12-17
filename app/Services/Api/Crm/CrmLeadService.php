@@ -12,6 +12,7 @@ use App\Repositories\User\LocationRepository;
 use App\Repositories\User\SalesTeamRepository;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Models\User\CrmCustomField;
+use App\Services\Crm\CampaignChoices;
 use App\Services\Crm\CrmLeadRules;
 use App\Services\Crm\CustomFieldValues;
 use App\Services\Crm\FollowUpCutoffs;
@@ -49,7 +50,7 @@ class CrmLeadService
 
     /** What the form saves, its interested items aside; the owner is chosen on adding, then by assigning. */
     public const FIELDS = [
-        'name', 'business_name', 'job_title', 'email', 'phone', 'source_id', 'source_details', 'sales_team_id', 'location_id',
+        'name', 'business_name', 'job_title', 'email', 'phone', 'source_id', 'source_details', 'marketing_campaign_id', 'sales_team_id', 'location_id',
         'priority', 'estimated_value', 'currency', 'expected_purchase_date', ...CrmLead::ADDRESS_FIELDS, 'preferred_language', 'tags', 'notes',
         // Its qualification (Phase B2a).
         ...CrmLead::QUALIFICATION_FIELDS,
@@ -73,6 +74,7 @@ class CrmLeadService
         protected LeadScoring $scoring,
         protected CrmScoringRuleRepository $scoringRules,
         protected CustomFieldValues $customValues,
+        protected CampaignChoices $campaignChoices,
     ) {}
 
     /**
@@ -130,6 +132,8 @@ class CrmLeadService
             'scoring'                => $this->scoringRules->anyActive($workspace),
             // Phase I4: its custom fields switched on.
             'custom_fields'          => $this->customValues->forForm($workspace, CrmCustomField::LEAD),
+            // Doc 21 Phase D3a: the campaigns it can come from, while Marketing is on.
+            'campaigns'              => $this->campaignChoices->for($workspace),
         ];
     }
 
@@ -259,6 +263,9 @@ class CrmLeadService
                 throw ValidationException::withMessages(['source_id' => 'Choose one of the lead sources in Settings → CRM.']);
             }
         }
+
+        // Doc 21 Phase D3a: a campaign of the business's that went out - or its own.
+        $fields = $this->campaignChoices->checked($workspace, $fields, $lead?->marketing_campaign_id);
 
         $team = isset($fields['sales_team_id']) ? (int) $fields['sales_team_id'] : null;
 

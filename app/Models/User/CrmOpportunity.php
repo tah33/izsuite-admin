@@ -61,6 +61,8 @@ class CrmOpportunity extends Model
         'location_id',
         'sales_team_id',
         'source_id',
+        // Doc 21 Phase D3a: the campaign it came from (17.12).
+        'marketing_campaign_id',
         'priority',
         'requirements',
         'next_action',
@@ -94,6 +96,7 @@ class CrmOpportunity extends Model
         'contact_id'          => 'integer',
         'lead_id'             => 'integer',
         'pipeline_id'         => 'integer',
+        'marketing_campaign_id' => 'integer',
         'stage_id'            => 'integer',
         'probability'         => 'integer',
         'expected_value'      => 'decimal:2',
@@ -163,6 +166,12 @@ class CrmOpportunity extends Model
     public function source(): BelongsTo
     {
         return $this->belongsTo(CrmOption::class, 'source_id');
+    }
+
+    /** The Marketing campaign it came from (Doc 21 Phase D3a): its lead's, or chosen. */
+    public function campaign(): BelongsTo
+    {
+        return $this->belongsTo(MarketingCampaign::class, 'marketing_campaign_id');
     }
 
     /** Who marked it won or lost (Phase D2a). */

@@ -180,6 +180,27 @@ class MarketingCampaignMessageRepository
         return MarketingCampaignMessage::query()->where('workspace_id', $workspace->id)->where('address', $address)->where('status', MarketingCampaignMessage::SENT)->where('sent_at', '>=', $since)->count();
     }
 
+    /** Message $id locked until the transaction ends, with its campaign and contact (Doc 21 Phase D3a): its response followed up once. */
+    public function lockedForFollowUp(int $id): ?MarketingCampaignMessage
+    {
+        return MarketingCampaignMessage::query()->lockForUpdate()->with(['campaign', 'contact'])->find($id);
+    }
+
+    /**
+     * How many of $campaign's recipients' responses went to a lead, and how
+     * many planned an activity (Phase D3a).
+     *
+     * @return array{leads: int, activities: int}
+     */
+    public function followUpCounts(MarketingCampaign $campaign): array
+    {
+        $row = MarketingCampaignMessage::query()->where('campaign_id', $campaign->id)
+            ->selectRaw('COUNT(crm_lead_id) as leads, COUNT(crm_activity_id) as activities')
+            ->first();
+
+        return ['leads' => (int) $row?->leads, 'activities' => (int) $row?->activities];
+    }
+
     /** Whether any of $campaign's messages is still Queued. */
     public function hasQueued(MarketingCampaign $campaign): bool
     {

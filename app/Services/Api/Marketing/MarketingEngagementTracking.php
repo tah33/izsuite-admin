@@ -25,6 +25,7 @@ class MarketingEngagementTracking
         protected MarketingEngagementRepository $engagements,
         protected StorefrontRepository $storefronts,
         protected StorefrontDomainService $domains,
+        protected MarketingCampaignResponses $responses,
     ) {}
 
     /** Records $token's e-mail opened; nothing for a token never made. */
@@ -56,6 +57,9 @@ class MarketingEngagementTracking
 
         if ($tracking['clicks']) {
             $this->engagements->record($message, MarketingEngagement::CLICK, $url);
+
+            // Phase D3a: a response, followed up in CRM as its campaign says (21.32).
+            $this->responses->responded($message, $url);
 
             // Phase D2a: on to the business's own storefront - a visit (21.16) - carrying the campaign for the order it brings (21.17).
             if ($this->storefront($message, $url)) {

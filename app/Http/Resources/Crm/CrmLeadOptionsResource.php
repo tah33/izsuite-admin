@@ -31,6 +31,8 @@ class CrmLeadOptionsResource extends JsonResource
             // Phase I2: whether the business scores its leads.
             'scoring'                => $this->resource['scoring'],
             // Phase I4: the custom fields its form asks, in their order.
+            // Doc 21 Phase D3a: the campaigns it can come from, the latest first - none while Marketing is off.
+            'campaigns'              => $this->resource['campaigns']->map($named)->values(),
             'custom_fields'          => $this->resource['custom_fields']->map(fn ($field) => ['id' => $field->id, 'name' => $field->name, 'type' => $field->type, 'options' => $field->options ?? [], 'is_required' => $field->is_required])->values(),
         ];
     }

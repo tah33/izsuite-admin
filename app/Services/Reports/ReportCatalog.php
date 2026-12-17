@@ -10,6 +10,7 @@ use App\Repositories\User\SalesReportRepository;
 use App\Repositories\User\CrmSettingRepository;
 use App\Services\Reports\Accounts\AccountTransactionsReport;
 use App\Services\Reports\Crm\ActivityCompletionReport;
+use App\Services\Reports\Crm\CampaignOpportunityReport;
 use App\Services\Reports\Crm\ClosedOpportunitiesReport;
 use App\Services\Reports\Crm\ForecastReport;
 use App\Services\Reports\Crm\LeadRateReport;
@@ -173,7 +174,7 @@ class ReportCatalog
      * Reports, and the view of what each counts - leads (while the business
      * uses them), opportunities or activities.
      */
-    private const CRM = ['crm_leads' => 'crm.leads.view', 'crm_opportunities' => 'crm.opportunities.view', 'crm_activities' => 'crm.activities.view'];
+    private const CRM = ['crm_leads' => 'crm.leads.view', 'crm_opportunities' => 'crm.opportunities.view', 'crm_activities' => 'crm.activities.view', 'crm_campaigns' => 'crm.opportunities.view'];
 
     /**
      * What POS's reports need (Doc 18 section 18.36): View POS Reports, and
@@ -297,6 +298,8 @@ class ReportCatalog
         'activity-completion'        => ['Activity Completion', 'crm', ActivityCompletionReport::class, ['period', 'group_by', 'location', 'owner'], 'The activities due in a period: completed, on time, cancelled and still planned.', 'crm_activities'],
         'overdue-activities'         => ['Overdue Activities', 'crm', OverdueActivitiesReport::class, ['location', 'owner'], 'The planned activities past their due time now, the longest overdue first.', 'crm_activities'],
         'opportunities-without-follow-up' => ['Opportunities Without Follow-up', 'crm', OpportunityListReport::class, ['location', 'sales_team', 'owner', 'lead_source', 'pipeline', 'stage'], 'The open opportunities with no activity planned, the longest without activity first.', 'crm_opportunities'],
+        // Doc 21 Phase D3a: what each Marketing campaign brought CRM - while CRM is on and Marketing is, or was.
+        'campaign-opportunity-results' => ['Campaign-to-Opportunity Results', 'crm', CampaignOpportunityReport::class, ['period', 'location', 'sales_team', 'owner'], 'The leads and opportunities each Marketing campaign brought in a period, and what became of them.', 'crm_campaigns'],
         // Point of Sale's (Doc 18 Phase H1): its completed sales less their returns, at the registers of the user's locations.
         'pos-sales-summary'        => ['POS Sales Summary', 'pos', PosSalesByReport::class, ['period', 'group_by', 'location', 'register', 'cashier'], 'Completed POS sales less their returns for a period - by day, week, month, location, register, cashier, salesperson, hour, item, category or brand.', 'pos_sales'],
         'pos-sales-by-location'    => ['Sales by Location', 'pos', PosSalesByReport::class, ['period', 'cashier'], 'POS sales less returns for a period, before tax, by location.', 'pos_sales'],
@@ -424,6 +427,8 @@ class ReportCatalog
             'crm_leads'         => $apps->has('crm') && $this->crmSettings->forWorkspace($workspace)->usesLeads(),
             'crm_opportunities' => $apps->has('crm'),
             'crm_activities'    => $apps->has('crm'),
+            // Doc 21 Phase D3a: Campaign-to-Opportunity Results, while Marketing is on or was.
+            'crm_campaigns'     => $apps->has('crm') && $apps->hasHistory('marketing'),
             // POS's (Doc 18 section 18.36): while the business has its records.
             ...array_fill_keys(array_keys(self::POS), $apps->hasHistory('pos')),
             // Taxes Collected while taxes are on, or sales kept tax (Phase H2).
@@ -528,7 +533,7 @@ class ReportCatalog
             'sales', 'purchases', 'expenses' => $this->sees([$needs => true]),
             'sales_full', 'sales_costs', 'sales_lists', 'sales_quotes', 'sales_orders' => $this->sees(['sales' => true]) && (self::FULL_SALES[$needs] === null || $this->access->can(self::FULL_SALES[$needs])),
             'sales_deliveries', 'sales_returns' => $this->access->can(self::FULL_SALES[$needs]),
-            'crm_leads', 'crm_opportunities', 'crm_activities' => $this->access->can('crm.reports.view') && $this->access->can(self::CRM[$needs]),
+            'crm_leads', 'crm_opportunities', 'crm_activities', 'crm_campaigns' => $this->access->can('crm.reports.view') && $this->access->can(self::CRM[$needs]),
             'pos_sales', 'pos_returns', 'pos_taxes', 'pos_costs', 'pos_sessions', 'pos_cash' => $this->access->can('pos.reports.view') && collect(self::POS[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'ecommerce_sales', 'ecommerce_costs', 'ecommerce_reviews' => $this->access->can('ecommerce.reports.view') && collect(self::ECOMMERCE[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'subscriptions' => $this->access->can('subscriptions.reports.view') && collect(self::SUBSCRIPTIONS[$needs])->every(fn (string $permission) => $this->access->can($permission)),

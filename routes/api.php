@@ -95,6 +95,7 @@ use App\Http\Controllers\Api\MarketingSettingController;
 use App\Http\Controllers\Api\MarketingSuppressionController;
 use App\Http\Controllers\Api\MarketingCampaignController;
 use App\Http\Controllers\Api\MarketingCampaignEngagementController;
+use App\Http\Controllers\Api\MarketingCampaignFollowUpController;
 use App\Http\Controllers\Api\MarketingCampaignResultsController;
 use App\Http\Controllers\Api\MarketingTemplateController;
 use App\Http\Controllers\Api\MemberController;
@@ -1657,6 +1658,9 @@ Route::prefix('v1')->group(function () {
         Route::get('/campaigns/{id}/engagement', [MarketingCampaignEngagementController::class, 'show'])->whereNumber('id')->name('api.marketing.campaigns.engagement');
         // Phase D2: its results - the orders and sales it brought (21.17).
         Route::get('/campaigns/{id}/results', [MarketingCampaignResultsController::class, 'show'])->whereNumber('id')->name('api.marketing.campaigns.results');
+        // Doc 21 Phase D3a: what its responses make in CRM.
+        Route::get('/campaigns/{id}/follow-up', [MarketingCampaignFollowUpController::class, 'show'])->whereNumber('id')->name('api.marketing.campaigns.follow-up');
+        Route::put('/campaigns/{id}/follow-up', [MarketingCampaignFollowUpController::class, 'update'])->whereNumber('id')->name('api.marketing.campaigns.follow-up.update');
         Route::post('/campaigns/{id}/test', [MarketingCampaignController::class, 'test'])->whereNumber('id')->name('api.marketing.campaigns.test');
         Route::post('/campaigns/{id}/send', [MarketingCampaignController::class, 'send'])->whereNumber('id')->name('api.marketing.campaigns.send');
         Route::post('/campaigns/{id}/pause', [MarketingCampaignController::class, 'pause'])->whereNumber('id')->name('api.marketing.campaigns.pause');

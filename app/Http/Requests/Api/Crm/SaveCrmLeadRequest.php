@@ -62,6 +62,8 @@ class SaveCrmLeadRequest extends FormRequest
             'phone'                  => ['nullable', 'required_without:email', 'string', 'max:30', 'regex:/^\+?[0-9][0-9 ().\-]*$/'],
             'source_id'              => ['required', 'integer'],
             'source_details'         => ['nullable', 'string', 'max:255'],
+            // Doc 21 Phase D3a: the campaign it came from, checked by CrmLeadService.
+            'marketing_campaign_id'  => ['nullable', 'integer'],
             'owner_id'               => $this->isMethod('PUT') ? ['prohibited'] : ['sometimes', 'nullable', 'integer'],
             'sales_team_id'          => ['nullable', 'integer'],
             'location_id'            => ['nullable', 'integer'],
@@ -104,6 +106,7 @@ class SaveCrmLeadRequest extends FormRequest
             'email.required_without' => 'Give a phone number or an e-mail address.',
             'phone.required_without' => 'Give a phone number or an e-mail address.',
             'source_id.required'     => 'Choose where the lead came from.',
+            'marketing_campaign_id.integer' => 'Choose one of the campaigns listed.',
             'owner_id.prohibited'    => 'A lead changes hands by assigning it.',
             'interested_items.*.name.required_without' => 'Choose an item or type its name.',
         ];

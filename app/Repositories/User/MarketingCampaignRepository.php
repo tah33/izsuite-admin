@@ -207,4 +207,28 @@ class MarketingCampaignRepository
     {
         return MarketingCampaign::query()->where('location_id', $location->id)->exists();
     }
+
+    /** $campaign with the member its responses go to in CRM (Doc 21 Phase D3a), named. */
+    public function withFollowUpUser(MarketingCampaign $campaign): MarketingCampaign
+    {
+        return $campaign->load('followUpUser:id,first_name,last_name');
+    }
+
+    /** $workspace's campaigns that went out - began sending - the latest first (Doc 21 Phase D3a): what a lead or an opportunity can come from. */
+    public function wentOut(Workspace $workspace): Collection
+    {
+        return MarketingCampaign::query()
+            ->where('workspace_id', $workspace->id)
+            ->whereNotNull('started_at')
+            ->orderByDesc('started_at')
+            ->orderByDesc('id')
+            ->limit(500)
+            ->get(['id', 'name']);
+    }
+
+    /** Whether campaign $id is $workspace's and went out. */
+    public function wentOutWith(Workspace $workspace, int $id): bool
+    {
+        return MarketingCampaign::query()->where('workspace_id', $workspace->id)->whereKey($id)->whereNotNull('started_at')->exists();
+    }
 }
