@@ -150,6 +150,33 @@ class LoyaltySaleRepository
             ->get(['loyalty_point_entries.membership_id', 'loyalty_point_entries.sales_document_id']);
     }
 
+    /** $workspace's invoice $id, with what its points read (Doc 21 Phase F2d). */
+    public function invoiceFor(Workspace $workspace, int $id): ?SalesDocument
+    {
+        return $workspace->salesDocuments()->where('type', DocumentType::Invoice->value)->find($id, ['id', 'type', 'status', 'payment_status', 'document_date']);
+    }
+
+    /**
+     * Each membership's points from invoice $invoiceId, oldest first: its
+     * number and programme, the points the sale gave, what it holds of them
+     * now and what of that still waits (Doc 21 Phase F2d). Only programmes
+     * seen at $locationIds - every one for null - as the members' list.
+     */
+    public function pointsOfSale(int $invoiceId, ?array $locationIds): Collection
+    {
+        return DB::table('loyalty_point_entries as e')
+            ->join('loyalty_memberships as m', 'm.id', '=', 'e.membership_id')
+            ->join('loyalty_programmes as p', 'p.id', '=', 'e.programme_id')
+            ->where('e.sales_document_id', $invoiceId)
+            ->when($locationIds !== null, fn ($query) => $query->whereIn('e.programme_id', LoyaltyProgramme::query()->seenAt($locationIds)->select('id')))
+            ->groupBy('m.id', 'm.number', 'p.id', 'p.name', 'p.points_name', 'p.return_days')
+            ->orderBy('m.id')
+            ->select('m.id as membership_id', 'm.number', 'p.name as programme_name', 'p.points_name', 'p.return_days')
+            ->selectRaw('COALESCE(SUM(CASE WHEN e.type = ? THEN e.pending ELSE 0 END), 0) as given', [LoyaltyPointEntry::PENDING])
+            ->selectRaw('COALESCE(SUM(e.points + e.pending), 0) as held, COALESCE(SUM(e.pending), 0) as waiting')
+            ->get();
+    }
+
     public function membership(int $id): ?LoyaltyMembership
     {
         return LoyaltyMembership::query()->find($id, ['id']);

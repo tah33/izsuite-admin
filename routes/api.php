@@ -91,6 +91,7 @@ use App\Http\Controllers\Api\MarketingCustomerGroupController;
 use App\Http\Controllers\Api\MarketingCustomerGroupMemberController;
 use App\Http\Controllers\Api\LoyaltyMemberController;
 use App\Http\Controllers\Api\LoyaltyProgrammeController;
+use App\Http\Controllers\Api\LoyaltySaleController;
 use App\Http\Controllers\Api\MarketingOverviewController;
 use App\Http\Controllers\Api\MarketingSendingControlController;
 use App\Http\Controllers\Api\MarketingSettingController;
@@ -1714,6 +1715,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/members/{id}/reactivate', [LoyaltyMemberController::class, 'reactivate'])->whereNumber('id')->name('api.loyalty.members.reactivate');
         Route::post('/members/{id}/close', [LoyaltyMemberController::class, 'close'])->whereNumber('id')->name('api.loyalty.members.close');
         Route::post('/members/{id}/adjust', [LoyaltyMemberController::class, 'adjust'])->whereNumber('id')->middleware('idempotent')->name('api.loyalty.members.adjust');
+        // Doc 21 Phase F2d: a sale's points, on its invoice's page.
+        Route::get('/sales/{id}', [LoyaltySaleController::class, 'show'])->whereNumber('id')->name('api.loyalty.sales.show');
     });
 
     /*

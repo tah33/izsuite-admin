@@ -10,10 +10,12 @@ use App\Models\User\SalesDocument;
 use App\Models\User\SalesDocumentLine;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Models\User\WorkspaceMember;
 use App\Services\Api\Loyalty\LoyaltySales;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\MakesSalesDocuments;
 use Tests\Concerns\OffersLoyalty;
 use Tests\Concerns\SignsIntoBusinesses;
@@ -275,6 +277,71 @@ class LoyaltySalesTest extends TestCase
         // A Sales invoice at the shop: not its channel.
         $this->sale(['location_id' => $dhaka->id, 'lines' => [['name' => 'Delivery', 'quantity' => '1', 'unit_price' => '25.00']]]);
         $this->assertSame([24, 0], $this->points($member));
+    }
+
+    /** Doc 21 Phase F2d: what its page reads. */
+    public function test_a_sales_points_are_read_by_membership_with_what_waits_the_day_it_is_due_and_what_was_taken_back(): void
+    {
+        $member  = $this->join($this->programme(['return_days' => 7]));
+        $invoice = $this->sale();
+        $show    = fn () => $this->getJson("/api/v1/loyalty/sales/{$invoice}")->assertOk()->json('data');
+        $row     = fn (int $earned, int $pending, int $back, ?string $due) => [[
+            'membership_id' => $member, 'number' => 'LM-00001', 'programme' => 'Rewards Club', 'points_name' => 'Stars',
+            'earned'        => $earned, 'pending' => $pending, 'taken_back' => $back, 'due_on' => $due,
+        ]];
+
+        // Waiting for the payment in full.
+        $this->assertSame($row(29, 29, 0, null), $show());
+
+        // A chair credited and the rest paid: due on the seventh day.
+        $this->issuedNote($invoice, [[$this->lineOf($invoice, 0), '1', '150.00']]);
+        $this->pay($invoice, $this->account(), '180.25', ['payment_date' => '2026-11-20'])->assertCreated();
+        $this->assertSame($row(16, 16, 13, '2026-11-27'), $show());
+
+        // Made available.
+        $this->travelTo(Carbon::parse('2026-11-26 18:00:00', 'UTC'));
+        $this->settle(1);
+        $this->assertSame($row(16, 0, 13, null), $show());
+
+        // A sale that earned none; a quotation, and an invoice not there.
+        $stranger = $this->business->contacts()->create(['contact_type' => 'individual', 'role' => 'customer', 'name' => 'Rahim Uddin']);
+        $this->getJson('/api/v1/loyalty/sales/'.$this->sale(['contact_id' => $stranger->id]))->assertOk()->assertExactJson(['data' => []]);
+        $this->getJson('/api/v1/loyalty/sales/'.$this->draft('quotations'))->assertNotFound();
+        $this->getJson('/api/v1/loyalty/sales/999999')->assertNotFound();
+    }
+
+    /** Doc 21 Phase F2d: a sale's points seen where their programme is, as the members' list. */
+    public function test_a_sales_points_are_seen_by_those_at_their_programmes_locations(): void
+    {
+        $dhaka      = $this->business->locations()->create(['user_id' => $this->user->id, 'name' => 'Dhaka Shop', 'code' => 'DHK']);
+        $chittagong = $this->business->locations()->create(['user_id' => $this->user->id, 'name' => 'Chittagong Shop', 'code' => 'CTG']);
+        $this->join($this->programme(['name' => 'Dhaka Club', 'all_locations' => false, 'location_ids' => [$dhaka->id]]));
+        $this->join($this->programme(['name' => 'Everywhere Club']));
+        $invoice = $this->sale(['location_id' => $dhaka->id]);
+        $seen    = fn () => array_column($this->getJson("/api/v1/loyalty/sales/{$invoice}")->assertOk()->json('data'), 'programme');
+
+        $this->assertSame(['Dhaka Club', 'Everywhere Club'], $seen());
+
+        // At Chittagong alone: Dhaka Club's not seen; at Dhaka, both.
+        Sanctum::actingAs($this->member(['loyalty.loyalty.view'], [$chittagong->id]));
+        $this->assertSame(['Everywhere Club'], $seen());
+
+        Sanctum::actingAs($this->member(['loyalty.loyalty.view'], [$dhaka->id]));
+        $this->assertSame(['Dhaka Club', 'Everywhere Club'], $seen());
+    }
+
+    /** A member of the business with a role of $permissions, at $locations - every one for null. */
+    private function member(array $permissions, ?array $locations = null): User
+    {
+        $user   = User::factory()->create();
+        $role   = $this->business->roles()->create(['name' => 'Role '.$user->id, 'permissions' => $permissions]);
+        $member = $this->business->members()->create([
+            'user_id' => $user->id, 'status' => 'active', 'role_id' => $role->id,
+            'location_access' => $locations === null ? WorkspaceMember::ALL_LOCATIONS : WorkspaceMember::SELECTED_LOCATIONS,
+        ]);
+        $member->locations()->sync($locations ?? []);
+
+        return $user;
     }
 
     private function programmeOf(int $member): int

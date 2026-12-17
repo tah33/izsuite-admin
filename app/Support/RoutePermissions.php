@@ -574,6 +574,7 @@ final class RoutePermissions
             'api.loyalty.members.reactivate'  => 'loyalty.members.manage',
             'api.loyalty.members.close'       => 'loyalty.members.manage',
             'api.loyalty.members.adjust'      => 'loyalty.points.adjust',
+            'api.loyalty.sales.show'          => 'loyalty.loyalty.view',
             // Doc 19 Phase A1: eCommerce's storefronts.
             'api.ecommerce.storefronts.index'   => 'ecommerce.store.view',
             'api.ecommerce.storefronts.options' => 'ecommerce.store.manage',
