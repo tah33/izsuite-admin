@@ -45,7 +45,7 @@ class LoyaltyMemberController extends Controller
         }
     }
 
-    /** What a member is added to: the programmes that take members. */
+    /** The programmes that are or were active: the list's filter, and those a member joins. */
     public function options(Request $request): JsonResponse
     {
         try {

@@ -52,10 +52,14 @@ class LoyaltyMemberService
         return $this->memberships->list($workspace, [...$filters, 'location_ids' => $this->access->locations()], (int) ($filters['page'] ?? 1));
     }
 
-    /** The programmes the user may add members to: active or paused, of those they see. */
+    /**
+     * The programmes the user sees that are or were active, with their status
+     * (Phase F2b): the members' list is filtered by any of them, and members
+     * join those active or paused.
+     */
     public function options(Workspace $workspace): Collection
     {
-        return $this->programmes->joinable($workspace, $this->access->locations());
+        return $this->programmes->withMembers($workspace, $this->access->locations());
     }
 
     /** Membership $id, if the user sees its programme. */

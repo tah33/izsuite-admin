@@ -122,12 +122,12 @@ class LoyaltyProgrammeRepository
             ->get();
     }
 
-    /** $workspace's programmes that take members - active or paused - seen at $locationIds (every one for null), by name. */
-    public function joinable(Workspace $workspace, ?array $locationIds): Collection
+    /** $workspace's programmes that are or were active - those that can have members - seen at $locationIds (every one for null), by name. */
+    public function withMembers(Workspace $workspace, ?array $locationIds): Collection
     {
         return LoyaltyProgramme::query()->seenAt($locationIds)
             ->where('workspace_id', $workspace->id)
-            ->whereIn('status', [LoyaltyProgramme::ACTIVE, LoyaltyProgramme::PAUSED])
+            ->where('status', '!=', LoyaltyProgramme::DRAFT)
             ->orderBy('name')
             ->orderBy('id')
             ->get(['id', 'name', 'points_name', 'status']);

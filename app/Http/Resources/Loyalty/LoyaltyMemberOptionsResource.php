@@ -6,9 +6,10 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * What a loyalty member is added to (Doc 21 Phase F2a): the programmes the
- * user sees that take members - active or paused - each with what its
- * points are called. The customer is searched for among the contacts.
+ * The programmes of loyalty members (Doc 21 Phases F2a and F2b): those the
+ * user sees that are or were active, each with what its points are called
+ * and its status - the members' list is filtered by any, and members join
+ * the active and paused. The customer is searched for among the contacts.
  */
 class LoyaltyMemberOptionsResource extends JsonResource
 {

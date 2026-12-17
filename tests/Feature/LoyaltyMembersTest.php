@@ -196,6 +196,13 @@ class LoyaltyMembersTest extends TestCase
             ->assertJsonPath('data.number', 'LM-00003')
             ->assertJsonPath('data.available_points', 0);
 
+        // Ended, it takes no members, and is still offered to filter the list by.
+        $this->postJson(self::PROGRAMMES."/{$club}/end")->assertOk();
+        $this->postJson(self::MEMBERS, ['programme_id' => $club, 'contact_id' => $this->customer('Bilal Hossain')])->assertUnprocessable()
+            ->assertJsonValidationErrors(['programme_id' => 'Members join an active or paused programme: Rewards Club is ended.']);
+        $this->getJson(self::MEMBERS.'/options')->assertOk()->assertJsonPath('data.programmes', [['id' => $club, 'name' => 'Rewards Club', 'points_name' => 'Stars', 'status' => 'ended']]);
+        $this->getJson(self::MEMBERS."?programme_id={$club}")->assertOk()->assertJsonCount(2, 'data');
+
         $this->assertSame([
             'Added Amina Rahman to loyalty programme Rewards Club, as member LM-00001, with 50 Stars for joining',
             'Suspended loyalty member LM-00001: Card misused',
