@@ -199,6 +199,8 @@ final class Permissions
         'marketing.marketing' => ['Marketing', 'marketing', ['view' => 'View Marketing']],
         // Doc 21 Phase B1: customer groups, and the audiences to come.
         'marketing.audiences' => ['Audiences', 'marketing', ['manage' => 'Manage Audiences']],
+        // Doc 21 Phase C1a: e-mail templates.
+        'marketing.templates' => ['Templates', 'marketing', ['manage' => 'Manage Templates']],
         // Doc 21 Phase B4a: importing marketing contacts with their consent.
         'marketing.consent'   => ['Consent', 'marketing', ['manage' => 'Manage Consent', 'import' => 'Import Marketing Contacts']],
         'marketing.suppression' => ['Suppression List', 'marketing', ['remove' => 'Remove Suppression']],
@@ -359,6 +361,7 @@ final class Permissions
         'marketing.settings.manage'  => ['settings.view'],
         'marketing.suppression.remove' => ['marketing.marketing.view'],
         'marketing.audiences.manage' => ['marketing.marketing.view', 'contacts.view'],
+        'marketing.templates.manage' => ['marketing.marketing.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],

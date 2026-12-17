@@ -60,6 +60,8 @@ class BusinessDataExport
         'audiences'            => 'audiences',
         // Doc 21 Phase B3b: the Audience fields.
         'audience-fields'      => 'audience_fields',
+        // Doc 21 Phase C1a: e-mail templates.
+        'marketing-templates'  => 'marketing_templates',
         // Phase I4: the custom fields leads' and opportunities' custom_fields name by id.
         'crm-custom-fields'    => 'crm_custom_fields',
         // Point of Sale's (Doc 18): its payment methods, which its payments name.
@@ -106,6 +108,8 @@ class BusinessDataExport
         'audience-contacts'    => ['audience_contacts', 'audience_id', 'audiences', ['audience_id', 'contact_id']],
         // Doc 21 Phase B3b: each contact's values in the Audience fields.
         'contact-audience-values' => ['contact_audience_values', 'audience_field_id', 'audience_fields'],
+        // Doc 21 Phase C1a: each language's versions of an e-mail template.
+        'marketing-template-versions' => ['marketing_template_versions', 'template_id', 'marketing_templates'],
         'sales-team-members'   => ['sales_team_members', 'sales_team_id', 'sales_teams', ['sales_team_id', 'user_id']],
         // Doc 18 Phase A2: what each register takes, and who sells at it.
         'pos-register-payment-methods' => ['pos_register_payment_methods', 'pos_register_id', 'pos_registers', ['pos_register_id', 'pos_payment_method_id']],

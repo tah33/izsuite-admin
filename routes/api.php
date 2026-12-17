@@ -92,6 +92,7 @@ use App\Http\Controllers\Api\MarketingCustomerGroupMemberController;
 use App\Http\Controllers\Api\MarketingOverviewController;
 use App\Http\Controllers\Api\MarketingSettingController;
 use App\Http\Controllers\Api\MarketingSuppressionController;
+use App\Http\Controllers\Api\MarketingTemplateController;
 use App\Http\Controllers\Api\MemberController;
 use App\Http\Controllers\Api\NavigationController;
 use App\Http\Controllers\Api\NotificationSettingController;
@@ -1616,6 +1617,17 @@ Route::prefix('v1')->group(function () {
         // Phase B3b: their values in the Audience fields.
         Route::get('/contacts/{id}/audience-fields', [MarketingContactAudienceFieldController::class, 'show'])->whereNumber('id')->name('api.marketing.contacts.audience-fields.show');
         Route::put('/contacts/{id}/audience-fields', [MarketingContactAudienceFieldController::class, 'update'])->whereNumber('id')->name('api.marketing.contacts.audience-fields.update');
+        // Phase C1a: e-mail templates, each language's versions, and the e-mail as a contact would get it.
+        Route::get('/templates', [MarketingTemplateController::class, 'index'])->name('api.marketing.templates.index');
+        Route::post('/templates', [MarketingTemplateController::class, 'store'])->middleware('idempotent')->name('api.marketing.templates.store');
+        Route::get('/templates/{id}', [MarketingTemplateController::class, 'show'])->whereNumber('id')->name('api.marketing.templates.show');
+        Route::put('/templates/{id}', [MarketingTemplateController::class, 'update'])->whereNumber('id')->name('api.marketing.templates.update');
+        Route::delete('/templates/{id}', [MarketingTemplateController::class, 'destroy'])->whereNumber('id')->name('api.marketing.templates.destroy');
+        Route::put('/templates/{id}/languages/{language}', [MarketingTemplateController::class, 'saveLanguage'])->whereNumber('id')->where('language', '[a-z]{2,3}(-[A-Za-z]{2,4})?')->name('api.marketing.templates.languages.save');
+        Route::delete('/templates/{id}/languages/{language}', [MarketingTemplateController::class, 'removeLanguage'])->whereNumber('id')->where('language', '[a-z]{2,3}(-[A-Za-z]{2,4})?')->name('api.marketing.templates.languages.destroy');
+        Route::get('/templates/{id}/versions', [MarketingTemplateController::class, 'versions'])->whereNumber('id')->name('api.marketing.templates.versions.index');
+        Route::get('/templates/{id}/versions/{versionId}', [MarketingTemplateController::class, 'version'])->whereNumber(['id', 'versionId'])->name('api.marketing.templates.versions.show');
+        Route::post('/templates/{id}/preview', [MarketingTemplateController::class, 'preview'])->whereNumber('id')->name('api.marketing.templates.preview');
     });
 
     /*

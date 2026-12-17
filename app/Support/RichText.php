@@ -19,6 +19,9 @@ use DOMNode;
  *
  * page() keeps a storefront page's words (Doc 19 Phase C5a): the same, with
  * headings of two levels besides.
+ *
+ * email() keeps a marketing e-mail's message (Doc 21 Phase C1a): a page's,
+ * with links besides - each keeping its address, a web or mail one only.
  */
 final class RichText
 {
@@ -26,6 +29,12 @@ final class RichText
 
     /** A storefront page's headings, as its editor makes them. */
     private const PAGE_TAGS = [...self::TAGS, 'h2', 'h3'];
+
+    /** Doc 21 Phase C1a: a marketing e-mail's links, besides. */
+    private const EMAIL_TAGS = [...self::PAGE_TAGS, 'a'];
+
+    /** The longest link address kept. */
+    private const MAX_LINK = 2000;
 
     /** The HTML to keep, or null when there is no text in it. */
     public static function clean(?string $value): ?string
@@ -37,6 +46,12 @@ final class RichText
     public static function page(?string $value): ?string
     {
         return self::html($value, self::PAGE_TAGS);
+    }
+
+    /** Doc 21 Phase C1a: a marketing e-mail's HTML to keep - with headings and links - or null when there is no text in it. */
+    public static function email(?string $value): ?string
+    {
+        return self::html($value, self::EMAIL_TAGS);
     }
 
     /**
@@ -137,7 +152,10 @@ final class RichText
 
             self::strip($child, $tags);
 
-            if (! in_array(strtolower($child->tagName), $tags, true)) {
+            // A link keeps its address when it is a web or mail one; any other gives up only its text.
+            $link = strtolower($child->tagName) === 'a' ? self::link($child->getAttribute('href')) : null;
+
+            if (! in_array(strtolower($child->tagName), $tags, true) || (strtolower($child->tagName) === 'a' && $link === null)) {
                 while ($child->firstChild) {
                     $node->insertBefore($child->firstChild, $child);
                 }
@@ -150,6 +168,26 @@ final class RichText
             foreach (iterator_to_array($child->attributes) as $attribute) {
                 $child->removeAttribute($attribute->nodeName);
             }
+
+            if ($link !== null) {
+                $child->setAttribute('href', $link);
+            }
         }
+    }
+
+    /** $href when it is a web address with its host, or a mail one: anything else - a script's, a file's, a page's own - is no link. */
+    private static function link(string $href): ?string
+    {
+        $href = trim($href);
+
+        if ($href === '' || mb_strlen($href) > self::MAX_LINK) {
+            return null;
+        }
+
+        if (preg_match('#^https?://[^\s/?\#]+#i', $href) || preg_match('/^mailto:[^\s@]+@[^\s@]+$/i', $href)) {
+            return $href;
+        }
+
+        return null;
     }
 }

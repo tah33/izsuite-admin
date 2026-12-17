@@ -500,6 +500,17 @@ final class RoutePermissions
             // Doc 21 Phase B3b: a contact's values in the Audience fields.
             'api.marketing.contacts.audience-fields.show'    => 'marketing.marketing.view',
             'api.marketing.contacts.audience-fields.update'  => 'marketing.audiences.manage',
+            // Doc 21 Phase C1a: e-mail templates - seen, previewed and their versions read with View Marketing, written under Manage Templates.
+            'api.marketing.templates.index'                  => 'marketing.marketing.view',
+            'api.marketing.templates.show'                   => 'marketing.marketing.view',
+            'api.marketing.templates.versions.index'         => 'marketing.marketing.view',
+            'api.marketing.templates.versions.show'          => 'marketing.marketing.view',
+            'api.marketing.templates.preview'                => 'marketing.marketing.view',
+            'api.marketing.templates.store'                  => 'marketing.templates.manage',
+            'api.marketing.templates.update'                 => 'marketing.templates.manage',
+            'api.marketing.templates.destroy'                => 'marketing.templates.manage',
+            'api.marketing.templates.languages.save'         => 'marketing.templates.manage',
+            'api.marketing.templates.languages.destroy'      => 'marketing.templates.manage',
             // Doc 19 Phase A1: eCommerce's storefronts.
             'api.ecommerce.storefronts.index'   => 'ecommerce.store.view',
             'api.ecommerce.storefronts.options' => 'ecommerce.store.manage',

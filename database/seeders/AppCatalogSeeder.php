@@ -273,6 +273,7 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'marketing', 'Overview', 'layout-dashboard', '/marketing', 'lite', null],
         ['apps', 'marketing', 'Audiences', 'target', '/marketing/audiences', 'lite', null],
         ['apps', 'marketing', 'Customer Groups', 'users-round', '/marketing/customer-groups', 'lite', null],
+        ['apps', 'marketing', 'Templates', 'layout-template', '/marketing/templates', 'lite', null],
         ['apps', 'inventory', 'Stock', 'boxes', '/inventory/stock', 'lite', null],
         ['apps', 'inventory', 'Adjustments', 'sliders-horizontal', '/inventory/adjustments', 'lite', null],
 
@@ -331,6 +332,7 @@ class AppCatalogSeeder extends Seeder
         '/marketing'              => 'marketing.marketing.view',
         '/marketing/audiences'       => 'marketing.marketing.view',
         '/marketing/customer-groups' => 'marketing.marketing.view',
+        '/marketing/templates'       => 'marketing.marketing.view',
         '/purchases'          => 'purchases.purchases.view',
         '/purchases/payments' => 'purchases.payments.view',
         '/expenses'           => 'expenses.expenses.view',
