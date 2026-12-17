@@ -21,6 +21,9 @@ class MarketingCampaignMessageResource extends JsonResource
             'sent_at'    => $this->sent_at?->toIso8601String(),
             'reference'  => $this->provider_reference,
             'reason'     => $this->failure_reason,
+            // Phase C4a: how many times the mail service was asked, and, Queued, when it is asked again.
+            'tries'      => $this->attempts,
+            'retry_at'   => $this->retry_at?->toIso8601String(),
         ];
     }
 }

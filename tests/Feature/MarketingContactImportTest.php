@@ -101,7 +101,7 @@ class MarketingContactImportTest extends TestCase
     {
         $import = $this->upload(implode("\n", [self::HEADER, ...$lines]))->assertCreated()->json('data');
 
-        $this->putJson("/api/v1/imports/{$import['id']}/mapping", ['mapping' => $import['mapping'], 'options' => ['purpose_id' => $this->purpose('Newsletters'), 'list_source' => ' Spring fair sign-up sheets ']])
+        $this->putJson("/api/v1/imports/{$import['id']}/mapping", ['mapping' => $import['mapping'], 'options' => ['purpose_id' => $this->purpose('Newsletters'), 'list_source' => ' Spring fair sign-up sheets ', 'consent_confirmed' => true]])
             ->assertOk()
             ->assertJsonPath('data.status', 'ready');
 
@@ -157,18 +157,24 @@ class MarketingContactImportTest extends TestCase
         // The purpose and where the list came from are asked for with the columns.
         $this->putJson("/api/v1/imports/{$import['id']}/mapping", ['mapping' => $import['mapping']])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['options.purpose_id' => 'Choose one of the consent purposes switched on in Settings.', 'options.list_source' => 'Say where the list came from: it is kept with every answer recorded.']);
+            ->assertJsonValidationErrors(['options.purpose_id' => 'Choose one of the consent purposes switched on in Settings.', 'options.list_source' => 'Say where the list came from: it is kept with every answer recorded.', 'options.consent_confirmed' => 'Confirm the people on it agreed to hear from you: a bought, rented or borrowed list is not consent.']);
+
+        // Phase C4a (21.18): a bought list is not consent - the importer says the people on it agreed.
+        $this->putJson("/api/v1/imports/{$import['id']}/mapping", ['mapping' => $import['mapping'], 'options' => ['purpose_id' => $this->purpose('Newsletters'), 'list_source' => 'Fair', 'consent_confirmed' => false]])
+            ->assertUnprocessable()
+            ->assertJsonMissingValidationErrors(['options.purpose_id', 'options.list_source'])
+            ->assertJsonValidationErrors(['options.consent_confirmed' => 'Confirm the people on it agreed to hear from you: a bought, rented or borrowed list is not consent.']);
 
         CrmOption::query()->whereKey($this->purpose('Events and Invitations'))->update(['is_active' => false]);
-        $this->putJson("/api/v1/imports/{$import['id']}/mapping", ['mapping' => $import['mapping'], 'options' => ['purpose_id' => $this->purpose('Events and Invitations'), 'list_source' => 'Fair']])
+        $this->putJson("/api/v1/imports/{$import['id']}/mapping", ['mapping' => $import['mapping'], 'options' => ['purpose_id' => $this->purpose('Events and Invitations'), 'list_source' => 'Fair', 'consent_confirmed' => true]])
             ->assertUnprocessable()
             ->assertJsonMissingValidationErrors(['options.list_source'])
             ->assertJsonValidationErrors(['options.purpose_id' => 'Choose one of the consent purposes switched on in Settings.']);
 
-        $this->putJson("/api/v1/imports/{$import['id']}/mapping", ['mapping' => $import['mapping'], 'options' => ['purpose_id' => $this->purpose('Newsletters'), 'list_source' => ' Spring fair sign-up sheets ']])
+        $this->putJson("/api/v1/imports/{$import['id']}/mapping", ['mapping' => $import['mapping'], 'options' => ['purpose_id' => $this->purpose('Newsletters'), 'list_source' => ' Spring fair sign-up sheets ', 'consent_confirmed' => true]])
             ->assertOk()
             ->assertJsonPath('data.status', 'ready')
-            ->assertJsonPath('data.options', ['purpose_id' => $this->purpose('Newsletters'), 'list_source' => 'Spring fair sign-up sheets'])
+            ->assertJsonPath('data.options', ['purpose_id' => $this->purpose('Newsletters'), 'list_source' => 'Spring fair sign-up sheets', 'consent_confirmed' => true])
             ->assertJsonPath('data.summary', ['rows' => 13, 'ready' => 5, 'duplicates' => 1, 'errors' => 7]);
 
         $errors = collect($this->getJson("/api/v1/imports/{$import['id']}/rows?show=errors&per_page=50")->assertOk()->json('data'))->mapWithKeys(fn (array $row) => [$row['line'] => $row['errors']])->all();

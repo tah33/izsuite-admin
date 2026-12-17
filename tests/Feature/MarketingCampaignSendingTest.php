@@ -11,6 +11,7 @@ use App\Models\User\Audience;
 use App\Models\User\Contact;
 use App\Models\User\MarketingCampaign;
 use App\Models\User\MarketingCampaignMessage;
+use App\Models\User\MarketingSetting;
 use App\Models\User\MarketingSuppression;
 use App\Models\User\MarketingUnsubscribeLink;
 use App\Models\User\User;
@@ -185,7 +186,7 @@ class MarketingCampaignSendingTest extends TestCase
         $this->assertSame(2, $checks->json('data.recipients'));
         $this->assertSame([
             'mail' => 'warning', 'sender' => 'ok', 'audience' => 'ok', 'consent' => 'ok', 'suppression' => 'ok', 'addresses' => 'warning', 'recipients' => 'ok',
-            'unsubscribe' => 'ok', 'template' => 'ok', 'variables' => 'warning', 'cost' => 'ok', 'timing' => 'ok',
+            'unsubscribe' => 'ok', 'template' => 'ok', 'variables' => 'warning', 'frequency' => 'ok', 'daily' => 'ok', 'allowance' => 'ok', 'cost' => 'ok', 'timing' => 'ok',
         ], collect($checks->json('data.checks'))->pluck('status', 'key')->all());
 
         $said = collect($checks->json('data.checks'))->pluck('message', 'key');
@@ -255,7 +256,7 @@ class MarketingCampaignSendingTest extends TestCase
 
         // Its messages, listed.
         $list = $this->getJson(self::CAMPAIGNS."/{$id}/messages")->assertOk();
-        $this->assertSame(['id', 'contact_id', 'contact', 'address', 'language', 'version', 'status', 'sent_at', 'reference', 'reason'], array_keys($list->json('data.0')));
+        $this->assertSame(['id', 'contact_id', 'contact', 'address', 'language', 'version', 'status', 'sent_at', 'reference', 'reason', 'tries', 'retry_at'], array_keys($list->json('data.0')));
         $this->assertSame(3, $list->json('pagination.total'));
         $this->assertSame(['Imran Hossain'], array_column($this->getJson(self::CAMPAIGNS."/{$id}/messages?status=skipped")->assertOk()->json('data'), 'contact'));
         $this->assertSame(['lina@example.test'], array_column($this->getJson(self::CAMPAIGNS."/{$id}/messages?search=lin")->assertOk()->json('data'), 'address'));
@@ -315,7 +316,8 @@ class MarketingCampaignSendingTest extends TestCase
         ], $this->messages($id)->mapWithKeys(fn (MarketingCampaignMessage $message) => [$message->address => [$message->status, $message->failure_reason]])->all());
         $this->assertSame('sent', MarketingCampaign::query()->find($id)->status);
 
-        // The mail service refusing each: Failed, and the campaign with them.
+        // The mail service refusing each, and no more tries asked for (Phase C4a): Failed, and the campaign with them.
+        MarketingSetting::query()->updateOrCreate(['workspace_id' => $this->business->id], ['retries' => 0]);
         Mail::extend('broken', fn () => new class extends AbstractTransport
         {
             protected function doSend(SentMessage $message): void

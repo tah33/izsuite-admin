@@ -127,6 +127,8 @@ class MarketingCampaignRepository
 
         return MarketingCampaign::query()
             ->where('status', MarketingCampaign::SENDING)
+            // Phase C4a: one waiting on purpose - the quiet hours, its daily limit, a retry - is woken at its time instead.
+            ->whereNull('waiting_until')
             ->whereExists(fn ($queued) => $queued->select(DB::raw(1))->from('marketing_campaign_messages as m')
                 ->whereColumn('m.campaign_id', 'marketing_campaigns.id')->where('m.status', 'queued'))
             ->whereNotExists(fn ($recent) => $recent->select(DB::raw(1))->from('marketing_campaign_messages as m')
@@ -135,6 +137,28 @@ class MarketingCampaignRepository
             ->limit($limit)
             ->pluck('id')
             ->all();
+    }
+
+    /**
+     * Phase C4a: the campaigns going out whose wait is over - their ids -
+     * the wait cleared, so the next run of the scheduler does not send them
+     * on again.
+     */
+    public function wake(int $limit = 25): array
+    {
+        $ids = MarketingCampaign::query()
+            ->where('status', MarketingCampaign::SENDING)
+            ->where('waiting_until', '<=', now())
+            ->orderBy('waiting_until')
+            ->limit($limit)
+            ->pluck('id')
+            ->all();
+
+        if ($ids !== []) {
+            MarketingCampaign::query()->whereKey($ids)->update(['waiting_until' => null, 'waiting_for' => null]);
+        }
+
+        return $ids;
     }
 
     /** $workspace's campaigns scheduled, or going out: those Marketing turned off pauses. */

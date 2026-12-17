@@ -8,6 +8,8 @@
         'storefront_limit' => [__('Storefronts per business'), __('Online stores, with eCommerce. Archived ones are not counted.')],
         // Doc 19 Phase C5b.
         'storefront_page_limit' => [__('Pages per storefront'), __('The business\'s own pages on each storefront, besides its contact and about pages and its policies.')],
+        // Doc 21 Phase C4a.
+        'marketing_email_limit' => [__('Campaign e-mails a month'), __('Marketing\'s campaign e-mails a business may send in a calendar month, in its own time zone. Its campaigns pause once they are used up.')],
     ];
 @endphp
 

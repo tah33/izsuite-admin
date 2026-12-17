@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Marketing;
 
+use App\Models\User\MarketingCampaign;
 use App\Models\User\User;
 use DateTimeInterface;
 use Illuminate\Http\Request;
@@ -70,6 +71,8 @@ class MarketingCampaignResource extends JsonResource
             'paused'             => $this->act($this->pauser, $this->paused_at),
             'finished_at'        => $this->finished_at?->toIso8601String(),
             'failure_reason'     => $this->failure_reason,
+            // Phase C4a: going out, what it waits for - quiet_hours, daily_limit or retry - and until when.
+            'waiting'            => $this->status === MarketingCampaign::SENDING && $this->waiting_until ? ['for' => $this->waiting_for, 'until' => $this->waiting_until->toIso8601String()] : null,
             'messages'           => $this->relationLoaded('messageCounts') ? $this->getRelation('messageCounts') : null,
             'created'            => $this->act($this->creator, $this->created_at),
         ];

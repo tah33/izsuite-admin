@@ -90,6 +90,7 @@ use App\Http\Controllers\Api\MarketingContactSuppressionController;
 use App\Http\Controllers\Api\MarketingCustomerGroupController;
 use App\Http\Controllers\Api\MarketingCustomerGroupMemberController;
 use App\Http\Controllers\Api\MarketingOverviewController;
+use App\Http\Controllers\Api\MarketingSendingControlController;
 use App\Http\Controllers\Api\MarketingSettingController;
 use App\Http\Controllers\Api\MarketingSuppressionController;
 use App\Http\Controllers\Api\MarketingCampaignController;
@@ -539,6 +540,9 @@ Route::prefix('v1')->group(function () {
         Route::middleware('app:marketing')->prefix('marketing')->group(function () {
             Route::get('/', [MarketingSettingController::class, 'show'])->name('api.business-settings.marketing.show');
             Route::put('/', [MarketingSettingController::class, 'update'])->name('api.business-settings.marketing.update');
+            // Phase C4a: the campaigns' sending controls (21.18).
+            Route::get('/sending', [MarketingSendingControlController::class, 'show'])->name('api.business-settings.marketing.sending.show');
+            Route::put('/sending', [MarketingSendingControlController::class, 'update'])->name('api.business-settings.marketing.sending.update');
             Route::get('/purposes', [MarketingConsentPurposeController::class, 'index'])->name('api.business-settings.marketing.purposes.index');
             Route::post('/purposes', [MarketingConsentPurposeController::class, 'store'])->name('api.business-settings.marketing.purposes.store');
             Route::put('/purposes/{id}', [MarketingConsentPurposeController::class, 'update'])->whereNumber('id')->name('api.business-settings.marketing.purposes.update');

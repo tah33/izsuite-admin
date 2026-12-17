@@ -208,7 +208,11 @@ class MarketingContactTransfer implements OptionedTransfer
         return ['purposes' => $this->imports->purposes($workspace)->map(fn ($purpose) => ['id' => $purpose->id, 'name' => $purpose->name])->all()];
     }
 
-    /** The consent purpose - one switched on - and where the list came from. */
+    /**
+     * The consent purpose - one switched on - where the list came from, and,
+     * since Phase C4a, the importer's word that its people agreed to hear from
+     * the business: a bought, rented or borrowed list is not consent (21.18).
+     */
     public function options(Workspace $workspace, array $options): array
     {
         $purpose = $this->imports->purposes($workspace)->firstWhere('id', (int) ($options['purpose_id'] ?? 0));
@@ -223,11 +227,15 @@ class MarketingContactTransfer implements OptionedTransfer
             $errors['options.list_source'] = 'Say where the list came from: it is kept with every answer recorded.';
         }
 
+        if (! filter_var($options['consent_confirmed'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $errors['options.consent_confirmed'] = 'Confirm the people on it agreed to hear from you: a bought, rented or borrowed list is not consent.';
+        }
+
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }
 
-        return ['purpose_id' => $purpose->id, 'list_source' => Str::limit($source, 150, '')];
+        return ['purpose_id' => $purpose->id, 'list_source' => Str::limit($source, 150, ''), 'consent_confirmed' => true];
     }
 
     /** The purpose, and the evidence each answer keeps: the file and where its list came from. */

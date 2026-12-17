@@ -22,7 +22,10 @@ use Illuminate\Support\Str;
  * out, its unsubscribe link, its template, the variables its recipients
  * lack, its recipients, its cost and its time - each OK, a warning, or a
  * problem, which stops it going out; with a few of its recipients. Sending
- * takes each recipient's language and version from here.
+ * takes each recipient's language and version from here. Phase C4a adds the
+ * sending controls (21.18): the countries left out, the campaign limit, the
+ * frequency cap, the daily limit, the plan's monthly allowance and the quiet
+ * hours.
  */
 class MarketingCampaignChecks
 {
@@ -43,6 +46,7 @@ class MarketingCampaignChecks
         protected MarketingEmailRenderer $renderer,
         protected LanguageRepository $languages,
         protected BusinessCalendar $calendar,
+        protected MarketingSendingControls $controls,
     ) {}
 
     /**
@@ -56,18 +60,21 @@ class MarketingCampaignChecks
         $template = $campaign->template;
         $versions = $template ? $this->versions($template) : collect();
         $sender   = $template ? $this->renderer->senderOf($workspace, $template) : $this->marketing->senderOf($workspace);
+        $controls = $this->controls->for($workspace);
         $reach    = null;
+        $capped   = 0;
         $sample   = [];
         $skipped  = [];
 
         if ($campaign->audience && $campaign->purpose?->is_active) {
-            $among = $this->audiences->memberIds($workspace, $campaign->audience, $today);
-            $reach = $this->messages->reach($workspace, $among, $campaign->purpose->id, $today);
+            $among  = $this->audiences->memberIds($workspace, $campaign->audience, $today);
+            $reach  = $this->messages->reach($workspace, $among, $campaign->purpose->id, $today, $controls['countries']);
+            $capped = $controls['frequency_cap'] === null ? 0 : $this->messages->capped($workspace, $among, $campaign->purpose->id, $today, $controls['countries'], $controls['frequency_cap'], $this->controls->capStart($controls));
 
             if ($versions->isNotEmpty()) {
                 $default = $this->defaultLanguage($workspace);
 
-                foreach ($this->messages->recipientContacts($workspace, $among, $campaign->purpose->id, $today)->cursor() as $contact) {
+                foreach ($this->messages->recipientContacts($workspace, $among, $campaign->purpose->id, $today, countries: $controls['countries'])->cursor() as $contact) {
                     $version = $this->versionFor($versions, $contact->preferred_language, $default, $template->default_language);
 
                     foreach ($this->missing($version, $this->renderer->values($contact, $sender['name'])) as $variable) {
@@ -84,12 +91,14 @@ class MarketingCampaignChecks
         $checks = array_values(array_filter([
             $this->mail(),
             $this->check('sender', 'Sender', self::OK, "From {$sender['name']}, at izSuite's address ".config('mail.from.address').($sender['reply_to'] ? "; replies go to {$sender['reply_to']}." : '.')),
-            ...$this->audience($campaign, $reach),
+            ...$this->audience($campaign, $reach, $controls),
             $this->check('unsubscribe', 'Unsubscribe', self::OK, 'Each e-mail carries a link to unsubscribe, which mail programs offer in one click too.'),
             $this->template($template, $versions),
             $reach && $versions->isNotEmpty() ? $this->variables($skipped) : null,
+            $this->frequency($reach, $controls, $capped),
+            ...$this->limits($workspace, $reach, $controls),
             $this->check('cost', 'Third-Party Cost', self::OK, 'None: e-mail goes through izSuite\'s own mail service.'),
-            $this->timing($workspace, $campaign),
+            $this->timing($campaign, $controls),
         ]));
 
         return [
@@ -155,8 +164,8 @@ class MarketingCampaignChecks
             : $this->check('mail', 'Mail Service', self::OK, 'Sent through izSuite\'s mail service.');
     }
 
-    /** Its audience, who in it agreed, those left out, and its recipients. */
-    private function audience(MarketingCampaign $campaign, ?array $reach): array
+    /** Its audience, who in it agreed, those left out, and its recipients - no more than a campaign may reach. */
+    private function audience(MarketingCampaign $campaign, ?array $reach, array $controls): array
     {
         if ($campaign->audience === null) {
             return [$this->check('audience', 'Audience', self::PROBLEM, 'Choose its audience.')];
@@ -173,7 +182,8 @@ class MarketingCampaignChecks
             return [...$checks, $this->check('consent', 'Consent', self::PROBLEM, "Its consent purpose, {$campaign->purpose->name}, is switched off: choose another.")];
         }
 
-        $shared = $reach['agreed'] - $reach['blocked'] - $reach['no_address'] - $reach['recipients'];
+        $shared = $reach['agreed'] - $reach['blocked'] - $reach['no_address'] - $reach['excluded'] - $reach['recipients'];
+        $limit  = $controls['campaign_limit'];
 
         return [
             ...$checks,
@@ -187,9 +197,54 @@ class MarketingCampaignChecks
                 ($reach['no_address'] ? $this->count($reach['no_address'], 'has', 'have').' no e-mail address: left out. ' : 'Each has an e-mail address. ')
                 .($shared > 0 ? $this->count($shared, 'shares an address', 'share an address').' with another contact: each address gets one e-mail.' : ''),
             )),
-            $this->check('recipients', 'Recipients', $reach['recipients'] ? self::OK : self::PROBLEM, $reach['recipients']
-                ? 'About '.$this->count($reach['recipients'], 'recipient').'.'
-                : 'Nobody to send it to.'),
+            // Phase C4a: the countries campaigns are not sent to, where the business has some.
+            $controls['countries'] === [] ? null : $this->check('countries', 'Countries', self::OK, $reach['excluded']
+                ? $this->count($reach['excluded'], 'of them is', 'of them are').' in the countries campaigns are not sent to: left out.'
+                : 'None of them is in the countries campaigns are not sent to.'),
+            match (true) {
+                $reach['recipients'] === 0 => $this->check('recipients', 'Recipients', self::PROBLEM, 'Nobody to send it to.'),
+                $limit !== null && $reach['recipients'] > $limit => $this->check('recipients', 'Recipients', self::PROBLEM, 'About '.$this->count($reach['recipients'], 'recipient').': more than the '.number_format($limit).' a campaign may reach. Narrow its audience, or raise the limit in Settings.'),
+                default => $this->check('recipients', 'Recipients', self::OK, 'About '.$this->count($reach['recipients'], 'recipient').'.'),
+            },
+        ];
+    }
+
+    /** Phase C4a: the recipients the frequency cap holds back - $capped of them. */
+    private function frequency(?array $reach, array $controls, int $capped): array
+    {
+        if ($controls['frequency_cap'] === null) {
+            return $this->check('frequency', 'Frequency Cap', self::OK, 'None set: an address may get any number of campaign e-mails.');
+        }
+
+        $cap = $this->controls->capText($controls);
+
+        return match (true) {
+            $reach === null => $this->check('frequency', 'Frequency Cap', self::OK, "At most {$cap} to an address."),
+            $capped > 0     => $this->check('frequency', 'Frequency Cap', self::WARNING, $this->count($capped, 'of them has', 'of them have')." already had {$cap}, the frequency cap: they are skipped."),
+            default         => $this->check('frequency', 'Frequency Cap', self::OK, "None of them has had {$cap}, the frequency cap."),
+        };
+    }
+
+    /** Phase C4a: the business's daily limit and its plan's campaign e-mails a month, against its recipients. */
+    private function limits(Workspace $workspace, ?array $reach, array $controls): array
+    {
+        $room       = $this->controls->room($workspace, $controls);
+        $recipients = $reach['recipients'] ?? 0;
+        $day        = $controls['daily_limit'];
+        $month      = $controls['allowance'];
+
+        return [
+            match (true) {
+                $day === null => $this->check('daily', 'Daily Limit', self::OK, 'None set: its e-mails go out as fast as izSuite sends them.'),
+                $recipients > $room['day'] => $this->check('daily', 'Daily Limit', self::WARNING, 'About '.$this->count($recipients, 'recipient').', with '.number_format($room['day']).' of today\'s '.number_format($day).' e-mails left: the rest go out on the days after, '.number_format($day).' a day.'),
+                default => $this->check('daily', 'Daily Limit', self::OK, number_format($room['day']).' of today\'s '.number_format($day).' e-mails left.'),
+            },
+            match (true) {
+                $month === null => $this->check('allowance', 'Monthly Allowance', self::OK, 'Your plan has no monthly limit on campaign e-mails.'),
+                $room['month'] === 0 => $this->check('allowance', 'Monthly Allowance', self::PROBLEM, 'This month\'s '.number_format($month).' campaign e-mails on your plan are used up: it can go out next month, or on a plan with more.'),
+                $recipients > $room['month'] => $this->check('allowance', 'Monthly Allowance', self::WARNING, 'About '.$this->count($recipients, 'recipient').', with '.number_format($room['month']).' of your plan\'s '.number_format($month).' campaign e-mails left this month: it pauses once they are used up.'),
+                default => $this->check('allowance', 'Monthly Allowance', self::OK, number_format($room['month']).' of your plan\'s '.number_format($month).' campaign e-mails left this month.'),
+            },
         ];
     }
 
@@ -230,15 +285,25 @@ class MarketingCampaignChecks
         return $this->check('variables', 'Variables', self::WARNING, "{$lacking}, which their e-mail uses without a fallback: they are skipped.");
     }
 
-    private function timing(Workspace $workspace, MarketingCampaign $campaign): array
+    /** Its time, in the business's time zone - and, since Phase C4a, whether it falls in the quiet hours. */
+    private function timing(MarketingCampaign $campaign, array $controls): array
     {
-        $zone = $this->calendar->timezone($workspace);
-        $at   = fn ($moment) => CarbonImmutable::instance($moment)->setTimezone($zone)->format('j M Y, H:i');
+        $zone  = $controls['zone'];
+        $at    = fn ($moment, string $format = 'j M Y, H:i') => CarbonImmutable::instance($moment)->setTimezone($zone)->format($format);
+        $quiet = $this->controls->quietHours($controls);
+        $end   = $campaign->started_at === null ? $this->controls->quietEnd($controls, $campaign->scheduled_for ?? now()) : null;
+        $note  = $quiet ? " No campaign e-mails go out in the quiet hours, {$quiet}." : '';
+
+        if ($end !== null) {
+            return $this->check('timing', 'Timing', self::WARNING, $campaign->scheduled_for !== null
+                ? "Goes out on {$at($campaign->scheduled_for)}, {$zone} - in the quiet hours, {$quiet}: it starts at {$at($end, 'H:i')}."
+                : "It is the quiet hours, {$quiet}, in {$zone}: sent now, it starts going out at {$at($end, 'H:i')}.");
+        }
 
         return $this->check('timing', 'Timing', self::OK, match (true) {
             $campaign->started_at !== null    => "Started going out on {$at($campaign->started_at)}, {$zone}.",
-            $campaign->scheduled_for !== null => "Goes out on {$at($campaign->scheduled_for)}, {$zone}.",
-            default                           => "Goes out now, or at the time it is scheduled for, in {$zone}.",
+            $campaign->scheduled_for !== null => "Goes out on {$at($campaign->scheduled_for)}, {$zone}.{$note}",
+            default                           => "Goes out now, or at the time it is scheduled for, in {$zone}.{$note}",
         });
     }
 
@@ -250,6 +315,6 @@ class MarketingCampaignChecks
     /** "1 recipient", "3 recipients" - or with $plural for the many. */
     private function count(int $count, string $one, ?string $plural = null): string
     {
-        return $count.' '.($count === 1 ? $one : ($plural ?? Str::plural($one)));
+        return number_format($count).' '.($count === 1 ? $one : ($plural ?? Str::plural($one)));
     }
 }

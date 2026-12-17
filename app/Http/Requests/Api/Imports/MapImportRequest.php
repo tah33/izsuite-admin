@@ -25,6 +25,8 @@ class MapImportRequest extends FormRequest
             'options'             => ['sometimes', 'array'],
             'options.purpose_id'  => ['nullable', 'integer'],
             'options.list_source' => ['nullable', 'string', 'max:150'],
+            // Phase C4a: the importer confirms the list's people agreed - not a bought one (21.18).
+            'options.consent_confirmed' => ['nullable', 'boolean'],
         ];
     }
 
@@ -38,6 +40,7 @@ class MapImportRequest extends FormRequest
             'options.purpose_id.integer'  => 'Choose one of the consent purposes switched on in Settings.',
             'options.list_source.string'  => 'Say where the list came from.',
             'options.list_source.max'     => 'Say where the list came from in up to :max characters.',
+            'options.consent_confirmed.boolean' => 'Confirm the people on it agreed to hear from you.',
         ];
     }
 }

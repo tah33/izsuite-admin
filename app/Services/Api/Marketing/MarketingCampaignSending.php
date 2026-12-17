@@ -16,6 +16,8 @@ use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\WorkspaceApps;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -33,7 +35,11 @@ use Throwable;
  * then sent through the queue, a batch at a time; each re-checked as it goes,
  * and Sent once the mail service takes it, else Failed. Paused, resumed and
  * cancelled while it goes out; tested on members of the business first.
- * Marketing turned off pauses it (21.37).
+ * Marketing turned off pauses it (21.37). Since Phase C4a, within the
+ * sending controls (21.18): it waits out the quiet hours and the daily
+ * limit, pauses once its plan's month is used up, leaves out the countries
+ * campaigns are not sent to, holds back what the frequency cap does, tries a
+ * refused e-mail again, and goes at izSuite's pace.
  */
 class MarketingCampaignSending
 {
@@ -60,6 +66,7 @@ class MarketingCampaignSending
         protected MarketingSettingService $marketing,
         protected WorkspaceAccess $access,
         protected BusinessCalendar $calendar,
+        protected MarketingSendingControls $controls,
     ) {}
 
     /** Campaign $id's pre-send checks. */
@@ -118,6 +125,11 @@ class MarketingCampaignSending
             SendMarketingCampaign::dispatch($campaignId);
         }
 
+        // Phase C4a: one whose wait is over - the quiet hours', the daily limit's, a retry's - goes on.
+        foreach ($this->campaigns->wake(self::DUE_PER_RUN) as $campaignId) {
+            SendMarketingCampaign::dispatch($campaignId);
+        }
+
         $started = 0;
 
         foreach ($this->campaigns->due(self::DUE_PER_RUN) as $campaign) {
@@ -157,7 +169,8 @@ class MarketingCampaignSending
         $among    = $this->audiences->memberIds($workspace, $campaign->audience, $today);
         $rows     = [];
 
-        foreach ($this->messages->recipientContacts($workspace, $among, $campaign->purpose->id, $today)->cursor() as $contact) {
+        // Phase C4a: none in a country campaigns are not sent to.
+        foreach ($this->messages->recipientContacts($workspace, $among, $campaign->purpose->id, $today, countries: $this->controls->for($workspace)['countries'])->cursor() as $contact) {
             $version = $this->checks->versionFor($versions, $contact->preferred_language, $default, $template->default_language);
             $missing = $this->checks->missing($version, $this->renderer->values($contact, $sender['name']));
 
@@ -193,6 +206,8 @@ class MarketingCampaignSending
                 'paused_by'      => null,
                 'paused_at'      => null,
                 'failure_reason' => null,
+                'waiting_until'  => null,
+                'waiting_for'    => null,
                 'updated_by'     => $by?->id ?? $campaign->updated_by,
             ]);
             $this->messages->createMany($rows);
@@ -216,8 +231,9 @@ class MarketingCampaignSending
 
     /**
      * The queue job's work: the next batch of campaign $id's messages sent,
-     * while it goes out - one run at a time - then the next batch's job, or,
-     * with none left, the campaign finished.
+     * while it goes out - one run at a time - then the next batch's job, at
+     * izSuite's pace; or, with none left, the campaign finished. Waiting, it
+     * is the scheduler that sends it on (see startDue()).
      */
     public function deliver(int $campaignId): void
     {
@@ -230,13 +246,13 @@ class MarketingCampaignSending
         }
 
         try {
-            $more = $this->deliverBatch($campaignId);
+            $next = $this->deliverBatch($campaignId);
         } finally {
             $lock->release();
         }
 
-        if ($more) {
-            SendMarketingCampaign::dispatch($campaignId);
+        if ($next !== null) {
+            SendMarketingCampaign::dispatch($campaignId)->delay($next > 0 ? now()->addSeconds($next) : null);
         }
     }
 
@@ -246,7 +262,7 @@ class MarketingCampaignSending
         $campaign = $this->inStatus($workspace, $id, [MarketingCampaign::SENDING], 'it is not going out');
 
         DB::transaction(function () use ($campaign, $user) {
-            $this->campaigns->update($campaign, ['status' => MarketingCampaign::PAUSED, 'paused_by' => $user->id, 'paused_at' => now(), 'updated_by' => $user->id]);
+            $this->campaigns->update($campaign, ['status' => MarketingCampaign::PAUSED, 'paused_by' => $user->id, 'paused_at' => now(), 'waiting_until' => null, 'waiting_for' => null, 'updated_by' => $user->id]);
 
             ActivityLogService::record('updated', "Paused campaign {$campaign->name}", $campaign, ['source' => 'api']);
         });
@@ -284,6 +300,13 @@ class MarketingCampaignSending
             return $this->campaignService->find($workspace, $id);
         }
 
+        // Phase C4a: its plan's month used up, it would only be paused again.
+        $controls = $this->controls->for($workspace);
+
+        if ($this->controls->room($workspace, $controls)['month'] === 0) {
+            throw ValidationException::withMessages(['status' => $this->usedUp($controls)]);
+        }
+
         DB::transaction(function () use ($campaign, $user) {
             $this->campaigns->update($campaign, ['status' => MarketingCampaign::SENDING, 'paused_by' => null, 'paused_at' => null, 'failure_reason' => null, 'updated_by' => $user->id]);
 
@@ -306,6 +329,8 @@ class MarketingCampaignSending
                 'cancelled_by' => $user->id,
                 'cancelled_at' => now(),
                 'finished_at'  => $campaign->started_at ? now() : null,
+                'waiting_until' => null,
+                'waiting_for'  => null,
                 'updated_by'   => $user->id,
             ]);
             $unsent = $this->messages->cancelQueued($campaign);
@@ -352,13 +377,17 @@ class MarketingCampaignSending
         return $names;
     }
 
-    /** One batch: true when more is to be sent, by the next job. */
-    private function deliverBatch(int $campaignId): bool
+    /**
+     * One batch, within the sending controls: how many seconds the next one
+     * waits - null when none comes now: the campaign done, stopped, paused,
+     * or waiting for the scheduler to send it on.
+     */
+    private function deliverBatch(int $campaignId): ?int
     {
         $campaign = $this->campaigns->forSending($campaignId);
 
         if ($campaign?->status !== MarketingCampaign::SENDING) {
-            return false;
+            return null;
         }
 
         $workspace = $campaign->workspace;
@@ -366,32 +395,83 @@ class MarketingCampaignSending
         if (! WorkspaceApps::for($workspace)->has('marketing')) {
             $this->halt($campaign, MarketingCampaign::PAUSED, 'Marketing was turned off while it was going out.');
 
-            return false;
+            return null;
+        }
+
+        $controls = $this->controls->for($workspace);
+
+        // Phase C4a (21.18): nothing goes in the quiet hours, nor past the day's e-mails or the plan's month.
+        if ($end = $this->controls->quietEnd($controls, now())) {
+            return $this->wait($campaign, $end, MarketingCampaign::QUIET_HOURS);
+        }
+
+        $room = $this->controls->room($workspace, $controls);
+
+        if ($room['month'] === 0) {
+            $this->halt($campaign, MarketingCampaign::PAUSED, $this->usedUp($controls));
+
+            return null;
+        }
+
+        if ($room['day'] === 0) {
+            return $this->wait($campaign, $this->controls->tomorrow($controls), MarketingCampaign::DAILY_LIMIT);
+        }
+
+        $batch = $this->messages->queued($campaign, min(MarketingCampaignMessage::BATCH, $room['day'] ?? PHP_INT_MAX, $room['month'] ?? PHP_INT_MAX));
+
+        if ($batch->isEmpty()) {
+            // Those still Queued wait for their next try.
+            if ($next = $this->messages->nextRetry($campaign)) {
+                return $this->wait($campaign, $next, MarketingCampaign::RETRY);
+            }
+
+            $this->finish($campaign);
+
+            return null;
         }
 
         $today  = $this->calendar->today($workspace)->toDateString();
         $sender = $campaign->template ? $this->renderer->senderOf($workspace, $campaign->template)['name'] : '';
+        $sent   = 0;
 
-        foreach ($this->messages->queued($campaign, MarketingCampaignMessage::BATCH) as $message) {
+        foreach ($batch as $message) {
             // Paused or cancelled meanwhile: the rest waits, or never goes.
             if ($this->campaigns->statusOf($campaign) !== MarketingCampaign::SENDING) {
-                return false;
+                return null;
             }
 
-            $this->deliverOne($workspace, $campaign, $message, $today, $sender);
+            $sent += (int) $this->deliverOne($workspace, $campaign, $message, $today, $sender, $controls);
         }
 
         if ($this->messages->hasQueued($campaign)) {
-            return $this->campaigns->statusOf($campaign) === MarketingCampaign::SENDING;
+            return $this->campaigns->statusOf($campaign) === MarketingCampaign::SENDING ? $this->controls->pace($sent) : null;
         }
 
         $this->finish($campaign);
 
-        return false;
+        return null;
     }
 
-    /** $message sent - or skipped, its recipient no longer to be sent it, or failed, the mail service refusing it. */
-    private function deliverOne(Workspace $workspace, MarketingCampaign $campaign, MarketingCampaignMessage $message, string $today, string $sender): void
+    /** Phase C4a: $campaign, going out, waits until $until for $for - the scheduler sends it on then (see MarketingCampaignRepository::wake()). */
+    private function wait(MarketingCampaign $campaign, CarbonInterface $until, string $for): ?int
+    {
+        $this->campaigns->update($campaign, ['waiting_until' => CarbonImmutable::instance($until)->utc(), 'waiting_for' => $for]);
+
+        return null;
+    }
+
+    /** Why a campaign is paused once its plan's month is used up. */
+    private function usedUp(array $controls): string
+    {
+        return 'The '.number_format((int) $controls['allowance']).' campaign e-mails a month on the business\'s plan are used up for this month: resume it next month, or once on a plan with more.';
+    }
+
+    /**
+     * $message sent - true - or skipped, its recipient no longer to be sent
+     * it; or the mail service refusing it, left Queued for its next try, or,
+     * its tries used up, failed.
+     */
+    private function deliverOne(Workspace $workspace, MarketingCampaign $campaign, MarketingCampaignMessage $message, string $today, string $sender, array $controls): bool
     {
         $contact = $message->contact;
         $version = $message->version;
@@ -400,23 +480,28 @@ class MarketingCampaignSending
             MarketingSuppression::normalize('email', $contact->email) !== $message->address => 'Its contact\'s e-mail address changed.',
             ! $this->messages->stillAgreed($workspace, $contact->id, $campaign->consent_purpose_id, $today) => 'No longer to be sent marketing by e-mail: unsubscribed, on the suppression list, or its consent withdrawn.',
             $version === null || $campaign->template === null => 'Its template version was deleted.',
+            // Phase C4a (21.18): a country campaigns are not sent to, and the frequency cap.
+            in_array($contact->billing_country, $controls['countries'], true) => 'Its contact is now in '.$this->controls->countryNames([$contact->billing_country]).', where campaigns are not sent.',
+            $this->controls->capped($workspace, $controls, $message->address) => 'Its address already had '.$this->controls->capText($controls).', the frequency cap.',
             default => null,
         };
 
         if ($skip !== null) {
-            $this->messages->update($message, ['status' => MarketingCampaignMessage::SKIPPED, 'failure_reason' => $skip]);
+            $this->messages->update($message, ['status' => MarketingCampaignMessage::SKIPPED, 'retry_at' => null, 'failure_reason' => $skip]);
 
-            return;
+            return false;
         }
 
         $link   = $this->links->make($workspace, $message->address, $contact->id, $sender, 'campaign');
         $email  = $this->renderer->email($workspace, $campaign->template, $version->language, $version->subject, (string) $version->content, $version->fallbacks ?? [], $contact, $campaign->purpose?->name, $link);
 
         if ($email['missing'] !== []) {
-            $this->messages->update($message, ['status' => MarketingCampaignMessage::SKIPPED, 'subject' => Str::limit($email['subject'], 250), 'failure_reason' => $this->lacking($email['missing'])]);
+            $this->messages->update($message, ['status' => MarketingCampaignMessage::SKIPPED, 'subject' => Str::limit($email['subject'], 250), 'retry_at' => null, 'failure_reason' => $this->lacking($email['missing'])]);
 
-            return;
+            return false;
         }
+
+        $attempts = $message->attempts + 1;
 
         try {
             $sent = Mail::to($message->address)->send(new MarketingCampaignMail($email['subject'], $email['html'], $email['sender_name'], $email['reply_to'], $link));
@@ -426,15 +511,27 @@ class MarketingCampaignSending
                 'subject'            => Str::limit($email['subject'], 250),
                 'sent_at'            => now(),
                 'provider_reference' => $sent?->getMessageId(),
+                'attempts'           => $attempts,
+                'retry_at'           => null,
+                'failure_reason'     => null,
             ]);
+
+            return true;
         } catch (Throwable $error) {
             report($error);
 
+            // Phase C4a: tried again, 15 minutes on, while the business's tries last (21.18: not indefinitely).
+            $retryAt = $this->controls->retryAt($controls, $attempts);
+
             $this->messages->update($message, [
-                'status'         => MarketingCampaignMessage::FAILED,
+                'status'         => $retryAt ? MarketingCampaignMessage::QUEUED : MarketingCampaignMessage::FAILED,
                 'subject'        => Str::limit($email['subject'], 250),
+                'attempts'       => $attempts,
+                'retry_at'       => $retryAt,
                 'failure_reason' => Str::limit('The mail service refused it: '.$error->getMessage(), MarketingCampaignMessage::MAX_REASON - 3),
             ]);
+
+            return false;
         }
     }
 
@@ -450,6 +547,8 @@ class MarketingCampaignSending
                 'status'         => $none ? MarketingCampaign::FAILED : MarketingCampaign::SENT,
                 'finished_at'    => now(),
                 'failure_reason' => $none ? "None went: {$tally}." : null,
+                'waiting_until'  => null,
+                'waiting_for'    => null,
             ]);
 
             ActivityLogService::record('updated', $none ? "Campaign {$campaign->name} failed: none went - {$tally}" : "Campaign {$campaign->name} has gone out: {$tally}", $campaign, ['source' => 'queue']);
@@ -467,6 +566,8 @@ class MarketingCampaignSending
                 'paused_by'      => null,
                 'paused_at'      => $paused ? now() : $campaign->paused_at,
                 'failure_reason' => Str::limit($why, MarketingCampaign::MAX_REASON - 3),
+                'waiting_until'  => null,
+                'waiting_for'    => null,
             ]);
 
             ActivityLogService::record('updated', ($paused ? "Paused campaign {$campaign->name}" : "Campaign {$campaign->name} failed").": {$why}", $campaign, ['source' => $source]);

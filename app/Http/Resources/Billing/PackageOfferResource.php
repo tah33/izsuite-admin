@@ -41,6 +41,8 @@ class PackageOfferResource extends JsonResource
             'sells_online'     => $package['sells_online'],
             'storefront_limit' => $package['storefront_limit'],
             'storefront_page_limit' => $package['storefront_page_limit'],
+            'markets'          => $package['markets'],
+            'marketing_email_limit' => $package['marketing_email_limit'],
             'apps'             => $package['apps'],
             'coming_soon'      => $package['coming_soon'],
             ...(array_key_exists('offered_in', $package) ? ['offered_in' => $package['offered_in']] : []),

@@ -40,6 +40,8 @@ class Package extends Model
         // Doc 19 Phase A2: its storefronts, with eCommerce.
         'storefront_limit',
         'storefront_page_limit',
+        // Doc 21 Phase C4a: Marketing's campaign e-mails a month.
+        'marketing_email_limit',
         // Its main currency: what a business pays in when the plan has no price in the business's own (Doc 15 Phase C3a).
         'price_currency',
         'trial_days',
@@ -62,6 +64,7 @@ class Package extends Model
         'location_limit'   => 'integer',
         'storefront_limit' => 'integer',
         'storefront_page_limit' => 'integer',
+        'marketing_email_limit' => 'integer',
         'trial_days'       => 'integer',
         'grace_days'       => 'integer',
         'removes_branding' => 'boolean',

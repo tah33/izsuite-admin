@@ -104,6 +104,9 @@ class PublicCatalog
                     'storefront_limit' => $terms->storefront_limit,
                     // Phase C5b: how many pages of its own a business may keep on each.
                     'storefront_page_limit' => $terms->storefront_page_limit,
+                    // Doc 21 Phase C4a: whether it has Marketing, and its campaign e-mails a month.
+                    'markets'          => $package->apps->where('status', 'available')->contains('family_key', 'marketing'),
+                    'marketing_email_limit' => $terms->marketing_email_limit,
                     // Each app once, by the highest edition the plan has: Sales, not Sales and Sales Lite.
                     'apps'             => $package->apps->where('status', 'available')->groupBy('family_key')->map(fn (Collection $editions) => Application::primaryOf($editions)->name)->values()->all(),
                     'coming_soon'      => $package->apps->where('status', 'coming_soon')->count(),

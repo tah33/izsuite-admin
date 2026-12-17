@@ -8,6 +8,8 @@ use App\Models\User\MarketingCampaignMessage;
 use App\Models\User\MarketingConsent;
 use App\Models\User\MarketingTemplate;
 use App\Models\User\Workspace;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
@@ -20,7 +22,8 @@ use Illuminate\Support\Facades\DB;
  * 21.15). A recipient is one of the audience's active contacts whose latest
  * answer for the campaign's consent purpose by e-mail is Given and not
  * expired, whom the suppression list does not reach by e-mail, with an
- * e-mail address - each address once, its first contact's.
+ * e-mail address - each address once, its first contact's. Since Phase
+ * C4a, none in a country the business sends no campaigns to (21.18).
  */
 class MarketingCampaignMessageRepository
 {
@@ -30,11 +33,12 @@ class MarketingCampaignMessageRepository
      * Who $among selects - an audience's contacts, see
      * AudienceRepository::memberIds() - as the campaign reaches them: how
      * many are active contacts; agreed to $purposeId by e-mail; of those, on
-     * the suppression list; without an e-mail address; and the recipients.
+     * the suppression list; without an e-mail address; in one of $countries,
+     * which campaigns are not sent to; and the recipients.
      *
-     * @return array{members: int, agreed: int, blocked: int, no_address: int, recipients: int}
+     * @return array{members: int, agreed: int, blocked: int, no_address: int, excluded: int, recipients: int}
      */
-    public function reach(Workspace $workspace, Closure|Builder $among, int $purposeId, string $today): array
+    public function reach(Workspace $workspace, Closure|Builder $among, int $purposeId, string $today, array $countries = []): array
     {
         $agreed = fn () => $this->agreed($workspace, $among, $purposeId, $today);
 
@@ -43,7 +47,9 @@ class MarketingCampaignMessageRepository
             'agreed'     => $agreed()->count(),
             'blocked'    => $agreed()->whereExists($this->suppressed($workspace))->count(),
             'no_address' => $agreed()->whereNotExists($this->suppressed($workspace))->whereRaw("TRIM(COALESCE(k.email, '')) = ''")->count(),
-            'recipients' => DB::query()->fromSub($this->recipients($workspace, $among, $purposeId, $today), 'r')->count(),
+            // Phase C4a: of those with an address, in a country campaigns are not sent to.
+            'excluded'   => $countries === [] ? 0 : $agreed()->whereNotExists($this->suppressed($workspace))->whereRaw("TRIM(COALESCE(k.email, '')) <> ''")->whereIn('k.billing_country', $countries)->count(),
+            'recipients' => DB::query()->fromSub($this->recipients($workspace, $among, $purposeId, $today, $countries), 'r')->count(),
         ];
     }
 
@@ -52,10 +58,10 @@ class MarketingCampaignMessageRepository
      * to ($contact->recipient_address) - for the checks to look over, and
      * for sending to take.
      */
-    public function recipientContacts(Workspace $workspace, Closure|Builder $among, int $purposeId, string $today, ?int $limit = null): EloquentBuilder
+    public function recipientContacts(Workspace $workspace, Closure|Builder $among, int $purposeId, string $today, ?int $limit = null, array $countries = []): EloquentBuilder
     {
         return Contact::query()
-            ->joinSub($this->recipients($workspace, $among, $purposeId, $today), 'r', 'r.contact_id', '=', 'contacts.id')
+            ->joinSub($this->recipients($workspace, $among, $purposeId, $today, $countries), 'r', 'r.contact_id', '=', 'contacts.id')
             ->select('contacts.*', 'r.address as recipient_address')
             ->orderBy('contacts.id')
             ->when($limit !== null, fn ($query) => $query->limit($limit));
@@ -71,12 +77,29 @@ class MarketingCampaignMessageRepository
         }
     }
 
-    /** The next $limit of $campaign's messages still Queued, in order, with their contact. */
+    /**
+     * Phase C4a: how many of the recipients' addresses had $cap campaign
+     * e-mails or more since $since - those the frequency cap holds back.
+     */
+    public function capped(Workspace $workspace, Closure|Builder $among, int $purposeId, string $today, array $countries, int $cap, CarbonInterface $since): int
+    {
+        return DB::query()
+            ->fromSub($this->recipients($workspace, $among, $purposeId, $today, $countries), 'r')
+            ->where(fn (Builder $sent) => $sent->selectRaw('COUNT(*)')->from('marketing_campaign_messages as m')
+                ->where('m.workspace_id', $workspace->id)
+                ->whereColumn('m.address', 'r.address')
+                ->where('m.status', MarketingCampaignMessage::SENT)
+                ->where('m.sent_at', '>=', $since), '>=', $cap)
+            ->count();
+    }
+
+    /** The next $limit of $campaign's messages still Queued, in order, with their contact - since Phase C4a, none waiting for its next try. */
     public function queued(MarketingCampaign $campaign, int $limit): Collection
     {
         return MarketingCampaignMessage::query()
             ->where('campaign_id', $campaign->id)
             ->where('status', MarketingCampaignMessage::QUEUED)
+            ->where(fn ($due) => $due->whereNull('retry_at')->orWhere('retry_at', '<=', now()))
             ->with('contact', 'version')
             ->orderBy('id')
             ->limit($limit)
@@ -137,6 +160,26 @@ class MarketingCampaignMessageRepository
         return MarketingCampaignMessage::query()->where('campaign_id', $campaign->id)->where('status', MarketingCampaignMessage::SENT)->count();
     }
 
+    /** Phase C4a: when the next of $campaign's messages waiting for another try is tried - null when none waits. */
+    public function nextRetry(MarketingCampaign $campaign): ?CarbonImmutable
+    {
+        $at = MarketingCampaignMessage::query()->where('campaign_id', $campaign->id)->where('status', MarketingCampaignMessage::QUEUED)->min('retry_at');
+
+        return $at === null ? null : CarbonImmutable::parse($at);
+    }
+
+    /** Phase C4a: how many campaign e-mails the business sent since $since - for its daily limit and its plan's month. */
+    public function sentSince(Workspace $workspace, CarbonInterface $since): int
+    {
+        return MarketingCampaignMessage::query()->where('workspace_id', $workspace->id)->where('status', MarketingCampaignMessage::SENT)->where('sent_at', '>=', $since)->count();
+    }
+
+    /** Phase C4a: how many campaign e-mails $address had from the business since $since - for the frequency cap. */
+    public function sentTo(Workspace $workspace, string $address, CarbonInterface $since): int
+    {
+        return MarketingCampaignMessage::query()->where('workspace_id', $workspace->id)->where('address', $address)->where('status', MarketingCampaignMessage::SENT)->where('sent_at', '>=', $since)->count();
+    }
+
     /** Whether any of $campaign's messages is still Queued. */
     public function hasQueued(MarketingCampaign $campaign): bool
     {
@@ -184,12 +227,16 @@ class MarketingCampaignMessageRepository
                         ->orWhere(fn (Builder $same) => $same->whereColumn('l.recorded_at', 'r.recorded_at')->whereColumn('l.id', '>', 'r.id')))));
     }
 
-    /** The recipients: those who agreed, not on the suppression list, with an address - each address once, its first contact's. */
-    private function recipients(Workspace $workspace, Closure|Builder $among, int $purposeId, string $today): Builder
+    /**
+     * The recipients: those who agreed, not on the suppression list, with an
+     * address, in none of $countries - each address once, its first contact's.
+     */
+    private function recipients(Workspace $workspace, Closure|Builder $among, int $purposeId, string $today, array $countries = []): Builder
     {
         return $this->agreed($workspace, $among, $purposeId, $today)
             ->whereRaw("TRIM(COALESCE(k.email, '')) <> ''")
             ->whereNotExists($this->suppressed($workspace))
+            ->when($countries !== [], fn (Builder $query) => $query->where(fn (Builder $country) => $country->whereNull('k.billing_country')->orWhereNotIn('k.billing_country', $countries)))
             ->groupBy(DB::raw('LOWER(TRIM(k.email))'))
             ->selectRaw('MIN(k.id) AS contact_id')
             ->selectRaw('LOWER(TRIM(k.email)) AS address');

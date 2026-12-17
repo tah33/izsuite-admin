@@ -211,6 +211,9 @@ final class RoutePermissions
             // Doc 21 Phase A1: Settings → Marketing, Loyalty and Engagement, its consent purposes among it.
             'api.business-settings.marketing.show'             => 'marketing.settings.manage',
             'api.business-settings.marketing.update'           => 'marketing.settings.manage',
+            // Doc 21 Phase C4a: the campaigns' sending controls.
+            'api.business-settings.marketing.sending.show'     => 'marketing.settings.manage',
+            'api.business-settings.marketing.sending.update'   => 'marketing.settings.manage',
             'api.business-settings.marketing.purposes.index'   => 'marketing.settings.manage',
             'api.business-settings.marketing.purposes.store'   => 'marketing.settings.manage',
             'api.business-settings.marketing.purposes.update'  => 'marketing.settings.manage',

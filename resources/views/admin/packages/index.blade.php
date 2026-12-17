@@ -67,6 +67,7 @@
                                         $package->location_limit !== null ? trans_choice(':count location|:count locations', $package->location_limit) : null,
                                         $package->storefront_limit !== null ? trans_choice(':count storefront|:count storefronts', $package->storefront_limit) : null,
                                         $package->storefront_page_limit !== null ? trans_choice(':count page per storefront|:count pages per storefront', $package->storefront_page_limit) : null,
+                                        $package->marketing_email_limit !== null ? trans_choice(':count campaign e-mail a month|:count campaign e-mails a month', $package->marketing_email_limit, ['count' => number_format($package->marketing_email_limit)]) : null,
                                     ]);
                                 @endphp
                                 @if($limits)

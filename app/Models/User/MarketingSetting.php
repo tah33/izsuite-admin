@@ -23,9 +23,30 @@ class MarketingSetting extends Model
         'default_language',
         'confirm_opt_in',
         'campaign_approval',
+        // Phase C4a: the sending controls (21.18).
+        'daily_limit',
+        'campaign_limit',
+        'frequency_cap',
+        'frequency_days',
+        'quiet_from',
+        'quiet_until',
+        'excluded_countries',
+        'retries',
     ];
 
-    protected $casts = ['confirm_opt_in' => 'boolean', 'campaign_approval' => 'boolean'];
+    protected $casts = [
+        'confirm_opt_in'     => 'boolean',
+        'campaign_approval'  => 'boolean',
+        'daily_limit'        => 'integer',
+        'campaign_limit'     => 'integer',
+        'frequency_cap'      => 'integer',
+        'frequency_days'     => 'integer',
+        'excluded_countries' => 'array',
+        'retries'            => 'integer',
+    ];
+
+    /** Unsaved, a refused e-mail is still tried twice more. */
+    protected $attributes = ['retries' => 2];
 
     public function workspace(): BelongsTo
     {

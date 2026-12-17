@@ -55,6 +55,9 @@ class MarketingCampaignMessage extends Model
         'sent_at',
         'provider_reference',
         'failure_reason',
+        // Phase C4a: how many times the mail service was asked, and when it is asked again.
+        'attempts',
+        'retry_at',
     ];
 
     protected $casts = [
@@ -62,6 +65,8 @@ class MarketingCampaignMessage extends Model
         'contact_id'          => 'integer',
         'template_version_id' => 'integer',
         'sent_at'             => 'datetime',
+        'attempts'            => 'integer',
+        'retry_at'            => 'datetime',
     ];
 
     public function campaign(): BelongsTo

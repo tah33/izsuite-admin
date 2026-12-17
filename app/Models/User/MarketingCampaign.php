@@ -110,6 +110,13 @@ class MarketingCampaign extends Model
     /** Phase C3a: sent now, rather than at its time - a draft, or a scheduled one. */
     public const SENDABLE = [self::DRAFT, self::SCHEDULED];
 
+    /** Phase C4a: what a campaign going out waits for (21.18). */
+    public const QUIET_HOURS = 'quiet_hours';
+
+    public const DAILY_LIMIT = 'daily_limit';
+
+    public const RETRY = 'retry';
+
     public const NOW = 'now';
 
     public const SCHEDULE = 'schedule';
@@ -160,6 +167,9 @@ class MarketingCampaign extends Model
         'paused_by',
         'paused_at',
         'failure_reason',
+        // Phase C4a: going out, it waits - for the quiet hours' end, the next day, a retry - until then.
+        'waiting_until',
+        'waiting_for',
         'created_by',
         'updated_by',
     ];
@@ -178,6 +188,7 @@ class MarketingCampaign extends Model
         'started_at'    => 'datetime',
         'finished_at'   => 'datetime',
         'paused_at'     => 'datetime',
+        'waiting_until' => 'datetime',
     ];
 
     public function workspace(): BelongsTo
