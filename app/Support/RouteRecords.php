@@ -45,6 +45,9 @@ class RouteRecords
     /** Credit applied to an invoice: at its invoice's location. */
     public const SALES_ALLOCATION = 'sales_allocation';
 
+    /** Doc 21 Phase C2a: a campaign, at its location - or the whole business's. */
+    public const MARKETING_CAMPAIGN = 'marketing_campaign';
+
     /**
      * A purchase's or an expense's new payment: the purchase's or the
      * expense's id. A sales order's new delivery or return: the order's.
@@ -75,6 +78,7 @@ class RouteRecords
         'api.account-transfers.'  => self::ACCOUNT_TRANSFER,
         'api.crm.leads.'          => self::CRM_LEAD,
         'api.crm.opportunities.'  => self::CRM_OPPORTUNITY,
+        'api.marketing.campaigns.' => self::MARKETING_CAMPAIGN,
     ];
 
     /** The kind of record route $name takes by its {id} - null for none at a location. */

@@ -271,6 +271,7 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'subscriptions', 'Usage', 'gauge', '/subscriptions/usage', 'lite', null],
         // Marketing (Doc 21), in 21.3's order as each phase adds its own: Phase A1 its Overview; Phase B2a its Audiences; Phase B1 its customer groups.
         ['apps', 'marketing', 'Overview', 'layout-dashboard', '/marketing', 'lite', null],
+        ['apps', 'marketing', 'Campaigns', 'send', '/marketing/campaigns', 'lite', null],
         ['apps', 'marketing', 'Audiences', 'target', '/marketing/audiences', 'lite', null],
         ['apps', 'marketing', 'Customer Groups', 'users-round', '/marketing/customer-groups', 'lite', null],
         ['apps', 'marketing', 'Templates', 'layout-template', '/marketing/templates', 'lite', null],
@@ -330,6 +331,7 @@ class AppCatalogSeeder extends Seeder
         '/subscriptions/invoices' => 'subscriptions.subscriptions.view',
         '/subscriptions/usage'    => 'subscriptions.subscriptions.view',
         '/marketing'              => 'marketing.marketing.view',
+        '/marketing/campaigns'       => 'marketing.marketing.view',
         '/marketing/audiences'       => 'marketing.marketing.view',
         '/marketing/customer-groups' => 'marketing.marketing.view',
         '/marketing/templates'       => 'marketing.marketing.view',

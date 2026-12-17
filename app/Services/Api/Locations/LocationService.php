@@ -9,6 +9,7 @@ use App\Repositories\User\CrmLeadRepository;
 use App\Repositories\User\CrmOpportunityRepository;
 use App\Repositories\User\CustomerSubscriptionRepository;
 use App\Repositories\User\LocationRepository;
+use App\Repositories\User\MarketingCampaignRepository;
 use App\Repositories\User\PaymentAccountRepository;
 use App\Repositories\User\PosRegisterRepository;
 use App\Repositories\User\ExpenseRepository;
@@ -51,6 +52,7 @@ class LocationService
         protected CrmOpportunityRepository $crmOpportunityRepository,
         protected StorefrontRepository $storefrontRepository,
         protected CustomerSubscriptionRepository $customerSubscriptionRepository,
+        protected MarketingCampaignRepository $marketingCampaignRepository,
     ) {}
 
     public function list(Workspace $workspace): Collection
@@ -176,6 +178,11 @@ class LocationService
         // Doc 18 Phase A2: a register belongs to one location.
         if ($this->posRegisterRepository->usesLocation($location)) {
             $this->refuse('POS registers belong to this location, so it cannot be deleted. Deactivate it instead.');
+        }
+
+        // Doc 21 Phase C2a: a campaign belongs to its location, or to the whole business.
+        if ($this->marketingCampaignRepository->usesLocation($location)) {
+            $this->refuse('Campaigns belong to this location, so it cannot be deleted. Deactivate it instead.');
         }
 
         // Doc 19 Phase A1: a storefront sells from one location.

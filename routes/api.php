@@ -92,6 +92,7 @@ use App\Http\Controllers\Api\MarketingCustomerGroupMemberController;
 use App\Http\Controllers\Api\MarketingOverviewController;
 use App\Http\Controllers\Api\MarketingSettingController;
 use App\Http\Controllers\Api\MarketingSuppressionController;
+use App\Http\Controllers\Api\MarketingCampaignController;
 use App\Http\Controllers\Api\MarketingTemplateController;
 use App\Http\Controllers\Api\MemberController;
 use App\Http\Controllers\Api\NavigationController;
@@ -1629,6 +1630,19 @@ Route::prefix('v1')->group(function () {
         Route::get('/templates/{id}/versions', [MarketingTemplateController::class, 'versions'])->whereNumber('id')->name('api.marketing.templates.versions.index');
         Route::get('/templates/{id}/versions/{versionId}', [MarketingTemplateController::class, 'version'])->whereNumber(['id', 'versionId'])->name('api.marketing.templates.versions.show');
         Route::post('/templates/{id}/preview', [MarketingTemplateController::class, 'preview'])->whereNumber('id')->name('api.marketing.templates.preview');
+
+        // Phase C2a: campaigns - drafts scheduled, awaiting approval where Settings ask for it, sent back, taken back to a draft or cancelled.
+        Route::get('/campaigns', [MarketingCampaignController::class, 'index'])->name('api.marketing.campaigns.index');
+        Route::get('/campaigns/options', [MarketingCampaignController::class, 'options'])->name('api.marketing.campaigns.options');
+        Route::post('/campaigns', [MarketingCampaignController::class, 'store'])->middleware('idempotent')->name('api.marketing.campaigns.store');
+        Route::get('/campaigns/{id}', [MarketingCampaignController::class, 'show'])->whereNumber('id')->name('api.marketing.campaigns.show');
+        Route::put('/campaigns/{id}', [MarketingCampaignController::class, 'update'])->whereNumber('id')->name('api.marketing.campaigns.update');
+        Route::delete('/campaigns/{id}', [MarketingCampaignController::class, 'destroy'])->whereNumber('id')->name('api.marketing.campaigns.destroy');
+        Route::post('/campaigns/{id}/schedule', [MarketingCampaignController::class, 'schedule'])->whereNumber('id')->name('api.marketing.campaigns.schedule');
+        Route::post('/campaigns/{id}/approve', [MarketingCampaignController::class, 'approve'])->whereNumber('id')->name('api.marketing.campaigns.approve');
+        Route::post('/campaigns/{id}/send-back', [MarketingCampaignController::class, 'sendBack'])->whereNumber('id')->name('api.marketing.campaigns.send-back');
+        Route::post('/campaigns/{id}/unschedule', [MarketingCampaignController::class, 'unschedule'])->whereNumber('id')->name('api.marketing.campaigns.unschedule');
+        Route::post('/campaigns/{id}/cancel', [MarketingCampaignController::class, 'cancel'])->whereNumber('id')->name('api.marketing.campaigns.cancel');
     });
 
     /*

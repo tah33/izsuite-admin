@@ -62,6 +62,8 @@ class BusinessDataExport
         'audience-fields'      => 'audience_fields',
         // Doc 21 Phase C1a: e-mail templates.
         'marketing-templates'  => 'marketing_templates',
+        // Doc 21 Phase C2a: campaigns.
+        'marketing-campaigns'  => 'marketing_campaigns',
         // Phase I4: the custom fields leads' and opportunities' custom_fields name by id.
         'crm-custom-fields'    => 'crm_custom_fields',
         // Point of Sale's (Doc 18): its payment methods, which its payments name.

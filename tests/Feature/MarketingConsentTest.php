@@ -107,7 +107,7 @@ class MarketingConsentTest extends TestCase
     {
         // Nothing saved: the business's own name, e-mail and language stand.
         $this->getJson(self::SETTINGS)->assertOk()->assertExactJson(['data' => [
-            'sender_name' => null, 'reply_to' => null, 'default_language' => null, 'confirm_opt_in' => false,
+            'sender_name' => null, 'reply_to' => null, 'default_language' => null, 'confirm_opt_in' => false, 'campaign_approval' => false,
             'defaults'    => ['sender_name' => 'Main Business', 'reply_to' => 'hello@main.test', 'default_language' => 'en'],
         ]]);
 

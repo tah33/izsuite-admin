@@ -15,6 +15,7 @@ use App\Repositories\User\CustomerGroupRepository;
 use App\Repositories\User\CustomerPlanRepository;
 use App\Repositories\User\ItemLabelRepository;
 use App\Repositories\User\ItemRepository;
+use App\Repositories\User\MarketingCampaignRepository;
 use App\Repositories\User\MarketingConsentRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
@@ -47,6 +48,7 @@ class AudienceService
         protected CustomerPlanRepository $plans,
         protected AudienceFieldRuleService $fieldRules,
         protected AudienceFieldRepository $audienceFields,
+        protected MarketingCampaignRepository $campaigns,
     ) {}
 
     public function list(Workspace $workspace, array $filters): LengthAwarePaginator
@@ -126,6 +128,13 @@ class AudienceService
     public function delete(Workspace $workspace, int $id): void
     {
         $audience = $this->find($workspace, $id);
+
+        // Phase C2a: a campaign waiting to go out keeps its audience.
+        $campaign = $this->campaigns->waitingWith($workspace, 'audience_id', $audience->id);
+
+        if ($campaign !== null) {
+            throw ValidationException::withMessages(['audience' => "Campaign {$campaign} is waiting to go out to this audience: take it back to a draft, or cancel it, first."]);
+        }
 
         DB::transaction(function () use ($audience) {
             $this->audiences->delete($audience);

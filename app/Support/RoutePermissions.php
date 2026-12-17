@@ -512,6 +512,18 @@ final class RoutePermissions
             'api.marketing.templates.destroy'                => 'marketing.templates.manage',
             'api.marketing.templates.languages.save'         => 'marketing.templates.manage',
             'api.marketing.templates.languages.destroy'      => 'marketing.templates.manage',
+            // Doc 21 Phase C2a: campaigns - seen with View Marketing; written, scheduled and approved under their own permissions.
+            'api.marketing.campaigns.index'                  => 'marketing.marketing.view',
+            'api.marketing.campaigns.options'                => 'marketing.marketing.view',
+            'api.marketing.campaigns.show'                   => 'marketing.marketing.view',
+            'api.marketing.campaigns.store'                  => 'marketing.campaigns.create',
+            'api.marketing.campaigns.update'                 => 'marketing.campaigns.create',
+            'api.marketing.campaigns.destroy'                => 'marketing.campaigns.create',
+            'api.marketing.campaigns.schedule'               => 'marketing.campaigns.schedule',
+            'api.marketing.campaigns.unschedule'             => 'marketing.campaigns.schedule',
+            'api.marketing.campaigns.cancel'                 => 'marketing.campaigns.schedule',
+            'api.marketing.campaigns.approve'                => 'marketing.campaigns.approve',
+            'api.marketing.campaigns.send-back'              => 'marketing.campaigns.approve',
             // Doc 19 Phase A1: eCommerce's storefronts.
             'api.ecommerce.storefronts.index'   => 'ecommerce.store.view',
             'api.ecommerce.storefronts.options' => 'ecommerce.store.manage',

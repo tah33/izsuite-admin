@@ -51,6 +51,12 @@ class AudienceRepository
         return $audience === null ? null : $this->countMatching($workspace, $audience, $today);
     }
 
+    /** Doc 21 Phase C2a: the business's audiences a campaign goes to, to choose from - by name. */
+    public function choices(Workspace $workspace): Collection
+    {
+        return Audience::query()->where('workspace_id', $workspace->id)->orderBy('name')->orderBy('id')->get(['id', 'name', 'type']);
+    }
+
     /** Whether another of the business's audiences has $name, whatever its case. */
     public function nameTaken(Workspace $workspace, string $name, ?int $except = null): bool
     {

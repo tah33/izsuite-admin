@@ -16,7 +16,8 @@ use Illuminate\Support\Arr;
  * reply-to address - and the language they are written in by default, each
  * the business's own where left empty, as its profile says it - and, from
  * Phase A2c, the Marketing Contact rules: whether consent given online
- * waits for the customer to confirm it by e-mail. Saving logs what changed.
+ * waits for the customer to confirm it by e-mail; from Phase C2a, whether
+ * campaigns wait for someone who may approve them. Saving logs what changed.
  */
 class MarketingSettingService
 {
@@ -53,6 +54,11 @@ class MarketingSettingService
             $fields['confirm_opt_in'] = (bool) $data['confirm_opt_in'];
         }
 
+        // Phase C2a: whether campaigns wait for approval - kept as it is when not sent.
+        if (array_key_exists('campaign_approval', $data)) {
+            $fields['campaign_approval'] = (bool) $data['campaign_approval'];
+        }
+
         $before = $this->logged($this->settings->for($workspace));
 
         $settings = $this->settings->save($workspace, $fields);
@@ -78,9 +84,9 @@ class MarketingSettingService
         return ['name' => $settings->sender_name ?: (string) $defaults['sender_name'], 'reply_to' => $settings->reply_to ?: $defaults['reply_to']];
     }
 
-    /** What the Activity Log compares of $settings: the fields saved, and the rule - off until first turned on. */
+    /** What the Activity Log compares of $settings: the fields saved, and the rules - off until first turned on. */
     private function logged(MarketingSetting $settings): array
     {
-        return [...$settings->only(self::SAVED), 'confirm_opt_in' => (bool) $settings->confirm_opt_in];
+        return [...$settings->only(self::SAVED), 'confirm_opt_in' => (bool) $settings->confirm_opt_in, 'campaign_approval' => (bool) $settings->campaign_approval];
     }
 }

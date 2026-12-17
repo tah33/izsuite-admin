@@ -1,0 +1,236 @@
+<?php
+
+namespace App\Models\User;
+
+use App\Models\Concerns\AtLocation;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * A campaign (Doc 21 sections 21.10 to 21.12, Phase C2a): an e-mail sent to
+ * an audience's contacts who agreed to its consent purpose, with one of the
+ * business's templates, from the template's sender. Its scope is a location
+ * of the business - none for the whole business, which then only members who
+ * may use every location reach (Doc 12). A draft is written; scheduling it
+ * gives it its time - waiting first for approval where Settings ask for it -
+ * and it is then kept, whatever becomes of it. Sending, from Scheduled to
+ * Completed, comes with Phase C3; recurring and event-triggered campaigns
+ * with Phase E.
+ *
+ * @property int $id
+ * @property int $workspace_id
+ * @property string $name
+ * @property string $channel
+ * @property ?int $location_id
+ * @property ?int $audience_id
+ * @property ?int $consent_purpose_id
+ * @property ?int $template_id
+ * @property ?string $objective
+ * @property ?array $tags
+ * @property ?string $notes
+ * @property ?string $send_method
+ * @property ?\Illuminate\Support\Carbon $scheduled_for
+ * @property string $status
+ * @property ?int $requested_by
+ * @property ?\Illuminate\Support\Carbon $requested_at
+ * @property ?int $approved_by
+ * @property ?\Illuminate\Support\Carbon $approved_at
+ * @property ?int $returned_by
+ * @property ?\Illuminate\Support\Carbon $returned_at
+ * @property ?string $return_reason
+ * @property ?int $scheduled_by
+ * @property ?int $cancelled_by
+ * @property ?\Illuminate\Support\Carbon $cancelled_at
+ * @property ?int $created_by
+ * @property ?int $updated_by
+ */
+class MarketingCampaign extends Model
+{
+    use AtLocation;
+
+    public const MAX_NAME = 100;
+
+    public const MAX_NOTES = 2000;
+
+    public const MAX_TAGS = 10;
+
+    public const MAX_TAG = 30;
+
+    public const MAX_REASON = 500;
+
+    /** How far ahead a campaign is scheduled, at the least - time to look it over, and to stop it. */
+    public const LEAD_MINUTES = 5;
+
+    public const EMAIL = 'email';
+
+    public const CHANNELS = [self::EMAIL];
+
+    public const DRAFT = 'draft';
+
+    public const AWAITING_APPROVAL = 'awaiting_approval';
+
+    public const SCHEDULED = 'scheduled';
+
+    public const SENDING = 'sending';
+
+    public const PAUSED = 'paused';
+
+    public const SENT = 'sent';
+
+    public const COMPLETED = 'completed';
+
+    public const CANCELLED = 'cancelled';
+
+    public const FAILED = 'failed';
+
+    public const STATUSES = [self::DRAFT, self::AWAITING_APPROVAL, self::SCHEDULED, self::SENDING, self::PAUSED, self::SENT, self::COMPLETED, self::CANCELLED, self::FAILED];
+
+    public const STATUS_NAMES = [
+        self::DRAFT             => 'Draft',
+        self::AWAITING_APPROVAL => 'Awaiting Approval',
+        self::SCHEDULED         => 'Scheduled',
+        self::SENDING           => 'Sending',
+        self::PAUSED            => 'Paused',
+        self::SENT              => 'Sent',
+        self::COMPLETED         => 'Completed',
+        self::CANCELLED         => 'Cancelled',
+        self::FAILED            => 'Failed',
+    ];
+
+    /** Waiting to go out: what it sends no longer changes, and what it uses stays. */
+    public const WAITING = [self::AWAITING_APPROVAL, self::SCHEDULED];
+
+    /** Never sent anything: these may be deleted. */
+    public const DELETABLE = [self::DRAFT, self::CANCELLED];
+
+    public const NOW = 'now';
+
+    public const SCHEDULE = 'schedule';
+
+    public const SEND_METHODS = [self::NOW, self::SCHEDULE];
+
+    public const SEND_METHOD_NAMES = [self::NOW => 'Send Now', self::SCHEDULE => 'Schedule'];
+
+    public const OBJECTIVES = [
+        'sales'      => 'Sales and Offers',
+        'news'       => 'News and Announcements',
+        'engagement' => 'Engagement',
+        'retention'  => 'Retention and Loyalty',
+        'win_back'   => 'Win-Back',
+        'other'      => 'Other',
+    ];
+
+    /** What it sends, to whom and where it belongs: changed only while it is a draft. Its name, objective, tags and notes change at any time. */
+    public const SENDING_FIELDS = ['location_id', 'audience_id', 'consent_purpose_id', 'template_id'];
+
+    protected $fillable = [
+        'workspace_id',
+        'name',
+        'channel',
+        'location_id',
+        'audience_id',
+        'consent_purpose_id',
+        'template_id',
+        'objective',
+        'tags',
+        'notes',
+        'send_method',
+        'scheduled_for',
+        'status',
+        'requested_by',
+        'requested_at',
+        'approved_by',
+        'approved_at',
+        'returned_by',
+        'returned_at',
+        'return_reason',
+        'scheduled_by',
+        'cancelled_by',
+        'cancelled_at',
+        'created_by',
+        'updated_by',
+    ];
+
+    protected $casts = [
+        'location_id'        => 'integer',
+        'audience_id'        => 'integer',
+        'consent_purpose_id' => 'integer',
+        'template_id'        => 'integer',
+        'tags'          => 'array',
+        'scheduled_for' => 'datetime',
+        'requested_at'  => 'datetime',
+        'approved_at'   => 'datetime',
+        'returned_at'   => 'datetime',
+        'cancelled_at'  => 'datetime',
+    ];
+
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
+    }
+
+    public function location(): BelongsTo
+    {
+        return $this->belongsTo(Location::class);
+    }
+
+    public function audience(): BelongsTo
+    {
+        return $this->belongsTo(Audience::class);
+    }
+
+    public function purpose(): BelongsTo
+    {
+        return $this->belongsTo(CrmOption::class, 'consent_purpose_id');
+    }
+
+    public function template(): BelongsTo
+    {
+        return $this->belongsTo(MarketingTemplate::class);
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function updater(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    public function requester(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'requested_by');
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function returner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'returned_by');
+    }
+
+    public function scheduler(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'scheduled_by');
+    }
+
+    public function canceller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    public function isDraft(): bool
+    {
+        return $this->status === self::DRAFT;
+    }
+
+    public function isWaiting(): bool
+    {
+        return in_array($this->status, self::WAITING, true);
+    }
+}

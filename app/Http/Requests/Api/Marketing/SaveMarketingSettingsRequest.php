@@ -22,6 +22,8 @@ class SaveMarketingSettingsRequest extends FormRequest
             'default_language' => ['present', 'nullable', Rule::exists(Language::class, 'code')->where('is_active', true)],
             // Phase A2c: the Marketing Contact rules - kept as they are when not sent.
             'confirm_opt_in'   => ['sometimes', 'boolean'],
+            // Phase C2a: whether campaigns wait for someone who may approve them - kept as it is when not sent.
+            'campaign_approval' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -31,6 +33,7 @@ class SaveMarketingSettingsRequest extends FormRequest
             'reply_to.email'          => 'Enter the e-mail address replies go to, or leave it empty for the business\'s own.',
             'default_language.exists' => 'Choose one of the languages izSuite offers.',
             'confirm_opt_in.boolean'  => 'Choose whether consent given online waits for the customer to confirm it.',
+            'campaign_approval.boolean' => 'Choose whether campaigns wait for approval.',
         ];
     }
 }

@@ -23,6 +23,8 @@ class MarketingSettingsResource extends JsonResource
             'default_language' => $settings->default_language,
             // Phase A2c: whether consent given online waits for the customer to confirm it by e-mail.
             'confirm_opt_in'   => (bool) $settings->confirm_opt_in,
+            // Phase C2a: whether campaigns wait for someone who may approve them.
+            'campaign_approval' => (bool) $settings->campaign_approval,
             'defaults'         => $this->resource['defaults'],
         ];
     }

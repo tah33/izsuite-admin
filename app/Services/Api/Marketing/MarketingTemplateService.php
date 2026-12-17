@@ -8,6 +8,7 @@ use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\Admin\LanguageRepository;
 use App\Repositories\User\ContactRepository;
+use App\Repositories\User\MarketingCampaignRepository;
 use App\Repositories\User\MarketingTemplateRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Support\RichText;
@@ -31,6 +32,7 @@ class MarketingTemplateService
         protected ContactRepository $contacts,
         protected LanguageRepository $languages,
         protected MarketingSettingService $marketing,
+        protected MarketingCampaignRepository $campaigns,
     ) {}
 
     /**
@@ -108,6 +110,11 @@ class MarketingTemplateService
             return $template;
         }
 
+        // Phase C2a: a campaign waiting to go out keeps its template active.
+        if ($template->status === MarketingTemplate::ACTIVE && $fields['status'] !== MarketingTemplate::ACTIVE) {
+            $this->keptByCampaign($workspace, $template, 'status');
+        }
+
         $before = $template->only(['name', 'status']);
 
         return DB::transaction(function () use ($workspace, $user, $template, $before, $fields, $changed) {
@@ -182,6 +189,7 @@ class MarketingTemplateService
     public function delete(Workspace $workspace, int $id): void
     {
         $template = $this->find($workspace, $id);
+        $this->keptByCampaign($workspace, $template, 'template');
 
         DB::transaction(function () use ($template) {
             $this->templates->delete($template);
@@ -223,6 +231,16 @@ class MarketingTemplateService
             ...$this->renderer->email($workspace, $template, $language, $written['subject'], $written['content'], $written['fallbacks'] ?? [], $contact),
             'contact' => $contact?->name,
         ];
+    }
+
+    /** Phase C2a: refused while a campaign waiting to go out - awaiting approval or scheduled - takes $template. */
+    private function keptByCampaign(Workspace $workspace, MarketingTemplate $template, string $key): void
+    {
+        $campaign = $this->campaigns->waitingWith($workspace, 'template_id', $template->id);
+
+        if ($campaign !== null) {
+            throw ValidationException::withMessages([$key => "Campaign {$campaign} is waiting to go out with this template: take it back to a draft, or cancel it, first."]);
+        }
     }
 
     /** The template's own fields, its name free in the business. */

@@ -53,6 +53,17 @@ class MarketingTemplateRepository
         return MarketingTemplate::query()->where('workspace_id', $workspace->id)->with('updater:id,first_name,last_name')->find($id);
     }
 
+    /** Doc 21 Phase C2a: $workspace's templates a campaign may take - those not inactive - by name. */
+    public function choices(Workspace $workspace): Collection
+    {
+        return MarketingTemplate::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('status', '!=', MarketingTemplate::INACTIVE)
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get(['id', 'name', 'status']);
+    }
+
     /** Whether another of $workspace's templates is named $name, whatever its case. */
     public function nameTaken(Workspace $workspace, string $name, ?int $except = null): bool
     {
