@@ -8,6 +8,7 @@ use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\AudienceRepository;
 use App\Repositories\User\LocationRepository;
+use App\Repositories\User\MarketingCampaignMessageRepository;
 use App\Repositories\User\MarketingCampaignRepository;
 use App\Repositories\User\MarketingTemplateRepository;
 use App\Services\Shared\ActivityLogService;
@@ -35,6 +36,7 @@ class MarketingCampaignService
 {
     public function __construct(
         protected MarketingCampaignRepository $campaigns,
+        protected MarketingCampaignMessageRepository $messages,
         protected AudienceRepository $audiences,
         protected MarketingTemplateRepository $templates,
         protected LocationRepository $locations,
@@ -80,6 +82,9 @@ class MarketingCampaignService
     public function find(Workspace $workspace, int $id): MarketingCampaign
     {
         $campaign = $this->campaigns->findFor($workspace, $id) ?? abort(404, 'Campaign not found.');
+
+        // Phase C3a: once it began going out, how many of its messages have each status.
+        $campaign->setRelation('messageCounts', $campaign->started_at ? $this->messages->counts($campaign) : null);
 
         return $campaign->setRelation('sender', $campaign->template
             ? $this->renderer->senderOf($workspace, $campaign->template)
@@ -229,13 +234,22 @@ class MarketingCampaignService
     /** Campaign $id, awaiting approval or scheduled, taken back to a draft: its time and approval cleared. */
     public function unschedule(Workspace $workspace, User $user, int $id): MarketingCampaign
     {
-        $campaign = $this->waiting($workspace, $id);
+        $campaign = $this->find($workspace, $id);
         $was      = $campaign->status;
+
+        // Phase C3a: one that failed at its time, before it began, comes back to a draft too, to be put right.
+        if (! $campaign->isWaiting() && ! $campaign->failedBeforeStart()) {
+            throw ValidationException::withMessages(['status' => 'It is '.MarketingCampaign::STATUS_NAMES[$was].': it is not waiting to go out.']);
+        }
 
         return DB::transaction(function () use ($workspace, $user, $campaign, $was) {
             $this->campaigns->update($campaign, [...$this->unscheduled(), 'updated_by' => $user->id]);
 
-            $what = $was === MarketingCampaign::AWAITING_APPROVAL ? "Withdrew campaign {$campaign->name} from approval" : "Unscheduled campaign {$campaign->name}";
+            $what = match ($was) {
+                MarketingCampaign::AWAITING_APPROVAL => "Withdrew campaign {$campaign->name} from approval",
+                MarketingCampaign::FAILED            => "Took campaign {$campaign->name} back to a draft",
+                default                              => "Unscheduled campaign {$campaign->name}",
+            };
             ActivityLogService::record('updated', $what, $campaign, ['source' => 'api', 'status_before' => $was]);
 
             return $this->find($workspace, $campaign->id);
@@ -271,6 +285,11 @@ class MarketingCampaignService
             throw ValidationException::withMessages(['status' => $campaign->isWaiting()
                 ? 'It is '.MarketingCampaign::STATUS_NAMES[$campaign->status].': take it back to a draft, or cancel it, first.'
                 : 'It is '.MarketingCampaign::STATUS_NAMES[$campaign->status].': it is kept, with its history.']);
+        }
+
+        // Phase C3a: one that sent e-mails - stopped while it went out - is kept, with them.
+        if ($sent = $this->messages->sentCount($campaign)) {
+            throw ValidationException::withMessages(['status' => 'It sent '.($sent === 1 ? '1 e-mail' : "{$sent} e-mails").': it is kept, with its history.']);
         }
 
         DB::transaction(function () use ($campaign) {
@@ -448,14 +467,15 @@ class MarketingCampaignService
     private function unscheduled(): array
     {
         return [
-            'status'        => MarketingCampaign::DRAFT,
-            'send_method'   => null,
-            'scheduled_for' => null,
-            'scheduled_by'  => null,
-            'requested_by'  => null,
-            'requested_at'  => null,
-            'approved_by'   => null,
-            'approved_at'   => null,
+            'status'         => MarketingCampaign::DRAFT,
+            'send_method'    => null,
+            'scheduled_for'  => null,
+            'scheduled_by'   => null,
+            'requested_by'   => null,
+            'requested_at'   => null,
+            'approved_by'    => null,
+            'approved_at'    => null,
+            'failure_reason' => null,
         ];
     }
 

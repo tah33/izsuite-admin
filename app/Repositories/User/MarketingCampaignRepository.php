@@ -4,8 +4,12 @@ namespace App\Repositories\User;
 
 use App\Models\User\Location;
 use App\Models\User\MarketingCampaign;
+use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Models\User\WorkspaceMember;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Doc 21 Phase C2a: the business's campaigns - kept whatever becomes of
@@ -44,7 +48,7 @@ class MarketingCampaignRepository
             ->with([
                 'location:id,name', 'audience:id,name,type', 'purpose:id,name,is_active', 'template:id,name,status,sender_name,reply_to',
                 'creator:'.self::PEOPLE, 'updater:'.self::PEOPLE, 'requester:'.self::PEOPLE, 'approver:'.self::PEOPLE,
-                'returner:'.self::PEOPLE, 'scheduler:'.self::PEOPLE, 'canceller:'.self::PEOPLE,
+                'returner:'.self::PEOPLE, 'scheduler:'.self::PEOPLE, 'canceller:'.self::PEOPLE, 'sentBy:'.self::PEOPLE, 'pauser:'.self::PEOPLE,
             ])
             ->find($id);
     }
@@ -77,6 +81,102 @@ class MarketingCampaignRepository
             ->whereIn('status', MarketingCampaign::WAITING)
             ->orderBy('id')
             ->value('name');
+    }
+
+    /**
+     * Phase C3a: the name of $workspace's first campaign going out - sending,
+     * or paused - whose $column is $id: one that keeps its audience or
+     * template so. None when none is.
+     */
+    public function sendingWith(Workspace $workspace, string $column, int $id): ?string
+    {
+        return MarketingCampaign::query()
+            ->where('workspace_id', $workspace->id)
+            ->where($column, $id)
+            ->whereIn('status', MarketingCampaign::IN_PROGRESS)
+            ->orderBy('id')
+            ->value('name');
+    }
+
+    /** Phase C3a: campaign $id - of any business - with what sending needs: its business, audience, consent purpose and template. */
+    public function forSending(int $id): ?MarketingCampaign
+    {
+        return MarketingCampaign::query()->with(['workspace', 'audience', 'purpose', 'template'])->find($id);
+    }
+
+    /** Up to $limit scheduled campaigns - of every business - whose time has come, the earliest first, with what sending needs. */
+    public function due(int $limit): Collection
+    {
+        return MarketingCampaign::query()
+            ->where('status', MarketingCampaign::SCHEDULED)
+            ->where('scheduled_for', '<=', now())
+            ->with(['workspace', 'audience', 'purpose', 'template'])
+            ->orderBy('scheduled_for')
+            ->orderBy('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    /**
+     * The ids of up to $limit campaigns going out with messages still Queued
+     * but none sent - nor taken - for $minutes: their run died.
+     */
+    public function stalled(int $minutes, int $limit = 25): array
+    {
+        $since = now()->subMinutes($minutes);
+
+        return MarketingCampaign::query()
+            ->where('status', MarketingCampaign::SENDING)
+            ->whereExists(fn ($queued) => $queued->select(DB::raw(1))->from('marketing_campaign_messages as m')
+                ->whereColumn('m.campaign_id', 'marketing_campaigns.id')->where('m.status', 'queued'))
+            ->whereNotExists(fn ($recent) => $recent->select(DB::raw(1))->from('marketing_campaign_messages as m')
+                ->whereColumn('m.campaign_id', 'marketing_campaigns.id')->where('m.updated_at', '>', $since))
+            ->orderBy('id')
+            ->limit($limit)
+            ->pluck('id')
+            ->all();
+    }
+
+    /** $workspace's campaigns scheduled, or going out: those Marketing turned off pauses. */
+    public function pausable(Workspace $workspace): Collection
+    {
+        return MarketingCampaign::query()
+            ->where('workspace_id', $workspace->id)
+            ->whereIn('status', [MarketingCampaign::SCHEDULED, MarketingCampaign::SENDING])
+            ->orderBy('id')
+            ->get();
+    }
+
+    /** $campaign's status as it now stands - paused or cancelled while it goes out. */
+    public function statusOf(MarketingCampaign $campaign): ?string
+    {
+        return MarketingCampaign::query()->whereKey($campaign->id)->value('status');
+    }
+
+    /** $campaign as it stands, locked until the transaction ends. */
+    public function locked(MarketingCampaign $campaign): ?MarketingCampaign
+    {
+        return MarketingCampaign::query()->lockForUpdate()->find($campaign->id);
+    }
+
+    /**
+     * The business's active members - its owner too - by name: those among
+     * $userIds, or every one. Whom a campaign's test goes to.
+     */
+    public function members(Workspace $workspace, ?array $userIds = null): Collection
+    {
+        return User::query()
+            ->when($userIds !== null, fn ($query) => $query->whereIn('users.id', $userIds))
+            ->where(fn ($query) => $query->where('users.id', $workspace->user_id)->orWhereExists(fn ($member) => $member->select(DB::raw(1))
+                ->from('workspace_members as m')
+                ->whereColumn('m.user_id', 'users.id')
+                ->where('m.workspace_id', $workspace->id)
+                ->where('m.status', WorkspaceMember::ACTIVE)))
+            ->orderBy('first_name')
+            ->orderBy('last_name')
+            ->orderBy('id')
+            ->limit(200)
+            ->get(['id', 'first_name', 'last_name', 'email']);
     }
 
     public function usesLocation(Location $location): bool

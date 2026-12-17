@@ -8,6 +8,7 @@ use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\Admin\LanguageRepository;
 use App\Repositories\User\ContactRepository;
+use App\Repositories\User\MarketingCampaignMessageRepository;
 use App\Repositories\User\MarketingCampaignRepository;
 use App\Repositories\User\MarketingTemplateRepository;
 use App\Services\Shared\ActivityLogService;
@@ -33,6 +34,7 @@ class MarketingTemplateService
         protected LanguageRepository $languages,
         protected MarketingSettingService $marketing,
         protected MarketingCampaignRepository $campaigns,
+        protected MarketingCampaignMessageRepository $messages,
     ) {}
 
     /**
@@ -171,6 +173,13 @@ class MarketingTemplateService
             throw ValidationException::withMessages(['language' => "The template is first written in {$name}: it keeps that language."]);
         }
 
+        // Phase C3a: a language a campaign is going out in, or sent e-mails in, stays.
+        $this->keptBySending($workspace, $template, 'language');
+
+        if ($campaign = $this->messages->sentWith($workspace, $template, $language)) {
+            throw ValidationException::withMessages(['language' => "Campaign {$campaign} sent e-mails in {$name}: it is kept, with its history."]);
+        }
+
         if (! $template->latest->contains('language', $language)) {
             abort(404, "The template is not written in {$name}.");
         }
@@ -190,6 +199,11 @@ class MarketingTemplateService
     {
         $template = $this->find($workspace, $id);
         $this->keptByCampaign($workspace, $template, 'template');
+
+        // Phase C3a: a template a campaign sent e-mails with is kept, with them.
+        if ($campaign = $this->messages->sentWith($workspace, $template)) {
+            throw ValidationException::withMessages(['template' => "Campaign {$campaign} sent e-mails with this template: it is kept, with its history. Make it inactive instead."]);
+        }
 
         DB::transaction(function () use ($template) {
             $this->templates->delete($template);
@@ -233,13 +247,25 @@ class MarketingTemplateService
         ];
     }
 
-    /** Phase C2a: refused while a campaign waiting to go out - awaiting approval or scheduled - takes $template. */
+    /** Phase C2a: refused while a campaign waiting to go out - awaiting approval or scheduled - takes $template; since C3a, one going out too. */
     private function keptByCampaign(Workspace $workspace, MarketingTemplate $template, string $key): void
     {
         $campaign = $this->campaigns->waitingWith($workspace, 'template_id', $template->id);
 
         if ($campaign !== null) {
             throw ValidationException::withMessages([$key => "Campaign {$campaign} is waiting to go out with this template: take it back to a draft, or cancel it, first."]);
+        }
+
+        $this->keptBySending($workspace, $template, $key);
+    }
+
+    /** Phase C3a: refused while a campaign going out - or paused - takes $template. */
+    private function keptBySending(Workspace $workspace, MarketingTemplate $template, string $key): void
+    {
+        $campaign = $this->campaigns->sendingWith($workspace, 'template_id', $template->id);
+
+        if ($campaign !== null) {
+            throw ValidationException::withMessages([$key => "Campaign {$campaign} is going out with this template: let it finish, or stop it, first."]);
         }
     }
 

@@ -57,3 +57,6 @@ Schedule::command('ecommerce:expire-carts')->hourly()->withoutOverlapping();
 Schedule::command('ecommerce:abandon-carts')->hourly()->withoutOverlapping();
 // Customer subscriptions' recurring invoices whose day has come, each business by its own today (Doc 20 Phase C1).
 Schedule::command('customer-subscriptions:invoice')->hourly()->withoutOverlapping();
+
+// Scheduled marketing campaigns whose time has come start going out (Doc 21 Phase C3a).
+Schedule::command('marketing:send-scheduled')->everyMinute()->withoutOverlapping();

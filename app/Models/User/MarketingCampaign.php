@@ -5,6 +5,7 @@ namespace App\Models\User;
 use App\Models\Concerns\AtLocation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A campaign (Doc 21 sections 21.10 to 21.12, Phase C2a): an e-mail sent to
@@ -100,8 +101,14 @@ class MarketingCampaign extends Model
     /** Waiting to go out: what it sends no longer changes, and what it uses stays. */
     public const WAITING = [self::AWAITING_APPROVAL, self::SCHEDULED];
 
-    /** Never sent anything: these may be deleted. */
-    public const DELETABLE = [self::DRAFT, self::CANCELLED];
+    /** These may be deleted - a cancelled one only if it sent no e-mail; a failed one sent none (Phase C3a). */
+    public const DELETABLE = [self::DRAFT, self::CANCELLED, self::FAILED];
+
+    /** Phase C3a: started and not finished - paused, resumed or stopped under Send Campaigns. */
+    public const IN_PROGRESS = [self::SENDING, self::PAUSED];
+
+    /** Phase C3a: sent now, rather than at its time - a draft, or a scheduled one. */
+    public const SENDABLE = [self::DRAFT, self::SCHEDULED];
 
     public const NOW = 'now';
 
@@ -147,6 +154,12 @@ class MarketingCampaign extends Model
         'scheduled_by',
         'cancelled_by',
         'cancelled_at',
+        'started_at',
+        'finished_at',
+        'sent_by',
+        'paused_by',
+        'paused_at',
+        'failure_reason',
         'created_by',
         'updated_by',
     ];
@@ -162,6 +175,9 @@ class MarketingCampaign extends Model
         'approved_at'   => 'datetime',
         'returned_at'   => 'datetime',
         'cancelled_at'  => 'datetime',
+        'started_at'    => 'datetime',
+        'finished_at'   => 'datetime',
+        'paused_at'     => 'datetime',
     ];
 
     public function workspace(): BelongsTo
@@ -224,6 +240,23 @@ class MarketingCampaign extends Model
         return $this->belongsTo(User::class, 'cancelled_by');
     }
 
+    /** Who sent it now - none when it went at its time (Phase C3a). */
+    public function sentBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sent_by');
+    }
+
+    public function pauser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'paused_by');
+    }
+
+    /** Each recipient's message (Phase C3a). */
+    public function messages(): HasMany
+    {
+        return $this->hasMany(MarketingCampaignMessage::class, 'campaign_id');
+    }
+
     public function isDraft(): bool
     {
         return $this->status === self::DRAFT;
@@ -232,5 +265,16 @@ class MarketingCampaign extends Model
     public function isWaiting(): bool
     {
         return in_array($this->status, self::WAITING, true);
+    }
+
+    /** Phase C3a: failed at its time, before it began - what stopped it may be put right, back in a draft. */
+    public function failedBeforeStart(): bool
+    {
+        return $this->status === self::FAILED && $this->started_at === null;
+    }
+
+    public function isInProgress(): bool
+    {
+        return in_array($this->status, self::IN_PROGRESS, true);
     }
 }

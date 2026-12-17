@@ -136,6 +136,13 @@ class AudienceService
             throw ValidationException::withMessages(['audience' => "Campaign {$campaign} is waiting to go out to this audience: take it back to a draft, or cancel it, first."]);
         }
 
+        // Phase C3a: and one going out, or paused.
+        $going = $this->campaigns->sendingWith($workspace, 'audience_id', $audience->id);
+
+        if ($going !== null) {
+            throw ValidationException::withMessages(['audience' => "Campaign {$going} is going out to this audience: let it finish, or stop it, first."]);
+        }
+
         DB::transaction(function () use ($audience) {
             $this->audiences->delete($audience);
             $count = $audience->members_count === 1 ? '1 contact was' : "{$audience->members_count} contacts were";

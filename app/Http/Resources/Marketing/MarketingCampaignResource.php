@@ -66,6 +66,11 @@ class MarketingCampaignResource extends JsonResource
             'approved'           => $this->act($this->approver, $this->approved_at),
             'returned'           => $this->returned_at ? [...$this->act($this->returner, $this->returned_at), 'reason' => $this->return_reason] : null,
             'cancelled'          => $this->act($this->canceller, $this->cancelled_at),
+            'started'            => $this->act($this->sentBy, $this->started_at),
+            'paused'             => $this->act($this->pauser, $this->paused_at),
+            'finished_at'        => $this->finished_at?->toIso8601String(),
+            'failure_reason'     => $this->failure_reason,
+            'messages'           => $this->relationLoaded('messageCounts') ? $this->getRelation('messageCounts') : null,
             'created'            => $this->act($this->creator, $this->created_at),
         ];
     }

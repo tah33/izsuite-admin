@@ -1643,6 +1643,15 @@ Route::prefix('v1')->group(function () {
         Route::post('/campaigns/{id}/send-back', [MarketingCampaignController::class, 'sendBack'])->whereNumber('id')->name('api.marketing.campaigns.send-back');
         Route::post('/campaigns/{id}/unschedule', [MarketingCampaignController::class, 'unschedule'])->whereNumber('id')->name('api.marketing.campaigns.unschedule');
         Route::post('/campaigns/{id}/cancel', [MarketingCampaignController::class, 'cancel'])->whereNumber('id')->name('api.marketing.campaigns.cancel');
+        // Phase C3a: its pre-send checks and a test; sent now, paused, resumed or stopped while it goes out; its messages.
+        Route::get('/campaigns/testers', [MarketingCampaignController::class, 'testers'])->name('api.marketing.campaigns.testers');
+        Route::get('/campaigns/{id}/checks', [MarketingCampaignController::class, 'checks'])->whereNumber('id')->name('api.marketing.campaigns.checks');
+        Route::get('/campaigns/{id}/messages', [MarketingCampaignController::class, 'messages'])->whereNumber('id')->name('api.marketing.campaigns.messages');
+        Route::post('/campaigns/{id}/test', [MarketingCampaignController::class, 'test'])->whereNumber('id')->name('api.marketing.campaigns.test');
+        Route::post('/campaigns/{id}/send', [MarketingCampaignController::class, 'send'])->whereNumber('id')->name('api.marketing.campaigns.send');
+        Route::post('/campaigns/{id}/pause', [MarketingCampaignController::class, 'pause'])->whereNumber('id')->name('api.marketing.campaigns.pause');
+        Route::post('/campaigns/{id}/resume', [MarketingCampaignController::class, 'resume'])->whereNumber('id')->name('api.marketing.campaigns.resume');
+        Route::post('/campaigns/{id}/stop', [MarketingCampaignController::class, 'stop'])->whereNumber('id')->name('api.marketing.campaigns.stop');
     });
 
     /*

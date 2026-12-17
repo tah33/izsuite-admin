@@ -198,7 +198,7 @@ final class Permissions
         // recorded and withdrawn, and Settings → Marketing, Loyalty and Engagement.
         'marketing.marketing' => ['Marketing', 'marketing', ['view' => 'View Marketing']],
         // Doc 21 Phase C2a: campaigns. Send Campaigns comes with their sending (Phase C3).
-        'marketing.campaigns' => ['Campaigns', 'marketing', ['create' => 'Create Campaigns', 'schedule' => 'Schedule Campaigns', 'approve' => 'Approve Campaigns']],
+        'marketing.campaigns' => ['Campaigns', 'marketing', ['create' => 'Create Campaigns', 'schedule' => 'Schedule Campaigns', 'approve' => 'Approve Campaigns', 'send' => 'Send Campaigns']],
         // Doc 21 Phase B1: customer groups, and the audiences to come.
         'marketing.audiences' => ['Audiences', 'marketing', ['manage' => 'Manage Audiences']],
         // Doc 21 Phase C1a: e-mail templates.
@@ -367,6 +367,7 @@ final class Permissions
         'marketing.campaigns.create'   => ['marketing.marketing.view'],
         'marketing.campaigns.schedule' => ['marketing.marketing.view'],
         'marketing.campaigns.approve'  => ['marketing.marketing.view'],
+        'marketing.campaigns.send'     => ['marketing.marketing.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],
