@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User\MarketingSetting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\RunsAStorefront;
@@ -40,6 +41,11 @@ class EcommerceStorefrontCookieNoticeTest extends TestCase
         // On to start with, in izSuite's own words.
         $this->getJson(self::SETTINGS)->assertOk()->assertJsonPath('data.cookie_notice', true)->assertJsonPath('data.cookie_notice_text', null);
         $this->getJson(self::STORE)->assertOk()->assertJsonPath('data.cookie_notice', ['text' => null, 'privacy_policy' => false]);
+
+        // Doc 21 Phase D2b: a campaign a link brought is kept for Settings → Marketing's attribution period - 7 days until it is set.
+        $this->getJson(self::STORE)->assertJsonPath('data.campaign_days', 7);
+        MarketingSetting::query()->create(['workspace_id' => $this->business->id, 'attribution_days' => 30]);
+        $this->getJson(self::STORE)->assertJsonPath('data.campaign_days', 30);
 
         $this->putJson(self::SETTINGS, $this->settings(['cookie_notice' => true, 'cookie_notice_text' => '  We use cookies to keep your cart.  ']))->assertOk()
             ->assertJsonPath('data.cookie_notice_text', 'We use cookies to keep your cart.');

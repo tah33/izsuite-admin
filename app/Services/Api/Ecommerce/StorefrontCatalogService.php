@@ -16,6 +16,7 @@ use App\Repositories\User\StorefrontCatalogRepository;
 use App\Repositories\User\StorefrontPageRepository;
 use App\Repositories\User\StorefrontTaxonomyRepository;
 use App\Repositories\User\StorefrontThemeRepository;
+use App\Repositories\User\MarketingAttributionRepository;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\WorkspaceApps;
@@ -71,6 +72,8 @@ class StorefrontCatalogService
         // Phase I4a: a signed-in customer's own review of a product.
         protected EcommerceReviewRepository $reviews,
         protected StoreVisitor $visitor,
+        // Doc 21 Phase D2b: the attribution period, for how long a campaign a link brought is kept.
+        protected MarketingAttributionRepository $attribution,
     ) {}
 
     /**
@@ -105,6 +108,8 @@ class StorefrontCatalogService
             // Phase C6b: whether its visitors are shown a cookie notice, its words, and whether it has a privacy policy published to link to.
             'settings'   => $this->settings->forWorkspace($storefront->workspace),
             'privacy'    => $this->pages->atLink($storefront, StorefrontPage::STANDARD['privacy'][1], false) !== null,
+            // Doc 21 Phase D2b: how many days the store keeps the campaign e-mail a link brought - Settings → Marketing's attribution period.
+            'campaign_days' => $this->attribution->days((int) $storefront->workspace_id),
             'theme'      => [
                 'theme'      => $this->themeOf($storefront, $previewing),
                 'pictures'   => $this->themes->pictures($storefront),
