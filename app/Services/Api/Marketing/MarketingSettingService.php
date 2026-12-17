@@ -59,6 +59,17 @@ class MarketingSettingService
             $fields['campaign_approval'] = (bool) $data['campaign_approval'];
         }
 
+        // Phase D1: what is tracked (21.16), and the attribution period (21.17) - each kept as it is when not sent.
+        foreach (['track_opens', 'track_clicks'] as $tracked) {
+            if (array_key_exists($tracked, $data)) {
+                $fields[$tracked] = (bool) $data[$tracked];
+            }
+        }
+
+        if (array_key_exists('attribution_days', $data)) {
+            $fields['attribution_days'] = (int) $data['attribution_days'];
+        }
+
         $before = $this->logged($this->settings->for($workspace));
 
         $settings = $this->settings->save($workspace, $fields);
@@ -84,9 +95,16 @@ class MarketingSettingService
         return ['name' => $settings->sender_name ?: (string) $defaults['sender_name'], 'reply_to' => $settings->reply_to ?: $defaults['reply_to']];
     }
 
-    /** What the Activity Log compares of $settings: the fields saved, and the rules - off until first turned on. */
+    /** What the Activity Log compares of $settings: the fields saved, the rules - off until first turned on - and the tracking. */
     private function logged(MarketingSetting $settings): array
     {
-        return [...$settings->only(self::SAVED), 'confirm_opt_in' => (bool) $settings->confirm_opt_in, 'campaign_approval' => (bool) $settings->campaign_approval];
+        return [
+            ...$settings->only(self::SAVED),
+            'confirm_opt_in'    => (bool) $settings->confirm_opt_in,
+            'campaign_approval' => (bool) $settings->campaign_approval,
+            'track_opens'       => (bool) ($settings->track_opens ?? true),
+            'track_clicks'      => (bool) ($settings->track_clicks ?? true),
+            'attribution_days'  => (int) ($settings->attribution_days ?? 7),
+        ];
     }
 }

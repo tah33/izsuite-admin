@@ -115,6 +115,13 @@ class AppServiceProvider extends ServiceProvider
         // What a customer sends through a link (Doc 16 Phase G2) - an answer, comments - each a
         // notification to the business: a ceiling per link and address, against flooding it.
         RateLimiter::for('customer-responses', fn (Request $request) => Limit::perHour(20)->by('customer-responses|'.$request->route('token').'|'.$request->ip()));
+
+        // A campaign e-mail's open image and links (Doc 21 Phase D1): mail providers load images through a few
+        // addresses of their own, so a wide ceiling per address, and a narrow one per e-mail against flooding it.
+        RateLimiter::for('campaign-tracking', fn (Request $request) => [
+            Limit::perMinute(600)->by('campaign-tracking|'.$request->ip()),
+            Limit::perMinute(30)->by('campaign-tracking-token|'.$request->route('token')),
+        ]);
     }
 
     /**

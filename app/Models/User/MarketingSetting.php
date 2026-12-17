@@ -32,6 +32,10 @@ class MarketingSetting extends Model
         'quiet_until',
         'excluded_countries',
         'retries',
+        // Phase D1: tracking (21.16) and the attribution period (21.17).
+        'track_opens',
+        'track_clicks',
+        'attribution_days',
     ];
 
     protected $casts = [
@@ -43,10 +47,13 @@ class MarketingSetting extends Model
         'frequency_days'     => 'integer',
         'excluded_countries' => 'array',
         'retries'            => 'integer',
+        'track_opens'        => 'boolean',
+        'track_clicks'       => 'boolean',
+        'attribution_days'   => 'integer',
     ];
 
-    /** Unsaved, a refused e-mail is still tried twice more. */
-    protected $attributes = ['retries' => 2];
+    /** Unsaved, a refused e-mail is still tried twice more; opens and clicks are tracked; a sale is attributed within 7 days. */
+    protected $attributes = ['retries' => 2, 'track_opens' => true, 'track_clicks' => true, 'attribution_days' => 7];
 
     public function workspace(): BelongsTo
     {

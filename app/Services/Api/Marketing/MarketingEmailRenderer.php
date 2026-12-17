@@ -70,7 +70,7 @@ class MarketingEmailRenderer
      *
      * @return array{subject: string, html: string, missing: list<string>, sender_name: string, reply_to: ?string}
      */
-    public function email(Workspace $workspace, MarketingTemplate $template, string $language, string $subject, string $content, array $fallbacks, ?Contact $contact, ?string $purpose = null, string $unsubscribe = '#'): array
+    public function email(Workspace $workspace, MarketingTemplate $template, string $language, string $subject, string $content, array $fallbacks, ?Contact $contact, ?string $purpose = null, string $unsubscribe = '#', array $tracking = []): array
     {
         $sender  = $this->senderOf($workspace, $template);
         $profile = $this->profiles->findFor($workspace);
@@ -78,6 +78,14 @@ class MarketingEmailRenderer
 
         [$subject, $inSubject] = $this->fill($subject, $values, $fallbacks, false);
         [$body, $inBody]       = $this->fill($content, $values, $fallbacks, true);
+
+        // Phase D1 (21.16): a campaign e-mail's web links through izSuite's address, which counts each click and sends
+        // the reader on, and its open image - as Settings allow. $tracking: ['token' => ..., 'opens' => bool, 'clicks' => bool].
+        $links = [];
+
+        if ($tracking !== [] && $tracking['clicks']) {
+            [$body, $links] = $this->tracked($body, $tracking['token']);
+        }
 
         $html = view('emails.marketing-campaign', [
             'language'    => $language,
@@ -87,6 +95,7 @@ class MarketingEmailRenderer
             'purpose'     => $purpose,
             'unsubscribe' => $unsubscribe,
             'identity'    => $this->identity($profile, $sender['name']),
+            'pixel'       => $tracking !== [] && $tracking['opens'] ? $this->trackUrl(route('marketing.track.open', $tracking['token'], false)) : null,
         ])->render();
 
         return [
@@ -95,7 +104,33 @@ class MarketingEmailRenderer
             'missing'     => array_values(array_unique([...$inSubject, ...$inBody])),
             'sender_name' => $sender['name'],
             'reply_to'    => $sender['reply_to'],
+            'links'       => $links,
         ];
+    }
+
+    /**
+     * $body with each web link going through izSuite's address - the n-th to
+     * the n-th of the links returned, which only those are sent on to. An
+     * e-mail address link is left as it is.
+     *
+     * @return array{0: string, 1: list<string>}
+     */
+    private function tracked(string $body, string $token): array
+    {
+        $links = [];
+        $body  = preg_replace_callback('/(<a\\b[^>]*?\\bhref=")(https?:\\/\\/[^"]+)(")/i', function (array $match) use (&$links, $token) {
+            $links[] = html_entity_decode($match[2], ENT_QUOTES | ENT_HTML5);
+
+            return $match[1].e($this->trackUrl(route('marketing.track.click', [$token, count($links) - 1], false))).$match[3];
+        }, $body);
+
+        return [$body, $links];
+    }
+
+    /** $path at the API's own address (APP_URL), as the unsubscribe link is. */
+    private function trackUrl(string $path): string
+    {
+        return rtrim((string) config('app.url'), '/').$path;
     }
 
     /** $contact's values, by variable - null where they have none. */

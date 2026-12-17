@@ -529,6 +529,7 @@ final class RoutePermissions
             'api.marketing.campaigns.send-back'              => 'marketing.campaigns.approve',
             'api.marketing.campaigns.checks'                 => 'marketing.marketing.view',
             'api.marketing.campaigns.messages'               => 'marketing.marketing.view',
+            'api.marketing.campaigns.engagement'             => 'marketing.marketing.view',
             'api.marketing.campaigns.testers'                => 'marketing.campaigns.create',
             'api.marketing.campaigns.test'                   => 'marketing.campaigns.create',
             'api.marketing.campaigns.send'                   => 'marketing.campaigns.send',

@@ -94,6 +94,7 @@ use App\Http\Controllers\Api\MarketingSendingControlController;
 use App\Http\Controllers\Api\MarketingSettingController;
 use App\Http\Controllers\Api\MarketingSuppressionController;
 use App\Http\Controllers\Api\MarketingCampaignController;
+use App\Http\Controllers\Api\MarketingCampaignEngagementController;
 use App\Http\Controllers\Api\MarketingTemplateController;
 use App\Http\Controllers\Api\MemberController;
 use App\Http\Controllers\Api\NavigationController;
@@ -1651,6 +1652,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/campaigns/testers', [MarketingCampaignController::class, 'testers'])->name('api.marketing.campaigns.testers');
         Route::get('/campaigns/{id}/checks', [MarketingCampaignController::class, 'checks'])->whereNumber('id')->name('api.marketing.campaigns.checks');
         Route::get('/campaigns/{id}/messages', [MarketingCampaignController::class, 'messages'])->whereNumber('id')->name('api.marketing.campaigns.messages');
+        // Phase D1: its engagement - opens, clicks and unsubscribes (21.16).
+        Route::get('/campaigns/{id}/engagement', [MarketingCampaignEngagementController::class, 'show'])->whereNumber('id')->name('api.marketing.campaigns.engagement');
         Route::post('/campaigns/{id}/test', [MarketingCampaignController::class, 'test'])->whereNumber('id')->name('api.marketing.campaigns.test');
         Route::post('/campaigns/{id}/send', [MarketingCampaignController::class, 'send'])->whereNumber('id')->name('api.marketing.campaigns.send');
         Route::post('/campaigns/{id}/pause', [MarketingCampaignController::class, 'pause'])->whereNumber('id')->name('api.marketing.campaigns.pause');

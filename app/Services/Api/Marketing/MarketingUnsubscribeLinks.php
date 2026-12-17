@@ -3,10 +3,12 @@
 namespace App\Services\Api\Marketing;
 
 use App\Models\User\MarketingConsent;
+use App\Models\User\MarketingEngagement;
 use App\Models\User\MarketingSuppression;
 use App\Models\User\MarketingUnsubscribeLink;
 use App\Models\User\Workspace;
 use App\Repositories\User\MarketingConsentRepository;
+use App\Repositories\User\MarketingEngagementRepository;
 use App\Repositories\User\MarketingSuppressionRepository;
 use App\Repositories\User\MarketingUnsubscribeLinkRepository;
 use App\Services\Shared\ActivityLogService;
@@ -28,6 +30,7 @@ class MarketingUnsubscribeLinks
         protected MarketingUnsubscribeLinkRepository $links,
         protected MarketingSuppressionRepository $suppressions,
         protected MarketingConsentRepository $consents,
+        protected MarketingEngagementRepository $engagements,
     ) {}
 
     /**
@@ -36,7 +39,7 @@ class MarketingUnsubscribeLinks
      * MarketingUnsubscribeLink::SOURCES): where it opens, at the API's own
      * address (APP_URL), as a secure link does.
      */
-    public function make(Workspace $workspace, string $address, ?int $contactId, string $sender, string $source): string
+    public function make(Workspace $workspace, string $address, ?int $contactId, string $sender, string $source, ?int $messageId = null): string
     {
         $token = Str::random(48);
 
@@ -47,6 +50,8 @@ class MarketingUnsubscribeLinks
             'contact_id'   => $contactId,
             'sender'       => $sender,
             'source'       => $source,
+            // Phase D1: the campaign e-mail it comes in, whose unsubscribe it then is.
+            'message_id'   => $messageId,
             'token_hash'   => hash('sha256', $token),
         ]);
 
@@ -110,8 +115,16 @@ class MarketingUnsubscribeLinks
             }
 
             $this->links->markUsed($link);
+            $changed = $added || $given->isNotEmpty();
 
-            return $added || $given->isNotEmpty();
+            // Phase D1: through a campaign e-mail, an unsubscribe that changed something is that e-mail's (21.16) - once.
+            $message = $changed && $link->message_id ? $this->engagements->message($link->message_id) : null;
+
+            if ($message && ! $this->engagements->has($message, MarketingEngagement::UNSUBSCRIBE)) {
+                $this->engagements->record($message, MarketingEngagement::UNSUBSCRIBE);
+            }
+
+            return $changed;
         });
 
         return $this->shown($link, $token, true, ! $changed);

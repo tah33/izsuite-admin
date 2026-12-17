@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Frontend\PageController;
+use App\Http\Controllers\Frontend\PublicCampaignTrackingController;
 use App\Http\Controllers\Frontend\PublicPortalController;
 use App\Http\Controllers\Frontend\PublicDocumentController;
 use App\Http\Controllers\Frontend\PublicOptInConfirmationController;
@@ -70,6 +71,18 @@ Route::middleware('throttle:public-documents')->prefix('portal')->group(function
 Route::middleware('throttle:public-documents')->prefix('email/unsubscribe')->group(function () {
     Route::get('/{token}', [PublicUnsubscribeController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->name('marketing.unsubscribe');
     Route::post('/{token}', [PublicUnsubscribeController::class, 'unsubscribe'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:customer-responses')->name('marketing.unsubscribe.store');
+});
+
+/*
+|--------------------------------------------------------------------------
+| A campaign e-mail's open image and links (Doc 21 Phase D1, 21.16): each open
+| and click counted, the reader sent on to the link the e-mail carried - only
+| to that. Without the web group: no session, so no cookie set
+|--------------------------------------------------------------------------
+*/
+Route::withoutMiddleware('web')->middleware('throttle:campaign-tracking')->prefix('m')->group(function () {
+    Route::get('/o/{token}', [PublicCampaignTrackingController::class, 'open'])->where('token', '[A-Za-z0-9]{40}')->name('marketing.track.open');
+    Route::get('/c/{token}/{n}', [PublicCampaignTrackingController::class, 'click'])->where(['token' => '[A-Za-z0-9]{40}', 'n' => '[0-9]{1,3}'])->name('marketing.track.click');
 });
 
 /*

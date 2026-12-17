@@ -58,6 +58,9 @@ class MarketingCampaignMessage extends Model
         // Phase C4a: how many times the mail service was asked, and when it is asked again.
         'attempts',
         'retry_at',
+        // Phase D1: the hash of its tracking token, and the links it carried - which its clicks go through.
+        'token_hash',
+        'links',
     ];
 
     protected $casts = [
@@ -67,6 +70,7 @@ class MarketingCampaignMessage extends Model
         'sent_at'             => 'datetime',
         'attempts'            => 'integer',
         'retry_at'            => 'datetime',
+        'links'               => 'array',
     ];
 
     public function campaign(): BelongsTo

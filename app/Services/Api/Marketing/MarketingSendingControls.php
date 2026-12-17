@@ -99,6 +99,10 @@ class MarketingSendingControls
             'quiet_until'    => $settings->quiet_from ? $settings->quiet_until : null,
             'countries'      => $settings->excluded_countries ?? [],
             'retries'        => $settings->retries ?? 2,
+            // Phase D1: what is tracked (21.16), and the attribution period (21.17).
+            'track_opens'      => (bool) ($settings->track_opens ?? true),
+            'track_clicks'     => (bool) ($settings->track_clicks ?? true),
+            'attribution_days' => (int) ($settings->attribution_days ?? 7),
             'allowance'      => $this->workspaces->termsOf($workspace)?->marketing_email_limit,
             'zone'           => $this->calendar->timezone($workspace),
         ];

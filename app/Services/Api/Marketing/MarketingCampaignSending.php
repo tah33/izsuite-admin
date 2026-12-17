@@ -492,8 +492,11 @@ class MarketingCampaignSending
             return false;
         }
 
-        $link   = $this->links->make($workspace, $message->address, $contact->id, $sender, 'campaign');
-        $email  = $this->renderer->email($workspace, $campaign->template, $version->language, $version->subject, (string) $version->content, $version->fallbacks ?? [], $contact, $campaign->purpose?->name, $link);
+        $link   = $this->links->make($workspace, $message->address, $contact->id, $sender, 'campaign', $message->id);
+        // Phase D1 (21.16): its own tracking token, which its open image and its links name - as Settings allow.
+        $token    = Str::random(40);
+        $tracking = ['token' => $token, 'opens' => $controls['track_opens'], 'clicks' => $controls['track_clicks']];
+        $email    = $this->renderer->email($workspace, $campaign->template, $version->language, $version->subject, (string) $version->content, $version->fallbacks ?? [], $contact, $campaign->purpose?->name, $link, $tracking);
 
         if ($email['missing'] !== []) {
             $this->messages->update($message, ['status' => MarketingCampaignMessage::SKIPPED, 'subject' => Str::limit($email['subject'], 250), 'retry_at' => null, 'failure_reason' => $this->lacking($email['missing'])]);
@@ -514,6 +517,8 @@ class MarketingCampaignSending
                 'attempts'           => $attempts,
                 'retry_at'           => null,
                 'failure_reason'     => null,
+                'token_hash'         => $tracking['opens'] || $tracking['clicks'] ? hash('sha256', $token) : null,
+                'links'              => $email['links'] !== [] ? $email['links'] : null,
             ]);
 
             return true;

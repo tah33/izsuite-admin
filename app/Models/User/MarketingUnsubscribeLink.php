@@ -21,6 +21,8 @@ class MarketingUnsubscribeLink extends Model
         'channel',
         'address',
         'contact_id',
+        // Phase D1: the campaign e-mail it came in, if any.
+        'message_id',
         'sender',
         'source',
         'token_hash',
@@ -30,6 +32,7 @@ class MarketingUnsubscribeLink extends Model
     protected $casts = [
         'workspace_id' => 'integer',
         'contact_id'   => 'integer',
+        'message_id'   => 'integer',
         'used_at'      => 'datetime',
     ];
 

@@ -108,6 +108,8 @@ class MarketingConsentTest extends TestCase
         // Nothing saved: the business's own name, e-mail and language stand.
         $this->getJson(self::SETTINGS)->assertOk()->assertExactJson(['data' => [
             'sender_name' => null, 'reply_to' => null, 'default_language' => null, 'confirm_opt_in' => false, 'campaign_approval' => false,
+            // Phase D1: opens and clicks tracked, and a 7-day attribution period, until changed.
+            'track_opens' => true, 'track_clicks' => true, 'attribution_days' => 7,
             'defaults'    => ['sender_name' => 'Main Business', 'reply_to' => 'hello@main.test', 'default_language' => 'en'],
         ]]);
 

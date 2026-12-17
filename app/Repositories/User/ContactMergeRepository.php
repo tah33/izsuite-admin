@@ -94,6 +94,8 @@ class ContactMergeRepository
         DB::table('marketing_unsubscribe_links')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
         // Phase C3a: the campaigns' messages to them.
         DB::table('marketing_campaign_messages')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
+        // Doc 21 Phase D1: what they did with them.
+        DB::table('marketing_engagements')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
         $this->files($from)->update(['attachable_id' => $to->id]);
 
         $this->priceLists($from, $to)->update(['contact_id' => $to->id]);
