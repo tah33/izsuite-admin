@@ -4,11 +4,15 @@ namespace App\Repositories\User;
 
 use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
+use App\Models\User\CustomerPlan;
+use App\Models\User\CustomerSubscription;
+use App\Models\User\EcommerceCart;
 use App\Models\User\MarketingCampaignMessage;
 use App\Models\User\MarketingJourney;
 use App\Models\User\MarketingJourneyEnrolment;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -18,7 +22,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Doc 21 Phase E1: contacts' times through journeys - the events that
  * enter them, the steps due, their leaving - and what a step's condition
- * looks at.
+ * looks at. Phase E3a: other apps' events - carts abandoned, trials ending,
+ * terms renewing - and what each was about.
  */
 class MarketingJourneyEnrolmentRepository
 {
@@ -116,6 +121,99 @@ class MarketingJourneyEnrolmentRepository
                 return ['contact_id' => (int) $row->contact_id, 'key' => 'lapse:'.$last->toDateString(), 'at' => $last->addDays($days)];
             })
             ->all();
+    }
+
+    /**
+     * Phase E3a: the carts of $journey's business found abandoned from $from
+     * to $until, abandoned still, each entering its customer's contact - the
+     * account's, else the business's first with its e-mail - where a journey
+     * reaches them: each cart once.
+     *
+     * @return list<array{contact_id: int, key: string, subject_id: int, at: CarbonImmutable}>
+     */
+    public function abandonedCarts(MarketingJourney $journey, CarbonInterface $from, CarbonInterface $until): array
+    {
+        $byAccount = $this->reachable($journey, 'by_account')->select('by_account.id')->whereColumn('by_account.id', 'accounts.contact_id');
+        $byEmail   = $this->reachable($journey, 'by_email')->selectRaw('MIN(by_email.id)')->whereRaw('LOWER(TRIM(by_email.email)) = carts.customer_email');
+
+        $carts = DB::table('ecommerce_carts as carts')
+            ->leftJoin('storefront_customers as accounts', 'accounts.id', '=', 'carts.storefront_customer_id')
+            ->where('carts.workspace_id', $journey->workspace_id)
+            ->where('carts.status', EcommerceCart::ABANDONED)
+            ->whereBetween('carts.abandoned_at', [$from, $until])
+            ->whereNotNull('carts.customer_email')
+            ->whereNotExists(fn (QueryBuilder $entered) => $entered->selectRaw('1')->from('marketing_journey_enrolments as e')
+                ->where('e.journey_id', $journey->id)->whereColumn('e.subject_id', 'carts.id'))
+            ->select(['carts.id', 'carts.abandoned_at'])
+            ->selectSub($byAccount, 'account_contact')
+            ->selectSub($byEmail, 'email_contact');
+
+        return DB::query()->fromSub($carts, 'found')
+            ->where(fn (QueryBuilder $either) => $either->whereNotNull('account_contact')->orWhereNotNull('email_contact'))
+            ->orderBy('abandoned_at')
+            ->orderBy('id')
+            ->limit(self::EVENTS_PER_RUN)
+            ->get()
+            ->map(fn ($cart) => [
+                'contact_id' => (int) ($cart->account_contact ?? $cart->email_contact),
+                'key'        => "cart:{$cart->id}",
+                'subject_id' => (int) $cart->id,
+                'at'         => CarbonImmutable::parse($cart->abandoned_at),
+            ])
+            ->all();
+    }
+
+    /**
+     * Phase E3a: the subscriptions of $journey's business in their trial,
+     * ending on $endsOn - each entering its customer - the day's start, $at,
+     * the event's time: none that entered on that end already.
+     */
+    public function trialsEnding(MarketingJourney $journey, CarbonImmutable $endsOn, CarbonImmutable $at): array
+    {
+        return $this->subscriptionEvents($journey, 'trial:'.$endsOn->toDateString(), $at, fn (QueryBuilder $query) => $query
+            ->where('subs.status', CustomerSubscription::TRIALING)
+            ->whereDate('subs.trial_end_date', $endsOn->toDateString()));
+    }
+
+    /**
+     * Phase E3a: the subscriptions of $journey's business whose term renews
+     * on $renewsOn - by itself, or confirmed by hand - a term running, active
+     * or paused; a fixed term's end renewing nothing, nor a cancellation's.
+     */
+    public function renewals(MarketingJourney $journey, CarbonImmutable $renewsOn, CarbonImmutable $at): array
+    {
+        return $this->subscriptionEvents($journey, 'renewal:'.$renewsOn->toDateString(), $at, fn (QueryBuilder $query) => $query
+            ->whereNotNull('subs.term_periods')
+            ->whereIn('subs.status', [CustomerSubscription::ACTIVE, CustomerSubscription::PAUSED])
+            ->whereIn('subs.renewal', [CustomerPlan::RENEWAL_AUTOMATIC, CustomerPlan::RENEWAL_MANUAL])
+            ->whereDate('subs.renews_on', $renewsOn->toDateString()));
+    }
+
+    /** Phase E3a: $workspaceId's cart $id - with what a journey's e-mail shows of it, when $shown - or none. */
+    public function cart(int $workspaceId, int $id, bool $shown = false): ?EcommerceCart
+    {
+        return EcommerceCart::query()
+            ->where('workspace_id', $workspaceId)
+            ->when($shown, fn (Builder $query) => $query->with(['storefront', 'lines:id,ecommerce_cart_id,catalog_product_id,quantity,unit_price', 'lines.product:id,title']))
+            ->find($id);
+    }
+
+    /** Phase E3a: $workspaceId's subscription $id, with its plan's name - or none. */
+    public function subscription(int $workspaceId, int $id): ?CustomerSubscription
+    {
+        return CustomerSubscription::query()->where('workspace_id', $workspaceId)->with('plan:id,name')->find($id);
+    }
+
+    /** Phase E3a: $workspaceId's carts $ids, as a journey's contacts are listed with them, by id. */
+    public function cartsListed(int $workspaceId, array $ids): Collection
+    {
+        return EcommerceCart::query()->where('workspace_id', $workspaceId)->whereIn('id', $ids)->get(['id', 'currency', 'grand_total'])->keyBy('id');
+    }
+
+    /** Phase E3a: $workspaceId's subscriptions $ids, as a journey's contacts are listed with them, by id. */
+    public function subscriptionsListed(int $workspaceId, array $ids): Collection
+    {
+        return CustomerSubscription::query()->where('workspace_id', $workspaceId)->whereIn('id', $ids)->get(['id', 'number'])->keyBy('id');
     }
 
     /** $journey's enrolments of contacts $contactIds: what each is, and whether still in it. */
@@ -240,14 +338,29 @@ class MarketingJourneyEnrolmentRepository
             ->where('e.journey_id', $journey->id)->whereColumn('e.contact_id', $column)->where('e.event_key', $key));
     }
 
-    /** $journey's business's contacts a journey can reach: active, not merged away, with an e-mail address. */
-    private function reachable(MarketingJourney $journey): QueryBuilder
+    /** $journey's business's contacts a journey can reach - active, not merged away, with an e-mail address - as $as. */
+    private function reachable(MarketingJourney $journey, string $as = 'contacts'): QueryBuilder
     {
-        return DB::table('contacts')
-            ->where('contacts.workspace_id', $journey->workspace_id)
-            ->where('contacts.is_active', true)
-            ->whereNull('contacts.merged_into_id')
-            ->whereRaw("TRIM(COALESCE(contacts.email, '')) <> ''");
+        return DB::table($as === 'contacts' ? 'contacts' : "contacts as {$as}")
+            ->where("{$as}.workspace_id", $journey->workspace_id)
+            ->where("{$as}.is_active", true)
+            ->whereNull("{$as}.merged_into_id")
+            ->whereRaw("TRIM(COALESCE({$as}.email, '')) <> ''");
+    }
+
+    /** Phase E3a: the subscriptions $which picks of $journey's business, each its customer's event $key at $at - their customer reachable - none it entered on $key already. */
+    private function subscriptionEvents(MarketingJourney $journey, string $key, CarbonImmutable $at, Closure $which): array
+    {
+        return $which(DB::table('customer_subscriptions as subs'))
+            ->where('subs.workspace_id', $journey->workspace_id)
+            ->whereIn('subs.contact_id', $this->reachable($journey)->select('contacts.id'))
+            ->whereNotExists(fn (QueryBuilder $entered) => $entered->selectRaw('1')->from('marketing_journey_enrolments as e')
+                ->where('e.journey_id', $journey->id)->whereColumn('e.subject_id', 'subs.id')->where('e.event_key', $key))
+            ->orderBy('subs.id')
+            ->limit(self::EVENTS_PER_RUN)
+            ->get(['subs.id', 'subs.contact_id'])
+            ->map(fn ($subscription) => ['contact_id' => (int) $subscription->contact_id, 'key' => $key, 'subject_id' => (int) $subscription->id, 'at' => $at])
+            ->all();
     }
 
     /** $journey's business's invoices issued to a contact. */

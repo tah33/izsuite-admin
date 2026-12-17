@@ -18,7 +18,9 @@ use Illuminate\Support\Facades\Cache;
  * at a time, it enters contacts on what happened since the last - an active
  * journey's, while Marketing is on - each event once, and a contact again
  * only once out of it, where re-entry is allowed; then moves on those whose
- * step is due, a batch at a time.
+ * step is due, a batch at a time. Phase E3a: a journey on another app's
+ * trigger waits while that app is off - no one entering it, those in it
+ * waiting where they are.
  */
 class MarketingJourneyRunner
 {
@@ -28,8 +30,8 @@ class MarketingJourneyRunner
     /** How long an event is given to be saved before a run looks for it. */
     public const SETTLE_MINUTES = 2;
 
-    /** The most days of birthdays one run enters, after the scheduler was away. */
-    public const MAX_BIRTHDAY_DAYS = 7;
+    /** The most days' events - birthdays, trials ending, renewals - one run enters, after the scheduler was away. */
+    public const MAX_DAYS = 7;
 
     public function __construct(
         protected MarketingJourneyRepository $journeys,
@@ -74,7 +76,13 @@ class MarketingJourneyRunner
     {
         $journey = $this->journeys->forRun($id);
 
-        if (! $journey || ! in_array($journey->status, MarketingJourney::RUNNING, true) || ! WorkspaceApps::for($journey->workspace)->has('marketing')) {
+        if (! $journey || ! in_array($journey->status, MarketingJourney::RUNNING, true)) {
+            return false;
+        }
+
+        $apps = WorkspaceApps::for($journey->workspace);
+
+        if (! $apps->has('marketing') || (($app = $journey->triggerApp()) !== null && ! $apps->has($app))) {
             return false;
         }
 
@@ -104,12 +112,15 @@ class MarketingJourneyRunner
 
         $days   = (int) $journey->trigger_days;
         $events = match ($journey->trigger) {
-            MarketingJourney::NEW_CONTACT        => $this->enrolments->newContacts($journey, $from, $until),
-            MarketingJourney::FIRST_PURCHASE     => $this->enrolments->firstPurchases($journey, $from, $until),
-            MarketingJourney::COMPLETED_PURCHASE => $this->enrolments->completedPurchases($journey, $from, $until),
-            MarketingJourney::BIRTHDAY           => $this->birthdays($journey, $from, $until),
-            MarketingJourney::NO_PURCHASE        => $days > 0 ? $this->enrolments->lapsed($journey, $from->subDays($days), $until->subDays($days), $days) : [],
-            default                              => [],
+            MarketingJourney::NEW_CONTACT          => $this->enrolments->newContacts($journey, $from, $until),
+            MarketingJourney::FIRST_PURCHASE       => $this->enrolments->firstPurchases($journey, $from, $until),
+            MarketingJourney::COMPLETED_PURCHASE   => $this->enrolments->completedPurchases($journey, $from, $until),
+            MarketingJourney::BIRTHDAY             => $this->daily($journey, $from, $until, fn (CarbonImmutable $day, CarbonImmutable $at) => $this->enrolments->birthdays($journey, $day, $at)),
+            MarketingJourney::NO_PURCHASE          => $days > 0 ? $this->enrolments->lapsed($journey, $from->subDays($days), $until->subDays($days), $days) : [],
+            MarketingJourney::ABANDONED_CART       => $this->enrolments->abandonedCarts($journey, $from, $until),
+            MarketingJourney::TRIAL_ENDING         => $this->daily($journey, $from, $until, fn (CarbonImmutable $day, CarbonImmutable $at) => $this->enrolments->trialsEnding($journey, $day->addDays($days), $at)),
+            MarketingJourney::SUBSCRIPTION_RENEWAL => $this->daily($journey, $from, $until, fn (CarbonImmutable $day, CarbonImmutable $at) => $this->enrolments->renewals($journey, $day->addDays($days), $at)),
+            default                                => [],
         };
 
         $this->enrolments->enter($this->rows($journey, $events));
@@ -119,15 +130,19 @@ class MarketingJourneyRunner
         $this->journeys->update($journey, ['checked_until' => $full ? end($events)['at'] : $until]);
     }
 
-    /** The birthdays of each day of the business's that began from $from to $until - a week's at most. */
-    private function birthdays(MarketingJourney $journey, CarbonImmutable $from, CarbonImmutable $until): array
+    /**
+     * The events of each day of the business's that began from $from to
+     * $until - a week's at most: $found gives a day's, by that day (in the
+     * business's time zone) and its start - the events' time.
+     */
+    private function daily(MarketingJourney $journey, CarbonImmutable $from, CarbonImmutable $until, callable $found): array
     {
         $zone   = $this->calendar->timezone($journey->workspace);
         $day    = $from->setTimezone($zone)->startOfDay()->addDay();
         $events = [];
 
-        for ($taken = 0; $day->lte($until) && $taken < self::MAX_BIRTHDAY_DAYS; $taken++, $day = $day->addDay()) {
-            array_push($events, ...$this->enrolments->birthdays($journey, $day, $day->utc()));
+        for ($taken = 0; $day->lte($until) && $taken < self::MAX_DAYS; $taken++, $day = $day->addDay()) {
+            array_push($events, ...$found($day, $day->utc()));
         }
 
         return $events;
@@ -159,6 +174,7 @@ class MarketingJourneyRunner
                 'journey_id'   => $journey->id,
                 'contact_id'   => $event['contact_id'],
                 'event_key'    => $event['key'],
+                'subject_id'   => $event['subject_id'] ?? null,
                 'position'     => 1,
                 'next_run_at'  => now(),
                 'status'       => MarketingJourneyEnrolment::ACTIVE,

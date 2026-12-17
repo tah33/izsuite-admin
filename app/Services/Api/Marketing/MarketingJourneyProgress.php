@@ -14,9 +14,10 @@ use Illuminate\Support\Collection;
 /**
  * Doc 21 Phase E1: contacts moved on through a journey's steps (21.19). Before
  * each step they leave it - on the suppression list, unsubscribed among
- * them; once they meet its exit condition; their contact gone - and at a
- * condition they do not meet. An e-mail goes on once dealt with, a wait
- * holds them, and after the last step they have finished it.
+ * them; once they meet its exit condition; their contact gone; from Phase
+ * E3a, their cart or subscription gone - and at a condition they do not
+ * meet. An e-mail goes on once dealt with, a wait holds them, and after
+ * the last step they have finished it.
  */
 class MarketingJourneyProgress
 {
@@ -24,6 +25,7 @@ class MarketingJourneyProgress
         protected MarketingJourneyEnrolmentRepository $enrolments,
         protected MarketingSuppressionRepository $suppressions,
         protected MarketingJourneyEmails $emails,
+        protected MarketingJourneySubjects $subjects,
     ) {}
 
     /** $due - enrolments of $journey whose step is due - each moved on as far as it goes now. */
@@ -59,7 +61,7 @@ class MarketingJourneyProgress
                 return;
             }
 
-            if ($step->kind === MarketingJourneyStep::EMAIL && ($until = $this->emails->send($journey->workspace, $step, $enrolment, $context))) {
+            if ($step->kind === MarketingJourneyStep::EMAIL && ($until = $this->emails->send($journey, $step, $enrolment, $context))) {
                 $this->enrolments->update($enrolment, ['next_run_at' => $until]);
 
                 return;
@@ -95,6 +97,11 @@ class MarketingJourneyProgress
 
         if ($entry !== null) {
             return $entry->reason === 'unsubscribed' ? MarketingJourneyEnrolment::UNSUBSCRIBED : MarketingJourneyEnrolment::SUPPRESSED;
+        }
+
+        // Phase E3a: their cart ordered or expired, their subscription ended.
+        if ($reason = $this->subjects->leaving($journey, $enrolment)) {
+            return $reason;
         }
 
         if ($journey->exit_condition === MarketingJourney::EXIT_PURCHASE && $this->enrolments->purchasedSince($journey->workspace_id, $contact->id, $enrolment->entered_at)) {

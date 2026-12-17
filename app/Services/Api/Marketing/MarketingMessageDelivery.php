@@ -30,9 +30,10 @@ class MarketingMessageDelivery
     /**
      * $message sent - true - or skipped, its recipient no longer to be sent
      * it; or the mail service refusing it, left Queued for its next try, or,
-     * its tries used up, failed.
+     * its tries used up, failed. $after follows its message: a journey's
+     * cart or subscription (Phase E3a).
      */
-    public function deliver(Workspace $workspace, MarketingCampaign $campaign, MarketingCampaignMessage $message, string $today, string $sender, array $controls): bool
+    public function deliver(Workspace $workspace, MarketingCampaign $campaign, MarketingCampaignMessage $message, string $today, string $sender, array $controls, string $after = ''): bool
     {
         $contact = $message->contact;
         $version = $message->version;
@@ -57,7 +58,7 @@ class MarketingMessageDelivery
         // Phase D1 (21.16): its own tracking token, which its open image and its links name - as Settings allow.
         $token    = Str::random(40);
         $tracking = ['token' => $token, 'opens' => $controls['track_opens'], 'clicks' => $controls['track_clicks']];
-        $email    = $this->renderer->email($workspace, $campaign->template, $version->language, $version->subject, (string) $version->content, $version->fallbacks ?? [], $contact, $campaign->purpose?->name, $link, $tracking);
+        $email    = $this->renderer->email($workspace, $campaign->template, $version->language, $version->subject, (string) $version->content, $version->fallbacks ?? [], $contact, $campaign->purpose?->name, $link, $tracking, $after);
 
         if ($email['missing'] !== []) {
             $this->messages->update($message, ['status' => MarketingCampaignMessage::SKIPPED, 'subject' => Str::limit($email['subject'], 250), 'retry_at' => null, 'failure_reason' => $this->lacking($email['missing'])]);

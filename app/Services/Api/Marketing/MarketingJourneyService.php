@@ -14,6 +14,7 @@ use App\Repositories\User\MarketingTemplateRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\LocationAccess;
 use App\Services\Shared\WorkspaceAccess;
+use App\Services\User\Apps\WorkspaceApps;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -24,7 +25,9 @@ use Illuminate\Validation\ValidationException;
  * archived and deleted under Manage Journeys. A draft changes as a whole;
  * from its activation only its name and notes do. Made active - or resumed
  * - it enters contacts on what happens from then; completed, it enters none
- * while those in it finish; archived, those still in it leave.
+ * while those in it finish; archived, those still in it leave. Phase E3a:
+ * another app's trigger chosen, and made active, only while that app is on;
+ * who went in listed with the cart or subscription that entered them.
  */
 class MarketingJourneyService
 {
@@ -38,6 +41,7 @@ class MarketingJourneyService
         protected LocationRepository $locations,
         protected WorkspaceAccess $access,
         protected LocationAccess $locationAccess,
+        protected MarketingJourneySubjects $subjects,
     ) {}
 
     /** A page of the journeys at the locations the user may use; $filters are validated (see ListMarketingJourneysRequest). */
@@ -58,21 +62,30 @@ class MarketingJourneyService
             'locations'      => $this->locations->activeFor($workspace)->filter(fn ($location) => $this->access->usesLocation($location->id))->values(),
             'location_id'    => $every ? null : $this->locationAccess->defaultFor($workspace),
             'whole_business' => $every,
+            'triggers'       => $this->triggers($workspace),
         ];
     }
 
-    /** Journey $id, with what its e-mails did. */
+    /** Journey $id, with what its e-mails did - and, for another app's trigger, whether that app is off. */
     public function find(Workspace $workspace, int $id): MarketingJourney
     {
         $journey = $this->journeys->findFor($workspace, $id) ?? abort(404, 'Journey not found.');
+        $app     = $journey->triggerApp();
 
-        return $journey->setRelation('emailCounts', $this->journeys->emailCounts($journey->steps->pluck('campaign_id')->filter()->values()->all()));
+        return $journey
+            ->setRelation('emailCounts', $this->journeys->emailCounts($journey->steps->pluck('campaign_id')->filter()->values()->all()))
+            ->setRelation('triggerAppOff', $app !== null && ! WorkspaceApps::for($workspace)->has($app));
     }
 
-    /** A page of who went into journey $id; $filters are validated (see ListMarketingJourneyEnrolmentsRequest). */
+    /** A page of who went into journey $id, each with the cart or subscription that entered them; $filters are validated (see ListMarketingJourneyEnrolmentsRequest). */
     public function enrolments(Workspace $workspace, int $id, array $filters): LengthAwarePaginator
     {
-        return $this->enrolments->page($this->find($workspace, $id), $filters, (int) ($filters['page'] ?? 1));
+        $journey = $this->find($workspace, $id);
+        $page    = $this->enrolments->page($journey, $filters, (int) ($filters['page'] ?? 1));
+
+        $this->subjects->describe($journey, $page->getCollection());
+
+        return $page;
     }
 
     /** A new journey, a draft; $data is validated (see SaveMarketingJourneyRequest). */
@@ -266,8 +279,13 @@ class MarketingJourneyService
             $fields[$key] = $key === 'location_id' ? $this->location($workspace, $value) : $value;
         }
 
-        // No Purchase counts its days; the other triggers none.
-        if (array_key_exists('trigger', $fields) && $fields['trigger'] !== MarketingJourney::NO_PURCHASE) {
+        // Phase E3a: another app's trigger only while that app is on.
+        if (($app = MarketingJourney::TRIGGER_APPS[$fields['trigger'] ?? ''] ?? null) !== null && ! WorkspaceApps::for($workspace)->has($app)) {
+            throw ValidationException::withMessages(['trigger' => MarketingJourney::TRIGGERS[$fields['trigger']].' needs the '.MarketingJourney::APP_NAMES[$app].' app: turn it on in the Apps Center first.']);
+        }
+
+        // No Purchase counts its days, a trial's end and a renewal their days before; the other triggers none.
+        if (array_key_exists('trigger', $fields) && ! MarketingJourney::countsDays($fields['trigger'])) {
             $fields['trigger_days'] = null;
         }
 
@@ -288,5 +306,12 @@ class MarketingJourneyService
         return $location && $location->is_active && $this->access->usesLocation($id) ? $id : throw ValidationException::withMessages([
             'location_id' => 'Choose one of your locations that is switched on.',
         ]);
+    }
+    /** Phase E3a: the triggers a journey may be given now - another app's while that app is on. */
+    private function triggers(Workspace $workspace): array
+    {
+        $apps = WorkspaceApps::for($workspace);
+
+        return array_values(array_filter(array_keys(MarketingJourney::TRIGGERS), fn (string $trigger) => ($app = MarketingJourney::TRIGGER_APPS[$trigger] ?? null) === null || $apps->has($app)));
     }
 }

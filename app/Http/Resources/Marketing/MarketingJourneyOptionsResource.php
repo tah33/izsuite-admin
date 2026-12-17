@@ -5,7 +5,7 @@ namespace App\Http\Resources\Marketing;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** Doc 21 Phase E1: what a journey is made from - the templates, consent purposes, customer groups and locations to choose from. */
+/** Doc 21 Phase E1: what a journey is made from - the templates, consent purposes, customer groups and locations to choose from; from Phase E3a, the triggers it may be given now. */
 class MarketingJourneyOptionsResource extends JsonResource
 {
     public function toArray(Request $request): array
@@ -19,6 +19,7 @@ class MarketingJourneyOptionsResource extends JsonResource
             'locations'      => $options['locations']->map(fn ($location) => ['id' => $location->id, 'name' => $location->name])->values(),
             'location_id'    => $options['location_id'],
             'whole_business' => $options['whole_business'],
+            'triggers'       => $options['triggers'],
         ];
     }
 }

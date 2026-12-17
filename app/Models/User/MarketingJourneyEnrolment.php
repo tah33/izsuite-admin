@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Doc 21 Phase E1: a contact's time through a journey (21.19), from the
  * event that entered them - which enters them once - to its end, or to
  * leaving it: the step they are at, and when it is taken.
+ *
+ * Phase E3a: what its event was about, for a trigger of another app's - the
+ * cart, or the subscription (subject_id) - which, once gone, takes them out.
  */
 class MarketingJourneyEnrolment extends Model
 {
@@ -34,14 +37,26 @@ class MarketingJourneyEnrolment extends Model
 
     public const JOURNEY_ARCHIVED = 'journey_archived';
 
+    /** Phase E3a: their cart became an order. */
+    public const CART_ORDERED = 'cart_ordered';
+
+    /** Phase E3a: their cart expired - or is gone. */
+    public const CART_EXPIRED = 'cart_expired';
+
+    /** Phase E3a: their subscription ended, or its cancellation is scheduled. */
+    public const SUBSCRIPTION_ENDED = 'subscription_ended';
+
     /** Why they left it. */
     public const EXIT_REASONS = [
-        self::UNSUBSCRIBED      => 'Unsubscribed',
-        self::SUPPRESSED        => 'On the suppression list',
-        self::EXIT_CONDITION    => 'Met the exit condition',
-        self::CONDITION_NOT_MET => 'Did not meet a condition',
-        self::CONTACT_REMOVED   => 'Contact deleted, merged or deactivated',
-        self::JOURNEY_ARCHIVED  => 'The journey was archived',
+        self::UNSUBSCRIBED       => 'Unsubscribed',
+        self::SUPPRESSED         => 'On the suppression list',
+        self::EXIT_CONDITION     => 'Met the exit condition',
+        self::CONDITION_NOT_MET  => 'Did not meet a condition',
+        self::CONTACT_REMOVED    => 'Contact deleted, merged or deactivated',
+        self::JOURNEY_ARCHIVED   => 'The journey was archived',
+        self::CART_ORDERED       => 'Ordered their cart',
+        self::CART_EXPIRED       => 'Their cart expired',
+        self::SUBSCRIPTION_ENDED => 'Their subscription ended',
     ];
 
     /** How many due enrolments one run of a journey takes on. */
@@ -52,6 +67,7 @@ class MarketingJourneyEnrolment extends Model
         'journey_id',
         'contact_id',
         'event_key',
+        'subject_id',
         'position',
         'next_run_at',
         'status',
@@ -63,6 +79,7 @@ class MarketingJourneyEnrolment extends Model
     protected $casts = [
         'journey_id'  => 'integer',
         'contact_id'  => 'integer',
+        'subject_id'  => 'integer',
         'position'    => 'integer',
         'next_run_at' => 'datetime',
         'entered_at'  => 'datetime',

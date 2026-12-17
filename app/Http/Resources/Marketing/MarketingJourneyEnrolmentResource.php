@@ -5,7 +5,7 @@ namespace App\Http\Resources\Marketing;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** Doc 21 Phase E1: a contact's time through a journey, as its page lists it. */
+/** Doc 21 Phase E1: a contact's time through a journey, as its page lists it - from Phase E3a, with the cart or subscription that entered them. */
 class MarketingJourneyEnrolmentResource extends JsonResource
 {
     public function toArray(Request $request): array
@@ -19,6 +19,7 @@ class MarketingJourneyEnrolmentResource extends JsonResource
             'exit_reason' => $this->exit_reason,
             'entered_at'  => $this->entered_at?->toIso8601String(),
             'finished_at' => $this->finished_at?->toIso8601String(),
+            'subject'     => $this->relationLoaded('subject') ? $this->getRelation('subject') : null,
         ];
     }
 }

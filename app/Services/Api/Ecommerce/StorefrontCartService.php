@@ -163,16 +163,22 @@ class StorefrontCartService
     }
 
     /**
-     * Phase H3b: the cart its recovery e-mail's link names by $token, opened
-     * in this browser. While its visitor may use it and its days are not
-     * over, it is given a new token - this browser's from now on, the old
-     * one no longer working - and is used now, so Active again. Converted or
-     * expired, it says so.
+     * Phase H3b: the cart its recovery e-mail's link names by $token - or,
+     * from Doc 21 Phase E3a, a journey's e-mail's - opened in this browser.
+     * While its visitor may use it and its days are not over, it is given a
+     * new token - this browser's from now on, the old one no longer working -
+     * and is used now, so Active again. Converted or expired, it says so.
      */
     public function recover(string $code, string $token, ?User $previewer = null): array
     {
         ['storefront' => $storefront, 'today' => $today] = $this->stores->openStore($code, $previewer);
-        $cart = $this->carts->findByRecovery($storefront, $this->hash($token)) ?? abort(404, 'This link is not for a cart of this store. Add the products again.');
+        $cart = $this->carts->findByRecovery($storefront, $this->hash($token));
+
+        // Doc 21 Phase E3a: a journey's e-mail names its cart by a signed token of its own - opened as this one is, not
+        // counted as the recovery e-mail's link.
+        $byHand = $cart !== null;
+        $cart ??= ($id = EcommerceCartRecovery::journeyCartId($token)) !== null ? $this->carts->findOn($storefront, $id) : null;
+        $cart ??= abort(404, 'This link is not for a cart of this store. Add the products again.');
 
         if ($cart->status === EcommerceCart::CONVERTED) {
             abort(404, 'This cart became an order already: its e-mail has the order.');
@@ -183,7 +189,7 @@ class StorefrontCartService
         }
 
         $fresh = Str::random(48);
-        $this->carts->update($cart, ['token_hash' => $this->hash($fresh), 'recovery_opened_at' => now()]);
+        $this->carts->update($cart, ['token_hash' => $this->hash($fresh), ...($byHand ? ['recovery_opened_at' => now()] : [])]);
         $cart->load(['lines', 'lines.product:id,title,slug,options', 'lines.variant:id,option_values', 'lines.item:id,name']);
 
         return $this->answer($storefront, $cart, $today, $fresh);

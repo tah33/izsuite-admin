@@ -14,6 +14,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * on unsubscribing, or once they meet its exit condition. A draft changes;
  * active, it enters and moves contacts on; paused, neither; completed, it
  * enters none, while those in it finish; archived, it is kept, read only.
+ *
+ * Phase E3a: triggers from other apps - eCommerce's Abandoned Cart,
+ * Subscriptions' Trial Ending and Renewal - each kept on what its event was
+ * about (an enrolment's subject_id), and waiting while its app is off.
  */
 class MarketingJourney extends Model
 {
@@ -28,6 +32,9 @@ class MarketingJourney extends Model
 
     /** The most days No Purchase waits for. */
     public const MAX_TRIGGER_DAYS = 730;
+
+    /** Phase E3a: the most days before a trial's end or a renewal that their triggers enter a contact. */
+    public const MAX_DAYS_BEFORE = 90;
 
     public const DRAFT = 'draft';
 
@@ -62,18 +69,42 @@ class MarketingJourney extends Model
 
     public const NO_PURCHASE = 'no_purchase';
 
+    /** Phase E3a: a cart left at the business's storefront - eCommerce's. */
+    public const ABANDONED_CART = 'abandoned_cart';
+
+    /** Phase E3a: a subscription's trial ending so many days on - Subscriptions'. */
+    public const TRIAL_ENDING = 'trial_ending';
+
+    /** Phase E3a: a subscription's term renewing so many days on - Subscriptions'. */
+    public const SUBSCRIPTION_RENEWAL = 'subscription_renewal';
+
     /**
-     * Its triggers, as 21.19 names them. Abandoned Cart and the subscription
-     * triggers come with Phase E3; Loyalty Tier Change with Loyalty (Phase
-     * F); Customer Feedback Request with Feedback.
+     * Its triggers, as 21.19 names them. Loyalty Tier Change comes with
+     * Loyalty (Phase F); Customer Feedback Request with Feedback.
      */
     public const TRIGGERS = [
-        self::NEW_CONTACT        => 'New Contact',
-        self::FIRST_PURCHASE     => 'First Purchase',
-        self::COMPLETED_PURCHASE => 'Completed Purchase',
-        self::BIRTHDAY           => 'Customer Birthday',
-        self::NO_PURCHASE        => 'No Purchase for a While',
+        self::NEW_CONTACT          => 'New Contact',
+        self::FIRST_PURCHASE       => 'First Purchase',
+        self::COMPLETED_PURCHASE   => 'Completed Purchase',
+        self::BIRTHDAY             => 'Customer Birthday',
+        self::NO_PURCHASE          => 'No Purchase for a While',
+        self::ABANDONED_CART       => 'Abandoned Cart',
+        self::TRIAL_ENDING         => 'Subscription Trial Ending',
+        self::SUBSCRIPTION_RENEWAL => 'Subscription Renewal',
     ];
+
+    /** The app each trigger of another app's needs on: without it, no one enters, and those in it wait. */
+    public const TRIGGER_APPS = [
+        self::ABANDONED_CART       => 'ecommerce',
+        self::TRIAL_ENDING         => 'subscriptions',
+        self::SUBSCRIPTION_RENEWAL => 'subscriptions',
+    ];
+
+    /** Those apps' names, as the Apps Center shows them. */
+    public const APP_NAMES = ['ecommerce' => 'eCommerce', 'subscriptions' => 'Subscriptions'];
+
+    /** The triggers counting days before what they are about. */
+    public const DAYS_BEFORE = [self::TRIAL_ENDING, self::SUBSCRIPTION_RENEWAL];
 
     /** Its exit condition: they leave once they buy. */
     public const EXIT_PURCHASE = 'purchase';
@@ -132,6 +163,18 @@ class MarketingJourney extends Model
     public function updater(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    /** Phase E3a: the app its trigger is another app's of, if it is. */
+    public function triggerApp(): ?string
+    {
+        return self::TRIGGER_APPS[$this->trigger] ?? null;
+    }
+
+    /** Phase E3a: whether trigger $trigger counts days - without a purchase, or before what it is about. */
+    public static function countsDays(?string $trigger): bool
+    {
+        return $trigger === self::NO_PURCHASE || in_array($trigger, self::DAYS_BEFORE, true);
     }
 
     public function isDraft(): bool

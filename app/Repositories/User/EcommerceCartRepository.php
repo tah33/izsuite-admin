@@ -165,6 +165,12 @@ class EcommerceCartRepository
             ->find($id);
     }
 
+    /** Doc 21 Phase E3a: $storefront's cart $id, whatever its status - or none. */
+    public function findOn(Storefront $storefront, int $id): ?EcommerceCart
+    {
+        return EcommerceCart::query()->where('storefront_id', $storefront->id)->find($id);
+    }
+
     /** Phase H3b: $storefront's cart whose recovery link's token has $tokenHash, whatever its status - or none. */
     public function findByRecovery(Storefront $storefront, string $tokenHash): ?EcommerceCart
     {

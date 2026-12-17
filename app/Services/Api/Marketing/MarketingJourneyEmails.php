@@ -4,6 +4,7 @@ namespace App\Services\Api\Marketing;
 
 use App\Models\User\MarketingCampaign;
 use App\Models\User\MarketingCampaignMessage;
+use App\Models\User\MarketingJourney;
 use App\Models\User\MarketingJourneyEnrolment;
 use App\Models\User\MarketingJourneyStep;
 use App\Models\User\MarketingSuppression;
@@ -20,7 +21,9 @@ use Carbon\CarbonInterface;
  * consent checked first (21.19: before every promotional message). Within
  * the sending controls (21.18): it waits out the quiet hours and the daily
  * limit - a plan's month used up, until the next day - and the frequency
- * cap holds it back; a refused e-mail is tried again.
+ * cap holds it back; a refused e-mail is tried again. Phase E3a: a journey
+ * on another app's trigger shows its cart or subscription after the message
+ * (MarketingJourneySubjects).
  */
 class MarketingJourneyEmails
 {
@@ -31,6 +34,7 @@ class MarketingJourneyEmails
         protected MarketingEmailRenderer $renderer,
         protected MarketingSendingControls $controls,
         protected BusinessCalendar $calendar,
+        protected MarketingJourneySubjects $subjects,
     ) {}
 
     /** What a run's e-mails share: the business's sending controls, the room they leave, its day and its default language. */
@@ -48,13 +52,14 @@ class MarketingJourneyEmails
     }
 
     /**
-     * $step's e-mail for $enrolment's contact dealt with - sent, skipped or
-     * failed: null, to go on - or when to try again: the quiet hours' end,
-     * the next day, a refused e-mail's next try.
+     * $journey's $step's e-mail for $enrolment's contact dealt with - sent,
+     * skipped or failed: null, to go on - or when to try again: the quiet
+     * hours' end, the next day, a refused e-mail's next try.
      */
-    public function send(Workspace $workspace, MarketingJourneyStep $step, MarketingJourneyEnrolment $enrolment, array &$context): ?CarbonInterface
+    public function send(MarketingJourney $journey, MarketingJourneyStep $step, MarketingJourneyEnrolment $enrolment, array &$context): ?CarbonInterface
     {
-        $campaign = $step->campaign;
+        $workspace = $journey->workspace;
+        $campaign  = $step->campaign;
         $contact  = $enrolment->contact;
         $address  = MarketingSuppression::normalize('email', $contact->email);
 
@@ -88,7 +93,7 @@ class MarketingJourneyEmails
             return null;
         }
 
-        if ($this->delivery->deliver($workspace, $campaign, $message, $context['today'], $sender, $context['controls'])) {
+        if ($this->delivery->deliver($workspace, $campaign, $message, $context['today'], $sender, $context['controls'], $this->subjects->block($workspace, $journey, $enrolment))) {
             foreach (['day', 'month'] as $period) {
                 if ($context['room'][$period] !== null) {
                     $context['room'][$period]--;

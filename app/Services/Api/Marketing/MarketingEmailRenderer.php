@@ -66,11 +66,13 @@ class MarketingEmailRenderer
      * The e-mail of $subject and $content (a version's, or what is being
      * written) for $contact - or, with none, sample values - from $template's
      * sender: its subject, its HTML and the variables left without a value.
-     * $purpose names what they agreed to; $unsubscribe is their link.
+     * $purpose names what they agreed to; $unsubscribe is their link. $after
+     * - a journey's cart or subscription (Phase E3a) - follows the message,
+     * its links tracked as the message's are.
      *
      * @return array{subject: string, html: string, missing: list<string>, sender_name: string, reply_to: ?string}
      */
-    public function email(Workspace $workspace, MarketingTemplate $template, string $language, string $subject, string $content, array $fallbacks, ?Contact $contact, ?string $purpose = null, string $unsubscribe = '#', array $tracking = []): array
+    public function email(Workspace $workspace, MarketingTemplate $template, string $language, string $subject, string $content, array $fallbacks, ?Contact $contact, ?string $purpose = null, string $unsubscribe = '#', array $tracking = [], string $after = ''): array
     {
         $sender  = $this->senderOf($workspace, $template);
         $profile = $this->profiles->findFor($workspace);
@@ -78,6 +80,7 @@ class MarketingEmailRenderer
 
         [$subject, $inSubject] = $this->fill($subject, $values, $fallbacks, false);
         [$body, $inBody]       = $this->fill($content, $values, $fallbacks, true);
+        $body .= $after;
 
         // Phase D1 (21.16): a campaign e-mail's web links through izSuite's address, which counts each click and sends
         // the reader on, and its open image - as Settings allow. $tracking: ['token' => ..., 'opens' => bool, 'clicks' => bool].

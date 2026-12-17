@@ -27,8 +27,10 @@ use Illuminate\Validation\ValidationException;
  * its customer, while it is abandoned and they agreed to marketing by e-mail,
  * asked again as it is sent (agreed()). It lists the cart's products with a
  * link back to it - its token's hash kept on the cart, the token carried
- * encrypted by the queue - and is in the Activity Log. Automated campaigns
- * wait for Marketing.
+ * encrypted by the queue - and is in the Activity Log. Since Doc 21 Phase
+ * E3a, Marketing's journeys on Abandoned Cart e-mail it as their steps say,
+ * each e-mail listing it as this one does (summary()) with a link of its
+ * own (journeyLink()): this e-mail stays once a cart, by hand.
  */
 class EcommerceCartRecovery
 {
@@ -94,21 +96,13 @@ class EcommerceCartRecovery
             return;
         }
 
-        $format     = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
-        $money      = fn (?string $amount) => $amount === null ? '' : $format->money($amount, $cart->currency);
-
         Mail::to($cart->customer_email)->send(new StoreCartRecoveryMail(
             "Your cart at {$storefront->name} is waiting for you",
             $storefront->name,
             $storefront->support_email,
             [
                 'name'    => $cart->customer_name,
-                'lines'   => $cart->lines->map(fn (EcommerceCartLine $line) => [
-                    'quantity' => rtrim(rtrim((string) $line->quantity, '0'), '.'),
-                    'title'    => $line->product?->title ?? 'A product no longer listed',
-                    'amount'   => $money($line->unit_price === null ? null : bcmul((string) $line->unit_price, (string) $line->quantity, 2)),
-                ])->all(),
-                'total'   => $money((string) $cart->grand_total),
+                ...$this->summary($cart, new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot')),
                 'link'    => $link,
                 'account' => $cart->storefront_customer_id ? rtrim((string) config('app.frontend_url'), '/').'/store/'.$storefront->code.'/account' : null,
                 // Doc 21 Phase A2b: one click off the business's marketing e-mails.
@@ -117,10 +111,57 @@ class EcommerceCartRecovery
         ));
     }
 
+    /**
+     * What an e-mail lists of $cart - its lines' products, each with its
+     * quantity and amount, and its total - as $format shows money. Its
+     * lines' products loaded.
+     *
+     * @return array{lines: list<array{quantity: string, title: string, amount: string}>, total: string}
+     */
+    public function summary(EcommerceCart $cart, DocumentFormat $format): array
+    {
+        $money = fn (?string $amount) => $amount === null ? '' : $format->money($amount, $cart->currency);
+
+        return [
+            'lines' => $cart->lines->map(fn (EcommerceCartLine $line) => [
+                'quantity' => rtrim(rtrim((string) $line->quantity, '0'), '.'),
+                'title'    => $line->product?->title ?? 'A product no longer listed',
+                'amount'   => $money($line->unit_price === null ? null : bcmul((string) $line->unit_price, (string) $line->quantity, 2)),
+            ])->all(),
+            'total' => $money((string) $cart->grand_total),
+        ];
+    }
+
     /** The link back to a cart: its store's cart page, opening the cart in the browser by $token. */
     public static function url(Storefront $storefront, string $token): string
     {
         return rtrim((string) config('app.frontend_url'), '/').'/store/'.$storefront->code.'/cart?recover='.$token;
+    }
+
+    /**
+     * Doc 21 Phase E3a: the link back to $cart (its storefront loaded) in a
+     * journey's e-mails - each of them its own, whenever it is sent - by a
+     * token signed with the app's key rather than kept: the cart's id, then
+     * its signature.
+     */
+    public static function journeyLink(EcommerceCart $cart): string
+    {
+        return self::url($cart->storefront, $cart->id.'-'.self::signature($cart->id));
+    }
+
+    /** Doc 21 Phase E3a: the cart a journey's link names by $token, if its signature holds. */
+    public static function journeyCartId(string $token): ?int
+    {
+        if (! preg_match('/^([1-9][0-9]{0,18})-([0-9a-f]{40})$/', $token, $match)) {
+            return null;
+        }
+
+        return hash_equals(self::signature((int) $match[1]), $match[2]) ? (int) $match[1] : null;
+    }
+
+    private static function signature(int $cartId): string
+    {
+        return substr(hash_hmac('sha256', "ecommerce-cart-journey:{$cartId}", (string) config('app.key')), 0, 40);
     }
 
     /**

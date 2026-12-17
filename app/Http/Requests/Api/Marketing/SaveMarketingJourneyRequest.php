@@ -6,12 +6,17 @@ use App\Models\User\MarketingJourney;
 use App\Models\User\MarketingJourneyStep;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * Doc 21 Phase E1: a journey added, or changed - a draft as a whole, else
  * its name and notes: its trigger, whether a contact enters again, its exit
  * condition, and its steps in order. What each step uses is checked as the
  * business's own by MarketingJourneySteps.
+ *
+ * Phase E3a: its days by its trigger - No Purchase's at least 1, a trial's
+ * end or a renewal's 0 (the day itself) to 90 before - when the trigger is
+ * sent with them.
  */
 class SaveMarketingJourneyRequest extends FormRequest
 {
@@ -28,7 +33,7 @@ class SaveMarketingJourneyRequest extends FormRequest
             'name'                       => [$creating ? 'required' : 'sometimes', 'string', 'max:'.MarketingJourney::MAX_NAME],
             'location_id'                => ['nullable', 'integer'],
             'trigger'                    => [$creating ? 'required' : 'sometimes', Rule::in(array_keys(MarketingJourney::TRIGGERS))],
-            'trigger_days'               => ['nullable', 'required_if:trigger,'.MarketingJourney::NO_PURCHASE, 'integer', 'min:1', 'max:'.MarketingJourney::MAX_TRIGGER_DAYS],
+            'trigger_days'               => ['nullable', 'integer', 'min:0', 'max:'.MarketingJourney::MAX_TRIGGER_DAYS],
             'allow_reentry'              => ['sometimes', 'boolean'],
             'exit_condition'             => ['nullable', Rule::in(array_keys(MarketingJourney::EXIT_CONDITIONS))],
             'notes'                      => ['nullable', 'string', 'max:'.MarketingJourney::MAX_NOTES],
@@ -51,8 +56,7 @@ class SaveMarketingJourneyRequest extends FormRequest
             'name.max'                           => 'A journey\'s name can be at most :max characters.',
             'trigger.required'                   => 'Choose what enters a contact into it.',
             'trigger.in'                         => 'Choose one of the triggers listed.',
-            'trigger_days.required_if'           => 'Say how many days without a purchase enter a contact.',
-            'trigger_days.min'                   => 'Choose at least 1 day.',
+            'trigger_days.min'                   => 'Choose 0 days or more.',
             'trigger_days.max'                   => 'Choose :max days at most.',
             'exit_condition.in'                  => 'Choose one of the exit conditions listed.',
             'notes.max'                          => 'Notes can be at most :max characters.',
@@ -70,6 +74,34 @@ class SaveMarketingJourneyRequest extends FormRequest
             'steps.*.tag.max'                    => 'A tag can be at most :max characters.',
             '*.integer'                          => 'Choose one from the list.',
             'steps.*.*.integer'                  => 'Choose one from the list.',
+        ];
+    }
+
+    /** Its days as its trigger counts them, when the trigger is sent. */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator) {
+                $trigger = $this->input('trigger');
+
+                if (! MarketingJourney::countsDays($trigger) || $validator->errors()->has('trigger_days')) {
+                    return;
+                }
+
+                $days   = $this->input('trigger_days');
+                $before = $trigger !== MarketingJourney::NO_PURCHASE;
+
+                $error = match (true) {
+                    $days === null || $days === ''                             => $before ? 'Say how many days before it a contact enters.' : 'Say how many days without a purchase enter a contact.',
+                    ! $before && (int) $days < 1                               => 'Choose at least 1 day.',
+                    $before && (int) $days > MarketingJourney::MAX_DAYS_BEFORE => 'Choose '.MarketingJourney::MAX_DAYS_BEFORE.' days before at most.',
+                    default                                                    => null,
+                };
+
+                if ($error !== null) {
+                    $validator->errors()->add('trigger_days', $error);
+                }
+            },
         ];
     }
 }

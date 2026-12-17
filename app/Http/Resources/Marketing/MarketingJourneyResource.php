@@ -48,16 +48,18 @@ class MarketingJourneyResource extends JsonResource
 
         return [
             ...$list,
-            'location_id'    => $this->location_id,
-            'trigger_days'   => $this->trigger_days,
-            'allow_reentry'  => (bool) $this->allow_reentry,
-            'exit_condition' => $this->exit_condition,
-            'notes'          => $this->notes,
-            'completed'      => (int) $this->completed_count,
-            'exited'         => (int) $this->exited_count,
-            'checked_until'  => $this->checked_until?->toIso8601String(),
-            'ended_at'       => $this->ended_at?->toIso8601String(),
-            'steps'          => $this->steps->map(fn (MarketingJourneyStep $step) => [
+            'location_id'     => $this->location_id,
+            'trigger_days'    => $this->trigger_days,
+            // Phase E3a: another app's trigger, that app off - no one enters it, those in it waiting.
+            'trigger_app_off' => $this->relationLoaded('triggerAppOff') && $this->getRelation('triggerAppOff'),
+            'allow_reentry'   => (bool) $this->allow_reentry,
+            'exit_condition'  => $this->exit_condition,
+            'notes'           => $this->notes,
+            'completed'       => (int) $this->completed_count,
+            'exited'          => (int) $this->exited_count,
+            'checked_until'   => $this->checked_until?->toIso8601String(),
+            'ended_at'        => $this->ended_at?->toIso8601String(),
+            'steps'           => $this->steps->map(fn (MarketingJourneyStep $step) => [
                 'id'                 => $step->id,
                 'position'           => $step->position,
                 'kind'               => $step->kind,
@@ -75,7 +77,7 @@ class MarketingJourneyResource extends JsonResource
                 'tag'                => $step->tag,
                 'emails'             => $step->campaign_id ? ($counts[$step->campaign_id] ?? null) : null,
             ])->values(),
-            'created'        => $this->act($this->creator, $this->created_at),
+            'created'         => $this->act($this->creator, $this->created_at),
         ];
     }
 

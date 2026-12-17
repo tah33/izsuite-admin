@@ -12,6 +12,7 @@ use App\Repositories\User\CustomerGroupRepository;
 use App\Repositories\User\MarketingCampaignRepository;
 use App\Repositories\User\MarketingJourneyRepository;
 use App\Repositories\User\MarketingTemplateRepository;
+use App\Services\User\Apps\WorkspaceApps;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -19,7 +20,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Doc 21 Phase E1: a journey's steps (21.19) - checked as saved, checked
  * again before it is made active, and each e-mail step given its own
- * campaign then, which its e-mails go out through.
+ * campaign then, which its e-mails go out through. Phase E3a: made active
+ * only while its trigger's app is on, for another app's trigger.
  */
 class MarketingJourneySteps
 {
@@ -90,10 +92,18 @@ class MarketingJourneySteps
         return $rows;
     }
 
-    /** $journey refused, unless it can be made active: an e-mail among its steps, each sending an active template under a consent purpose switched on. */
+    /**
+     * $journey refused, unless it can be made active: an e-mail among its
+     * steps, each sending an active template under a consent purpose
+     * switched on - and its trigger's app on, for another app's trigger.
+     */
     public function ready(MarketingJourney $journey): void
     {
         $errors = [];
+
+        if (($app = $journey->triggerApp()) !== null && ! WorkspaceApps::for($journey->workspace)->has($app)) {
+            $errors['trigger'] = 'Its trigger, '.MarketingJourney::TRIGGERS[$journey->trigger].', needs the '.MarketingJourney::APP_NAMES[$app].' app: turn it on first.';
+        }
 
         if (! $journey->steps->contains('kind', MarketingJourneyStep::EMAIL)) {
             $errors['steps'] = 'Add an e-mail to send first.';
