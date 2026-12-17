@@ -82,7 +82,9 @@ use App\Http\Controllers\Api\LocationController;
 use App\Http\Controllers\Api\LocationUserController;
 use App\Http\Controllers\Api\MarketingConsentPurposeController;
 use App\Http\Controllers\Api\MarketingAudienceController;
+use App\Http\Controllers\Api\MarketingAudienceFieldController;
 use App\Http\Controllers\Api\MarketingAudienceMemberController;
+use App\Http\Controllers\Api\MarketingContactAudienceFieldController;
 use App\Http\Controllers\Api\MarketingContactGroupController;
 use App\Http\Controllers\Api\MarketingContactSuppressionController;
 use App\Http\Controllers\Api\MarketingCustomerGroupController;
@@ -543,6 +545,12 @@ Route::prefix('v1')->group(function () {
             Route::get('/suppressions', [MarketingSuppressionController::class, 'index'])->name('api.business-settings.marketing.suppressions.index');
             Route::post('/suppressions', [MarketingSuppressionController::class, 'store'])->middleware('idempotent')->name('api.business-settings.marketing.suppressions.store');
             Route::post('/suppressions/{id}/remove', [MarketingSuppressionController::class, 'remove'])->whereNumber('id')->name('api.business-settings.marketing.suppressions.remove');
+            // Phase B3b: the Audience fields - the business's own fields on its contacts.
+            Route::get('/audience-fields', [MarketingAudienceFieldController::class, 'index'])->name('api.business-settings.marketing.audience-fields.index');
+            Route::post('/audience-fields', [MarketingAudienceFieldController::class, 'store'])->middleware('idempotent')->name('api.business-settings.marketing.audience-fields.store');
+            Route::put('/audience-fields/order', [MarketingAudienceFieldController::class, 'reorder'])->name('api.business-settings.marketing.audience-fields.order');
+            Route::put('/audience-fields/{id}', [MarketingAudienceFieldController::class, 'update'])->whereNumber('id')->name('api.business-settings.marketing.audience-fields.update');
+            Route::delete('/audience-fields/{id}', [MarketingAudienceFieldController::class, 'destroy'])->whereNumber('id')->name('api.business-settings.marketing.audience-fields.destroy');
         });
 
         // Settings > CRM (Doc 17 Phase A1): the mode, and the lead sources,
@@ -1605,6 +1613,9 @@ Route::prefix('v1')->group(function () {
         Route::delete('/customer-groups/{id}/contacts/{contactId}', [MarketingCustomerGroupMemberController::class, 'destroy'])->whereNumber(['id', 'contactId'])->name('api.marketing.customer-groups.contacts.destroy');
         Route::get('/contacts/{id}/customer-groups', [MarketingContactGroupController::class, 'show'])->whereNumber('id')->name('api.marketing.contacts.customer-groups.show');
         Route::put('/contacts/{id}/customer-groups', [MarketingContactGroupController::class, 'update'])->whereNumber('id')->name('api.marketing.contacts.customer-groups.update');
+        // Phase B3b: their values in the Audience fields.
+        Route::get('/contacts/{id}/audience-fields', [MarketingContactAudienceFieldController::class, 'show'])->whereNumber('id')->name('api.marketing.contacts.audience-fields.show');
+        Route::put('/contacts/{id}/audience-fields', [MarketingContactAudienceFieldController::class, 'update'])->whereNumber('id')->name('api.marketing.contacts.audience-fields.update');
     });
 
     /*

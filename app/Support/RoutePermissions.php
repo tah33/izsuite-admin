@@ -218,6 +218,12 @@ final class RoutePermissions
             'api.business-settings.marketing.suppressions.index'  => 'marketing.settings.manage',
             'api.business-settings.marketing.suppressions.store'  => 'marketing.settings.manage',
             'api.business-settings.marketing.suppressions.remove' => 'marketing.suppression.remove',
+            // Doc 21 Phase B3b: its Audience fields.
+            'api.business-settings.marketing.audience-fields.index'   => 'marketing.settings.manage',
+            'api.business-settings.marketing.audience-fields.store'   => 'marketing.settings.manage',
+            'api.business-settings.marketing.audience-fields.order'   => 'marketing.settings.manage',
+            'api.business-settings.marketing.audience-fields.update'  => 'marketing.settings.manage',
+            'api.business-settings.marketing.audience-fields.destroy' => 'marketing.settings.manage',
             // Doc 19 Phase I5: the customer e-mails, with the rest of Settings → eCommerce.
             'api.business-settings.ecommerce.customer-emails.show'   => 'ecommerce.settings.manage',
             'api.business-settings.ecommerce.customer-emails.update' => 'ecommerce.settings.manage',
@@ -491,6 +497,9 @@ final class RoutePermissions
             'api.marketing.customer-groups.contacts.destroy' => 'marketing.audiences.manage',
             'api.marketing.contacts.customer-groups.show'    => 'marketing.marketing.view',
             'api.marketing.contacts.customer-groups.update'  => 'marketing.audiences.manage',
+            // Doc 21 Phase B3b: a contact's values in the Audience fields.
+            'api.marketing.contacts.audience-fields.show'    => 'marketing.marketing.view',
+            'api.marketing.contacts.audience-fields.update'  => 'marketing.audiences.manage',
             // Doc 19 Phase A1: eCommerce's storefronts.
             'api.ecommerce.storefronts.index'   => 'ecommerce.store.view',
             'api.ecommerce.storefronts.options' => 'ecommerce.store.manage',

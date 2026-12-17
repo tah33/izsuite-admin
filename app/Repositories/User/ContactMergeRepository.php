@@ -70,6 +70,8 @@ class ContactMergeRepository
             'customer_groups'     => $this->customerGroups($from, $to)->count(),
             // Doc 21 Phase B2a: its places in static audiences.
             'audiences'           => $this->audiences($from, $to)->count(),
+            // Doc 21 Phase B3b: its values in audience fields $to has none in.
+            'audience_fields'     => $this->audienceValues($from, $to)->count(),
             'duplicate_decisions' => $this->decisions($from, $to)->count(),
         ];
     }
@@ -108,6 +110,9 @@ class ContactMergeRepository
         // Doc 21 Phase B2a: its static audiences likewise.
         $this->audiences($from, $to)->update(['contact_id' => $to->id]);
         DB::table('audience_contacts')->where('contact_id', $from->id)->delete();
+        // Doc 21 Phase B3b: its audience field values - $to's own kept, the others' dropped.
+        $this->audienceValues($from, $to)->update(['contact_id' => $to->id]);
+        DB::table('contact_audience_values')->where('contact_id', $from->id)->delete();
 
         $this->decisions($from, $to)->update(['other_id' => $to->id]);
         $this->reviewsOf($from)->delete();
@@ -154,6 +159,14 @@ class ContactMergeRepository
         return DB::table('audience_contacts')
             ->where('contact_id', $from->id)
             ->whereNotIn('audience_id', DB::table('audience_contacts')->where('contact_id', $to->id)->pluck('audience_id')->all());
+    }
+
+    /** Doc 21 Phase B3b: $from's values in audience fields $to has none in - read first, as above. */
+    private function audienceValues(Contact $from, Contact $to): Builder
+    {
+        return DB::table('contact_audience_values')
+            ->where('contact_id', $from->id)
+            ->whereNotIn('audience_field_id', DB::table('contact_audience_values')->where('contact_id', $to->id)->pluck('audience_field_id')->all());
     }
 
     /** Doc 19 Phase H2b: the discounts $from is chosen for that $to is not - read first, as above. */
