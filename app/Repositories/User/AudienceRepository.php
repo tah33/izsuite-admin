@@ -22,7 +22,7 @@ class AudienceRepository
 {
     private const MEMBERS = 'audience_contacts';
 
-    public function __construct(private MarketingConsentRepository $consents) {}
+    public function __construct(private MarketingConsentRepository $consents, private AudienceActivityRepository $activity) {}
 
     /** A page of the business's audiences by name, each with how many contacts are in it - those matching $search only. */
     public function list(Workspace $workspace, ?string $search, int $page, string $today): LengthAwarePaginator
@@ -211,6 +211,8 @@ class AudienceRepository
         if ($months = $filters['birthday_months'] ?? []) {
             $query->whereIn('contacts.birthday_month', $months);
         }
+        // Phase B3a: what they bought, and their subscriptions.
+        $this->activity->apply($query, $workspace, $filters, $today);
 
         return $query;
     }

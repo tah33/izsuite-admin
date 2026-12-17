@@ -85,6 +85,25 @@ class CustomerSubscriptionRepository
     }
 
     /** Phase G2a: Past Due is an active subscription's, shown as its status - Active, one not Past Due. */
+    /**
+     * Doc 21 Phase B3a: the contacts - their ids - with a subscription, not a
+     * draft, on one of $planIds and in one of $statuses as shown - any, for
+     * either left empty.
+     */
+    public function holders(Workspace $workspace, array $planIds, array $statuses): Builder
+    {
+        return CustomerSubscription::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('status', '!=', CustomerSubscription::DRAFT)
+            ->when($planIds !== [], fn (Builder $query) => $query->whereIn('customer_plan_id', $planIds))
+            ->when($statuses !== [], fn (Builder $query) => $query->where(function (Builder $any) use ($statuses) {
+                foreach ($statuses as $status) {
+                    $any->orWhere(fn (Builder $one) => $this->withStatus($one, $status));
+                }
+            }))
+            ->select('contact_id');
+    }
+
     private function withStatus(Builder $query, string $status): Builder
     {
         return match ($status) {

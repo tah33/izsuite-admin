@@ -187,6 +187,16 @@ class ItemRepository
         return Item::where('workspace_id', $workspaceId)->find($id);
     }
 
+    /** Doc 21 Phase B3a: the business's items among $ids, by name - their ids and names alone. */
+    public function namesOf(Workspace $workspace, array $ids): Collection
+    {
+        if ($ids === []) {
+            return new Collection;
+        }
+
+        return Item::query()->where('workspace_id', $workspace->id)->whereIn('id', $ids)->orderBy('name')->orderBy('id')->get(['id', 'name']);
+    }
+
     /** The items among $ids of business $workspaceId. */
     public function findManyInWorkspace(?int $workspaceId, SupportCollection|array $ids): Collection
     {

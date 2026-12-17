@@ -51,6 +51,12 @@ class CustomerPlanRepository
         return CustomerPlan::query()->where('workspace_id', $workspace->id)->with(self::SHOWN_WITH)->find($id);
     }
 
+    /** Doc 21 Phase B3a: the business's plans past their draft, by name - what an audience's rule picks from. */
+    public function listFor(Workspace $workspace): Collection
+    {
+        return CustomerPlan::query()->where('workspace_id', $workspace->id)->where('status', '!=', CustomerPlan::DRAFT)->orderBy('name')->orderBy('id')->get(['id', 'name', 'status']);
+    }
+
     public function loadShown(CustomerPlan $plan): CustomerPlan
     {
         return $plan->load(self::SHOWN_WITH);

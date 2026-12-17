@@ -8,7 +8,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /**
  * An audience (Doc 21 Phases B2a and B2b): its name, description and type,
  * and how many contacts are in it - a dynamic one's, how many its rules
- * choose now. With $withFilters - its page's - a dynamic one's rules too.
+ * choose now. With $withFilters - its page's - a dynamic one's rules too,
+ * and from Phase B3a the items they name, by name.
  */
 class AudienceResource extends JsonResource
 {
@@ -33,6 +34,9 @@ class AudienceResource extends JsonResource
             'members_count' => (int) $this->members_count,
             // An object, {} for none: the rules set (see AudienceFilters).
             'filters'       => $this->when($this->withFilters, fn () => $this->isDynamic() ? (object) ($this->filters ?? []) : null),
+            'rule_items'    => $this->when($this->withFilters && $this->isDynamic(), fn () => $this->relationLoaded('ruleItems')
+                ? $this->ruleItems->map(fn ($item) => ['id' => $item->id, 'name' => $item->name])->values()->all()
+                : []),
         ];
     }
 }

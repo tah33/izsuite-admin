@@ -5,6 +5,7 @@ namespace App\Http\Requests\Api\Marketing;
 use App\Models\User\Audience;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * An audience added, or renamed and described anew (Doc 21 Phases B2a and
@@ -39,5 +40,10 @@ class SaveAudienceRequest extends FormRequest
             'type.in'         => 'Choose static or dynamic.',
             ...SaveAudienceFiltersRequest::filterMessages('filters'),
         ];
+    }
+
+    public function after(): array
+    {
+        return [fn (Validator $validator) => SaveAudienceFiltersRequest::checkRanges($validator, 'filters')];
     }
 }

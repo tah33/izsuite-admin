@@ -2,6 +2,7 @@
 
 namespace App\Services\Api\Marketing;
 
+use App\Enums\ItemLabel;
 use App\Models\User\Audience;
 use App\Models\User\Contact;
 use App\Models\User\User;
@@ -10,6 +11,9 @@ use App\Repositories\User\AudienceRepository;
 use App\Repositories\User\ContactRepository;
 use App\Repositories\User\CrmOptionRepository;
 use App\Repositories\User\CustomerGroupRepository;
+use App\Repositories\User\CustomerPlanRepository;
+use App\Repositories\User\ItemLabelRepository;
+use App\Repositories\User\ItemRepository;
 use App\Repositories\User\MarketingConsentRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
@@ -37,6 +41,9 @@ class AudienceService
         protected CustomerGroupRepository $groups,
         protected CrmOptionRepository $options,
         protected BusinessCalendar $calendar,
+        protected ItemRepository $items,
+        protected ItemLabelRepository $labels,
+        protected CustomerPlanRepository $plans,
     ) {}
 
     public function list(Workspace $workspace, array $filters): LengthAwarePaginator
@@ -46,7 +53,10 @@ class AudienceService
 
     public function find(Workspace $workspace, int $id): Audience
     {
-        return $this->audiences->findFor($workspace, $id, $this->today($workspace)) ?? abort(404, 'Audience not found.');
+        $audience = $this->audiences->findFor($workspace, $id, $this->today($workspace)) ?? abort(404, 'Audience not found.');
+
+        // Phase B3a: the items its rules name, for its page to show them by name.
+        return $audience->setRelation('ruleItems', $this->items->namesOf($workspace, $audience->filters['bought_item_ids'] ?? []));
     }
 
     /** A new audience, static unless asked dynamic - one dynamic with its rules, if given; $data is validated (see SaveAudienceRequest). */
@@ -195,15 +205,21 @@ class AudienceService
 
     /**
      * What a dynamic audience's rules pick from that is the business's own:
-     * its customer groups and its CRM lead sources, by name.
+     * its customer groups and its CRM lead sources; from Phase B3a its item
+     * categories and brands, its subscription plans past their draft, and its
+     * base currency, which amounts spent are in. Items are searched.
      *
-     * @return array{customer_groups: Collection, lead_sources: Collection}
+     * @return array{customer_groups: Collection, lead_sources: Collection, categories: Collection, brands: Collection, plans: Collection, currency: string}
      */
     public function filterOptions(Workspace $workspace): array
     {
         return [
             'customer_groups' => $this->groups->list($workspace, null),
             'lead_sources'    => $this->options->ofKind($workspace, 'lead_source'),
+            'categories'      => $this->labels->allFor($workspace, ItemLabel::Category),
+            'brands'          => $this->labels->allFor($workspace, ItemLabel::Brand),
+            'plans'           => $this->plans->listFor($workspace),
+            'currency'        => $workspace->base_currency,
         ];
     }
 

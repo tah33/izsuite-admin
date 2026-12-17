@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\User\CustomerSubscription;
+
 /**
  * A dynamic audience's rules (Doc 21 section 21.8 - Phase B2b), as kept in
  * audiences.filters. Each is optional; a contact matches when it meets every
@@ -17,7 +19,19 @@ namespace App\Support;
  *  - consent: a channel and the statuses on it, as the Overview counts them;
  *  - birthday_months: 1 to 12.
  *
- * Rules on activity - sales, purchases, subscriptions - come with Phase B3.
+ * Phase B3a's, on what they did - a purchase an issued invoice, whatever app
+ * made it, less the credit notes issued (see AudienceActivityRepository):
+ *
+ *  - purchase_days: the period the next five count - the last N days, else
+ *    ever;
+ *  - purchases_min, purchases_max: how many purchases - a deposit not one;
+ *  - spent_min, spent_max: what they spent, in the base currency;
+ *  - bought_item_ids, bought_category_ids, bought_brand_ids: bought one;
+ *  - bought_through: an invoice made in sales, pos, ecommerce or
+ *    subscriptions;
+ *  - last_purchase: within or over last_purchase_days days, or never;
+ *  - subscription_plan_ids, subscription_statuses: a subscription on one of
+ *    the plans, in one of the statuses, as the Subscriptions app shows them.
  */
 final class AudienceFilters
 {
@@ -32,6 +46,21 @@ final class AudienceFilters
 
     /** The most values one rule may have. */
     public const MAX_VALUES = 50;
+
+    /** Phase B3a: the apps a purchase is made through, by the family of the one that issued its invoice. */
+    public const SOURCES = ['sales', 'pos', 'ecommerce', 'subscriptions'];
+
+    /** When a contact last bought: in the last N days, more than N days ago, never. */
+    public const LAST_PURCHASE = ['within', 'over', 'never'];
+
+    /** A subscription's status as the Subscriptions app shows it - a draft is not one yet. */
+    public const SUBSCRIPTION_STATUSES = [
+        CustomerSubscription::TRIALING, CustomerSubscription::ACTIVE, CustomerSubscription::PAST_DUE, CustomerSubscription::PAUSED,
+        CustomerSubscription::SUSPENDED, CustomerSubscription::CANCELLATION_SCHEDULED, CustomerSubscription::EXPIRED, CustomerSubscription::CANCELLED,
+    ];
+
+    /** The most days a period or a last purchase goes back: ten years. */
+    public const MAX_DAYS = 3650;
 
     /**
      * $filters - validated, see SaveAudienceFiltersRequest - as they are
@@ -89,6 +118,58 @@ final class AudienceFilters
         $months = $ids('birthday_months');
         if ($months !== []) {
             $kept['birthday_months'] = $months;
+        }
+
+        return [...$kept, ...self::activity($filters, $ids)];
+    }
+
+    /**
+     * Phase B3a's rules, kept as the others are: the period only with a rule
+     * it counts for; at least no purchases, or nothing spent, no rule - at
+     * most none, a rule; amounts with two decimals.
+     */
+    private static function activity(array $filters, callable $ids): array
+    {
+        $kept   = [];
+        $number = fn (string $key) => is_numeric($filters[$key] ?? null) ? $filters[$key] : null;
+
+        foreach (['purchases_min', 'purchases_max'] as $key) {
+            if (($value = $number($key)) !== null && ($key === 'purchases_max' || (int) $value > 0)) {
+                $kept[$key] = (int) $value;
+            }
+        }
+        foreach (['spent_min', 'spent_max'] as $key) {
+            if (($value = $number($key)) !== null && ($key === 'spent_max' || (float) $value > 0)) {
+                $kept[$key] = number_format((float) $value, 2, '.', '');
+            }
+        }
+        foreach (['bought_item_ids', 'bought_category_ids', 'bought_brand_ids'] as $key) {
+            if (($values = $ids($key)) !== []) {
+                $kept[$key] = $values;
+            }
+        }
+        $through = array_values(array_intersect(self::SOURCES, $filters['bought_through'] ?? []));
+        if ($through !== []) {
+            $kept['bought_through'] = $through;
+        }
+        if ($kept !== [] && ($days = $number('purchase_days')) !== null) {
+            $kept = ['purchase_days' => (int) $days, ...$kept];
+        }
+
+        $last = $filters['last_purchase'] ?? null;
+        if (in_array($last, self::LAST_PURCHASE, true) && ($last === 'never' || $number('last_purchase_days') !== null)) {
+            $kept['last_purchase'] = $last;
+            if ($last !== 'never') {
+                $kept['last_purchase_days'] = (int) $number('last_purchase_days');
+            }
+        }
+
+        if (($planIds = $ids('subscription_plan_ids')) !== []) {
+            $kept['subscription_plan_ids'] = $planIds;
+        }
+        $statuses = array_values(array_intersect(self::SUBSCRIPTION_STATUSES, $filters['subscription_statuses'] ?? []));
+        if ($statuses !== []) {
+            $kept['subscription_statuses'] = $statuses;
         }
 
         return $kept;
