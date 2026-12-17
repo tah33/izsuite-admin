@@ -48,7 +48,7 @@ class MarketingCampaignChecks
     /**
      * $campaign's checks, as they stand.
      *
-     * @return array{ready: bool, recipients: int, checks: list<array{key: string, status: string, label: string, message: string}>, sample: list<array{name: string, address: string, language: ?string}>}
+     * @return array{ready: bool, recipients: int, checks: list<array{key: string, status: string, label: string, message: string}>, sample: list<array{name: string, address: string, language: ?string}>, languages: list<array{code: string, name: string}>}
      */
     public function run(Workspace $workspace, MarketingCampaign $campaign): array
     {
@@ -97,6 +97,8 @@ class MarketingCampaignChecks
             'recipients' => $reach['recipients'] ?? 0,
             'checks'     => $checks,
             'sample'     => $sample,
+            // Phase C3b: the template's languages, for a test in each.
+            'languages'  => $this->languageNames($versions),
         ];
     }
 
@@ -203,10 +205,17 @@ class MarketingCampaignChecks
             return $this->check('template', 'Template', self::PROBLEM, "Its template, {$template->name}, is {$is}: make it active first.");
         }
 
-        $names = $this->languages->getActive()->pluck('name', 'code');
-        $in    = $versions->keys()->map(fn (string $code) => $names[$code] ?? strtoupper($code))->join(', ', ' and ');
+        $in = collect($this->languageNames($versions))->pluck('name')->join(', ', ' and ');
 
         return $this->check('template', 'Template', self::OK, "{$template->name}, active, in {$in}.");
+    }
+
+    /** $versions' languages with their names, in $versions' order. @return list<array{code: string, name: string}> */
+    private function languageNames(Collection $versions): array
+    {
+        $names = $this->languages->getActive()->pluck('name', 'code');
+
+        return $versions->keys()->map(fn (string $code) => ['code' => $code, 'name' => $names[$code] ?? strtoupper($code)])->values()->all();
     }
 
     /** @param array<string, int> $skipped how many recipients lack each variable */

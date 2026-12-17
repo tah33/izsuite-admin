@@ -179,7 +179,8 @@ class MarketingCampaignSendingTest extends TestCase
         $id       = $this->campaign($regulars, $this->template('Spring Offer', '<p>Hello {{first_name}} in {{city}}.</p>'));
 
         $checks = $this->getJson(self::CAMPAIGNS."/{$id}/checks")->assertOk();
-        $this->assertSame(['ready', 'recipients', 'checks', 'sample'], array_keys($checks->json('data')));
+        $this->assertSame(['ready', 'recipients', 'checks', 'sample', 'languages'], array_keys($checks->json('data')));
+        $this->assertSame([['code' => 'en', 'name' => 'English']], $checks->json('data.languages'));
         $this->assertTrue($checks->json('data.ready'));
         $this->assertSame(2, $checks->json('data.recipients'));
         $this->assertSame([
@@ -225,6 +226,7 @@ class MarketingCampaignSendingTest extends TestCase
         $sender = $this->member(['marketing.marketing.view', 'marketing.campaigns.send'], 'Sumi');
         Sanctum::actingAs($sender);
 
+        $this->assertSame([['code' => 'en', 'name' => 'English'], ['code' => 'bn', 'name' => 'Bangla']], $this->getJson(self::CAMPAIGNS."/{$id}/checks")->assertOk()->json('data.languages'));
         $sent = $this->postJson(self::CAMPAIGNS."/{$id}/send")->assertOk()->assertJsonPath('message', 'Campaign going out.');
         $this->assertSame('sent', $sent->json('data.status'));
         $this->assertSame(['queued' => 0, 'sent' => 2, 'failed' => 0, 'skipped' => 1, 'cancelled' => 0], $sent->json('data.messages'));
