@@ -4,11 +4,13 @@ namespace App\Services\Api\Marketing;
 
 use App\Models\User\MarketingConsent;
 use App\Models\User\MarketingEngagement;
+use App\Models\User\MarketingJourneyEnrolment;
 use App\Models\User\MarketingSuppression;
 use App\Models\User\MarketingUnsubscribeLink;
 use App\Models\User\Workspace;
 use App\Repositories\User\MarketingConsentRepository;
 use App\Repositories\User\MarketingEngagementRepository;
+use App\Repositories\User\MarketingJourneyEnrolmentRepository;
 use App\Repositories\User\MarketingSuppressionRepository;
 use App\Repositories\User\MarketingUnsubscribeLinkRepository;
 use App\Services\Shared\ActivityLogService;
@@ -31,6 +33,7 @@ class MarketingUnsubscribeLinks
         protected MarketingSuppressionRepository $suppressions,
         protected MarketingConsentRepository $consents,
         protected MarketingEngagementRepository $engagements,
+        protected MarketingJourneyEnrolmentRepository $journeyEnrolments,
     ) {}
 
     /**
@@ -115,6 +118,10 @@ class MarketingUnsubscribeLinks
             }
 
             $this->links->markUsed($link);
+
+            // Doc 21 Phase E1 (21.19): the contacts with that address leave the journeys they are in.
+            $contacts = array_unique(array_filter([$link->contact_id, ...$this->journeyEnrolments->contactsWithAddress($workspace->id, $link->address)]));
+            $this->journeyEnrolments->exitContacts($workspace->id, $contacts, MarketingJourneyEnrolment::UNSUBSCRIBED);
             $changed = $added || $given->isNotEmpty();
 
             // Phase D1: through a campaign e-mail, an unsubscribe that changed something is that e-mail's (21.16) - once.

@@ -10,6 +10,7 @@ use App\Repositories\Admin\LanguageRepository;
 use App\Repositories\User\ContactRepository;
 use App\Repositories\User\MarketingCampaignMessageRepository;
 use App\Repositories\User\MarketingCampaignRepository;
+use App\Repositories\User\MarketingJourneyRepository;
 use App\Repositories\User\MarketingTemplateRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Support\RichText;
@@ -35,6 +36,7 @@ class MarketingTemplateService
         protected MarketingSettingService $marketing,
         protected MarketingCampaignRepository $campaigns,
         protected MarketingCampaignMessageRepository $messages,
+        protected MarketingJourneyRepository $journeys,
     ) {}
 
     /**
@@ -199,6 +201,11 @@ class MarketingTemplateService
     {
         $template = $this->find($workspace, $id);
         $this->keptByCampaign($workspace, $template, 'template');
+
+        // Doc 21 Phase E1: a journey not archived keeps its e-mails' templates.
+        if ($journey = $this->journeys->usingTemplate($workspace, $template->id)) {
+            throw ValidationException::withMessages(['template' => "Journey {$journey} sends this template: it is kept while the journey is. Make it inactive instead."]);
+        }
 
         // Phase C3a: a template a campaign sent e-mails with is kept, with them.
         if ($campaign = $this->messages->sentWith($workspace, $template)) {

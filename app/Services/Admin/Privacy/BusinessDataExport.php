@@ -67,6 +67,9 @@ class BusinessDataExport
         // Phase C3a: their messages - to whom each went, and how it fared.
         'marketing-campaign-messages' => 'marketing_campaign_messages',
         'marketing-engagements'       => 'marketing_engagements',
+        // Doc 21 Phase E1: journeys, and who went into each.
+        'marketing-journeys'            => 'marketing_journeys',
+        'marketing-journey-enrolments'  => 'marketing_journey_enrolments',
         // Phase I4: the custom fields leads' and opportunities' custom_fields name by id.
         'crm-custom-fields'    => 'crm_custom_fields',
         // Point of Sale's (Doc 18): its payment methods, which its payments name.
@@ -115,6 +118,7 @@ class BusinessDataExport
         'contact-audience-values' => ['contact_audience_values', 'audience_field_id', 'audience_fields'],
         // Doc 21 Phase C1a: each language's versions of an e-mail template.
         'marketing-template-versions' => ['marketing_template_versions', 'template_id', 'marketing_templates'],
+        'marketing-journey-steps'     => ['marketing_journey_steps', 'journey_id', 'marketing_journeys'],
         'sales-team-members'   => ['sales_team_members', 'sales_team_id', 'sales_teams', ['sales_team_id', 'user_id']],
         // Doc 18 Phase A2: what each register takes, and who sells at it.
         'pos-register-payment-methods' => ['pos_register_payment_methods', 'pos_register_id', 'pos_registers', ['pos_register_id', 'pos_payment_method_id']],

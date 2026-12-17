@@ -1,0 +1,168 @@
+<?php
+
+namespace App\Services\Api\Marketing;
+
+use App\Models\User\MarketingCampaign;
+use App\Models\User\MarketingJourney;
+use App\Models\User\MarketingJourneyStep;
+use App\Models\User\MarketingTemplate;
+use App\Models\User\User;
+use App\Models\User\Workspace;
+use App\Repositories\User\CustomerGroupRepository;
+use App\Repositories\User\MarketingCampaignRepository;
+use App\Repositories\User\MarketingJourneyRepository;
+use App\Repositories\User\MarketingTemplateRepository;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Doc 21 Phase E1: a journey's steps (21.19) - checked as saved, checked
+ * again before it is made active, and each e-mail step given its own
+ * campaign then, which its e-mails go out through.
+ */
+class MarketingJourneySteps
+{
+    public function __construct(
+        protected MarketingJourneyRepository $journeys,
+        protected MarketingCampaignRepository $campaigns,
+        protected MarketingTemplateRepository $templates,
+        protected MarketingConsentPurposeService $purposes,
+        protected CustomerGroupRepository $groups,
+    ) {}
+
+    /**
+     * $steps - validated, see SaveMarketingJourneyRequest - as rows: what
+     * each uses the business's own; a draft's e-mail may wait for its
+     * template and consent purpose until it is made active.
+     */
+    public function rows(Workspace $workspace, array $steps): array
+    {
+        $templates = $this->templates->choices($workspace)->pluck('id')->all();
+        $purposes  = $this->purposes->list($workspace)->where('is_active', true)->pluck('id')->all();
+        $groups    = $this->groups->list($workspace, null)->pluck('id')->all();
+        $errors    = [];
+        $rows      = [];
+        $email     = null;
+        $waited    = false;
+
+        foreach (array_values($steps) as $index => $step) {
+            $key = "steps.{$index}";
+            $row = ['kind' => $step['kind'], 'template_id' => null, 'consent_purpose_id' => null, 'wait_amount' => null, 'wait_unit' => null, 'condition' => null, 'customer_group_id' => null, 'tag' => null];
+
+            if ($step['kind'] === MarketingJourneyStep::EMAIL) {
+                $row['template_id']        = $this->own($step['template_id'] ?? null, $templates, "{$key}.template_id", 'Choose one of your templates that is not inactive.', $errors);
+                $row['consent_purpose_id'] = $this->own($step['consent_purpose_id'] ?? null, $purposes, "{$key}.consent_purpose_id", 'Choose one of your consent purposes that is switched on.', $errors);
+                [$email, $waited] = [$index, false];
+            } elseif ($step['kind'] === MarketingJourneyStep::WAIT) {
+                $row['wait_amount'] = (int) $step['wait_amount'];
+                $row['wait_unit']   = $step['wait_unit'];
+                $waited             = true;
+
+                if ($row['wait_amount'] * ($row['wait_unit'] === MarketingJourneyStep::DAYS ? 1 : 1 / 24) > MarketingJourneyStep::MAX_WAIT_DAYS) {
+                    $errors["{$key}.wait_amount"] = 'Wait '.MarketingJourneyStep::MAX_WAIT_DAYS.' days at most.';
+                }
+            } else {
+                $row['condition'] = $step['condition'];
+
+                if (in_array($row['condition'], [MarketingJourneyStep::OPENED, MarketingJourneyStep::CLICKED], true) && ($email === null || ! $waited)) {
+                    $errors["{$key}.condition"] = $email === null
+                        ? 'Put an e-mail before it: it looks at the e-mail before it.'
+                        : 'Put a wait between it and the e-mail before it, for the e-mail to be opened first.';
+                }
+
+                if ($row['condition'] === MarketingJourneyStep::IN_GROUP) {
+                    $row['customer_group_id'] = $this->own($step['customer_group_id'] ?? null, $groups, "{$key}.customer_group_id", 'Choose one of your customer groups.', $errors);
+                }
+
+                if ($row['condition'] === MarketingJourneyStep::HAS_TAG) {
+                    $row['tag'] = trim((string) ($step['tag'] ?? ''));
+                }
+            }
+
+            $rows[] = $row;
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $rows;
+    }
+
+    /** $journey refused, unless it can be made active: an e-mail among its steps, each sending an active template under a consent purpose switched on. */
+    public function ready(MarketingJourney $journey): void
+    {
+        $errors = [];
+
+        if (! $journey->steps->contains('kind', MarketingJourneyStep::EMAIL)) {
+            $errors['steps'] = 'Add an e-mail to send first.';
+        }
+
+        foreach ($journey->steps->values() as $index => $step) {
+            if ($step->kind === MarketingJourneyStep::EMAIL) {
+                if ($step->template === null) {
+                    $errors["steps.{$index}.template_id"] = 'Choose its template first.';
+                } elseif ($step->template->status !== MarketingTemplate::ACTIVE) {
+                    $is = $step->template->status === MarketingTemplate::DRAFT ? 'a draft' : 'inactive';
+                    $errors["steps.{$index}.template_id"] = "Its template, {$step->template->name}, is {$is}: make it active first.";
+                }
+
+                if ($step->purpose === null) {
+                    $errors["steps.{$index}.consent_purpose_id"] = 'Choose its consent purpose first.';
+                } elseif (! $step->purpose->is_active) {
+                    $errors["steps.{$index}.consent_purpose_id"] = "Its consent purpose, {$step->purpose->name}, is switched off: choose another.";
+                }
+            }
+
+            if ($step->condition === MarketingJourneyStep::IN_GROUP && $step->customer_group_id === null) {
+                $errors["steps.{$index}.customer_group_id"] = 'Its customer group was deleted: choose another.';
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    /** $journey's e-mail steps each given its campaign, kept off the Campaigns list, unless one is theirs already. */
+    public function campaigns(MarketingJourney $journey, User $user): void
+    {
+        $emails = $journey->steps->where('kind', MarketingJourneyStep::EMAIL)->values();
+
+        foreach ($emails as $number => $step) {
+            if ($step->campaign_id !== null) {
+                continue;
+            }
+
+            $campaign = $this->campaigns->create([
+                'workspace_id'       => $journey->workspace_id,
+                'journey_id'         => $journey->id,
+                'name'               => Str::limit($journey->name, MarketingCampaign::MAX_NAME - 12, '').': E-mail '.($number + 1),
+                'channel'            => MarketingCampaign::EMAIL,
+                'location_id'        => $journey->location_id,
+                'consent_purpose_id' => $step->consent_purpose_id,
+                'template_id'        => $step->template_id,
+                'status'             => MarketingCampaign::DRAFT,
+                'created_by'         => $user->id,
+                'updated_by'         => $user->id,
+            ]);
+
+            $this->journeys->updateStep($step, ['campaign_id' => $campaign->id]);
+        }
+    }
+
+    /** $value, when one of $choices - none for null; else refused under $key. */
+    private function own(mixed $value, array $choices, string $key, string $refused, array &$errors): ?int
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        if (! in_array((int) $value, $choices, true)) {
+            $errors[$key] = $refused;
+        }
+
+        return (int) $value;
+    }
+}

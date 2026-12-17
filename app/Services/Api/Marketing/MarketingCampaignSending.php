@@ -6,7 +6,6 @@ use App\Jobs\SendMarketingCampaign;
 use App\Mail\MarketingCampaignMail;
 use App\Models\User\MarketingCampaign;
 use App\Models\User\MarketingCampaignMessage;
-use App\Models\User\MarketingSuppression;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\AudienceRepository;
@@ -67,6 +66,7 @@ class MarketingCampaignSending
         protected WorkspaceAccess $access,
         protected BusinessCalendar $calendar,
         protected MarketingSendingControls $controls,
+        protected MarketingMessageDelivery $delivery,
     ) {}
 
     /** Campaign $id's pre-send checks. */
@@ -183,7 +183,7 @@ class MarketingCampaignSending
                 'language'            => $version->language,
                 'template_version_id' => $version->id,
                 'status'              => $missing ? MarketingCampaignMessage::SKIPPED : MarketingCampaignMessage::QUEUED,
-                'failure_reason'      => $missing ? $this->lacking($missing) : null,
+                'failure_reason'      => $missing ? $this->delivery->lacking($missing) : null,
             ];
         }
 
@@ -440,7 +440,7 @@ class MarketingCampaignSending
                 return null;
             }
 
-            $sent += (int) $this->deliverOne($workspace, $campaign, $message, $today, $sender, $controls);
+            $sent += (int) $this->delivery->deliver($workspace, $campaign, $message, $today, $sender, $controls);
         }
 
         if ($this->messages->hasQueued($campaign)) {
@@ -464,80 +464,6 @@ class MarketingCampaignSending
     private function usedUp(array $controls): string
     {
         return 'The '.number_format((int) $controls['allowance']).' campaign e-mails a month on the business\'s plan are used up for this month: resume it next month, or once on a plan with more.';
-    }
-
-    /**
-     * $message sent - true - or skipped, its recipient no longer to be sent
-     * it; or the mail service refusing it, left Queued for its next try, or,
-     * its tries used up, failed.
-     */
-    private function deliverOne(Workspace $workspace, MarketingCampaign $campaign, MarketingCampaignMessage $message, string $today, string $sender, array $controls): bool
-    {
-        $contact = $message->contact;
-        $version = $message->version;
-        $skip    = match (true) {
-            $contact === null || ! $contact->is_active || $contact->merged_into_id !== null => 'Its contact was deleted, merged or deactivated.',
-            MarketingSuppression::normalize('email', $contact->email) !== $message->address => 'Its contact\'s e-mail address changed.',
-            ! $this->messages->stillAgreed($workspace, $contact->id, $campaign->consent_purpose_id, $today) => 'No longer to be sent marketing by e-mail: unsubscribed, on the suppression list, or its consent withdrawn.',
-            $version === null || $campaign->template === null => 'Its template version was deleted.',
-            // Phase C4a (21.18): a country campaigns are not sent to, and the frequency cap.
-            in_array($contact->billing_country, $controls['countries'], true) => 'Its contact is now in '.$this->controls->countryNames([$contact->billing_country]).', where campaigns are not sent.',
-            $this->controls->capped($workspace, $controls, $message->address) => 'Its address already had '.$this->controls->capText($controls).', the frequency cap.',
-            default => null,
-        };
-
-        if ($skip !== null) {
-            $this->messages->update($message, ['status' => MarketingCampaignMessage::SKIPPED, 'retry_at' => null, 'failure_reason' => $skip]);
-
-            return false;
-        }
-
-        $link   = $this->links->make($workspace, $message->address, $contact->id, $sender, 'campaign', $message->id);
-        // Phase D1 (21.16): its own tracking token, which its open image and its links name - as Settings allow.
-        $token    = Str::random(40);
-        $tracking = ['token' => $token, 'opens' => $controls['track_opens'], 'clicks' => $controls['track_clicks']];
-        $email    = $this->renderer->email($workspace, $campaign->template, $version->language, $version->subject, (string) $version->content, $version->fallbacks ?? [], $contact, $campaign->purpose?->name, $link, $tracking);
-
-        if ($email['missing'] !== []) {
-            $this->messages->update($message, ['status' => MarketingCampaignMessage::SKIPPED, 'subject' => Str::limit($email['subject'], 250), 'retry_at' => null, 'failure_reason' => $this->lacking($email['missing'])]);
-
-            return false;
-        }
-
-        $attempts = $message->attempts + 1;
-
-        try {
-            $sent = Mail::to($message->address)->send(new MarketingCampaignMail($email['subject'], $email['html'], $email['sender_name'], $email['reply_to'], $link));
-
-            $this->messages->update($message, [
-                'status'             => MarketingCampaignMessage::SENT,
-                'subject'            => Str::limit($email['subject'], 250),
-                'sent_at'            => now(),
-                'provider_reference' => $sent?->getMessageId(),
-                'attempts'           => $attempts,
-                'retry_at'           => null,
-                'failure_reason'     => null,
-                'token_hash'         => $tracking['opens'] || $tracking['clicks'] ? hash('sha256', $token) : null,
-                'links'              => $email['links'] !== [] ? $email['links'] : null,
-            ]);
-
-            return true;
-        } catch (Throwable $error) {
-            report($error);
-
-            // Phase C4a: tried again, 15 minutes on, while the business's tries last (21.18: not indefinitely).
-            $retryAt = $this->controls->retryAt($controls, $attempts);
-
-            $this->messages->update($message, [
-                'status'         => $retryAt ? MarketingCampaignMessage::QUEUED : MarketingCampaignMessage::FAILED,
-                'subject'        => Str::limit($email['subject'], 250),
-                'attempts'       => $attempts,
-                'retry_at'       => $retryAt,
-                'failure_reason' => Str::limit('The mail service refused it: '.$error->getMessage(), MarketingCampaignMessage::MAX_REASON - 3),
-            ]);
-
-            return false;
-        }
     }
 
     /** Every message dealt with: Sent - or Failed, when none went. */
@@ -607,14 +533,6 @@ class MarketingCampaignSending
         }
 
         return $campaign;
-    }
-
-    /** Why a recipient lacking $variables is skipped. */
-    private function lacking(array $variables): string
-    {
-        $names = collect($variables)->map(fn (string $variable) => MarketingEmailRenderer::VARIABLES[$variable] ?? $variable)->join(', ', ' and ');
-
-        return "No {$names}, which its e-mail uses without a fallback.";
     }
 
     private function approvalOn(Workspace $workspace): bool

@@ -96,6 +96,7 @@ use App\Http\Controllers\Api\MarketingSuppressionController;
 use App\Http\Controllers\Api\MarketingCampaignController;
 use App\Http\Controllers\Api\MarketingCampaignEngagementController;
 use App\Http\Controllers\Api\MarketingCampaignFollowUpController;
+use App\Http\Controllers\Api\MarketingJourneyController;
 use App\Http\Controllers\Api\MarketingCampaignResultsController;
 use App\Http\Controllers\Api\MarketingTemplateController;
 use App\Http\Controllers\Api\MemberController;
@@ -1666,6 +1667,19 @@ Route::prefix('v1')->group(function () {
         Route::post('/campaigns/{id}/pause', [MarketingCampaignController::class, 'pause'])->whereNumber('id')->name('api.marketing.campaigns.pause');
         Route::post('/campaigns/{id}/resume', [MarketingCampaignController::class, 'resume'])->whereNumber('id')->name('api.marketing.campaigns.resume');
         Route::post('/campaigns/{id}/stop', [MarketingCampaignController::class, 'stop'])->whereNumber('id')->name('api.marketing.campaigns.stop');
+        // Doc 21 Phase E1: engagement journeys (21.19) - drafts made active, paused, resumed, completed and archived; who went into each.
+        Route::get('/journeys', [MarketingJourneyController::class, 'index'])->name('api.marketing.journeys.index');
+        Route::get('/journeys/options', [MarketingJourneyController::class, 'options'])->name('api.marketing.journeys.options');
+        Route::post('/journeys', [MarketingJourneyController::class, 'store'])->middleware('idempotent')->name('api.marketing.journeys.store');
+        Route::get('/journeys/{id}', [MarketingJourneyController::class, 'show'])->whereNumber('id')->name('api.marketing.journeys.show');
+        Route::put('/journeys/{id}', [MarketingJourneyController::class, 'update'])->whereNumber('id')->name('api.marketing.journeys.update');
+        Route::delete('/journeys/{id}', [MarketingJourneyController::class, 'destroy'])->whereNumber('id')->name('api.marketing.journeys.destroy');
+        Route::get('/journeys/{id}/enrolments', [MarketingJourneyController::class, 'enrolments'])->whereNumber('id')->name('api.marketing.journeys.enrolments');
+        Route::post('/journeys/{id}/activate', [MarketingJourneyController::class, 'activate'])->whereNumber('id')->name('api.marketing.journeys.activate');
+        Route::post('/journeys/{id}/pause', [MarketingJourneyController::class, 'pause'])->whereNumber('id')->name('api.marketing.journeys.pause');
+        Route::post('/journeys/{id}/resume', [MarketingJourneyController::class, 'resume'])->whereNumber('id')->name('api.marketing.journeys.resume');
+        Route::post('/journeys/{id}/complete', [MarketingJourneyController::class, 'complete'])->whereNumber('id')->name('api.marketing.journeys.complete');
+        Route::post('/journeys/{id}/archive', [MarketingJourneyController::class, 'archive'])->whereNumber('id')->name('api.marketing.journeys.archive');
     });
 
     /*

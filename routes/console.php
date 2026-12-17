@@ -60,3 +60,6 @@ Schedule::command('customer-subscriptions:invoice')->hourly()->withoutOverlappin
 
 // Scheduled marketing campaigns whose time has come start going out (Doc 21 Phase C3a).
 Schedule::command('marketing:send-scheduled')->everyMinute()->withoutOverlapping();
+
+// Doc 21 Phase E1: the journeys' contacts entered and moved on, a run of each queued.
+Schedule::command('marketing:run-journeys')->everyFifteenMinutes()->withoutOverlapping();

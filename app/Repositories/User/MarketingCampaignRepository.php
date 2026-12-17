@@ -22,7 +22,7 @@ class MarketingCampaignRepository
     private const PEOPLE = 'id,first_name,last_name';
 
     /**
-     * A page of $workspace's campaigns, the newest first: at the locations in
+     * A page of $workspace's campaigns - not journeys' (Doc 21 Phase E1) - the newest first: at the locations in
      * $filters['location_ids'] (every one for null), and those whose name has
      * its search and with its status, if given.
      */
@@ -32,6 +32,7 @@ class MarketingCampaignRepository
 
         return MarketingCampaign::query()
             ->where('workspace_id', $workspace->id)
+            ->whereNull('journey_id')
             ->atLocations($filters['location_ids'])
             ->when(filled($search), fn ($query) => $query->where('name', 'like', '%'.addcslashes(trim($search), '%_\\').'%'))
             ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
@@ -40,11 +41,12 @@ class MarketingCampaignRepository
             ->paginate(self::PER_PAGE, ['*'], 'page', $page);
     }
 
-    /** Campaign $id of $workspace, with what it uses and the people who acted on it. */
+    /** Campaign $id of $workspace - not a journey's (Doc 21 Phase E1) - with what it uses and the people who acted on it. */
     public function findFor(Workspace $workspace, int $id): ?MarketingCampaign
     {
         return MarketingCampaign::query()
             ->where('workspace_id', $workspace->id)
+            ->whereNull('journey_id')
             ->with([
                 'location:id,name', 'audience:id,name,type', 'purpose:id,name,is_active', 'template:id,name,status,sender_name,reply_to',
                 'creator:'.self::PEOPLE, 'updater:'.self::PEOPLE, 'requester:'.self::PEOPLE, 'approver:'.self::PEOPLE,

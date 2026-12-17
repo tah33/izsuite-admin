@@ -1,0 +1,273 @@
+<?php
+
+namespace App\Repositories\User;
+
+use App\Enums\DocumentType;
+use App\Enums\SalesDocumentStatus;
+use App\Models\User\MarketingCampaignMessage;
+use App\Models\User\MarketingJourney;
+use App\Models\User\MarketingJourneyEnrolment;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Doc 21 Phase E1: contacts' times through journeys - the events that
+ * enter them, the steps due, their leaving - and what a step's condition
+ * looks at.
+ */
+class MarketingJourneyEnrolmentRepository
+{
+    public const PER_PAGE = 25;
+
+    /** The most events one run of a journey looks at, for each trigger. */
+    public const EVENTS_PER_RUN = 1000;
+
+    /**
+     * New contacts of $journey's business added from $from to $until: each an
+     * event, when it happened - none that entered it already.
+     *
+     * @return list<array{contact_id: int, key: string, at: CarbonImmutable}>
+     */
+    public function newContacts(MarketingJourney $journey, CarbonInterface $from, CarbonInterface $until): array
+    {
+        return $this->notEntered($this->reachable($journey), $journey, 'contacts.id', 'contact')
+            ->whereBetween('contacts.created_at', [$from, $until])
+            ->orderBy('contacts.created_at')
+            ->orderBy('contacts.id')
+            ->limit(self::EVENTS_PER_RUN)
+            ->get(['contacts.id', 'contacts.created_at'])
+            ->map(fn ($contact) => ['contact_id' => (int) $contact->id, 'key' => 'contact', 'at' => CarbonImmutable::parse($contact->created_at)])
+            ->all();
+    }
+
+    /** The contacts of $journey's business first issued an invoice - their first purchase - from $from to $until: none that entered it already. */
+    public function firstPurchases(MarketingJourney $journey, CarbonInterface $from, CarbonInterface $until): array
+    {
+        return $this->notEntered($this->invoices($journey), $journey, 'sales_documents.contact_id', 'first_purchase')
+            ->whereIn('contact_id', $this->invoices($journey)->select('contact_id')->whereBetween('issued_at', [$from, $until]))
+            ->whereIn('contact_id', $this->reachable($journey)->select('contacts.id'))
+            ->groupBy('contact_id')
+            ->havingRaw('MIN(issued_at) >= ?', [$from])
+            ->selectRaw('contact_id, MIN(issued_at) as first_at')
+            ->orderByRaw('MIN(issued_at)')
+            ->limit(self::EVENTS_PER_RUN)
+            ->get()
+            ->map(fn ($row) => ['contact_id' => (int) $row->contact_id, 'key' => 'first_purchase', 'at' => CarbonImmutable::parse($row->first_at)])
+            ->all();
+    }
+
+    /** The invoices issued to contacts of $journey's business from $from to $until: each a completed purchase. */
+    public function completedPurchases(MarketingJourney $journey, CarbonInterface $from, CarbonInterface $until): array
+    {
+        return $this->invoices($journey)
+            ->whereBetween('issued_at', [$from, $until])
+            ->whereIn('contact_id', $this->reachable($journey)->select('contacts.id'))
+            ->orderBy('issued_at')
+            ->orderBy('id')
+            ->limit(self::EVENTS_PER_RUN)
+            ->get(['id', 'contact_id', 'issued_at'])
+            ->map(fn ($invoice) => ['contact_id' => (int) $invoice->contact_id, 'key' => "invoice:{$invoice->id}", 'at' => CarbonImmutable::parse($invoice->issued_at)])
+            ->all();
+    }
+
+    /**
+     * The contacts of $journey's business whose birthday is $day - 29
+     * February's on the 28th in other years - its start, $at, the event's
+     * time: none that entered it on this year's already.
+     */
+    public function birthdays(MarketingJourney $journey, CarbonImmutable $day, CarbonImmutable $at): array
+    {
+        $leapDay = $day->month === 2 && $day->day === 28 && ! $day->isLeapYear();
+
+        return $this->notEntered($this->reachable($journey), $journey, 'contacts.id', "birthday:{$day->year}")
+            ->where('contacts.birthday_month', $day->month)
+            ->where(fn (QueryBuilder $query) => $query->where('contacts.birthday_day', $day->day)->when($leapDay, fn (QueryBuilder $also) => $also->orWhere('contacts.birthday_day', 29)))
+            ->orderBy('contacts.id')
+            ->limit(self::EVENTS_PER_RUN)
+            ->pluck('contacts.id')
+            ->map(fn ($id) => ['contact_id' => (int) $id, 'key' => "birthday:{$day->year}", 'at' => $at])
+            ->all();
+    }
+
+    /**
+     * The contacts of $journey's business whose last purchase - the last
+     * invoice issued to them - was from $from to $until: $days on, they had
+     * gone that long without one. Each lapse an event of its own.
+     */
+    public function lapsed(MarketingJourney $journey, CarbonInterface $from, CarbonInterface $until, int $days): array
+    {
+        return $this->invoices($journey)
+            ->whereIn('contact_id', $this->invoices($journey)->select('contact_id')->whereBetween('issued_at', [$from, $until]))
+            ->whereIn('contact_id', $this->reachable($journey)->select('contacts.id'))
+            ->groupBy('contact_id')
+            ->havingRaw('MAX(issued_at) <= ?', [$until])
+            ->selectRaw('contact_id, MAX(issued_at) as last_at')
+            ->orderByRaw('MAX(issued_at)')
+            ->limit(self::EVENTS_PER_RUN)
+            ->get()
+            ->map(function ($row) use ($days) {
+                $last = CarbonImmutable::parse($row->last_at);
+
+                return ['contact_id' => (int) $row->contact_id, 'key' => 'lapse:'.$last->toDateString(), 'at' => $last->addDays($days)];
+            })
+            ->all();
+    }
+
+    /** $journey's enrolments of contacts $contactIds: what each is, and whether still in it. */
+    public function ofContacts(MarketingJourney $journey, array $contactIds): Collection
+    {
+        return MarketingJourneyEnrolment::query()
+            ->where('journey_id', $journey->id)
+            ->whereIn('contact_id', $contactIds)
+            ->get(['contact_id', 'event_key', 'status']);
+    }
+
+    /** $rows entered, one event once whatever runs at the same time: how many were. */
+    public function enter(array $rows): int
+    {
+        return $rows === [] ? 0 : MarketingJourneyEnrolment::query()->insertOrIgnore($rows);
+    }
+
+    /** $journey's enrolments whose step is due, the longest waiting first, with their contacts. */
+    public function due(MarketingJourney $journey, int $limit): Collection
+    {
+        return MarketingJourneyEnrolment::query()
+            ->where('journey_id', $journey->id)
+            ->where('status', MarketingJourneyEnrolment::ACTIVE)
+            ->where('next_run_at', '<=', now())
+            ->with('contact')
+            ->orderBy('next_run_at')
+            ->orderBy('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    /** Whether any of $journey's enrolments is due. */
+    public function hasDue(MarketingJourney $journey): bool
+    {
+        return MarketingJourneyEnrolment::query()->where('journey_id', $journey->id)->where('status', MarketingJourneyEnrolment::ACTIVE)->where('next_run_at', '<=', now())->exists();
+    }
+
+    public function update(MarketingJourneyEnrolment $enrolment, array $data): void
+    {
+        $enrolment->update($data);
+    }
+
+    /** Those in $journey still, made to leave it for $reason: how many. */
+    public function exitAll(MarketingJourney $journey, string $reason): int
+    {
+        return MarketingJourneyEnrolment::query()->where('journey_id', $journey->id)->where('status', MarketingJourneyEnrolment::ACTIVE)->update($this->left($reason));
+    }
+
+    /** Contacts $contactIds of $workspaceId made to leave every journey they are in, for $reason: how many times. */
+    public function exitContacts(int $workspaceId, array $contactIds, string $reason): int
+    {
+        if ($contactIds === []) {
+            return 0;
+        }
+
+        return MarketingJourneyEnrolment::query()->where('workspace_id', $workspaceId)->whereIn('contact_id', $contactIds)->where('status', MarketingJourneyEnrolment::ACTIVE)->update($this->left($reason));
+    }
+
+    /** The ids of $workspaceId's contacts whose e-mail address is $address. */
+    public function contactsWithAddress(int $workspaceId, string $address): array
+    {
+        return DB::table('contacts')->where('workspace_id', $workspaceId)->whereRaw('LOWER(TRIM(email)) = ?', [$address])->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /** A page of $journey's enrolments, the latest entered first: with $filters' status, and contacts whose name or e-mail has its search. */
+    public function page(MarketingJourney $journey, array $filters, int $page): LengthAwarePaginator
+    {
+        $search = filled($filters['search'] ?? null) ? '%'.addcslashes(trim($filters['search']), '%_\\').'%' : null;
+
+        return MarketingJourneyEnrolment::query()
+            ->where('journey_id', $journey->id)
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
+            ->when($search, fn (Builder $query) => $query->whereHas('contact', fn (Builder $contact) => $contact->where(fn (Builder $either) => $either->where('name', 'like', $search)->orWhere('email', 'like', $search))))
+            ->with('contact:id,name,email')
+            ->orderByDesc('entered_at')
+            ->orderByDesc('id')
+            ->paginate(self::PER_PAGE, ['*'], 'page', $page);
+    }
+
+    /** The e-mail of campaign $campaignId to $address for enrolment $enrolmentId, if taken. */
+    public function email(int $campaignId, string $address, int $enrolmentId): ?MarketingCampaignMessage
+    {
+        return MarketingCampaignMessage::query()->where('campaign_id', $campaignId)->where('address', $address)->where('journey_enrolment_id', $enrolmentId)->first();
+    }
+
+    /** A journey's e-mail taken: Queued, or Skipped - or, taken meanwhile, the one there. */
+    public function takeEmail(array $row): MarketingCampaignMessage
+    {
+        MarketingCampaignMessage::query()->insertOrIgnore([[...$row, 'created_at' => now(), 'updated_at' => now()]]);
+
+        return $this->email($row['campaign_id'], $row['address'], $row['journey_enrolment_id']);
+    }
+
+    /** The last e-mail taken for enrolment $enrolmentId, if any. */
+    public function lastEmail(int $enrolmentId): ?MarketingCampaignMessage
+    {
+        return MarketingCampaignMessage::query()->where('journey_enrolment_id', $enrolmentId)->orderByDesc('id')->first();
+    }
+
+    /** Whether message $messageId has an engagement of $types. */
+    public function engaged(int $messageId, array $types): bool
+    {
+        return DB::table('marketing_engagements')->where('message_id', $messageId)->whereIn('type', $types)->exists();
+    }
+
+    /** Whether contact $contactId of $workspaceId was issued an invoice after $since. */
+    public function purchasedSince(int $workspaceId, int $contactId, CarbonInterface $since): bool
+    {
+        return $this->issued($workspaceId)->where('contact_id', $contactId)->where('issued_at', '>', $since)->exists();
+    }
+
+    /** Whether contact $contactId is in customer group $groupId. */
+    public function inGroup(int $groupId, int $contactId): bool
+    {
+        return DB::table('customer_group_contacts')->where('customer_group_id', $groupId)->where('contact_id', $contactId)->exists();
+    }
+
+    /** $query without the contacts in $column that event $key entered into $journey already. */
+    private function notEntered(QueryBuilder $query, MarketingJourney $journey, string $column, string $key): QueryBuilder
+    {
+        return $query->whereNotExists(fn (QueryBuilder $entered) => $entered->selectRaw('1')->from('marketing_journey_enrolments as e')
+            ->where('e.journey_id', $journey->id)->whereColumn('e.contact_id', $column)->where('e.event_key', $key));
+    }
+
+    /** $journey's business's contacts a journey can reach: active, not merged away, with an e-mail address. */
+    private function reachable(MarketingJourney $journey): QueryBuilder
+    {
+        return DB::table('contacts')
+            ->where('contacts.workspace_id', $journey->workspace_id)
+            ->where('contacts.is_active', true)
+            ->whereNull('contacts.merged_into_id')
+            ->whereRaw("TRIM(COALESCE(contacts.email, '')) <> ''");
+    }
+
+    /** $journey's business's invoices issued to a contact. */
+    private function invoices(MarketingJourney $journey): QueryBuilder
+    {
+        return $this->issued($journey->workspace_id)->whereNotNull('contact_id');
+    }
+
+    private function issued(int $workspaceId): QueryBuilder
+    {
+        return DB::table('sales_documents')
+            ->where('workspace_id', $workspaceId)
+            ->where('type', DocumentType::Invoice->value)
+            ->where('status', SalesDocumentStatus::Issued->value)
+            ->whereNotNull('issued_at');
+    }
+
+    /** An enrolment's columns once it leaves for $reason. */
+    private function left(string $reason): array
+    {
+        return ['status' => MarketingJourneyEnrolment::EXITED, 'exit_reason' => $reason, 'finished_at' => now(), 'next_run_at' => null, 'updated_at' => now()];
+    }
+}

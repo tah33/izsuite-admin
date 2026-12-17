@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Http\Requests\Api\Marketing;
+
+use App\Models\User\MarketingJourney;
+use App\Models\User\MarketingJourneyStep;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/**
+ * Doc 21 Phase E1: a journey added, or changed - a draft as a whole, else
+ * its name and notes: its trigger, whether a contact enters again, its exit
+ * condition, and its steps in order. What each step uses is checked as the
+ * business's own by MarketingJourneySteps.
+ */
+class SaveMarketingJourneyRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    public function rules(): array
+    {
+        $creating = $this->isMethod('post');
+
+        return [
+            'name'                       => [$creating ? 'required' : 'sometimes', 'string', 'max:'.MarketingJourney::MAX_NAME],
+            'location_id'                => ['nullable', 'integer'],
+            'trigger'                    => [$creating ? 'required' : 'sometimes', Rule::in(array_keys(MarketingJourney::TRIGGERS))],
+            'trigger_days'               => ['nullable', 'required_if:trigger,'.MarketingJourney::NO_PURCHASE, 'integer', 'min:1', 'max:'.MarketingJourney::MAX_TRIGGER_DAYS],
+            'allow_reentry'              => ['sometimes', 'boolean'],
+            'exit_condition'             => ['nullable', Rule::in(array_keys(MarketingJourney::EXIT_CONDITIONS))],
+            'notes'                      => ['nullable', 'string', 'max:'.MarketingJourney::MAX_NOTES],
+            'steps'                      => ['sometimes', 'array', 'max:'.MarketingJourney::MAX_STEPS],
+            'steps.*.kind'               => ['required', Rule::in(array_keys(MarketingJourneyStep::KINDS))],
+            'steps.*.template_id'        => ['nullable', 'integer'],
+            'steps.*.consent_purpose_id' => ['nullable', 'integer'],
+            'steps.*.wait_amount'        => ['nullable', 'required_if:steps.*.kind,'.MarketingJourneyStep::WAIT, 'integer', 'min:1', 'max:'.(MarketingJourneyStep::MAX_WAIT_DAYS * 24)],
+            'steps.*.wait_unit'          => ['nullable', 'required_if:steps.*.kind,'.MarketingJourneyStep::WAIT, Rule::in(array_keys(MarketingJourneyStep::WAIT_UNITS))],
+            'steps.*.condition'          => ['nullable', 'required_if:steps.*.kind,'.MarketingJourneyStep::CONDITION, Rule::in(array_keys(MarketingJourneyStep::CONDITIONS))],
+            'steps.*.customer_group_id'  => ['nullable', 'required_if:steps.*.condition,'.MarketingJourneyStep::IN_GROUP, 'integer'],
+            'steps.*.tag'                => ['nullable', 'required_if:steps.*.condition,'.MarketingJourneyStep::HAS_TAG, 'string', 'max:'.MarketingJourneyStep::MAX_TAG],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'name.required'                      => 'Give the journey a name.',
+            'name.max'                           => 'A journey\'s name can be at most :max characters.',
+            'trigger.required'                   => 'Choose what enters a contact into it.',
+            'trigger.in'                         => 'Choose one of the triggers listed.',
+            'trigger_days.required_if'           => 'Say how many days without a purchase enter a contact.',
+            'trigger_days.min'                   => 'Choose at least 1 day.',
+            'trigger_days.max'                   => 'Choose :max days at most.',
+            'exit_condition.in'                  => 'Choose one of the exit conditions listed.',
+            'notes.max'                          => 'Notes can be at most :max characters.',
+            'steps.max'                          => 'A journey can have at most :max steps.',
+            'steps.*.kind.required'              => 'Choose what this step does.',
+            'steps.*.kind.in'                    => 'Choose one of the steps listed.',
+            'steps.*.wait_amount.required_if'    => 'Say how long to wait.',
+            'steps.*.wait_amount.min'            => 'Wait at least 1.',
+            'steps.*.wait_amount.max'            => 'Wait :max at most.',
+            'steps.*.wait_unit.required_if'      => 'Choose hours or days.',
+            'steps.*.condition.required_if'      => 'Choose the condition to check.',
+            'steps.*.condition.in'               => 'Choose one of the conditions listed.',
+            'steps.*.customer_group_id.required_if' => 'Choose the customer group.',
+            'steps.*.tag.required_if'            => 'Say which tag.',
+            'steps.*.tag.max'                    => 'A tag can be at most :max characters.',
+            '*.integer'                          => 'Choose one from the list.',
+            'steps.*.*.integer'                  => 'Choose one from the list.',
+        ];
+    }
+}

@@ -146,6 +146,8 @@ class MarketingCampaign extends Model
 
     protected $fillable = [
         'workspace_id',
+        // Doc 21 Phase E1: a journey's e-mail step's own - kept off the Campaigns list.
+        'journey_id',
         'name',
         'channel',
         'location_id',
@@ -185,6 +187,7 @@ class MarketingCampaign extends Model
     ];
 
     protected $casts = [
+        'journey_id'         => 'integer',
         'location_id'        => 'integer',
         'audience_id'        => 'integer',
         'consent_purpose_id' => 'integer',
@@ -205,6 +208,12 @@ class MarketingCampaign extends Model
     public function workspace(): BelongsTo
     {
         return $this->belongsTo(Workspace::class);
+    }
+
+    /** The journey whose e-mail step it is, if any (Doc 21 Phase E1). */
+    public function journey(): BelongsTo
+    {
+        return $this->belongsTo(MarketingJourney::class, 'journey_id');
     }
 
     /** Whom its responses' leads or activities are for (Phase D3a). */

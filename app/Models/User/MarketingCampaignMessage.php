@@ -48,6 +48,8 @@ class MarketingCampaignMessage extends Model
         'contact_id',
         'channel',
         'address',
+        // Doc 21 Phase E1: a journey's, the time through it - its enrolment - this was for; 0 for a campaign's.
+        'journey_enrolment_id',
         'language',
         'template_version_id',
         'subject',
@@ -69,6 +71,7 @@ class MarketingCampaignMessage extends Model
     protected $casts = [
         'campaign_id'         => 'integer',
         'contact_id'          => 'integer',
+        'journey_enrolment_id' => 'integer',
         'template_version_id' => 'integer',
         'sent_at'             => 'datetime',
         'attempts'            => 'integer',
