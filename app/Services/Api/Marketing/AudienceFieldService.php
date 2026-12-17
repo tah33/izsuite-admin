@@ -6,6 +6,7 @@ use App\Models\User\AudienceField;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\AudienceFieldRepository;
+use App\Repositories\User\AudienceRepository;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Shared\ActivityLogService;
 use App\Support\SettingChanges;
@@ -20,7 +21,8 @@ use Illuminate\Validation\ValidationException;
  * the Marketing settings. A sensitive one notes the lawful basis for using
  * it; a dynamic audience's rule may use it only with one (Phase B3c). Once
  * contacts have values in a field its type stays, and it is switched off, not
- * deleted.
+ * deleted. One a dynamic audience's rules use (Phase B3c) keeps its type, the
+ * options they name and its lawful basis, and is not deleted.
  */
 class AudienceFieldService
 {
@@ -28,6 +30,7 @@ class AudienceFieldService
 
     public function __construct(
         protected AudienceFieldRepository $fields,
+        protected AudienceRepository $audiences,
     ) {}
 
     public function index(Workspace $workspace): Collection
@@ -62,6 +65,8 @@ class AudienceFieldService
             throw ValidationException::withMessages(['type' => 'Contacts have values in it, so its type stays.']);
         }
 
+        $this->keepsRules($workspace, $field, $fields);
+
         return DB::transaction(function () use ($field, $fields) {
             $this->fields->update($field, $fields);
             ActivityLogService::record('updated', "Updated the audience field \"{$field->name}\"", $field, ['source' => 'api', 'changes' => SettingChanges::of($field)]);
@@ -70,13 +75,17 @@ class AudienceFieldService
         });
     }
 
-    /** Field $id deleted - refused once a contact has a value in it: it is switched off instead. */
+    /** Field $id deleted - refused once a contact has a value in it, as it is switched off instead, or while a dynamic audience's rules use it (Phase B3c). */
     public function delete(Workspace $workspace, int $id): void
     {
         $field = $this->find($workspace, $id);
 
         if ($this->fields->hasValues($field)) {
             $this->refuse('Contacts have values in it, so it stays. Switch it off instead.');
+        }
+
+        if (($uses = $this->audiences->usingField($workspace, $field->id))->isNotEmpty()) {
+            $this->refuse("Audience {$uses->first()['name']} uses it in its rules, so it stays.");
         }
 
         DB::transaction(function () use ($field) {
@@ -101,6 +110,38 @@ class AudienceFieldService
 
             return $this->fields->getFor($workspace);
         });
+    }
+
+    /**
+     * Phase B3c: $fields refused where they would break the rules of a
+     * dynamic audience that uses $field - its type changed, an option a rule
+     * names taken away, or a sensitive one left without its lawful basis.
+     */
+    private function keepsRules(Workspace $workspace, AudienceField $field, array $fields): void
+    {
+        $uses = $this->audiences->usingField($workspace, $field->id);
+
+        if ($uses->isEmpty()) {
+            return;
+        }
+
+        $first = $uses->first()['name'];
+
+        if ($fields['type'] !== $field->type) {
+            throw ValidationException::withMessages(['type' => "Audience {$first} uses it in its rules, so its type stays."]);
+        }
+
+        if ($fields['is_sensitive'] && $fields['lawful_basis'] === null) {
+            throw ValidationException::withMessages(['lawful_basis' => "Audience {$first} uses it in its rules: give the lawful basis for using it."]);
+        }
+
+        foreach ($uses as $use) {
+            $gone = array_values(array_diff($use['condition']['values'] ?? [], $fields['options'] ?? []));
+
+            if ($field->type === 'choice' && $gone !== []) {
+                throw ValidationException::withMessages(['options' => "Audience {$use['name']} uses ".implode(', ', $gone).' in its rules: keep '.(count($gone) === 1 ? 'it' : 'them').', or change those rules first.']);
+            }
+        }
     }
 
     private function find(Workspace $workspace, int $id): AudienceField

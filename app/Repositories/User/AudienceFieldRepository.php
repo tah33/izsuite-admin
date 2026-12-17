@@ -26,6 +26,18 @@ class AudienceFieldRepository
         return AudienceField::query()->where('workspace_id', $workspace->id)->where('is_active', true)->orderBy('position')->orderBy('id')->get();
     }
 
+    /** Doc 21 Phase B3c: the business's fields among $ids. */
+    public function ofIds(Workspace $workspace, array $ids): Collection
+    {
+        return AudienceField::query()->where('workspace_id', $workspace->id)->whereIn('id', array_values(array_unique($ids)))->get();
+    }
+
+    /** Doc 21 Phase B3c: every field of the business, in its order, as a dynamic audience's rules pick from them - one switched off too. */
+    public function forRules(Workspace $workspace): Collection
+    {
+        return AudienceField::query()->where('workspace_id', $workspace->id)->orderBy('position')->orderBy('id')->get(['id', 'name', 'type', 'options', 'is_sensitive', 'lawful_basis', 'is_active']);
+    }
+
     public function findFor(Workspace $workspace, int $id): ?AudienceField
     {
         return AudienceField::query()->where('workspace_id', $workspace->id)->withCount('values')->find($id);

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\Marketing;
 
 use App\Models\Admin\Language;
+use App\Models\User\AudienceField;
 use App\Models\User\Contact;
 use App\Models\User\CrmOption;
 use App\Models\User\CustomerGroup;
@@ -12,6 +13,7 @@ use App\Models\User\ItemBrand;
 use App\Models\User\ItemCategory;
 use App\Models\User\MarketingConsent;
 use App\Models\User\Workspace;
+use App\Services\Api\Marketing\AudienceFieldRuleService;
 use App\Support\AudienceFilters;
 use App\Support\Countries;
 use Illuminate\Foundation\Http\FormRequest;
@@ -19,7 +21,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * A dynamic audience's rules (Doc 21 Phases B2b and B3a - see
+ * A dynamic audience's rules (Doc 21 Phases B2b, B3a and B3c - see
  * AudienceFilters): each value one of the business's own, or of the lists it
  * is picked from; at most no fewer than at least. None at all is every
  * active contact.
@@ -96,6 +98,17 @@ class SaveAudienceFiltersRequest extends FormRequest
             "{$prefix}.subscription_plan_ids.*" => ['integer', Rule::exists(CustomerPlan::class, 'id')->where('workspace_id', $workspace?->id)],
             "{$prefix}.subscription_statuses"   => ['sometimes', 'array', 'max:'.count(AudienceFilters::SUBSCRIPTION_STATUSES)],
             "{$prefix}.subscription_statuses.*" => ['string', Rule::in(AudienceFilters::SUBSCRIPTION_STATUSES)],
+            // Phase B3c: conditions on the Audience fields, each one's own - checked as its type by AudienceFieldRuleService.
+            "{$prefix}.audience_fields"            => ['sometimes', 'array', 'max:'.AudienceFieldRuleService::MAX],
+            "{$prefix}.audience_fields.*"          => ['array'],
+            "{$prefix}.audience_fields.*.field_id" => ['required', 'integer', 'distinct', Rule::exists(AudienceField::class, 'id')->where('workspace_id', $workspace?->id)],
+            "{$prefix}.audience_fields.*.values"   => ['sometimes', 'nullable', 'array', 'max:'.AudienceFilters::MAX_VALUES],
+            "{$prefix}.audience_fields.*.values.*" => ['nullable', 'string', 'max:255'],
+            "{$prefix}.audience_fields.*.value"    => ['sometimes', 'nullable'],
+            "{$prefix}.audience_fields.*.min"      => ['sometimes', 'nullable'],
+            "{$prefix}.audience_fields.*.max"      => ['sometimes', 'nullable'],
+            "{$prefix}.audience_fields.*.from"     => ['sometimes', 'nullable'],
+            "{$prefix}.audience_fields.*.to"       => ['sometimes', 'nullable'],
         ];
     }
 
@@ -116,6 +129,7 @@ class SaveAudienceFiltersRequest extends FormRequest
             "{$prefix}.consent.statuses.*.in"     => 'Choose a consent status from the list.',
             "{$prefix}.birthday_months.*.between" => 'Choose a month from the list.',
             ...self::activityMessages($prefix),
+            ...self::fieldMessages($prefix),
         ];
     }
 
@@ -147,6 +161,20 @@ class SaveAudienceFiltersRequest extends FormRequest
             "{$prefix}.last_purchase_days.between"     => $days,
             "{$prefix}.subscription_plan_ids.*.exists" => 'Choose one of your subscription plans.',
             "{$prefix}.subscription_statuses.*.in"     => 'Choose a subscription status from the list.',
+        ];
+    }
+
+    /** Phase B3c's rules' messages: the rest are AudienceFieldRuleService's. */
+    private static function fieldMessages(string $prefix): array
+    {
+        return [
+            "{$prefix}.audience_fields.max"                 => 'Use up to '.AudienceFieldRuleService::MAX.' audience fields.',
+            "{$prefix}.audience_fields.*.array"             => 'Choose the audience field and its values.',
+            "{$prefix}.audience_fields.*.field_id.required" => 'Choose the audience field.',
+            "{$prefix}.audience_fields.*.field_id.exists"   => 'Choose one of your audience fields.',
+            "{$prefix}.audience_fields.*.field_id.distinct" => 'Use each audience field once.',
+            "{$prefix}.audience_fields.*.values.max"        => 'Choose up to :max values.',
+            "{$prefix}.audience_fields.*.values.*.max"      => 'A value can be at most :max characters.',
         ];
     }
 

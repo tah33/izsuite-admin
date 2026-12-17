@@ -11,6 +11,7 @@ use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -213,8 +214,56 @@ class AudienceRepository
         }
         // Phase B3a: what they bought, and their subscriptions.
         $this->activity->apply($query, $workspace, $filters, $today);
+        // Phase B3c: their values in the Audience fields, each condition met.
+        foreach ($filters['audience_fields'] ?? [] as $condition) {
+            $query->whereExists(fn (Builder $values) => $this->fieldValue($values, $condition));
+        }
 
         return $query;
+    }
+
+    /**
+     * Doc 21 Phase B3c: the contact's value in the condition's Audience field,
+     * as it asks (see AudienceFieldRuleService) - text and a choice's option
+     * whatever their case, a number compared as one, a date as a day.
+     */
+    private function fieldValue(Builder $values, array $condition): void
+    {
+        $values->selectRaw('1')->from('contact_audience_values as v')->whereColumn('v.contact_id', 'contacts.id')->where('v.audience_field_id', $condition['field_id']);
+
+        if (isset($condition['value'])) {
+            $values->where('v.value_text', $condition['value']);
+        }
+        if (isset($condition['values'])) {
+            $values->whereIn(DB::raw('LOWER(v.value_text)'), array_map('mb_strtolower', $condition['values']));
+        }
+        // The bound number cast, as SQLite would compare it as text.
+        if (isset($condition['min'])) {
+            $values->whereRaw('v.value_number >= CAST(? AS DECIMAL(17,4))', [$condition['min']]);
+        }
+        if (isset($condition['max'])) {
+            $values->whereRaw('v.value_number <= CAST(? AS DECIMAL(17,4))', [$condition['max']]);
+        }
+        if (isset($condition['from'])) {
+            $values->whereDate('v.value_date', '>=', $condition['from']);
+        }
+        if (isset($condition['to'])) {
+            $values->whereDate('v.value_date', '<=', $condition['to']);
+        }
+    }
+
+    /**
+     * Doc 21 Phase B3c: the business's dynamic audiences whose rules use
+     * Audience field $fieldId, each one's name with its condition on it.
+     *
+     * @return Collection<int, array{name: string, condition: array<string, mixed>}>
+     */
+    public function usingField(Workspace $workspace, int $fieldId): Collection
+    {
+        return Audience::query()->where('workspace_id', $workspace->id)->where('type', Audience::DYNAMIC)->whereNotNull('filters')->orderBy('name')->get(['id', 'name', 'filters'])
+            ->map(fn (Audience $audience) => ['name' => $audience->name, 'condition' => collect($audience->filters['audience_fields'] ?? [])->firstWhere('field_id', $fieldId)])
+            ->filter(fn (array $use) => $use['condition'] !== null)
+            ->values();
     }
 
     /** SQL true when contacts.tags has the tag bound - lower-cased - whatever its case. */

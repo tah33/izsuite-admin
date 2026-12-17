@@ -32,6 +32,9 @@ use App\Models\User\CustomerSubscription;
  *  - last_purchase: within or over last_purchase_days days, or never;
  *  - subscription_plan_ids, subscription_statuses: a subscription on one of
  *    the plans, in one of the statuses, as the Subscriptions app shows them.
+ *
+ * Phase B3c's: audience_fields, conditions on their values in the Audience
+ * fields, each met - checked and kept tidy by AudienceFieldRuleService.
  */
 final class AudienceFilters
 {
@@ -120,7 +123,10 @@ final class AudienceFilters
             $kept['birthday_months'] = $months;
         }
 
-        return [...$kept, ...self::activity($filters, $ids)];
+        // Phase B3c: the conditions on the Audience fields, checked and tidied before (see AudienceFieldRuleService).
+        $fields = empty($filters['audience_fields']) ? [] : ['audience_fields' => array_values($filters['audience_fields'])];
+
+        return [...$kept, ...self::activity($filters, $ids), ...$fields];
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Models\User\Audience;
 use App\Models\User\Contact;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Repositories\User\AudienceFieldRepository;
 use App\Repositories\User\AudienceRepository;
 use App\Repositories\User\ContactRepository;
 use App\Repositories\User\CrmOptionRepository;
@@ -44,6 +45,8 @@ class AudienceService
         protected ItemRepository $items,
         protected ItemLabelRepository $labels,
         protected CustomerPlanRepository $plans,
+        protected AudienceFieldRuleService $fieldRules,
+        protected AudienceFieldRepository $audienceFields,
     ) {}
 
     public function list(Workspace $workspace, array $filters): LengthAwarePaginator
@@ -62,15 +65,16 @@ class AudienceService
     /** A new audience, static unless asked dynamic - one dynamic with its rules, if given; $data is validated (see SaveAudienceRequest). */
     public function create(Workspace $workspace, User $user, array $data): Audience
     {
-        $fields = $this->fields($workspace, $data);
-        $type   = $data['type'] ?? Audience::STATIC;
+        $fields  = $this->fields($workspace, $data);
+        $type    = $data['type'] ?? Audience::STATIC;
+        $filters = $type === Audience::DYNAMIC ? AudienceFilters::normalize($this->withFields($workspace, $data['filters'] ?? [])) : null;
 
-        return DB::transaction(function () use ($workspace, $user, $fields, $type, $data) {
+        return DB::transaction(function () use ($workspace, $user, $fields, $type, $filters) {
             $audience = $this->audiences->create([
                 ...$fields,
                 'workspace_id' => $workspace->id,
                 'type'         => $type,
-                'filters'      => $type === Audience::DYNAMIC ? AudienceFilters::normalize($data['filters'] ?? []) : null,
+                'filters'      => $filters,
                 'created_by'   => $user->id,
             ]);
             ActivityLogService::record('created', "Added audience {$audience->name}", $audience, ['source' => 'api', 'type' => $type]);
@@ -105,6 +109,8 @@ class AudienceService
         if (! $audience->isDynamic()) {
             throw ValidationException::withMessages(['filters' => 'A static audience has no rules: put its contacts in by hand.']);
         }
+
+        $filters = $this->withFields($workspace, $filters);
 
         return DB::transaction(function () use ($workspace, $audience, $filters) {
             $before = $audience->filters ?? [];
@@ -207,9 +213,10 @@ class AudienceService
      * What a dynamic audience's rules pick from that is the business's own:
      * its customer groups and its CRM lead sources; from Phase B3a its item
      * categories and brands, its subscription plans past their draft, and its
-     * base currency, which amounts spent are in. Items are searched.
+     * base currency, which amounts spent are in; from Phase B3c its Audience
+     * fields. Items are searched.
      *
-     * @return array{customer_groups: Collection, lead_sources: Collection, categories: Collection, brands: Collection, plans: Collection, currency: string}
+     * @return array{customer_groups: Collection, lead_sources: Collection, categories: Collection, brands: Collection, plans: Collection, audience_fields: Collection, currency: string}
      */
     public function filterOptions(Workspace $workspace): array
     {
@@ -219,8 +226,19 @@ class AudienceService
             'categories'      => $this->labels->allFor($workspace, ItemLabel::Category),
             'brands'          => $this->labels->allFor($workspace, ItemLabel::Brand),
             'plans'           => $this->plans->listFor($workspace),
+            'audience_fields' => $this->audienceFields->forRules($workspace),
             'currency'        => $workspace->base_currency,
         ];
+    }
+
+    /** Phase B3c: $filters with their conditions on the Audience fields checked and tidied. */
+    private function withFields(Workspace $workspace, array $filters): array
+    {
+        if (! empty($filters['audience_fields'])) {
+            $filters['audience_fields'] = $this->fieldRules->checked($workspace, $filters['audience_fields'], 'filters');
+        }
+
+        return $filters;
     }
 
     /** The name and description to save: the name trimmed, not another audience's. */
