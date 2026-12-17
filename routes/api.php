@@ -1620,6 +1620,7 @@ Route::prefix('v1')->group(function () {
         // Phase C1a: e-mail templates, each language's versions, and the e-mail as a contact would get it.
         Route::get('/templates', [MarketingTemplateController::class, 'index'])->name('api.marketing.templates.index');
         Route::post('/templates', [MarketingTemplateController::class, 'store'])->middleware('idempotent')->name('api.marketing.templates.store');
+        Route::get('/templates/options', [MarketingTemplateController::class, 'options'])->name('api.marketing.templates.options');
         Route::get('/templates/{id}', [MarketingTemplateController::class, 'show'])->whereNumber('id')->name('api.marketing.templates.show');
         Route::put('/templates/{id}', [MarketingTemplateController::class, 'update'])->whereNumber('id')->name('api.marketing.templates.update');
         Route::delete('/templates/{id}', [MarketingTemplateController::class, 'destroy'])->whereNumber('id')->name('api.marketing.templates.destroy');

@@ -503,6 +503,7 @@ final class RoutePermissions
             // Doc 21 Phase C1a: e-mail templates - seen, previewed and their versions read with View Marketing, written under Manage Templates.
             'api.marketing.templates.index'                  => 'marketing.marketing.view',
             'api.marketing.templates.show'                   => 'marketing.marketing.view',
+            'api.marketing.templates.options'                => 'marketing.marketing.view',
             'api.marketing.templates.versions.index'         => 'marketing.marketing.view',
             'api.marketing.templates.versions.show'          => 'marketing.marketing.view',
             'api.marketing.templates.preview'                => 'marketing.marketing.view',

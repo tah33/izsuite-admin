@@ -8,6 +8,7 @@ use App\Http\Requests\Api\Marketing\ListMarketingTemplateVersionsRequest;
 use App\Http\Requests\Api\Marketing\PreviewMarketingTemplateRequest;
 use App\Http\Requests\Api\Marketing\SaveMarketingTemplateLanguageRequest;
 use App\Http\Requests\Api\Marketing\SaveMarketingTemplateRequest;
+use App\Http\Resources\Marketing\MarketingTemplateOptionsResource;
 use App\Http\Resources\Marketing\MarketingTemplatePreviewResource;
 use App\Http\Resources\Marketing\MarketingTemplateResource;
 use App\Http\Resources\Marketing\MarketingTemplateVersionResource;
@@ -35,6 +36,19 @@ class MarketingTemplateController extends Controller
                 'data'       => MarketingTemplateResource::collection($page->items()),
                 'pagination' => slim_pagination($page),
             ]);
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** Phase C1b: what a new template starts from - Marketing's language and sender. */
+    public function options(Request $request): JsonResponse
+    {
+        try {
+            $options = $this->templateService->options($this->currentWorkspace($request));
+
+            return response()->json(['data' => new MarketingTemplateOptionsResource($options)]);
         } catch (\Throwable $e) {
             report($e);
             throw $e;

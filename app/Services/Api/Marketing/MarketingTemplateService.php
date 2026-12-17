@@ -30,7 +30,28 @@ class MarketingTemplateService
         protected MarketingEmailRenderer $renderer,
         protected ContactRepository $contacts,
         protected LanguageRepository $languages,
+        protected MarketingSettingService $marketing,
     ) {}
+
+    /**
+     * What a new template starts from (Phase C1b): Marketing's language - else
+     * the business's - when izSuite offers it; and its sender, which a
+     * template without its own goes out from.
+     *
+     * @return array{language: ?string, sender_name: string, reply_to: ?string}
+     */
+    public function options(Workspace $workspace): array
+    {
+        ['settings' => $settings, 'defaults' => $defaults] = $this->marketing->show($workspace);
+        $language = $settings->default_language ?: $defaults['default_language'];
+        $sender   = $this->marketing->senderOf($workspace);
+
+        return [
+            'language'    => $language && $this->languages->findActiveByCode($language) ? $language : null,
+            'sender_name' => $sender['name'],
+            'reply_to'    => $sender['reply_to'],
+        ];
+    }
 
     public function list(Workspace $workspace, array $filters): LengthAwarePaginator
     {

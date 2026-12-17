@@ -219,6 +219,26 @@ class MarketingTemplatesTest extends TestCase
         $this->postJson(self::TEMPLATES."/{$id}/preview", ['contact_id' => $other])->assertNotFound();
     }
 
+    public function test_a_new_template_starts_from_marketings_language_and_sender(): void
+    {
+        // The business's own: its language, its name and its e-mail.
+        $this->getJson(self::TEMPLATES.'/options')->assertOk()
+            ->assertExactJson(['data' => ['language' => 'en', 'sender_name' => 'Main Business', 'reply_to' => 'hello@main.test']]);
+
+        // Marketing's, once set; a language izSuite no longer offers is none.
+        $this->putJson('/api/v1/business-settings/marketing', ['sender_name' => 'Rahman News', 'reply_to' => 'news@shop.example', 'default_language' => 'es'])->assertOk();
+        $this->getJson(self::TEMPLATES.'/options')
+            ->assertExactJson(['data' => ['language' => 'es', 'sender_name' => 'Rahman News', 'reply_to' => 'news@shop.example']]);
+        Language::query()->where('code', 'es')->update(['is_active' => false]);
+        $this->getJson(self::TEMPLATES.'/options')->assertJsonPath('data.language', null);
+
+        // Read with View Marketing, as the templates are.
+        Sanctum::actingAs($this->member(['marketing.marketing.view']));
+        $this->getJson(self::TEMPLATES.'/options')->assertOk();
+        Sanctum::actingAs($this->member(['contacts.view']));
+        $this->getJson(self::TEMPLATES.'/options')->assertForbidden();
+    }
+
     public function test_permissions_and_marketing_off(): void
     {
         $id      = $this->template('Welcome')['id'];
