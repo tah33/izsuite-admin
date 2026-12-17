@@ -845,7 +845,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/files/limits', [FileController::class, 'limits'])->name('api.files.limits');
 
         // Importing contacts or items from CSV, step by step (see ImportService).
-        Route::get('/imports/{kind}/template', [ImportController::class, 'template'])->whereIn('kind', ['contacts', 'items', 'usage'])->name('api.imports.template');
+        Route::get('/imports/{kind}/template', [ImportController::class, 'template'])->whereIn('kind', ['contacts', 'items', 'usage', 'marketing'])->name('api.imports.template');
         Route::post('/imports', [ImportController::class, 'store'])->name('api.imports.store');
         Route::get('/imports/{id}', [ImportController::class, 'show'])->whereNumber('id')->name('api.imports.show');
         Route::put('/imports/{id}/mapping', [ImportController::class, 'map'])->whereNumber('id')->name('api.imports.map');

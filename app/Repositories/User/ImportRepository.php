@@ -103,7 +103,7 @@ class ImportRepository
             ->when($show === 'ready', fn ($query) => $query->whereNull('errors')->whereNull('duplicates'))
             ->when($show === 'duplicates', fn ($query) => $query->whereNull('errors')->whereNotNull('duplicates'))
             ->when($show === 'errors', fn ($query) => $query->whereNotNull('errors'))
-            ->when(in_array($show, [ImportRow::CREATED, ImportRow::SKIPPED, ImportRow::FAILED], true), fn ($query) => $query->where('outcome', $show))
+            ->when(in_array($show, [ImportRow::CREATED, ImportRow::UPDATED, ImportRow::UNCHANGED, ImportRow::SKIPPED, ImportRow::FAILED], true), fn ($query) => $query->where('outcome', $show))
             ->paginate($perPage);
     }
 

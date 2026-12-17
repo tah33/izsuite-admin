@@ -39,6 +39,10 @@ use Illuminate\Validation\ValidationException;
  * Nothing is added before run(), and no row with errors ever is. Rows are
  * checked and added as whoever started the import. Usage is imported under
  * Import Usage, while Subscriptions is on.
+ *
+ * Doc 21 Phase B4a: marketing contacts, while Marketing is on, are an
+ * OptionedTransfer - options chosen with the columns, a preview of each
+ * row, and rows that may go to a contact already.
  */
 class ImportService
 {
@@ -52,6 +56,7 @@ class ImportService
         protected ContactTransfer $contactTransfer,
         protected ItemTransfer $itemTransfer,
         protected CustomerUsageTransfer $usageTransfer,
+        protected MarketingContactTransfer $marketingTransfer,
         protected ImportRepository $importRepository,
         protected UserRepository $userRepository,
         protected WorkspaceAccess $access,
@@ -62,7 +67,8 @@ class ImportService
         return match ($kind) {
             'contacts' => $this->contactTransfer,
             'items'    => $this->itemTransfer,
-            'usage'    => $this->usageTransfer,
+            'usage'     => $this->usageTransfer,
+            'marketing' => $this->marketingTransfer,
         };
     }
 
@@ -179,9 +185,10 @@ class ImportService
     /**
      * Takes the matching - field key => column number, or null for none -
      * and checks the rows again in the background. Every required field needs
-     * a column, and a column can fill one field only.
+     * a column, and a column can fill one field only. A kind with options
+     * (Doc 21 Phase B4a) takes them too.
      */
-    public function map(Import $import, array $mapping): Import
+    public function map(Import $import, array $mapping, array $options = []): Import
     {
         $this->ensureNotBusy($import);
 
@@ -189,7 +196,8 @@ class ImportService
             $this->refuse('This import is finished. Start a new one to import another file.');
         }
 
-        $fields   = $this->transfer($import->kind)->fields($import->workspace);
+        $transfer = $this->transfer($import->kind);
+        $fields   = $transfer->fields($import->workspace);
         $mapping  = array_intersect_key($mapping, $fields);
         $problems = [];
 
@@ -211,14 +219,23 @@ class ImportService
             }
         }
 
+        if ($transfer instanceof OptionedTransfer) {
+            try {
+                $options = $transfer->options($import->workspace, $options);
+            } catch (ValidationException $e) {
+                $problems = [...$problems, ...$e->errors()];
+            }
+        }
+
         if ($problems) {
             throw ValidationException::withMessages($problems);
         }
 
-        DB::transaction(function () use ($import, $mapping, $fields) {
+        DB::transaction(function () use ($import, $mapping, $fields, $transfer, $options) {
             $this->importRepository->deleteRows($import);
             $this->importRepository->update($import, [
                 'mapping'   => array_map(fn ($column) => $column === null ? null : (int) $column, array_replace(array_fill_keys(array_keys($fields), null), $mapping)),
+                'options'   => $transfer instanceof OptionedTransfer ? $options : null,
                 'status'    => Import::CHECKING,
                 'processed' => 0,
                 'summary'   => null,
@@ -284,6 +301,10 @@ class ImportService
 
             [$payload, $unreadable] = $transfer->payload($workspace, $values);
 
+            if ($transfer instanceof OptionedTransfer) {
+                $payload = $transfer->withOptions($import, $payload);
+            }
+
             // A cell that cannot be read says so; the form's check says the
             // rest - keyed by field, as the Status column is "status".
             $errors = $unreadable + $transfer->errors($workspace, $payload);
@@ -299,6 +320,7 @@ class ImportService
                 'data'       => json_encode($payload),
                 'errors'     => $errors ? json_encode($errors) : null,
                 'duplicates' => ! $errors && ($duplicates = $transfer->duplicatesOf($workspace, $payload)) ? json_encode($duplicates) : null,
+                'preview'    => ! $errors && $transfer instanceof OptionedTransfer ? json_encode($transfer->preview($workspace, $payload)) : null,
                 'include'    => false,
             ];
 
@@ -358,9 +380,12 @@ class ImportService
             try {
                 // Added by whoever started the import (Doc 14 section 14.5): the job has nobody signed in.
                 Authors::as($import->user_id, fn () => DB::transaction(function () use ($row, $transfer, $workspace) {
-                    $record = $transfer->create($workspace, $row->data);
+                    // Doc 21 Phase B4a: a kind whose rows may go to a record already says what became of each.
+                    $added = $transfer instanceof OptionedTransfer
+                        ? $transfer->add($workspace, $row->data)
+                        : ['record' => $transfer->create($workspace, $row->data), 'outcome' => ImportRow::CREATED, 'message' => null];
 
-                    $this->importRepository->updateRow($row, ['outcome' => ImportRow::CREATED, 'record_id' => $record->getKey()]);
+                    $this->importRepository->updateRow($row, ['outcome' => $added['outcome'], 'record_id' => $added['record']->getKey(), 'message' => $added['message']]);
                 }));
             } catch (\Throwable $e) {
                 report($e);
@@ -488,6 +513,8 @@ class ImportService
             'status' => Import::DONE,
             'result' => [
                 'created' => $count(ImportRow::CREATED),
+                // Doc 21 Phase B4a: rows that went to a record already.
+                ...($transfer instanceof OptionedTransfer ? ['updated' => $count(ImportRow::UPDATED), 'unchanged' => $count(ImportRow::UNCHANGED)] : []),
                 'skipped' => $count(ImportRow::SKIPPED),
                 'failed'  => $count(ImportRow::FAILED),
             ],
@@ -495,13 +522,13 @@ class ImportService
 
         $import->forgetFile();
 
-        $created = $import->result['created'];
+        $added = $import->result['created'] + ($import->result['updated'] ?? 0);
 
         ActivityLogService::record(
             'created',
-            "Imported {$created} ".Str::plural(Str::singular($transfer->plural()), $created).' from "'.Str::limit($import->file_name, 80).'"',
+            "Imported {$added} ".Str::plural(Str::singular($transfer->plural()), $added).' from "'.Str::limit($import->file_name, 80).'"',
             $import->workspace,
-            ['source' => 'api', 'import_id' => $import->id, ...$import->result],
+            ['source' => 'api', 'import_id' => $import->id, ...$import->result, ...(isset($import->options['list_source']) ? ['list_source' => $import->options['list_source']] : [])],
             $this->userRepository->findById($import->user_id),
         );
     }

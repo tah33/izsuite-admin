@@ -199,7 +199,8 @@ final class Permissions
         'marketing.marketing' => ['Marketing', 'marketing', ['view' => 'View Marketing']],
         // Doc 21 Phase B1: customer groups, and the audiences to come.
         'marketing.audiences' => ['Audiences', 'marketing', ['manage' => 'Manage Audiences']],
-        'marketing.consent'   => ['Consent', 'marketing', ['manage' => 'Manage Consent']],
+        // Doc 21 Phase B4a: importing marketing contacts with their consent.
+        'marketing.consent'   => ['Consent', 'marketing', ['manage' => 'Manage Consent', 'import' => 'Import Marketing Contacts']],
         'marketing.suppression' => ['Suppression List', 'marketing', ['remove' => 'Remove Suppression']],
         'marketing.settings'  => ['Marketing Settings', 'marketing', self::APP_SETTINGS],
     ];
@@ -353,6 +354,8 @@ final class Permissions
         'subscriptions.reports.export'         => ['reports.export'],
         // Doc 21 Phase A1: consent is changed on a contact's page; Marketing's settings are among Settings.
         'marketing.consent.manage'   => ['marketing.marketing.view', 'contacts.view'],
+        // Doc 21 Phase B4a: it records consent, and adds contacts as Contacts' import does.
+        'marketing.consent.import'   => ['marketing.consent.manage', 'contacts.import'],
         'marketing.settings.manage'  => ['settings.view'],
         'marketing.suppression.remove' => ['marketing.marketing.view'],
         'marketing.audiences.manage' => ['marketing.marketing.view', 'contacts.view'],

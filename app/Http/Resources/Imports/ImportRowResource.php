@@ -23,6 +23,8 @@ class ImportRowResource extends JsonResource
             'detail'     => collect(['email', 'phone', 'sku', 'barcode', 'usage'])->map(fn (string $key) => $data[$key] ?? null)->filter()->first(),
             'errors'     => (object) ($this->errors ?? []),
             'duplicates' => $this->duplicates ?? [],
+            // Doc 21 Phase B4a: a marketing contact's row, what adding it would do.
+            ...($this->preview !== null ? ['preview' => $this->preview] : []),
             'include'    => $this->include,
             'outcome'    => $this->outcome,
             'record_id'  => $this->record_id,

@@ -22,7 +22,7 @@ use Illuminate\Support\Collection;
 class MarketingContactStatus
 {
     /** The suppression list's statuses, the strongest first. */
-    private const ORDER = ['invalid', 'suppressed', 'unsubscribed'];
+    public const ORDER = ['invalid', 'suppressed', 'unsubscribed'];
 
     public function __construct(protected MarketingSuppressionRepository $suppressions) {}
 

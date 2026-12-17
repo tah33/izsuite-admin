@@ -215,6 +215,36 @@ class ContactRepository
         return $contact?->is_active ? $contact : null;
     }
 
+    /**
+     * Doc 21 Phase B4a: up to $limit of $workspace's contacts - not merged
+     * away - whose e-mail is $email, whatever its case and spaces.
+     */
+    public function withEmail(Workspace $workspace, string $email, int $limit = 2): Collection
+    {
+        return Contact::where('workspace_id', $workspace->id)
+            ->whereNull('merged_into_id')
+            ->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower(trim($email))])
+            ->orderBy('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    /**
+     * Doc 21 Phase B4a: up to $limit of $workspace's contacts - not merged
+     * away - whose phone or alternative phone ends in $digits, as
+     * possibleDuplicatesOf() compares phones.
+     */
+    public function withPhone(Workspace $workspace, string $digits, int $limit = 2): Collection
+    {
+        return Contact::where('workspace_id', $workspace->id)
+            ->whereNull('merged_into_id')
+            ->where(fn (Builder $query) => $query->whereRaw($this->digitsOf('phone').' LIKE ?', ["%{$digits}"])
+                ->orWhereRaw($this->digitsOf('alt_phone').' LIKE ?', ["%{$digits}"]))
+            ->orderBy('id')
+            ->limit($limit)
+            ->get();
+    }
+
     /** Of $ids, the business's contacts, by id: those a decision names that no longer match. */
     public function findManyFor(Workspace $workspace, array $ids): Collection
     {

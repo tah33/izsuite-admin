@@ -19,7 +19,7 @@ class ListImportRowsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'show'     => ['nullable', Rule::in(['all', 'ready', 'duplicates', 'errors', 'created', 'skipped', 'failed'])],
+            'show'     => ['nullable', Rule::in(['all', 'ready', 'duplicates', 'errors', 'created', 'updated', 'unchanged', 'skipped', 'failed'])],
             'per_page' => ['nullable', 'integer', 'in:10,15,25,50,100'],
             'page'     => ['nullable', 'integer', 'min:1'],
         ];

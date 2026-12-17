@@ -140,7 +140,7 @@ class ContactDuplicates
     }
 
     /** The last nine digits of a number, or all of a seven- or eight-digit one; null for shorter. */
-    private function phoneKey(?string $phone): ?string
+    public function phoneKey(?string $phone): ?string
     {
         $digits = $this->digits($phone);
 

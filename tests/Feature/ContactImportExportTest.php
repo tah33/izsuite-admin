@@ -74,9 +74,11 @@ class ContactImportExportTest extends TestCase
     {
         $csv = $this->csv($this->get('/api/v1/imports/contacts/template', ['Accept' => 'application/json'])->assertOk()->assertDownload('contacts-import-template.csv'));
 
-        $this->assertCount(35, $csv[0]);
+        $this->assertCount(36, $csv[0]);
         $this->assertSame(['Contact Type', 'Contact Role', 'Name'], array_slice($csv[0], 0, 3));
         $this->assertContains('Tax Treatment', $csv[0]);
+        // Doc 21 Phase B4a: an individual's birthday.
+        $this->assertSame('Birthday', $csv[0][array_search('Preferred Language', $csv[0], true) + 1]);
 
         $example = $this->row($csv, 1);
         $this->assertSame('Uddin Traders Ltd', $example['Name']);
@@ -187,12 +189,16 @@ class ContactImportExportTest extends TestCase
             'contact_type' => 'individual', 'role' => 'both', 'name' => 'Rahim Uddin', 'trading_name' => 'Uddin Traders',
             'phone' => '+880 1711-000000', 'alt_phone' => '02-9000000', 'email' => 'rahim@uddin.test', 'website' => 'https://uddin.test',
             'preferred_language' => 'en', 'tags' => ['VIP'], 'billing_line1' => 'House 12', 'billing_city' => 'Dhaka',
+            'birthday_day' => 29, 'birthday_month' => 2, 'birth_year' => 1996,
             'billing_country' => 'BD', 'shipping_same_as_billing' => false, 'shipping_line1' => 'Warehouse 3', 'shipping_country' => 'IN',
             'customer_payment_terms' => 15, 'supplier_payment_terms' => 0, 'tax_number' => 'BIN-1', 'tax_country' => 'BD',
             'notes' => "Calls before noon.\nPrefers e-mail.", 'is_active' => false,
         ]);
 
         $content = $this->get('/api/v1/contacts/export', ['Accept' => 'application/json'])->streamedContent();
+
+        // Doc 21 Phase B4a: the birthday as people write it.
+        $this->assertStringContainsString(',"29 February 1996",', $content);
         $import  = $this->upload($content)->assertCreated()->json('data');
 
         $this->assertNotContains(null, $import['mapping']);

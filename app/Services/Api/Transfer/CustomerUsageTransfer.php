@@ -16,7 +16,6 @@ use App\Services\Api\Subscriptions\CustomerUsagePeriods;
 use App\Services\Api\Subscriptions\CustomerUsageRecords;
 use App\Services\Shared\WorkspaceAccess;
 use App\Support\Authors;
-use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Model;
 use RuntimeException;
 
@@ -42,9 +41,6 @@ class CustomerUsageTransfer implements Transfer
 
     /** The API's fields, as an import's are keyed. */
     private const FIELDS = ['usage_metric_id' => 'metric', 'subscription_id' => 'subscription'];
-
-    /** Days as a file may write them, besides the business's own way. */
-    private const DAYS = ['Y-m-d', 'd/m/Y', 'd-m-Y', 'd.m.Y', 'd M Y', 'j M Y', 'd F Y', 'j F Y', 'Y/m/d'];
 
     /** @var array<string, CustomerSubscription|null> by business, user and number, as read */
     private array $subscriptionsRead = [];
@@ -209,25 +205,6 @@ class CustomerUsageTransfer implements Transfer
         return $this->metricsRead[$key];
     }
 
-    /**
-     * $typed as a day ("2026-12-31"): written so, as the business writes one,
-     * or another usual way - its day and month with or without a nought
-     * ("1/2/2027"). None: it is not one, nor a day that is (31/02/2027).
-     */
-    private function day(Workspace $workspace, string $typed): ?string
-    {
-        foreach (array_unique(['Y-m-d', $workspace->date_format ?: 'd M Y', ...self::DAYS]) as $format) {
-            foreach (array_unique([$format, strtr($format, ['d' => 'j', 'm' => 'n'])]) as $written) {
-                $day = DateTimeImmutable::createFromFormat('!'.$written, $typed);
-
-                if ($day !== false && strcasecmp($day->format($written), $typed) === 0) {
-                    return $day->format('Y-m-d');
-                }
-            }
-        }
-
-        return null;
-    }
 
     private function dayWords(Workspace $workspace, string $day): string
     {

@@ -4,6 +4,7 @@ namespace App\Http\Resources\Imports;
 
 use App\Models\User\Import;
 use App\Services\Api\Transfer\ImportService;
+use App\Services\Api\Transfer\OptionedTransfer;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -18,7 +19,8 @@ class ImportResource extends JsonResource
     public function toArray(Request $request): array
     {
         $imports = app(ImportService::class);
-        $fields  = $imports->transfer($this->kind)->fields($this->workspace);
+        $transfer = $imports->transfer($this->kind);
+        $fields   = $transfer->fields($this->workspace);
 
         return [
             'id'         => $this->id,
@@ -32,6 +34,8 @@ class ImportResource extends JsonResource
             'samples'    => in_array($this->status, [Import::MAPPING, Import::READY], true) ? $imports->samples($this->resource) : [],
             'fields'     => array_map(fn (string $key, array $field) => ['key' => $key, ...$field], array_keys($fields), $fields),
             'mapping'    => (object) ($this->mapping ?? []),
+            // Doc 21 Phase B4a: a marketing contact import's options, and what they are chosen from.
+            ...($transfer instanceof OptionedTransfer ? ['options' => $this->options, 'choices' => $transfer->choices($this->workspace)] : []),
             'summary'    => $this->summary,
             'result'     => $this->result,
             'error'      => $this->error,

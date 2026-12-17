@@ -18,7 +18,8 @@ use Illuminate\Support\LazyCollection;
  * Contacts in and out of CSV (Doc 03 section 15). Countries are written by
  * name and read by name or code; tags are separated by semicolons; payment
  * terms are days ("Due on Receipt" and "Net 30" read too). A row without a
- * type is a business, one without a role a customer.
+ * type is a business, one without a role a customer. An individual's
+ * birthday (Doc 21 Phase B4a) is written "14 March", with its year if known.
  *
  * Possible duplicates follow Doc 03 section 12, against the business's
  * contacts and against the file's other rows.
@@ -69,6 +70,7 @@ class ContactTransfer implements ExportableTransfer
             'email'                    => $this->field('Email', aliases: ['email address', 'e-mail']),
             'website'                  => $this->field('Website', aliases: ['web', 'url']),
             'preferred_language'       => $this->field('Preferred Language', hint: 'A language name or code.', aliases: ['language']),
+            'birthday'                 => $this->field('Birthday', hint: self::BIRTHDAY_HINT, aliases: ['date of birth', 'birth date', 'dob']),
             'tags'                     => $this->field('Tags', hint: 'Separated by semicolons or commas.'),
             'billing_line1'            => $this->field('Billing Address Line 1', aliases: ['address', 'address line 1', 'street']),
             'billing_line2'            => $this->field('Billing Address Line 2', aliases: ['address line 2']),
@@ -139,6 +141,7 @@ class ContactTransfer implements ExportableTransfer
             'Email'                     => fn (Contact $contact) => $contact->email,
             'Website'                   => fn (Contact $contact) => $contact->website,
             'Preferred Language'        => fn (Contact $contact) => $contact->preferred_language,
+            'Birthday'                  => fn (Contact $contact) => $this->birthdayWords($contact->birthday_day, $contact->birthday_month, $contact->birth_year),
             'Tags'                      => fn (Contact $contact) => implode('; ', $contact->tags ?? []),
             ...$address('billing', 'Billing'),
             'Shipping Same As Billing'  => fn (Contact $contact) => (bool) $contact->shipping_same_as_billing,
@@ -233,6 +236,15 @@ class ContactTransfer implements ExportableTransfer
 
         $payload['tags'] = array_values(array_unique(array_filter(array_map('trim', preg_split('/[;,]/', (string) $this->text($cells, 'tags')) ?: []))));
 
+        // Doc 21 Phase B4a: an individual's birthday.
+        $birthday = $this->birthday($workspace, $this->text($cells, 'birthday'));
+
+        [$payload['birthday_day'], $payload['birthday_month'], $payload['birth_year']] = is_array($birthday) ? $birthday : [null, null, null];
+
+        if (is_string($birthday)) {
+            $errors['birthday'] = $birthday;
+        }
+
         // The base currency is what no default means.
         foreach (['sales_currency', 'purchase_currency'] as $key) {
             $currency      = strtoupper((string) $this->text($cells, $key));
@@ -263,7 +275,7 @@ class ContactTransfer implements ExportableTransfer
 
     public function errors(Workspace $workspace, array $payload): array
     {
-        return $this->formErrors(SaveContactRequest::class, $payload, ['workspace' => $workspace]);
+        return $this->birthdayErrors($this->formErrors(SaveContactRequest::class, $payload, ['workspace' => $workspace]));
     }
 
     public function keys(array $payload): array

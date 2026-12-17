@@ -13,12 +13,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A row with errors is never added. One with possible duplicates is added
  * only when the user includes it. outcome says what became of it: created
  * (record_id is the new record), skipped or failed (message says why).
+ *
+ * Doc 21 Phase B4a: a marketing contact's row keeps a preview of what adding
+ * it would do, and may go to a contact already - updated with its answers,
+ * or unchanged when none was recorded; its message names those not.
  */
 class ImportRow extends Model
 {
     public const CREATED = 'created';
 
     public const SKIPPED = 'skipped';
+
+    public const UPDATED = 'updated';
+
+    public const UNCHANGED = 'unchanged';
 
     public const FAILED = 'failed';
 
@@ -30,6 +38,7 @@ class ImportRow extends Model
         'data',
         'errors',
         'duplicates',
+        'preview',
         'include',
         'outcome',
         'record_id',
@@ -41,6 +50,7 @@ class ImportRow extends Model
         'data'       => 'array',
         'errors'     => 'array',
         'duplicates' => 'array',
+        'preview'    => 'array',
         'include'    => 'boolean',
         'record_id'  => 'integer',
     ];

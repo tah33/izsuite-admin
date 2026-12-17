@@ -21,6 +21,10 @@ class MapImportRequest extends FormRequest
         return [
             'mapping'   => ['required', 'array'],
             'mapping.*' => ['nullable', 'integer', 'min:0'],
+            // Doc 21 Phase B4a: a marketing contact import's purpose and where its list came from.
+            'options'             => ['sometimes', 'array'],
+            'options.purpose_id'  => ['nullable', 'integer'],
+            'options.list_source' => ['nullable', 'string', 'max:150'],
         ];
     }
 
@@ -30,6 +34,10 @@ class MapImportRequest extends FormRequest
             'mapping.required' => 'Match the file\'s columns to fields.',
             'mapping.*.integer' => 'Choose one of the file\'s columns.',
             'mapping.*.min'     => 'Choose one of the file\'s columns.',
+            'options.array'               => 'Choose the import\'s options.',
+            'options.purpose_id.integer'  => 'Choose one of the consent purposes switched on in Settings.',
+            'options.list_source.string'  => 'Say where the list came from.',
+            'options.list_source.max'     => 'Say where the list came from in up to :max characters.',
         ];
     }
 }

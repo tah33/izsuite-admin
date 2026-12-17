@@ -10,8 +10,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * One CSV import of contacts, items or (Doc 20 Phase F3) subscriptions'
- * usage (Doc 03 section 15), and where it has got to:
+ * One CSV import of contacts, items, (Doc 20 Phase F3) subscriptions'
+ * usage or (Doc 21 Phase B4a) marketing contacts (Doc 03 section 15), and
+ * where it has got to:
  *
  *   mapping    the file is read; its columns wait to be matched to fields
  *   checking   every row is being checked - errors, possible duplicates
@@ -28,13 +29,13 @@ class Import extends Model
 {
     use Prunable;
 
-    public const KINDS = ['contacts', 'items', 'usage'];
+    public const KINDS = ['contacts', 'items', 'usage', 'marketing'];
 
-    /** The permission each kind is imported under: its group's Import - usage, Subscriptions' Import Usage. */
-    private const PERMISSIONS = ['contacts' => 'contacts.import', 'items' => 'items.import', 'usage' => 'subscriptions.usage.import'];
+    /** The permission each kind is imported under: its group's Import - usage, Subscriptions' Import Usage; marketing contacts, Marketing's. */
+    private const PERMISSIONS = ['contacts' => 'contacts.import', 'items' => 'items.import', 'usage' => 'subscriptions.usage.import', 'marketing' => 'marketing.consent.import'];
 
     /** The app each kind of an app's is imported with: only while it is on. */
-    private const APPS = ['usage' => 'subscriptions'];
+    private const APPS = ['usage' => 'subscriptions', 'marketing' => 'marketing'];
 
     public const MAPPING = 'mapping';
 
@@ -75,6 +76,7 @@ class Import extends Model
         'file_name',
         'headers',
         'mapping',
+        'options',
         'row_count',
         'processed',
         'summary',
@@ -85,6 +87,7 @@ class Import extends Model
     protected $casts = [
         'headers'   => 'array',
         'mapping'   => 'array',
+        'options'   => 'array',
         'summary'   => 'array',
         'result'    => 'array',
         'row_count' => 'integer',

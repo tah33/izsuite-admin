@@ -76,7 +76,7 @@ class ImportController extends Controller
     public function map(MapImportRequest $request, int $id): JsonResponse
     {
         try {
-            $import = $this->importService->map($this->importService->find($this->currentWorkspace($request), $id), $request->validated('mapping'));
+            $import = $this->importService->map($this->importService->find($this->currentWorkspace($request), $id), $request->validated('mapping'), $request->validated('options') ?? []);
 
             ActivityLogService::skipForThisRequest();
 
