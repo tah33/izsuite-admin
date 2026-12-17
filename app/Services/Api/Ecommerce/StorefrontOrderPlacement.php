@@ -3,6 +3,7 @@
 namespace App\Services\Api\Ecommerce;
 
 use App\Models\User\EcommerceCart;
+use App\Services\Api\Marketing\MarketingCampaignAttribution;
 use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceOrderEmail;
 use App\Models\User\EcommerceOrderLine;
@@ -17,6 +18,7 @@ use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Shared\ActivityLogService;
 use App\Services\User\Workspaces\WorkspaceSequence;
 use App\Support\Countries;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -60,6 +62,7 @@ class StorefrontOrderPlacement
         protected StorefrontCustomerAddresses $addresses,
         protected EcommerceOrderHolds $holds,
         protected StorefrontCartService $cartService,
+        protected MarketingCampaignAttribution $attribution,
     ) {}
 
     /**
@@ -173,7 +176,9 @@ class StorefrontOrderPlacement
                 ...$this->promotion($quote),
                 'customer_note'      => $settings->checkout_notes ? (trim((string) ($data['note'] ?? '')) ?: null) : null,
                 'source'             => 'storefront',
-                'campaign'           => array_filter($data['campaign'] ?? []) ?: null,
+                'campaign'           => array_filter(Arr::except($data['campaign'] ?? [], 'izc')) ?: null,
+                // Doc 21 Phase D2a (21.17): the campaign e-mail whose link brought it - one of the business's own.
+                'marketing_message_id' => $this->attribution->messageFor((int) $storefront->workspace_id, $data['campaign']['izc'] ?? null),
                 'consents'           => ['terms' => ['accepted_at' => now()->toIso8601String()], 'marketing' => (bool) ($data['marketing'] ?? false)],
                 'ip_address'         => $meta['ip'] ?? null,
                 'user_agent'         => isset($meta['agent']) ? mb_substr($meta['agent'], 0, 255) : null,

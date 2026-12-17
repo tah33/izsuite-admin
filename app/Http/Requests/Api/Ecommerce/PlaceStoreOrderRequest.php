@@ -50,6 +50,8 @@ class PlaceStoreOrderRequest extends FormRequest
             'campaign.medium'       => ['nullable', 'string', 'max:100'],
             'campaign.campaign'     => ['nullable', 'string', 'max:100'],
             'campaign.referrer'     => ['nullable', 'string', 'max:255'],
+            // Doc 21 Phase D2a: the campaign e-mail whose link brought the visitor (21.17) - its tracking token.
+            'campaign.izc'          => ['nullable', 'string', 'size:40', 'alpha_num'],
         ];
     }
 

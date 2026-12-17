@@ -19,7 +19,10 @@ class MarketingEngagement extends Model
 
     public const UNSUBSCRIBE = 'unsubscribe';
 
-    public const TYPES = [self::OPEN, self::CLICK, self::UNSUBSCRIBE];
+    /** Phase D2a: a click on to the business's own storefront - a storefront visit. */
+    public const VISIT = 'visit';
+
+    public const TYPES = [self::OPEN, self::CLICK, self::VISIT, self::UNSUBSCRIBE];
 
     protected $fillable = [
         'workspace_id',

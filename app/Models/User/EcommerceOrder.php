@@ -139,6 +139,8 @@ class EcommerceOrder extends Model
         'customer_note',
         'source',
         'campaign',
+        // Doc 21 Phase D2a: the campaign e-mail whose link brought it.
+        'marketing_message_id',
         'consents',
         'ip_address',
         'user_agent',
@@ -211,6 +213,7 @@ class EcommerceOrder extends Model
         'ecommerce_payment_method_id' => 'integer',
         'payment_snapshot'            => 'array',
         'campaign'                    => 'array',
+        'marketing_message_id'        => 'integer',
         'consents'                    => 'array',
         'placed_at'                   => 'datetime',
         'sales_document_id'           => 'integer',

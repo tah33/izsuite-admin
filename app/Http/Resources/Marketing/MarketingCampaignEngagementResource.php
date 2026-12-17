@@ -21,6 +21,8 @@ class MarketingCampaignEngagementResource extends JsonResource
             'sent'         => $engagement['sent'],
             'opens'        => $this->figure($engagement['opens'], true),
             'clicks'       => $this->figure($engagement['clicks'], true),
+            // Phase D2a: storefront visits - its clicks on to the business's own storefront.
+            'visits'       => $this->figure($engagement['visits'], true),
             'unsubscribes' => $this->figure($engagement['unsubscribes'], false),
             'links'        => $engagement['links']->map(fn (object $link) => [
                 'url'    => $link->url,

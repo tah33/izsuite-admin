@@ -177,11 +177,12 @@ class MarketingEngagementTest extends TestCase
 
         // The campaign's engagement: rates of the e-mails sent - opens an estimate.
         $engagement = $this->getJson(self::CAMPAIGNS."/{$id}/engagement")->assertOk();
-        $this->assertSame(['sent', 'opens', 'clicks', 'unsubscribes', 'links', 'tracking'], array_keys($engagement->json('data')));
+        $this->assertSame(['sent', 'opens', 'clicks', 'visits', 'unsubscribes', 'links', 'tracking'], array_keys($engagement->json('data')));
         $this->assertEquals([
             'sent'         => 2,
             'opens'        => ['unique' => 2, 'total' => 3, 'rate' => 100],
             'clicks'       => ['unique' => 1, 'total' => 2, 'rate' => 50],
+            'visits'       => ['unique' => 0, 'total' => 0, 'rate' => 0],
             'unsubscribes' => ['unique' => 0, 'rate' => 0],
             'links'        => [['url' => self::SHOP, 'clicks' => 2, 'unique' => 1]],
             'tracking'     => ['opens' => true, 'clicks' => true],
