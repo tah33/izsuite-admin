@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Models\User;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * A customer's membership of a loyalty programme (Doc 21 Phase F2a, 21.21):
+ * its number, the day they joined, its status and its points - available,
+ * pending, redeemed and expired - each movement of them an entry in its
+ * ledger. Suspended, it earns nothing, its history kept; closed, its points
+ * lapse and it changes no more. A customer has one membership of a
+ * programme at a time that is not closed.
+ *
+ * @property int $id
+ * @property int $workspace_id
+ * @property int $programme_id
+ * @property int $contact_id
+ * @property string $number
+ * @property string $status
+ * @property \Illuminate\Support\Carbon $joined_on
+ * @property int $available_points
+ * @property int $pending_points
+ * @property int $redeemed_points
+ * @property int $expired_points
+ * @property ?string $status_reason
+ */
+class LoyaltyMembership extends Model
+{
+    public const ACTIVE = 'active';
+
+    public const SUSPENDED = 'suspended';
+
+    public const CLOSED = 'closed';
+
+    public const STATUSES = [self::ACTIVE, self::SUSPENDED, self::CLOSED];
+
+    /** The workspace_sequences counter its numbers come from, and what they start with. */
+    public const NUMBER_SEQUENCE = 'loyalty_member';
+
+    public const NUMBER_PREFIX = 'LM-';
+
+    /** The longest reason a suspension or closing keeps. */
+    public const MAX_REASON = 500;
+
+    protected $fillable = [
+        'workspace_id',
+        'programme_id',
+        'contact_id',
+        'number',
+        'status',
+        'joined_on',
+        'available_points',
+        'pending_points',
+        'redeemed_points',
+        'expired_points',
+        'status_reason',
+        'suspended_at',
+        'closed_at',
+        'created_by',
+        'updated_by',
+    ];
+
+    protected $attributes = [
+        'status'           => self::ACTIVE,
+        'available_points' => 0,
+        'pending_points'   => 0,
+        'redeemed_points'  => 0,
+        'expired_points'   => 0,
+    ];
+
+    protected $casts = [
+        'joined_on'        => 'date',
+        'available_points' => 'integer',
+        'pending_points'   => 'integer',
+        'redeemed_points'  => 'integer',
+        'expired_points'   => 'integer',
+        'suspended_at'     => 'datetime',
+        'closed_at'        => 'datetime',
+    ];
+
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
+    }
+
+    public function programme(): BelongsTo
+    {
+        return $this->belongsTo(LoyaltyProgramme::class, 'programme_id');
+    }
+
+    public function contact(): BelongsTo
+    {
+        return $this->belongsTo(Contact::class);
+    }
+
+    public function entries(): HasMany
+    {
+        return $this->hasMany(LoyaltyPointEntry::class, 'membership_id');
+    }
+
+    public function lots(): HasMany
+    {
+        return $this->hasMany(LoyaltyPointLot::class, 'membership_id');
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function isClosed(): bool
+    {
+        return $this->status === self::CLOSED;
+    }
+}

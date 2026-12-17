@@ -6,6 +6,8 @@ use App\Models\User\CustomerSubscriptionSetting;
 use App\Models\User\Workspace;
 use App\Repositories\User\AppOpenItemsRepository;
 use App\Repositories\User\CustomerSubscriptionSettingRepository;
+use App\Repositories\User\LoyaltyMembershipRepository;
+use App\Repositories\User\LoyaltyProgrammeRepository;
 use App\Services\Shared\BusinessCalendar;
 
 /**
@@ -17,7 +19,10 @@ use App\Services\Shared\BusinessCalendar;
  * its paused subscriptions, the customer portal and the plans sold online.
  * It has no automatic payment schedules to stop: they wait for a payment
  * gateway (20.24). Its issued invoices stay payable, through their payment
- * links too. The other apps do nothing unasked.
+ * links too. Loyalty says what it keeps, as Doc 21 section 21.37 asks
+ * (Phase F2a): its active programmes issue no points, and its members keep
+ * their balances, to be seen, with no point earned, adjusted or expired
+ * until it is on again. The other apps do nothing unasked.
  *
  * Turned on again, its schedule catches up: the billing periods that fell
  * due meanwhile are invoiced late, by the catch-up rule Settings set.
@@ -31,12 +36,32 @@ class AppStops
         private AppOpenItemsRepository $items,
         private CustomerSubscriptionSettingRepository $settings,
         private BusinessCalendar $calendar,
+        private LoyaltyProgrammeRepository $loyaltyProgrammes,
+        private LoyaltyMembershipRepository $loyaltyMembers,
     ) {}
 
     /** @return list<string> */
     public function for(Workspace $workspace, string $family): array
     {
-        return $family === 'subscriptions' ? $this->subscriptions($workspace) : [];
+        return match ($family) {
+            'subscriptions' => $this->subscriptions($workspace),
+            'loyalty'       => $this->loyalty($workspace),
+            default         => [],
+        };
+    }
+
+    /** @return list<string> */
+    private function loyalty(Workspace $workspace): array
+    {
+        $programmes = $this->loyaltyProgrammes->activeCount($workspace);
+        $standing   = $this->loyaltyMembers->standing($workspace);
+
+        return array_values(array_filter([
+            $programmes > 0 ? "Active programmes: {$programmes}. They issue no points - for sales, joining or birthdays - until it is on again." : null,
+            $standing['members'] > 0
+                ? 'Members: '.$standing['members'].', holding '.number_format($standing['available']).' points available and '.number_format($standing['pending']).' pending. Their balances are kept, and can still be seen; no points are earned, adjusted or redeemed, and none expire, until it is on again.'
+                : null,
+        ]));
     }
 
     /** @return list<string> */

@@ -1,0 +1,127 @@
+<?php
+
+namespace App\Repositories\User;
+
+use App\Models\User\Contact;
+use App\Models\User\LoyaltyEarningRule;
+use App\Models\User\LoyaltyMembership;
+use App\Models\User\LoyaltyProgramme;
+use App\Models\User\Workspace;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+
+/** Doc 21 Phase F2a: loyalty memberships - a customer in a programme, with their points. */
+class LoyaltyMembershipRepository
+{
+    public const PER_PAGE = 25;
+
+    /** A status filter's value for every status, the closed included. */
+    public const ANY_STATUS = 'any';
+
+    private const PEOPLE = 'id,first_name,last_name';
+
+    /**
+     * A page of $workspace's memberships, the newest first: of programmes
+     * seen at $filters['location_ids'] (every one for null), whose number or
+     * customer's name has its search, of its programme and customer, with its
+     * status - the closed only when asked for.
+     */
+    public function list(Workspace $workspace, array $filters, int $page): LengthAwarePaginator
+    {
+        $search = $filters['search'] ?? null;
+        $status = $filters['status'] ?? null;
+
+        return $this->seen($filters['location_ids'])
+            ->where('workspace_id', $workspace->id)
+            ->when(filled($search), function (Builder $query) use ($search) {
+                $like = '%'.addcslashes(trim($search), '%_\\').'%';
+
+                $query->where(fn (Builder $query) => $query->where('number', 'like', $like)->orWhereHas('contact', fn (Builder $query) => $query->where('name', 'like', $like)));
+            })
+            ->when($filters['programme_id'] ?? null, fn (Builder $query, $id) => $query->where('programme_id', $id))
+            ->when($filters['contact_id'] ?? null, fn (Builder $query, $id) => $query->where('contact_id', $id))
+            ->when($status !== self::ANY_STATUS, fn (Builder $query) => $status
+                ? $query->where('status', $status)
+                : $query->where('status', '!=', LoyaltyMembership::CLOSED))
+            ->with(['contact:id,name', 'programme:id,name,points_name'])
+            ->orderByDesc('id')
+            ->paginate(self::PER_PAGE, ['*'], 'page', $page);
+    }
+
+    /** Membership $id of $workspace, of a programme seen at $locationIds (every one for null), with its customer, programme and who added it. */
+    public function findFor(Workspace $workspace, int $id, ?array $locationIds): ?LoyaltyMembership
+    {
+        return $this->seen($locationIds)
+            ->where('workspace_id', $workspace->id)
+            ->with(['contact:id,name,email,phone', 'programme:id,name,points_name,status,expiry_months', 'creator:'.self::PEOPLE])
+            ->find($id);
+    }
+
+    public function create(array $data): LoyaltyMembership
+    {
+        return LoyaltyMembership::create($data);
+    }
+
+    public function update(LoyaltyMembership $membership, array $data): void
+    {
+        $membership->update($data);
+    }
+
+    /** $membership again, held until the transaction ends, with its programme. */
+    public function locked(LoyaltyMembership $membership): ?LoyaltyMembership
+    {
+        return LoyaltyMembership::query()->lockForUpdate()->with('programme')->find($membership->id);
+    }
+
+    /** $contact's membership of $programme that is not closed, if they have one. */
+    public function openFor(LoyaltyProgramme $programme, Contact $contact): ?LoyaltyMembership
+    {
+        return LoyaltyMembership::query()
+            ->where('programme_id', $programme->id)
+            ->where('contact_id', $contact->id)
+            ->where('status', '!=', LoyaltyMembership::CLOSED)
+            ->first();
+    }
+
+    /** Whether $contact has a membership, of any status: it is not deleted then. */
+    public function usesContact(Contact $contact): bool
+    {
+        return LoyaltyMembership::query()->where('contact_id', $contact->id)->exists();
+    }
+
+    /**
+     * Up to $limit of $programme's active members whose birthday is in
+     * $month and who have had no birthday points since $since (Y-m-d), the
+     * longest members first.
+     */
+    public function birthdaysDue(LoyaltyProgramme $programme, int $month, string $since, int $limit): Collection
+    {
+        return LoyaltyMembership::query()
+            ->where('programme_id', $programme->id)
+            ->where('status', LoyaltyMembership::ACTIVE)
+            ->whereHas('contact', fn (Builder $query) => $query->where('birthday_month', $month))
+            ->whereDoesntHave('entries', fn (Builder $query) => $query->where('rule', LoyaltyEarningRule::BIRTHDAY)->whereDate('occurred_on', '>=', $since))
+            ->orderBy('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    /** $workspace's memberships that are not closed, and the points they hold: available and pending. */
+    public function standing(Workspace $workspace): array
+    {
+        $row = LoyaltyMembership::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('status', '!=', LoyaltyMembership::CLOSED)
+            ->selectRaw('count(*) as members, coalesce(sum(available_points), 0) as available, coalesce(sum(pending_points), 0) as pending')
+            ->first();
+
+        return ['members' => (int) $row->members, 'available' => (int) $row->available, 'pending' => (int) $row->pending];
+    }
+
+    /** Memberships of programmes seen at $locationIds - every one for null. */
+    private function seen(?array $locationIds): Builder
+    {
+        return LoyaltyMembership::query()->when($locationIds !== null, fn (Builder $query) => $query->whereHas('programme', fn (Builder $query) => $query->seenAt($locationIds)));
+    }
+}

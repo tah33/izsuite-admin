@@ -2,6 +2,7 @@
 
 namespace App\Models\User;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -146,6 +147,11 @@ class LoyaltyProgramme extends Model
         return $this->hasMany(LoyaltyProgrammeExclusion::class, 'programme_id')->orderBy('id');
     }
 
+    public function memberships(): HasMany
+    {
+        return $this->hasMany(LoyaltyMembership::class, 'programme_id');
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -160,5 +166,26 @@ class LoyaltyProgramme extends Model
     public function isClosed(): bool
     {
         return in_array($this->status, [self::ENDED, self::ARCHIVED], true);
+    }
+
+    /** Whether it issues points on $day (Y-m-d, the business's): active, from its first day to its last. */
+    public function issuesOn(string $day): bool
+    {
+        return $this->status === self::ACTIVE && $this->starts_on !== null && $this->starts_on->toDateString() <= $day
+            && ($this->ends_on === null || $this->ends_on->toDateString() >= $day);
+    }
+
+    /** Its rule of $kind, if it has one - one of the kinds it has once at most. */
+    public function ruleOf(string $kind): ?LoyaltyEarningRule
+    {
+        return $this->rules->firstWhere('kind', $kind);
+    }
+
+    /** Those seen at $locationIds - every one for null: for every location, or for one of them. */
+    public function scopeSeenAt(Builder $query, ?array $locationIds): Builder
+    {
+        return $query->when($locationIds !== null, fn (Builder $query) => $query->where(fn (Builder $query) => $query
+            ->where('all_locations', true)
+            ->orWhereHas('locations', fn (Builder $query) => $query->whereIn('locations.id', $locationIds))));
     }
 }

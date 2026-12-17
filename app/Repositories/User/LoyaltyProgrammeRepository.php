@@ -29,7 +29,7 @@ class LoyaltyProgrammeRepository
         $search = $filters['search'] ?? null;
         $status = $filters['status'] ?? null;
 
-        return $this->seen(LoyaltyProgramme::query(), $filters['location_ids'])
+        return LoyaltyProgramme::query()->seenAt($filters['location_ids'])
             ->where('workspace_id', $workspace->id)
             ->when(filled($search), fn (Builder $query) => $query->where('name', 'like', '%'.addcslashes(trim($search), '%_\\').'%'))
             ->when($status, fn (Builder $query) => $query->where('status', $status), fn (Builder $query) => $query->where('status', '!=', LoyaltyProgramme::ARCHIVED))
@@ -41,7 +41,7 @@ class LoyaltyProgrammeRepository
     /** Programme $id of $workspace, seen at $locationIds (every one for null), with what it is made of and who changed it. */
     public function findFor(Workspace $workspace, int $id, ?array $locationIds): ?LoyaltyProgramme
     {
-        return $this->seen(LoyaltyProgramme::query(), $locationIds)
+        return LoyaltyProgramme::query()->seenAt($locationIds)
             ->where('workspace_id', $workspace->id)
             ->with([
                 'locations:id,name', 'groups:id,name', 'creator:'.self::PEOPLE, 'updater:'.self::PEOPLE,
@@ -122,11 +122,31 @@ class LoyaltyProgrammeRepository
             ->get();
     }
 
-    /** $query held to the programmes for every location, or for one of $locationIds - every programme for null. */
-    private function seen(Builder $query, ?array $locationIds): Builder
+    /** $workspace's programmes that take members - active or paused - seen at $locationIds (every one for null), by name. */
+    public function joinable(Workspace $workspace, ?array $locationIds): Collection
     {
-        return $query->when($locationIds !== null, fn (Builder $query) => $query->where(fn (Builder $query) => $query
-            ->where('all_locations', true)
-            ->orWhereHas('locations', fn (Builder $query) => $query->whereIn('locations.id', $locationIds))));
+        return LoyaltyProgramme::query()->seenAt($locationIds)
+            ->where('workspace_id', $workspace->id)
+            ->whereIn('status', [LoyaltyProgramme::ACTIVE, LoyaltyProgramme::PAUSED])
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get(['id', 'name', 'points_name', 'status']);
+    }
+
+    /** The active programmes of any business with a rule of $kind, with their business and rules. */
+    public function activeWithRule(string $kind): Collection
+    {
+        return LoyaltyProgramme::query()
+            ->where('status', LoyaltyProgramme::ACTIVE)
+            ->whereHas('rules', fn (Builder $query) => $query->where('kind', $kind))
+            ->with(['workspace', 'rules'])
+            ->orderBy('id')
+            ->get();
+    }
+
+    /** How many of $workspace's programmes are active. */
+    public function activeCount(Workspace $workspace): int
+    {
+        return LoyaltyProgramme::query()->where('workspace_id', $workspace->id)->where('status', LoyaltyProgramme::ACTIVE)->count();
     }
 }

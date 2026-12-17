@@ -34,6 +34,7 @@ class ContactService
         protected \App\Repositories\User\MarketingConsentRepository $marketingConsentRepository,
         protected \App\Repositories\User\EcommerceOrderRepository $ecommerceOrderRepository,
         protected \App\Repositories\User\CustomerSubscriptionRepository $customerSubscriptionRepository,
+        protected \App\Repositories\User\LoyaltyMembershipRepository $loyaltyMembershipRepository,
     ) {}
 
     /** The tax ID is searched only while the business uses taxes (Doc 03 section 3). */
@@ -214,6 +215,13 @@ class ContactService
         if ($this->customerSubscriptionRepository->usesContact($contact)) {
             throw new HttpResponseException(response()->json([
                 'message' => 'This contact has subscriptions, so it cannot be deleted. Deactivate it instead.',
+            ], 409));
+        }
+
+        // Doc 21 Phase F2a: a loyalty member keeps their contact, with the ledger of their points.
+        if ($this->loyaltyMembershipRepository->usesContact($contact)) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'This contact is a loyalty member, so it cannot be deleted. Deactivate it instead.',
             ], 409));
         }
 

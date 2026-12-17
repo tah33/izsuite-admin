@@ -89,6 +89,7 @@ use App\Http\Controllers\Api\MarketingContactGroupController;
 use App\Http\Controllers\Api\MarketingContactSuppressionController;
 use App\Http\Controllers\Api\MarketingCustomerGroupController;
 use App\Http\Controllers\Api\MarketingCustomerGroupMemberController;
+use App\Http\Controllers\Api\LoyaltyMemberController;
 use App\Http\Controllers\Api\LoyaltyProgrammeController;
 use App\Http\Controllers\Api\MarketingOverviewController;
 use App\Http\Controllers\Api\MarketingSendingControlController;
@@ -1702,6 +1703,17 @@ Route::prefix('v1')->group(function () {
         Route::post('/programmes/{id}/resume', [LoyaltyProgrammeController::class, 'resume'])->whereNumber('id')->name('api.loyalty.programmes.resume');
         Route::post('/programmes/{id}/end', [LoyaltyProgrammeController::class, 'end'])->whereNumber('id')->name('api.loyalty.programmes.end');
         Route::post('/programmes/{id}/archive', [LoyaltyProgrammeController::class, 'archive'])->whereNumber('id')->name('api.loyalty.programmes.archive');
+
+        // Doc 21 Phase F2a: members and their points.
+        Route::get('/members', [LoyaltyMemberController::class, 'index'])->name('api.loyalty.members.index');
+        Route::get('/members/options', [LoyaltyMemberController::class, 'options'])->name('api.loyalty.members.options');
+        Route::post('/members', [LoyaltyMemberController::class, 'store'])->middleware('idempotent')->name('api.loyalty.members.store');
+        Route::get('/members/{id}', [LoyaltyMemberController::class, 'show'])->whereNumber('id')->name('api.loyalty.members.show');
+        Route::get('/members/{id}/entries', [LoyaltyMemberController::class, 'entries'])->whereNumber('id')->name('api.loyalty.members.entries');
+        Route::post('/members/{id}/suspend', [LoyaltyMemberController::class, 'suspend'])->whereNumber('id')->name('api.loyalty.members.suspend');
+        Route::post('/members/{id}/reactivate', [LoyaltyMemberController::class, 'reactivate'])->whereNumber('id')->name('api.loyalty.members.reactivate');
+        Route::post('/members/{id}/close', [LoyaltyMemberController::class, 'close'])->whereNumber('id')->name('api.loyalty.members.close');
+        Route::post('/members/{id}/adjust', [LoyaltyMemberController::class, 'adjust'])->whereNumber('id')->middleware('idempotent')->name('api.loyalty.members.adjust');
     });
 
     /*

@@ -288,6 +288,7 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'marketing', 'Journeys', 'route', '/marketing/journeys', 'lite', null],
         // Loyalty (Doc 21): Phase F1a its programmes.
         ['apps', 'loyalty', 'Programmes', 'award', '/loyalty/programmes', 'lite', null],
+        ['apps', 'loyalty', 'Members', 'id-card', '/loyalty/members', 'lite', null],
         ['apps', 'inventory', 'Stock', 'boxes', '/inventory/stock', 'lite', null],
         ['apps', 'inventory', 'Adjustments', 'sliders-horizontal', '/inventory/adjustments', 'lite', null],
 
@@ -350,6 +351,7 @@ class AppCatalogSeeder extends Seeder
         '/marketing/templates'       => 'marketing.marketing.view',
         '/marketing/journeys'        => 'marketing.marketing.view',
         '/loyalty/programmes'        => 'loyalty.loyalty.view',
+        '/loyalty/members'           => 'loyalty.loyalty.view',
         '/purchases'          => 'purchases.purchases.view',
         '/purchases/payments' => 'purchases.payments.view',
         '/expenses'           => 'expenses.expenses.view',

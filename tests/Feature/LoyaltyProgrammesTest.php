@@ -2,9 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Billing\Package;
-use App\Models\Frontend\AppDependency;
-use App\Models\Frontend\Application;
 use App\Models\Shared\ActivityLog;
 use App\Models\User\CustomerGroup;
 use App\Models\User\Location;
@@ -16,7 +13,7 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Laravel\Sanctum\Sanctum;
-use Tests\Concerns\OffersSalesLite;
+use Tests\Concerns\OffersLoyalty;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
 
@@ -29,7 +26,7 @@ use Tests\TestCase;
  */
 class LoyaltyProgrammesTest extends TestCase
 {
-    use OffersSalesLite;
+    use OffersLoyalty;
     use RefreshDatabase;
     use SignsIntoBusinesses;
 
@@ -46,10 +43,7 @@ class LoyaltyProgrammesTest extends TestCase
         parent::setUp();
 
         $this->seed(RoleSeeder::class);
-        $this->offerSalesLite();
-        $loyalty = Application::create(['app_key' => 'loyalty', 'name' => 'Loyalty', 'family_key' => 'loyalty', 'edition' => 'full', 'category_id' => Application::sole()->category_id, 'sort_order' => 70, 'is_active' => true, 'status' => 'available']);
-        $loyalty->packages()->attach(Package::pluck('id'));
-        AppDependency::create(['app_id' => $loyalty->id, 'requires_family' => 'sales', 'min_edition' => 'lite']);
+        $this->offerLoyalty();
 
         $this->travelTo(Carbon::parse('2026-11-20 06:00:00', 'UTC'));
         $this->user     = $this->signIn(User::factory()->create(['first_name' => 'Nadia', 'last_name' => 'Karim']));

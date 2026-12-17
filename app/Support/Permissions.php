@@ -214,6 +214,8 @@ final class Permissions
         // Points comes with the point ledger (Phase F2a), Redeem points manually with redeeming (Phase G).
         'loyalty.loyalty'    => ['Loyalty', 'loyalty', ['view' => 'View Loyalty']],
         'loyalty.programmes' => ['Loyalty Programmes', 'loyalty', ['manage' => 'Manage Loyalty Programmes']],
+        'loyalty.members'    => ['Loyalty Members', 'loyalty', ['manage' => 'Manage Loyalty Members']],
+        'loyalty.points'     => ['Loyalty Points', 'loyalty', ['adjust' => 'Adjust Loyalty Points']],
     ];
 
     /**
@@ -378,6 +380,8 @@ final class Permissions
         'marketing.campaigns.send'     => ['marketing.marketing.view'],
         // Doc 21 Phase F1a: a programme is changed on its page.
         'loyalty.programmes.manage'    => ['loyalty.loyalty.view'],
+        'loyalty.members.manage'       => ['loyalty.loyalty.view'],
+        'loyalty.points.adjust'        => ['loyalty.loyalty.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],

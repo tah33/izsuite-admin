@@ -66,3 +66,7 @@ Schedule::command('marketing:run-journeys')->everyFifteenMinutes()->withoutOverl
 
 // Doc 21 Phase F1a: loyalty programmes whose last day passed, each business by its own today, ended.
 Schedule::command('loyalty:end-programmes')->hourly()->withoutOverlapping();
+
+// Doc 21 Phase F2a: loyalty points expired on their day, and birthday points given - each business by its own today.
+Schedule::command('loyalty:expire-points')->hourly()->withoutOverlapping();
+Schedule::command('loyalty:birthday-points')->hourly()->withoutOverlapping();
