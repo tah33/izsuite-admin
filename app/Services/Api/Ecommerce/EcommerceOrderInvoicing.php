@@ -14,6 +14,7 @@ use App\Repositories\User\LocationRepository;
 use App\Repositories\User\SalesDocumentRepository;
 use App\Repositories\User\SalesSettingRepository;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
+use App\Services\Api\Loyalty\LoyaltySales;
 use App\Services\Api\Sales\SalesLines;
 use App\Services\Api\Sales\SalesSnapshots;
 use App\Services\Documents\DocumentNumbers;
@@ -57,6 +58,7 @@ class EcommerceOrderInvoicing
         protected DocumentNumbers $documentNumbers,
         protected ExchangeRateService $exchangeRates,
         protected EcommerceOrderTotals $totals,
+        protected LoyaltySales $loyaltySales,
     ) {}
 
     /** $order's invoice, issued on $today by $user to $contact - inside the transaction that confirms the order. */
@@ -104,6 +106,9 @@ class EcommerceOrderInvoicing
 
         $this->salesDocuments->replaceLines($invoice, array_map(fn (array $row, array $calculated) => [...$row, ...$calculated], $rows, $result['lines']));
 
+        // Doc 21 Phase F2c: its loyalty points, pending.
+        $this->loyaltySales->issued($invoice);
+
         return $invoice;
     }
 
@@ -128,6 +133,9 @@ class EcommerceOrderInvoicing
             'customer_snapshot' => $contact ? $this->customer($contact, $order) : $invoice->customer_snapshot,
             'updated_by'        => $user->id,
         ]);
+
+        // Doc 21 Phase F2c: its loyalty points as it is now.
+        $this->loyaltySales->rewritten($invoice);
     }
 
     /** $rows totalled as the order is: its discount (Phase F5b) an amount, shared over them as Sales shares an invoice's. */

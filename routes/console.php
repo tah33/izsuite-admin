@@ -70,3 +70,6 @@ Schedule::command('loyalty:end-programmes')->hourly()->withoutOverlapping();
 // Doc 21 Phase F2a: loyalty points expired on their day, and birthday points given - each business by its own today.
 Schedule::command('loyalty:expire-points')->hourly()->withoutOverlapping();
 Schedule::command('loyalty:birthday-points')->hourly()->withoutOverlapping();
+
+// Doc 21 Phase F2c: sales' loyalty points made available once paid in full and their days to return passed.
+Schedule::command('loyalty:settle-sale-points')->hourly()->withoutOverlapping();

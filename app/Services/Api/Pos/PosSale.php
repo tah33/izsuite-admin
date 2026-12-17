@@ -22,6 +22,7 @@ use App\Repositories\User\PosSessionRepository;
 use App\Repositories\User\SalesDocumentRepository;
 use App\Repositories\User\SalesPaymentRepository;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
+use App\Services\Api\Loyalty\LoyaltySales;
 use App\Services\Api\PaymentAccounts\AccountLedger;
 use App\Services\Api\Sales\CreditNoteRefunds;
 use App\Services\Api\Sales\InvoiceSettlement;
@@ -74,6 +75,7 @@ class PosSale
         protected PosCustomerCredit $credit,
         protected CreditNoteRefunds $refunds,
         protected PosReturnRepository $returns,
+        protected LoyaltySales $loyaltySales,
     ) {}
 
     /**
@@ -192,6 +194,9 @@ class PosSale
             }
 
             $this->settlement->settle($invoice);
+
+            // Doc 21 Phase F2c: its loyalty points - available at once when paid, with no days to return.
+            $this->loyaltySales->issued($invoice);
 
             return $order;
         });

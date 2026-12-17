@@ -8,6 +8,7 @@ use App\Repositories\User\SalesAllocationRepository;
 use App\Repositories\User\SalesDocumentRepository;
 use App\Repositories\User\SalesPaymentRepository;
 use App\Services\Api\Ecommerce\EcommerceOrderPaymentStatus;
+use App\Services\Api\Loyalty\LoyaltySales;
 use App\Services\Api\Subscriptions\CustomerSubscriptionStanding;
 use App\Support\Decimal;
 
@@ -42,6 +43,7 @@ class InvoiceSettlement
         protected SalesAllocationRepository $salesAllocationRepository,
         protected EcommerceOrderPaymentStatus $ecommerceOrders,
         protected CustomerSubscriptionStanding $subscriptionStanding,
+        protected LoyaltySales $loyaltySales,
     ) {}
 
     public function settle(SalesDocument $invoice): void
@@ -94,6 +96,9 @@ class InvoiceSettlement
 
         // Doc 20 Phase G2a: a subscription it bills, Past Due, no longer once none of its invoices is overdue.
         $this->subscriptionStanding->follow($invoice);
+
+        // Doc 21 Phase F2c: its loyalty points, as it is paid, credited and refunded.
+        $this->loyaltySales->follow($invoice);
     }
 
     /** unpaid, partially_paid, paid or refunded. */

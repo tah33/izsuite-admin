@@ -14,6 +14,7 @@ use App\Repositories\User\SalesDeliveryRepository;
 use App\Repositories\User\SalesDocumentRepository;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
 use App\Services\Api\Crm\CrmOpportunityClosing;
+use App\Services\Api\Loyalty\LoyaltySales;
 use App\Services\Documents\DocumentNumbers;
 use App\Services\Documents\DocumentTemplates;
 use App\Services\Sales\SalesCalculator;
@@ -67,6 +68,7 @@ class SalesDocumentFlow
         protected SalesOrderDeposits $salesOrderDeposits,
         protected CustomerCredit $customerCredit,
         protected CrmOpportunityClosing $opportunityClosing,
+        protected LoyaltySales $loyaltySales,
     ) {}
 
     /**
@@ -156,19 +158,24 @@ class SalesDocumentFlow
         // Its customer's credit limit, at the rate it is issued at (Doc 16 Phase G1).
         $credit  = $this->checkCredit($workspace, $document, $creditReason, $current);
 
-        DB::transaction(fn () => $this->salesDocumentRepository->update($document, [
-            ...($current ? [
-                'exchange_rate' => $current,
-                ...$this->exchangeRateService->originOf($workspace, $document->currency, $document->document_date, $current),
-                ...$this->salesCalculator->baseTotals((string) $document->grand_total, (string) $document->tax_total, $current),
-            ] : []),
-            ...$this->numbered($workspace, $document, $typed),
-            ...($credit['overridden'] ?? false ? ['credit_reason' => trim((string) $creditReason)] : []),
-            'status'         => SalesDocumentStatus::Issued,
-            'payment_status' => bccomp((string) $document->grand_total, '0', 2) > 0 ? SalesDocument::PAYMENT_UNPAID : 'paid',
-            'balance_due'    => $document->grand_total,
-            'updated_by'     => $user->id,
-        ]));
+        DB::transaction(function () use ($workspace, $document, $user, $current, $typed, $credit, $creditReason) {
+            $this->salesDocumentRepository->update($document, [
+                ...($current ? [
+                    'exchange_rate' => $current,
+                    ...$this->exchangeRateService->originOf($workspace, $document->currency, $document->document_date, $current),
+                    ...$this->salesCalculator->baseTotals((string) $document->grand_total, (string) $document->tax_total, $current),
+                ] : []),
+                ...$this->numbered($workspace, $document, $typed),
+                ...($credit['overridden'] ?? false ? ['credit_reason' => trim((string) $creditReason)] : []),
+                'status'         => SalesDocumentStatus::Issued,
+                'payment_status' => bccomp((string) $document->grand_total, '0', 2) > 0 ? SalesDocument::PAYMENT_UNPAID : 'paid',
+                'balance_due'    => $document->grand_total,
+                'updated_by'     => $user->id,
+            ]);
+
+            // Doc 21 Phase F2c: an invoice's loyalty points, pending.
+            $this->loyaltySales->issued($document);
+        });
 
         $this->refreshOrder($document);
 
@@ -254,6 +261,9 @@ class SalesDocumentFlow
 
             // Its secure links stop working with it.
             $this->documentLinkRepository->revokeFor($document);
+
+            // Doc 21 Phase F2c: an invoice's loyalty points taken back.
+            $this->loyaltySales->follow($document);
         });
 
         $this->refreshOrder($document);

@@ -22,6 +22,7 @@ use App\Repositories\User\SalesDocumentRepository;
 use App\Repositories\User\SalesSettingRepository;
 use App\Repositories\User\TaxRateRepository;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
+use App\Services\Api\Loyalty\LoyaltySales;
 use App\Services\Api\Sales\SalesDocumentService;
 use App\Services\Api\Sales\SalesLines;
 use App\Services\Api\Sales\SalesSnapshots;
@@ -109,6 +110,7 @@ class CustomerSubscriptionInvoicing
         protected CustomerSubscriptionChangeRows $changeRows,
         protected CustomerSubscriptionRepository $subscriptions,
         protected CustomerUsageInvoicing $usage,
+        protected LoyaltySales $loyaltySales,
     ) {}
 
     /**
@@ -281,6 +283,9 @@ class CustomerSubscriptionInvoicing
             'balance_due'       => $invoice->grand_total,
             'updated_by'        => $user?->id,
         ]);
+
+        // Doc 21 Phase F2c: its loyalty points, pending.
+        $this->loyaltySales->issued($invoice);
 
         return $invoice;
     }
