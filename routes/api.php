@@ -1588,6 +1588,9 @@ Route::prefix('v1')->group(function () {
         Route::put('/audiences/{id}', [MarketingAudienceController::class, 'update'])->whereNumber('id')->name('api.marketing.audiences.update');
         Route::delete('/audiences/{id}', [MarketingAudienceController::class, 'destroy'])->whereNumber('id')->name('api.marketing.audiences.destroy');
         Route::get('/audiences/{id}/preview', [MarketingAudienceController::class, 'preview'])->whereNumber('id')->name('api.marketing.audiences.preview');
+        // Phase B2b: a dynamic audience's rules, and what they are picked from.
+        Route::put('/audiences/{id}/filters', [MarketingAudienceController::class, 'filters'])->whereNumber('id')->name('api.marketing.audiences.filters');
+        Route::get('/audiences/filter-options', [MarketingAudienceController::class, 'filterOptions'])->name('api.marketing.audiences.filter-options');
         Route::get('/audiences/{id}/contacts', [MarketingAudienceMemberController::class, 'index'])->whereNumber('id')->name('api.marketing.audiences.contacts.index');
         Route::post('/audiences/{id}/contacts', [MarketingAudienceMemberController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.marketing.audiences.contacts.store');
         Route::delete('/audiences/{id}/contacts/{contactId}', [MarketingAudienceMemberController::class, 'destroy'])->whereNumber(['id', 'contactId'])->name('api.marketing.audiences.contacts.destroy');

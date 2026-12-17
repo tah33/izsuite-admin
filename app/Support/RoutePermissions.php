@@ -473,6 +473,8 @@ final class RoutePermissions
             'api.marketing.audiences.index'                  => 'marketing.marketing.view',
             'api.marketing.audiences.show'                   => 'marketing.marketing.view',
             'api.marketing.audiences.preview'                => 'marketing.marketing.view',
+            'api.marketing.audiences.filter-options'         => 'marketing.marketing.view',
+            'api.marketing.audiences.filters'                => 'marketing.audiences.manage',
             'api.marketing.audiences.store'                  => 'marketing.audiences.manage',
             'api.marketing.audiences.update'                 => 'marketing.audiences.manage',
             'api.marketing.audiences.destroy'                => 'marketing.audiences.manage',

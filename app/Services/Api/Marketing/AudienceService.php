@@ -8,20 +8,25 @@ use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\AudienceRepository;
 use App\Repositories\User\ContactRepository;
+use App\Repositories\User\CrmOptionRepository;
+use App\Repositories\User\CustomerGroupRepository;
 use App\Repositories\User\MarketingConsentRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
+use App\Support\AudienceFilters;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Audiences (Doc 21 section 21.8 - Phase B2a): named lists of the
- * business's contacts that campaigns go to. Static: a contact put in by
- * hand, logged on their record, one merged into another refused. Made,
- * renamed, filled and deleted under Manage Audiences; seen, with the
- * preview of who they would reach, with View Marketing - and, read only,
- * while Marketing is off. Phase B2b brings dynamic audiences.
+ * Audiences (Doc 21 section 21.8): named lists of the business's contacts
+ * that campaigns go to. Static (Phase B2a): a contact put in by hand, logged
+ * on their record, one merged into another refused. Dynamic (Phase B2b): the
+ * active contacts its rules choose each time it is counted or listed - its
+ * type chosen when it is added. Made, renamed, filled, given rules and
+ * deleted under Manage Audiences; seen, with the preview of who they would
+ * reach, with View Marketing - and, read only, while Marketing is off.
  */
 class AudienceService
 {
@@ -29,33 +34,42 @@ class AudienceService
         protected AudienceRepository $audiences,
         protected ContactRepository $contacts,
         protected MarketingConsentRepository $consents,
+        protected CustomerGroupRepository $groups,
+        protected CrmOptionRepository $options,
         protected BusinessCalendar $calendar,
     ) {}
 
     public function list(Workspace $workspace, array $filters): LengthAwarePaginator
     {
-        return $this->audiences->list($workspace, $filters['search'] ?? null, (int) ($filters['page'] ?? 1));
+        return $this->audiences->list($workspace, $filters['search'] ?? null, (int) ($filters['page'] ?? 1), $this->today($workspace));
     }
 
     public function find(Workspace $workspace, int $id): Audience
     {
-        return $this->audiences->findFor($workspace, $id) ?? abort(404, 'Audience not found.');
+        return $this->audiences->findFor($workspace, $id, $this->today($workspace)) ?? abort(404, 'Audience not found.');
     }
 
-    /** A new static audience; $data is validated (see SaveAudienceRequest). */
+    /** A new audience, static unless asked dynamic - one dynamic with its rules, if given; $data is validated (see SaveAudienceRequest). */
     public function create(Workspace $workspace, User $user, array $data): Audience
     {
         $fields = $this->fields($workspace, $data);
+        $type   = $data['type'] ?? Audience::STATIC;
 
-        return DB::transaction(function () use ($workspace, $user, $fields) {
-            $audience = $this->audiences->create([...$fields, 'workspace_id' => $workspace->id, 'type' => Audience::STATIC, 'created_by' => $user->id]);
-            ActivityLogService::record('created', "Added audience {$audience->name}", $audience, ['source' => 'api']);
+        return DB::transaction(function () use ($workspace, $user, $fields, $type, $data) {
+            $audience = $this->audiences->create([
+                ...$fields,
+                'workspace_id' => $workspace->id,
+                'type'         => $type,
+                'filters'      => $type === Audience::DYNAMIC ? AudienceFilters::normalize($data['filters'] ?? []) : null,
+                'created_by'   => $user->id,
+            ]);
+            ActivityLogService::record('created', "Added audience {$audience->name}", $audience, ['source' => 'api', 'type' => $type]);
 
             return $this->find($workspace, $audience->id);
         });
     }
 
-    /** Audience $id renamed or described anew. */
+    /** Audience $id renamed or described anew: its type stays. */
     public function update(Workspace $workspace, int $id, array $data): Audience
     {
         $audience = $this->find($workspace, $id);
@@ -68,6 +82,25 @@ class AudienceService
             // Logged saved unchanged too, with no fields - as a contact is.
             $what = $audience->wasChanged('name') ? "Renamed audience {$before} to {$audience->name}" : "Updated audience {$audience->name}";
             ActivityLogService::record('updated', $what, $audience, ['source' => 'api', 'fields' => array_keys(array_diff_key($audience->getChanges(), ['updated_at' => true]))]);
+
+            return $this->find($workspace, $audience->id);
+        });
+    }
+
+    /** Dynamic audience $id's rules saved - none choose every active contact; $filters are validated (see SaveAudienceFiltersRequest). */
+    public function saveFilters(Workspace $workspace, int $id, array $filters): Audience
+    {
+        $audience = $this->find($workspace, $id);
+
+        if (! $audience->isDynamic()) {
+            throw ValidationException::withMessages(['filters' => 'A static audience has no rules: put its contacts in by hand.']);
+        }
+
+        return DB::transaction(function () use ($workspace, $audience, $filters) {
+            $before = $audience->filters ?? [];
+            $this->audiences->update($audience, ['filters' => AudienceFilters::normalize($filters)]);
+
+            ActivityLogService::record('updated', "Changed the rules of audience {$audience->name}", $audience, ['source' => 'api', 'before' => $before, 'after' => $audience->filters]);
 
             return $this->find($workspace, $audience->id);
         });
@@ -87,13 +120,15 @@ class AudienceService
 
     public function members(Workspace $workspace, int $id, array $filters): LengthAwarePaginator
     {
-        return $this->audiences->members($this->find($workspace, $id), $filters['search'] ?? null, (int) ($filters['page'] ?? 1));
+        $today = $this->today($workspace);
+
+        return $this->audiences->members($workspace, $this->find($workspace, $id), $filters['search'] ?? null, (int) ($filters['page'] ?? 1), $today);
     }
 
     /** Contact $contactId put in static audience $id by $user: the audience, with its count. */
     public function addMember(Workspace $workspace, User $user, int $id, int $contactId): Audience
     {
-        $audience = $this->find($workspace, $id);
+        $audience = $this->static($this->find($workspace, $id));
         $contact  = $this->contact($workspace, $contactId, 'contact_id');
 
         if ($contact->isMerged()) {
@@ -114,7 +149,7 @@ class AudienceService
     /** Contact $contactId taken out of static audience $id. */
     public function removeMember(Workspace $workspace, int $id, int $contactId): Audience
     {
-        $audience = $this->find($workspace, $id);
+        $audience = $this->static($this->find($workspace, $id));
         $contact  = $this->contact($workspace, $contactId);
 
         return DB::transaction(function () use ($workspace, $audience, $contact) {
@@ -130,19 +165,19 @@ class AudienceService
 
     /**
      * Who audience $id would reach (21.8's preview): how many contacts are in
-     * it and how many of them are active, and on each channel how the active
-     * ones stand - as the Overview counts them - with how many are eligible:
-     * subscribed there, not on the suppression list, with the address it
-     * needs, each address once. An estimate: a campaign checks again when it
-     * is sent.
+     * it and how many of them are active - a dynamic one's are all active -
+     * and on each channel how the active ones stand - as the Overview counts
+     * them - with how many are eligible: subscribed there, not on the
+     * suppression list, with the address it needs, each address once. An
+     * estimate: a campaign checks again when it is sent.
      *
      * @return array{contacts: int, active: int, channels: list<array<string, int|string>>}
      */
     public function preview(Workspace $workspace, int $id): array
     {
         $audience = $this->find($workspace, $id);
-        $today    = $this->calendar->today($workspace)->toDateString();
-        $among    = $this->audiences->memberIds($audience);
+        $today    = $this->today($workspace);
+        $among    = $this->audiences->memberIds($workspace, $audience, $today);
         $statuses = $this->consents->channelStatuses($workspace, $today, $among);
         $eligible = $this->consents->eligible($workspace, $today, $among);
 
@@ -158,6 +193,20 @@ class AudienceService
         ];
     }
 
+    /**
+     * What a dynamic audience's rules pick from that is the business's own:
+     * its customer groups and its CRM lead sources, by name.
+     *
+     * @return array{customer_groups: Collection, lead_sources: Collection}
+     */
+    public function filterOptions(Workspace $workspace): array
+    {
+        return [
+            'customer_groups' => $this->groups->list($workspace, null),
+            'lead_sources'    => $this->options->ofKind($workspace, 'lead_source'),
+        ];
+    }
+
     /** The name and description to save: the name trimmed, not another audience's. */
     private function fields(Workspace $workspace, array $data, ?int $except = null): array
     {
@@ -170,6 +219,16 @@ class AudienceService
         return ['name' => $name, 'description' => filled($data['description'] ?? null) ? trim($data['description']) : null];
     }
 
+    /** $audience, when its contacts are put in by hand: a dynamic one's are its rules' to choose. */
+    private function static(Audience $audience): Audience
+    {
+        if ($audience->isDynamic()) {
+            throw ValidationException::withMessages(['contact_id' => 'This audience chooses its contacts by its rules: change them instead.']);
+        }
+
+        return $audience;
+    }
+
     /** Contact $id of the business - a 404, or an error on $field when it is a form's. */
     private function contact(Workspace $workspace, int $id, ?string $field = null): Contact
     {
@@ -180,5 +239,11 @@ class AudienceService
         }
 
         return $contact ?? abort(404, 'Contact not found.');
+    }
+
+    /** The business's date, which consent is counted as of. */
+    private function today(Workspace $workspace): string
+    {
+        return $this->calendar->today($workspace)->toDateString();
     }
 }

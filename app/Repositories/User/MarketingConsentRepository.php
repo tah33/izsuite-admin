@@ -148,11 +148,12 @@ class MarketingConsentRepository
      * not blocked there. A lead's answers are CRM's; an archived or merged
      * contact is not counted. As MarketingContactStatus says it for one.
      * With $among (Phase B2a), only the contacts it selects - a subquery of
-     * their ids, an audience's - are counted.
+     * their ids, an audience's: a closure for a static one's list, a query for
+     * a dynamic one's rules (Phase B2b) - are counted.
      *
      * @return array{contacts: int, reached: int, channels: array<string, array{subscribed: int, unsubscribed: int, suppressed: int, invalid: int}>}
      */
-    public function channelStatuses(Workspace $workspace, string $today, ?Closure $among = null): array
+    public function channelStatuses(Workspace $workspace, string $today, Closure|Builder|null $among = null): array
     {
         $perContact = $this->perContact($workspace, $today, $among);
 
@@ -191,7 +192,7 @@ class MarketingConsentRepository
      *
      * @return array<string, int>
      */
-    public function eligible(Workspace $workspace, string $today, Closure $among): array
+    public function eligible(Workspace $workspace, string $today, Closure|Builder $among): array
     {
         $phone   = $this->number("COALESCE(NULLIF(TRIM(k.phone), ''), NULLIF(TRIM(k.alt_phone), ''))");
         $counted = DB::query()->fromSub($this->perContact($workspace, $today, $among), 'c')
@@ -214,12 +215,30 @@ class MarketingConsentRepository
     }
 
     /**
+     * Doc 21 Phase B2b: the ids of $workspace's active contacts whose status
+     * on $channel - as channelStatuses() counts it - is one of $statuses
+     * (subscribed, pending, unsubscribed, suppressed, invalid), as a subquery
+     * for whereIn(). Not Set is every other contact's: a dynamic audience's
+     * consent rule takes those out.
+     */
+    public function withStatus(Workspace $workspace, string $today, string $channel, array $statuses): Builder
+    {
+        $status = "CASE WHEN c.blocked = 3 THEN 'invalid' WHEN c.blocked = 2 THEN 'suppressed' WHEN c.blocked = 1 THEN 'unsubscribed'"
+            ." WHEN c.subscribed = 1 THEN 'subscribed' WHEN c.pending = 1 THEN 'pending' WHEN c.declined = 1 THEN 'unsubscribed' ELSE 'not_set' END";
+
+        return DB::query()->fromSub($this->perContact($workspace, $today, null), 'c')
+            ->where('c.channel', $channel)
+            ->whereIn(DB::raw($status), $statuses)
+            ->select('c.contact_id');
+    }
+
+    /**
      * Per channel and active contact - only those $among selects, with it -
      * what stands: subscribed on it, whether an answer declines, whether one
      * waits to be confirmed, and the strongest entry on the suppression list
      * reaching them (blocked: 3 Invalid, 2 Suppressed, 1 Unsubscribed, else 0).
      */
-    private function perContact(Workspace $workspace, string $today, ?Closure $among): Builder
+    private function perContact(Workspace $workspace, string $today, Closure|Builder|null $among): Builder
     {
         // Per channel and contact, from the answers standing: subscribed on it, and whether one declines.
         $answers = DB::table('marketing_consents as r')
@@ -263,7 +282,7 @@ class MarketingConsentRepository
      *
      * @return list<Builder>
      */
-    private function suppressed(Workspace $workspace, ?Closure $among): array
+    private function suppressed(Workspace $workspace, Closure|Builder|null $among): array
     {
         $weight = "CASE WHEN s.reason IN ('invalid', 'bounced') THEN 3 WHEN s.reason = 'unsubscribed' THEN 1 ELSE 2 END";
         $part   = fn (\Closure $reaches) => DB::table('marketing_suppressions as s')

@@ -104,7 +104,7 @@ class MarketingAudiencesTest extends TestCase
 
         // Added: static and empty, its name trimmed, logged; a name taken refused, whatever its case.
         $this->postJson(self::AUDIENCES, ['name' => '  Newsletter  ', 'description' => 'Monthly news.'])->assertCreated()
-            ->assertExactJson(['message' => 'Audience added.', 'data' => ['id' => 1, 'name' => 'Newsletter', 'description' => 'Monthly news.', 'type' => 'static', 'members_count' => 0]]);
+            ->assertExactJson(['message' => 'Audience added.', 'data' => ['id' => 1, 'name' => 'Newsletter', 'description' => 'Monthly news.', 'type' => 'static', 'members_count' => 0, 'filters' => null]]);
         $this->assertTrue($this->logged('Added audience Newsletter'));
         $this->postJson(self::AUDIENCES, ['name' => 'newsletter'])->assertUnprocessable()->assertJsonPath('errors.name.0', 'An audience named newsletter exists already.');
         $this->postJson(self::AUDIENCES, ['name' => ''])->assertUnprocessable()->assertJsonPath('errors.name.0', 'Give the audience a name.');
@@ -139,7 +139,7 @@ class MarketingAudiencesTest extends TestCase
         // Renamed and described anew, logged with what changed; a name taken refused.
         $this->putJson(self::AUDIENCES.'/1', ['name' => 'vip launch'])->assertUnprocessable()->assertJsonPath('errors.name.0', 'An audience named vip launch exists already.');
         $this->putJson(self::AUDIENCES.'/1', ['name' => 'Monthly Newsletter', 'description' => ''])->assertOk()
-            ->assertExactJson(['message' => 'Audience saved.', 'data' => ['id' => 1, 'name' => 'Monthly Newsletter', 'description' => null, 'type' => 'static', 'members_count' => 2]]);
+            ->assertExactJson(['message' => 'Audience saved.', 'data' => ['id' => 1, 'name' => 'Monthly Newsletter', 'description' => null, 'type' => 'static', 'members_count' => 2, 'filters' => null]]);
         $this->assertSame(['name', 'description'], ActivityLog::query()->where('description', 'Renamed audience Newsletter to Monthly Newsletter')->sole()->properties['fields']);
 
         // Taken out, logged; one not in it is not found.

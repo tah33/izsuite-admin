@@ -48,6 +48,12 @@ class CrmOptionRepository
         return $workspace->crmOptions()->find($id);
     }
 
+    /** Doc 21 Phase B2b: one list's entries - $kind's - in its order, those turned off too. */
+    public function ofKind(Workspace $workspace, string $kind): Collection
+    {
+        return $workspace->crmOptions()->where('kind', $kind)->orderBy('position')->orderBy('id')->get(['id', 'name', 'is_active']);
+    }
+
     /** Doc 19 Phase H4b: $workspace's option of $kind with izSuite's $key (a starter one) - or none. */
     public function findByKey(Workspace $workspace, string $kind, string $key): ?CrmOption
     {
