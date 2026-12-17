@@ -63,3 +63,6 @@ Schedule::command('marketing:send-scheduled')->everyMinute()->withoutOverlapping
 
 // Doc 21 Phase E1: the journeys' contacts entered and moved on, a run of each queued.
 Schedule::command('marketing:run-journeys')->everyFifteenMinutes()->withoutOverlapping();
+
+// Doc 21 Phase F1a: loyalty programmes whose last day passed, each business by its own today, ended.
+Schedule::command('loyalty:end-programmes')->hourly()->withoutOverlapping();

@@ -553,6 +553,18 @@ final class RoutePermissions
             'api.marketing.journeys.resume'                  => 'marketing.journeys.manage',
             'api.marketing.journeys.complete'                => 'marketing.journeys.manage',
             'api.marketing.journeys.archive'                 => 'marketing.journeys.manage',
+            // Doc 21 Phase F1a: Loyalty's programmes.
+            'api.loyalty.programmes.index'    => 'loyalty.loyalty.view',
+            'api.loyalty.programmes.options'  => 'loyalty.loyalty.view',
+            'api.loyalty.programmes.show'     => 'loyalty.loyalty.view',
+            'api.loyalty.programmes.store'    => 'loyalty.programmes.manage',
+            'api.loyalty.programmes.update'   => 'loyalty.programmes.manage',
+            'api.loyalty.programmes.destroy'  => 'loyalty.programmes.manage',
+            'api.loyalty.programmes.activate' => 'loyalty.programmes.manage',
+            'api.loyalty.programmes.pause'    => 'loyalty.programmes.manage',
+            'api.loyalty.programmes.resume'   => 'loyalty.programmes.manage',
+            'api.loyalty.programmes.end'      => 'loyalty.programmes.manage',
+            'api.loyalty.programmes.archive'  => 'loyalty.programmes.manage',
             // Doc 19 Phase A1: eCommerce's storefronts.
             'api.ecommerce.storefronts.index'   => 'ecommerce.store.view',
             'api.ecommerce.storefronts.options' => 'ecommerce.store.manage',

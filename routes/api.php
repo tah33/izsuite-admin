@@ -89,6 +89,7 @@ use App\Http\Controllers\Api\MarketingContactGroupController;
 use App\Http\Controllers\Api\MarketingContactSuppressionController;
 use App\Http\Controllers\Api\MarketingCustomerGroupController;
 use App\Http\Controllers\Api\MarketingCustomerGroupMemberController;
+use App\Http\Controllers\Api\LoyaltyProgrammeController;
 use App\Http\Controllers\Api\MarketingOverviewController;
 use App\Http\Controllers\Api\MarketingSendingControlController;
 use App\Http\Controllers\Api\MarketingSettingController;
@@ -1683,6 +1684,24 @@ Route::prefix('v1')->group(function () {
         Route::post('/journeys/{id}/resume', [MarketingJourneyController::class, 'resume'])->whereNumber('id')->name('api.marketing.journeys.resume');
         Route::post('/journeys/{id}/complete', [MarketingJourneyController::class, 'complete'])->whereNumber('id')->name('api.marketing.journeys.complete');
         Route::post('/journeys/{id}/archive', [MarketingJourneyController::class, 'archive'])->whereNumber('id')->name('api.marketing.journeys.archive');
+    });
+
+    /*
+     | Loyalty (Doc 21): Phase F1a its programmes - listed and seen under View
+     | Loyalty, the rest under Manage Loyalty Programmes - while it is on.
+     */
+    Route::middleware(['auth:sanctum', 'workspace:required', 'app:loyalty', 'access'])->prefix('loyalty')->group(function () {
+        Route::get('/programmes', [LoyaltyProgrammeController::class, 'index'])->name('api.loyalty.programmes.index');
+        Route::get('/programmes/options', [LoyaltyProgrammeController::class, 'options'])->name('api.loyalty.programmes.options');
+        Route::post('/programmes', [LoyaltyProgrammeController::class, 'store'])->middleware('idempotent')->name('api.loyalty.programmes.store');
+        Route::get('/programmes/{id}', [LoyaltyProgrammeController::class, 'show'])->whereNumber('id')->name('api.loyalty.programmes.show');
+        Route::put('/programmes/{id}', [LoyaltyProgrammeController::class, 'update'])->whereNumber('id')->name('api.loyalty.programmes.update');
+        Route::delete('/programmes/{id}', [LoyaltyProgrammeController::class, 'destroy'])->whereNumber('id')->name('api.loyalty.programmes.destroy');
+        Route::post('/programmes/{id}/activate', [LoyaltyProgrammeController::class, 'activate'])->whereNumber('id')->name('api.loyalty.programmes.activate');
+        Route::post('/programmes/{id}/pause', [LoyaltyProgrammeController::class, 'pause'])->whereNumber('id')->name('api.loyalty.programmes.pause');
+        Route::post('/programmes/{id}/resume', [LoyaltyProgrammeController::class, 'resume'])->whereNumber('id')->name('api.loyalty.programmes.resume');
+        Route::post('/programmes/{id}/end', [LoyaltyProgrammeController::class, 'end'])->whereNumber('id')->name('api.loyalty.programmes.end');
+        Route::post('/programmes/{id}/archive', [LoyaltyProgrammeController::class, 'archive'])->whereNumber('id')->name('api.loyalty.programmes.archive');
     });
 
     /*

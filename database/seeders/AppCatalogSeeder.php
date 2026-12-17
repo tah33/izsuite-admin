@@ -38,7 +38,7 @@ class AppCatalogSeeder extends Seeder
             'ecommerce'        => ['eCommerce', 'shopping-cart', null, 'available', false, 'An online store that shares your items and stock.'],
             'subscriptions'    => ['Subscriptions', 'repeat', null, 'available', false, 'Recurring plans and automatic invoicing.'],
             'marketing'        => ['Marketing', 'megaphone', null, 'available', false, 'Campaigns and audiences built from your contacts.'],
-            'loyalty'          => ['Loyalty', 'gift', null, 'coming_soon', false, 'Points and rewards for returning customers.'],
+            'loyalty'          => ['Loyalty', 'gift', null, 'available', false, 'Points and rewards for returning customers.'],
             'business-profile' => ['Digital Business Profile', 'id-card', null, 'coming_soon', true, 'A public page for your business.'],
         ]],
         'Finance & Accounting' => ['icon' => 'landmark', 'apps' => [
@@ -147,6 +147,15 @@ class AppCatalogSeeder extends Seeder
                 'How many of your contacts each channel reaches',
             ],
         ],
+        'loyalty' => [
+            'Bring your customers back with points for what they buy: a programme of your own, its points named your way, with where, for whom and through which channels it runs, how its points are earned and what earns none - with members, their points and tiers as they come.',
+            [
+                'Points for every amount spent, through the sales channels you choose',
+                'More for an item, a category or a brand, a first purchase, joining or a birthday',
+                'Items, categories and brands that earn no points',
+                'Points usable once a sale is paid and past its return period, expiring when you say',
+            ],
+        ],
         'sales_lite' => [
             'Everything a small business needs to quote, invoice and get paid: documents numbered your way, in your template and currency, shared as PDFs, by e-mail or by secure link.',
             [
@@ -185,6 +194,7 @@ class AppCatalogSeeder extends Seeder
         'pos'           => ['sales' => 'lite'],
         'ecommerce'     => ['sales' => 'lite'],
         'subscriptions' => ['sales' => 'lite'],
+        'loyalty'       => ['sales' => 'lite'],
         'warehouses'    => ['inventory' => 'lite'],
         'barcode'       => ['inventory' => 'lite'],
         'manufacturing' => ['inventory' => 'lite'],
@@ -276,6 +286,8 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'marketing', 'Customer Groups', 'users-round', '/marketing/customer-groups', 'lite', null],
         ['apps', 'marketing', 'Templates', 'layout-template', '/marketing/templates', 'lite', null],
         ['apps', 'marketing', 'Journeys', 'route', '/marketing/journeys', 'lite', null],
+        // Loyalty (Doc 21): Phase F1a its programmes.
+        ['apps', 'loyalty', 'Programmes', 'award', '/loyalty/programmes', 'lite', null],
         ['apps', 'inventory', 'Stock', 'boxes', '/inventory/stock', 'lite', null],
         ['apps', 'inventory', 'Adjustments', 'sliders-horizontal', '/inventory/adjustments', 'lite', null],
 
@@ -337,6 +349,7 @@ class AppCatalogSeeder extends Seeder
         '/marketing/customer-groups' => 'marketing.marketing.view',
         '/marketing/templates'       => 'marketing.marketing.view',
         '/marketing/journeys'        => 'marketing.marketing.view',
+        '/loyalty/programmes'        => 'loyalty.loyalty.view',
         '/purchases'          => 'purchases.purchases.view',
         '/purchases/payments' => 'purchases.payments.view',
         '/expenses'           => 'expenses.expenses.view',

@@ -209,6 +209,11 @@ final class Permissions
         'marketing.consent'   => ['Consent', 'marketing', ['manage' => 'Manage Consent', 'import' => 'Import Marketing Contacts']],
         'marketing.suppression' => ['Suppression List', 'marketing', ['remove' => 'Remove Suppression']],
         'marketing.settings'  => ['Marketing Settings', 'marketing', self::APP_SETTINGS],
+
+        // Loyalty (Doc 21 section 21.36): Phase F1a viewing the app, and its programmes. Adjust Loyalty
+        // Points comes with the point ledger (Phase F2a), Redeem points manually with redeeming (Phase G).
+        'loyalty.loyalty'    => ['Loyalty', 'loyalty', ['view' => 'View Loyalty']],
+        'loyalty.programmes' => ['Loyalty Programmes', 'loyalty', ['manage' => 'Manage Loyalty Programmes']],
     ];
 
     /**
@@ -371,6 +376,8 @@ final class Permissions
         'marketing.campaigns.schedule' => ['marketing.marketing.view'],
         'marketing.campaigns.approve'  => ['marketing.marketing.view'],
         'marketing.campaigns.send'     => ['marketing.marketing.view'],
+        // Doc 21 Phase F1a: a programme is changed on its page.
+        'loyalty.programmes.manage'    => ['loyalty.loyalty.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],
