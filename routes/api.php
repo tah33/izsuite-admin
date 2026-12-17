@@ -95,6 +95,7 @@ use App\Http\Controllers\Api\MarketingSettingController;
 use App\Http\Controllers\Api\MarketingSuppressionController;
 use App\Http\Controllers\Api\MarketingCampaignController;
 use App\Http\Controllers\Api\MarketingCampaignEngagementController;
+use App\Http\Controllers\Api\MarketingCampaignOccurrenceController;
 use App\Http\Controllers\Api\MarketingCampaignFollowUpController;
 use App\Http\Controllers\Api\MarketingJourneyController;
 use App\Http\Controllers\Api\MarketingCampaignResultsController;
@@ -1655,6 +1656,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/campaigns/testers', [MarketingCampaignController::class, 'testers'])->name('api.marketing.campaigns.testers');
         Route::get('/campaigns/{id}/checks', [MarketingCampaignController::class, 'checks'])->whereNumber('id')->name('api.marketing.campaigns.checks');
         Route::get('/campaigns/{id}/messages', [MarketingCampaignController::class, 'messages'])->whereNumber('id')->name('api.marketing.campaigns.messages');
+        // Doc 21 Phase E3c: the campaigns a recurring one made.
+        Route::get('/campaigns/{id}/occurrences', [MarketingCampaignOccurrenceController::class, 'index'])->whereNumber('id')->name('api.marketing.campaigns.occurrences');
         // Phase D1: its engagement - opens, clicks and unsubscribes (21.16).
         Route::get('/campaigns/{id}/engagement', [MarketingCampaignEngagementController::class, 'show'])->whereNumber('id')->name('api.marketing.campaigns.engagement');
         // Phase D2: its results - the orders and sales it brought (21.17).

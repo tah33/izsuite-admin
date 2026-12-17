@@ -48,6 +48,8 @@ class MarketingCampaignRepository
             ->where('workspace_id', $workspace->id)
             ->whereNull('journey_id')
             ->with([
+                // Phase E3c: the recurring campaign that made it.
+                'recurring:id,name',
                 'location:id,name', 'audience:id,name,type', 'purpose:id,name,is_active', 'template:id,name,status,sender_name,reply_to',
                 'creator:'.self::PEOPLE, 'updater:'.self::PEOPLE, 'requester:'.self::PEOPLE, 'approver:'.self::PEOPLE,
                 'returner:'.self::PEOPLE, 'scheduler:'.self::PEOPLE, 'canceller:'.self::PEOPLE, 'sentBy:'.self::PEOPLE, 'pauser:'.self::PEOPLE,
@@ -106,17 +108,47 @@ class MarketingCampaignRepository
         return MarketingCampaign::query()->with(['workspace', 'audience', 'purpose', 'template'])->find($id);
     }
 
-    /** Up to $limit scheduled campaigns - of every business - whose time has come, the earliest first, with what sending needs. */
+    /**
+     * Up to $limit scheduled campaigns - of every business - whose time has
+     * come, the earliest first, with what sending needs. Not a recurring one
+     * (Phase E3c): the campaigns it makes go out instead.
+     */
     public function due(int $limit): Collection
     {
         return MarketingCampaign::query()
             ->where('status', MarketingCampaign::SCHEDULED)
             ->where('scheduled_for', '<=', now())
+            ->whereNull('repeat_unit')
             ->with(['workspace', 'audience', 'purpose', 'template'])
             ->orderBy('scheduled_for')
             ->orderBy('id')
             ->limit($limit)
             ->get();
+    }
+
+    /** Phase E3c: up to $limit recurring campaigns - of every business - scheduled, whose next time has come, the earliest first. */
+    public function recurringDue(int $limit): Collection
+    {
+        return MarketingCampaign::query()
+            ->where('status', MarketingCampaign::SCHEDULED)
+            ->where('scheduled_for', '<=', now())
+            ->whereNotNull('repeat_unit')
+            ->with('workspace')
+            ->orderBy('scheduled_for')
+            ->orderBy('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    /** Phase E3c: a page of the campaigns $recurring made, the latest first. */
+    public function occurrences(MarketingCampaign $recurring, int $page): LengthAwarePaginator
+    {
+        return MarketingCampaign::query()
+            ->where('workspace_id', $recurring->workspace_id)
+            ->where('recurring_id', $recurring->id)
+            ->orderByDesc('occurrence')
+            ->orderByDesc('id')
+            ->paginate(self::PER_PAGE, ['id', 'name', 'occurrence', 'status', 'scheduled_for', 'started_at', 'finished_at'], 'page', $page);
     }
 
     /**

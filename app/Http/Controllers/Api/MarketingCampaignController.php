@@ -246,8 +246,14 @@ class MarketingCampaignController extends Controller
     {
         try {
             $campaign = $this->sending->resume($this->currentWorkspace($request), $request->user(), $id);
+            // Doc 21 Phase E3c: a recurring one goes on at its next time - or, its times passed, is completed.
+            $message  = match (true) {
+                $campaign->status === MarketingCampaign::COMPLETED => 'Its times had all passed: it is completed.',
+                $campaign->isRecurring()                           => 'Campaign resumed: the next goes out at its time.',
+                default                                            => 'Campaign going out again.',
+            };
 
-            return response()->json(['message' => 'Campaign going out again.', 'data' => MarketingCampaignResource::detailed($campaign)]);
+            return response()->json(['message' => $message, 'data' => MarketingCampaignResource::detailed($campaign)]);
         } catch (\Throwable $e) {
             report($e);
             throw $e;

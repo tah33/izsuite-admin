@@ -92,6 +92,36 @@ class MarketingEngagementRepository
     }
 
     /**
+     * Doc 21 Phase E3c: how many of each of the campaigns $ids' e-mails were
+     * opened, and clicked, by campaign - those with neither left out.
+     *
+     * @return array<int, array{open: int, click: int}>
+     */
+    public function uniqueCounts(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $counts = [];
+
+        $rows = MarketingEngagement::query()
+            ->whereIn('campaign_id', $ids)
+            ->whereIn('type', [MarketingEngagement::OPEN, MarketingEngagement::CLICK])
+            ->groupBy('campaign_id', 'type')
+            ->selectRaw('campaign_id, type, COUNT(DISTINCT message_id) AS messages')
+            ->toBase()
+            ->get();
+
+        foreach ($rows as $row) {
+            $counts[(int) $row->campaign_id] ??= [MarketingEngagement::OPEN => 0, MarketingEngagement::CLICK => 0];
+            $counts[(int) $row->campaign_id][$row->type] = (int) $row->messages;
+        }
+
+        return $counts;
+    }
+
+    /**
      * $campaign's links, by how many of its e-mails clicked them, most first.
      *
      * @return Collection<int, object{url: string, total: int, messages: int}>

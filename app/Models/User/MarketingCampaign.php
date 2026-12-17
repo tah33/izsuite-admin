@@ -15,8 +15,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * may use every location reach (Doc 12). A draft is written; scheduling it
  * gives it its time - waiting first for approval where Settings ask for it -
  * and it is then kept, whatever becomes of it. Sending, from Scheduled to
- * Completed, comes with Phase C3; recurring and event-triggered campaigns
- * with Phase E.
+ * Completed, comes with Phase C3. Since Phase E3c a campaign may be
+ * recurring: scheduled with a repeat, it makes at each of its times a
+ * campaign of its own - "Spring Sale #2" - that goes out as a scheduled one
+ * does, and is Completed once it has no time left. Event-triggered campaigns
+ * are journeys of one e-mail (Phase E).
  *
  * @property int $id
  * @property int $workspace_id
@@ -121,9 +124,28 @@ class MarketingCampaign extends Model
 
     public const SCHEDULE = 'schedule';
 
-    public const SEND_METHODS = [self::NOW, self::SCHEDULE];
+    /** Phase E3c: a recurring campaign's - and each campaign it makes. */
+    public const RECURRING = 'recurring';
 
-    public const SEND_METHOD_NAMES = [self::NOW => 'Send Now', self::SCHEDULE => 'Schedule'];
+    public const SEND_METHODS = [self::NOW, self::SCHEDULE, self::RECURRING];
+
+    public const SEND_METHOD_NAMES = [self::NOW => 'Send Now', self::SCHEDULE => 'Schedule', self::RECURRING => 'Recurring'];
+
+    /** Phase E3c: how often a recurring campaign goes out - every 1 to MAX_EVERY days, weeks or months. */
+    public const DAY = 'day';
+
+    public const WEEK = 'week';
+
+    public const MONTH = 'month';
+
+    public const REPEAT_UNITS = [self::DAY, self::WEEK, self::MONTH];
+
+    public const MAX_EVERY = 12;
+
+    /** How many campaigns a recurring one makes, when it is given a number. */
+    public const MIN_TIMES = 2;
+
+    public const MAX_TIMES = 365;
 
     /** What a recipient's response makes in CRM (Doc 21 Phase D3a): a lead, or a follow-up activity for its contact. */
     public const FOLLOW_UP_LEAD = 'lead';
@@ -148,6 +170,9 @@ class MarketingCampaign extends Model
         'workspace_id',
         // Doc 21 Phase E1: a journey's e-mail step's own - kept off the Campaigns list.
         'journey_id',
+        // Phase E3c: the recurring campaign it was made by, and its number among those it made.
+        'recurring_id',
+        'occurrence',
         'name',
         'channel',
         'location_id',
@@ -162,6 +187,13 @@ class MarketingCampaign extends Model
         'crm_follow_up_user_id',
         'send_method',
         'scheduled_for',
+        // Phase E3c: a recurring campaign's repeat - its next time is scheduled_for.
+        'repeat_every',
+        'repeat_unit',
+        'repeat_from',
+        'repeat_until',
+        'repeat_times',
+        'repeat_made',
         'status',
         'requested_by',
         'requested_at',
@@ -188,6 +220,13 @@ class MarketingCampaign extends Model
 
     protected $casts = [
         'journey_id'         => 'integer',
+        'recurring_id'       => 'integer',
+        'occurrence'         => 'integer',
+        'repeat_every'       => 'integer',
+        'repeat_from'        => 'datetime',
+        'repeat_until'       => 'date',
+        'repeat_times'       => 'integer',
+        'repeat_made'        => 'integer',
         'location_id'        => 'integer',
         'audience_id'        => 'integer',
         'consent_purpose_id' => 'integer',
@@ -214,6 +253,18 @@ class MarketingCampaign extends Model
     public function journey(): BelongsTo
     {
         return $this->belongsTo(MarketingJourney::class, 'journey_id');
+    }
+
+    /** Phase E3c: the recurring campaign that made it, if one did. */
+    public function recurring(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'recurring_id');
+    }
+
+    /** Phase E3c: the campaigns a recurring one made, one at each of its times. */
+    public function occurrences(): HasMany
+    {
+        return $this->hasMany(self::class, 'recurring_id');
     }
 
     /** Whom its responses' leads or activities are for (Phase D3a). */
@@ -313,5 +364,19 @@ class MarketingCampaign extends Model
     public function isInProgress(): bool
     {
         return in_array($this->status, self::IN_PROGRESS, true);
+    }
+
+    /** Phase E3c: scheduled with a repeat - it never goes out itself, the campaigns it makes do. */
+    public function isRecurring(): bool
+    {
+        return $this->repeat_unit !== null;
+    }
+
+    /** Phase E3c: how often it goes out - "every week", "every 2 months". */
+    public function every(): string
+    {
+        $every = (int) $this->repeat_every;
+
+        return $every === 1 ? "every {$this->repeat_unit}" : "every {$every} {$this->repeat_unit}s";
     }
 }

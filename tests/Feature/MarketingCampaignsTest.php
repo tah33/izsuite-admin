@@ -151,7 +151,7 @@ class MarketingCampaignsTest extends TestCase
         $this->postJson(self::CAMPAIGNS, [])->assertUnprocessable()->assertJsonValidationErrors(['name' => 'Give the campaign a name.']);
 
         $list = $this->getJson(self::CAMPAIGNS)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('pagination.total', 1);
-        $this->assertSame(['id', 'name', 'status', 'location', 'audience', 'scheduled_for', 'updated_at', 'updated_by'], array_keys($list->json('data.0')));
+        $this->assertSame(['id', 'name', 'status', 'location', 'audience', 'scheduled_for', 'updated_at', 'updated_by', 'repeat'], array_keys($list->json('data.0')));
         $this->getJson(self::CAMPAIGNS.'?status=scheduled')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson(self::CAMPAIGNS.'?search=spring')->assertOk()->assertJsonCount(1, 'data');
         $this->getJson(self::CAMPAIGNS.'?status=sending_soon')->assertUnprocessable()->assertJsonValidationErrors(['status' => 'Choose one of the statuses listed.']);

@@ -38,7 +38,9 @@ use Throwable;
  * sending controls (21.18): it waits out the quiet hours and the daily
  * limit, pauses once its plan's month is used up, leaves out the countries
  * campaigns are not sent to, holds back what the frequency cap does, tries a
- * refused e-mail again, and goes at izSuite's pace.
+ * refused e-mail again, and goes at izSuite's pace. Since Phase E3c a
+ * recurring campaign never goes out itself: at each of its times the
+ * scheduler makes its campaign, which does (see MarketingRecurringCampaigns).
  */
 class MarketingCampaignSending
 {
@@ -67,6 +69,7 @@ class MarketingCampaignSending
         protected BusinessCalendar $calendar,
         protected MarketingSendingControls $controls,
         protected MarketingMessageDelivery $delivery,
+        protected MarketingRecurringCampaigns $recurring,
     ) {}
 
     /** Campaign $id's pre-send checks. */
@@ -92,6 +95,13 @@ class MarketingCampaignSending
     {
         $campaign = $this->full($workspace, $id);
 
+        // Phase E3c: a recurring one goes out at its times; one that made campaigns stays recurring.
+        if ($campaign->isRecurring() || $campaign->repeat_made > 0) {
+            throw ValidationException::withMessages(['status' => $campaign->isRecurring()
+                ? 'It is recurring: its campaigns go out at its times.'
+                : 'It went out as a recurring campaign: schedule it again, saying how often it goes out.']);
+        }
+
         if (! in_array($campaign->status, MarketingCampaign::SENDABLE, true)) {
             throw ValidationException::withMessages(['status' => $campaign->status === MarketingCampaign::AWAITING_APPROVAL
                 ? 'It is awaiting approval: approve it, or send it back, first.'
@@ -116,10 +126,14 @@ class MarketingCampaignSending
     /**
      * The scheduler's work: each scheduled campaign whose time has come
      * starts going out - or fails, with what stops it; with Marketing turned
-     * off it is paused (21.37). How many started.
+     * off it is paused (21.37). How many started. Phase E3c: first, each
+     * recurring campaign whose time has come makes its campaign, which then
+     * starts with them.
      */
     public function startDue(): int
     {
+        $this->recurring->makeDue();
+
         // A campaign whose run died - its job failing, its worker stopped - goes on.
         foreach ($this->campaigns->stalled(self::STALLED_MINUTES) as $campaignId) {
             SendMarketingCampaign::dispatch($campaignId);
@@ -256,10 +270,22 @@ class MarketingCampaignSending
         }
     }
 
-    /** Campaign $id paused while it goes out: what is being sent finishes, the rest waits. */
+    /**
+     * Campaign $id paused while it goes out: what is being sent finishes, the
+     * rest waits. Phase E3c: a recurring one, scheduled, makes no campaign
+     * until it is resumed.
+     */
     public function pause(Workspace $workspace, User $user, int $id): MarketingCampaign
     {
-        $campaign = $this->inStatus($workspace, $id, [MarketingCampaign::SENDING], 'it is not going out');
+        $campaign = $this->campaignService->find($workspace, $id);
+
+        if ($campaign->isRecurring()) {
+            $this->recurring->pause($user, $campaign);
+
+            return $this->campaignService->find($workspace, $id);
+        }
+
+        $campaign = $this->inStatus($campaign, [MarketingCampaign::SENDING], 'it is not going out');
 
         DB::transaction(function () use ($campaign, $user) {
             $this->campaigns->update($campaign, ['status' => MarketingCampaign::PAUSED, 'paused_by' => $user->id, 'paused_at' => now(), 'waiting_until' => null, 'waiting_for' => null, 'updated_by' => $user->id]);
@@ -273,10 +299,19 @@ class MarketingCampaignSending
     /**
      * Campaign $id going out again - or, paused before it began, back on its
      * schedule while its time is ahead, else starting now, its checks passing.
+     * Phase E3c: a recurring one on to its next time.
      */
     public function resume(Workspace $workspace, User $user, int $id): MarketingCampaign
     {
-        $campaign = $this->inStatus($workspace, $id, [MarketingCampaign::PAUSED], 'it is not paused');
+        $campaign = $this->campaignService->find($workspace, $id);
+
+        if ($campaign->isRecurring()) {
+            $this->recurring->resume($workspace, $user, $campaign);
+
+            return $this->campaignService->find($workspace, $id);
+        }
+
+        $campaign = $this->inStatus($campaign, [MarketingCampaign::PAUSED], 'it is not paused');
 
         if ($campaign->started_at === null && $campaign->scheduled_for?->isFuture()) {
             DB::transaction(function () use ($campaign, $user) {
@@ -321,7 +356,7 @@ class MarketingCampaignSending
     /** Campaign $id stopped while it goes out, or is paused - Cancelled: what is not yet sent never is. It is kept. */
     public function stop(Workspace $workspace, User $user, int $id): MarketingCampaign
     {
-        $campaign = $this->inStatus($workspace, $id, MarketingCampaign::IN_PROGRESS, 'it is not going out');
+        $campaign = $this->inStatus($this->campaignService->find($workspace, $id), MarketingCampaign::IN_PROGRESS, 'it is not going out');
 
         DB::transaction(function () use ($campaign, $user) {
             $this->campaigns->update($campaign, [
@@ -523,11 +558,9 @@ class MarketingCampaignSending
         return $this->campaigns->forSending($this->campaignService->find($workspace, $id)->id);
     }
 
-    /** Campaign $id, refused unless its status is one of $statuses. */
-    private function inStatus(Workspace $workspace, int $id, array $statuses, string $not): MarketingCampaign
+    /** $campaign, refused unless its status is one of $statuses. */
+    private function inStatus(MarketingCampaign $campaign, array $statuses, string $not): MarketingCampaign
     {
-        $campaign = $this->campaignService->find($workspace, $id);
-
         if (! in_array($campaign->status, $statuses, true)) {
             throw ValidationException::withMessages(['status' => 'It is '.MarketingCampaign::STATUS_NAMES[$campaign->status].": {$not}."]);
         }

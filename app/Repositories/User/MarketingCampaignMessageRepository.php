@@ -154,6 +154,24 @@ class MarketingCampaignMessageRepository
         return $this->agreed($workspace, [$contactId], $purposeId, $today)->whereNotExists($this->suppressed($workspace))->exists();
     }
 
+    /**
+     * Doc 21 Phase E3c: how many e-mails each of the campaigns $ids sent, by
+     * campaign - those that sent none left out.
+     *
+     * @return array<int, int>
+     */
+    public function sentCounts(array $ids): array
+    {
+        return $ids === [] ? [] : MarketingCampaignMessage::query()
+            ->whereIn('campaign_id', $ids)
+            ->where('status', MarketingCampaignMessage::SENT)
+            ->groupBy('campaign_id')
+            ->selectRaw('campaign_id, COUNT(*) AS total')
+            ->pluck('total', 'campaign_id')
+            ->map(fn ($total) => (int) $total)
+            ->all();
+    }
+
     /** How many of $campaign's messages went. */
     public function sentCount(MarketingCampaign $campaign): int
     {

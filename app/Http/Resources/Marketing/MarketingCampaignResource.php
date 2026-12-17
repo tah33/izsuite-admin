@@ -39,6 +39,8 @@ class MarketingCampaignResource extends JsonResource
             'scheduled_for' => $this->scheduled_for?->toIso8601String(),
             'updated_at'    => $this->updated_at?->toIso8601String(),
             'updated_by'    => $this->updater?->name,
+            // Doc 21 Phase E3c: how often a recurring one goes out - its next time is scheduled_for.
+            'repeat'        => $this->repeat_unit ? ['every' => $this->repeat_every, 'unit' => $this->repeat_unit] : null,
         ];
 
         if (! $this->detailed) {
@@ -62,6 +64,16 @@ class MarketingCampaignResource extends JsonResource
             'tags'               => $this->tags ?? [],
             'notes'              => $this->notes,
             'send_method'        => $this->send_method,
+            // Phase E3c: a recurring one's repeat, from its first time; how many campaigns it made; or the one that made it.
+            'repeat'             => $this->repeat_unit ? [
+                'every' => $this->repeat_every,
+                'unit'  => $this->repeat_unit,
+                'from'  => $this->repeat_from?->toIso8601String(),
+                'until' => $this->repeat_until?->toDateString(),
+                'times' => $this->repeat_times,
+            ] : null,
+            'made'               => (int) $this->repeat_made,
+            'recurring'          => $this->recurring_id ? ['id' => $this->recurring_id, 'name' => $this->recurring?->name, 'occurrence' => $this->occurrence] : null,
             'scheduled_by'       => $this->scheduler?->name,
             'requested'          => $this->act($this->requester, $this->requested_at),
             'approved'           => $this->act($this->approver, $this->approved_at),

@@ -30,7 +30,9 @@ use Illuminate\Validation\ValidationException;
  * it: someone who may approves it, scheduled so, or sends it back to a draft
  * with the reason. Taken back to a draft to change what it sends; cancelled,
  * it is kept; deleted only while it never sent. Sending - Send Now, the
- * pre-send checks and the scheduled time - comes with Phase C3.
+ * pre-send checks and the scheduled time - comes with Phase C3. Since Phase
+ * E3c, scheduled with a repeat it is recurring: its first time, how often and
+ * till when; once it has made campaigns, it stays recurring and is kept.
  */
 class MarketingCampaignService
 {
@@ -48,7 +50,7 @@ class MarketingCampaignService
         protected BusinessCalendar $calendar,
     ) {}
 
-    /** A page of the campaigns at the locations the user may use, as the list shows them; $filters are validated (see ListMarketingCampaignsRequest). */
+    /** A page of the campaigns at the locations the user may use, as the list shows them - each recurring one's campaigns too; $filters are validated (see ListMarketingCampaignsRequest). */
     public function list(Workspace $workspace, array $filters): LengthAwarePaginator
     {
         return $this->campaigns->list($workspace, [...$filters, 'location_ids' => $this->access->locations()], (int) ($filters['page'] ?? 1));
@@ -144,7 +146,8 @@ class MarketingCampaignService
      * Campaign $id given its time - $data's day and time, in the business's
      * time zone, at least LEAD_MINUTES ahead - once it has what it needs:
      * scheduled, or awaiting approval when Settings ask for it and the user
-     * may not approve campaigns. A scheduled one is rescheduled so.
+     * may not approve campaigns. A scheduled one is rescheduled so. Phase
+     * E3c: with $data's repeat it is recurring, that time its first.
      */
     public function schedule(Workspace $workspace, User $user, int $id, array $data): MarketingCampaign
     {
@@ -154,17 +157,19 @@ class MarketingCampaignService
             throw ValidationException::withMessages(['status' => 'It is '.MarketingCampaign::STATUS_NAMES[$campaign->status].': it is no longer scheduled.']);
         }
 
-        $when = CarbonImmutable::createFromFormat('Y-m-d H:i', "{$data['send_on']} {$data['send_time']}", $this->calendar->timezone($workspace))->utc();
+        $when   = CarbonImmutable::createFromFormat('Y-m-d H:i', "{$data['send_on']} {$data['send_time']}", $this->calendar->timezone($workspace))->utc();
+        $repeat = $this->repeat($campaign, $data, $when);
         $this->ready($workspace, $campaign, $when, false);
 
         $on    = $this->approvalOn($workspace);
         $waits = $on && ! $this->access->can('marketing.campaigns.approve');
         $was   = $campaign->status;
 
-        return DB::transaction(function () use ($workspace, $user, $campaign, $when, $on, $waits, $was) {
+        return DB::transaction(function () use ($workspace, $user, $campaign, $when, $repeat, $on, $waits, $was) {
             $this->campaigns->update($campaign, [
+                ...$repeat,
                 'status'        => $waits ? MarketingCampaign::AWAITING_APPROVAL : MarketingCampaign::SCHEDULED,
-                'send_method'   => MarketingCampaign::SCHEDULE,
+                'send_method'   => $repeat['repeat_unit'] ? MarketingCampaign::RECURRING : MarketingCampaign::SCHEDULE,
                 'scheduled_for' => $when,
                 'scheduled_by'  => $user->id,
                 'requested_by'  => $waits ? $user->id : null,
@@ -178,9 +183,12 @@ class MarketingCampaignService
                 'updated_by'    => $user->id,
             ]);
 
-            $at   = $this->local($workspace, $when);
+            // Phase E3c: a recurring one's, "every week from 20 Dec 2026, 10:00, until 31 Jan 2027".
+            $at   = $campaign->isRecurring() ? $this->recurs($workspace, $campaign) : $this->local($workspace, $when);
             $what = match (true) {
+                $waits && $campaign->isRecurring()       => "Asked for approval of campaign {$campaign->name}, to go out {$at}",
                 $waits                                   => "Asked for approval of campaign {$campaign->name}, to go out on {$at}",
+                $campaign->isRecurring()                 => ($was === MarketingCampaign::SCHEDULED ? 'Rescheduled' : 'Scheduled')." campaign {$campaign->name} to go out {$at}",
                 $was === MarketingCampaign::SCHEDULED    => "Rescheduled campaign {$campaign->name} for {$at}",
                 default                                  => "Scheduled campaign {$campaign->name} for {$at}",
             };
@@ -270,7 +278,8 @@ class MarketingCampaignService
                 'updated_by'   => $user->id,
             ]);
 
-            ActivityLogService::record('updated', "Cancelled campaign {$campaign->name}", $campaign, ['source' => 'api', 'status_before' => $was]);
+            $what = $campaign->isRecurring() ? "Cancelled recurring campaign {$campaign->name}: no more of its campaigns go out" : "Cancelled campaign {$campaign->name}";
+            ActivityLogService::record('updated', $what, $campaign, ['source' => 'api', 'status_before' => $was]);
 
             return $this->find($workspace, $campaign->id);
         });
@@ -285,6 +294,11 @@ class MarketingCampaignService
             throw ValidationException::withMessages(['status' => $campaign->isWaiting()
                 ? 'It is '.MarketingCampaign::STATUS_NAMES[$campaign->status].': take it back to a draft, or cancel it, first.'
                 : 'It is '.MarketingCampaign::STATUS_NAMES[$campaign->status].': it is kept, with its history.']);
+        }
+
+        // Phase E3c: a recurring one that made campaigns is kept, with them.
+        if ($made = (int) $campaign->repeat_made) {
+            throw ValidationException::withMessages(['status' => 'It made '.($made === 1 ? '1 campaign' : "{$made} campaigns").': it is kept, with them.']);
         }
 
         // Phase C3a: one that sent e-mails - stopped while it went out - is kept, with them.
@@ -463,10 +477,67 @@ class MarketingCampaignService
         return $campaign;
     }
 
-    /** A draft again: no time, nor approval asked or given. */
+    /**
+     * Phase E3c: $data's repeat for $campaign - the fields that make it
+     * recurring, from $when, or that make it go out once. Refused for one a
+     * recurring campaign made; one that made campaigns stays recurring.
+     *
+     * @return array{repeat_every: ?int, repeat_unit: ?string, repeat_from: ?CarbonImmutable, repeat_until: ?string, repeat_times: ?int}
+     */
+    private function repeat(MarketingCampaign $campaign, array $data, CarbonImmutable $when): array
+    {
+        $made = (int) $campaign->repeat_made;
+
+        if (blank($data['repeat_unit'] ?? null)) {
+            return $made === 0 ? $this->once() : throw ValidationException::withMessages([
+                'repeat_unit' => 'It went out '.$this->times($made).' as a recurring campaign: say how often it goes out.',
+            ]);
+        }
+
+        if ($campaign->recurring_id !== null) {
+            throw ValidationException::withMessages(['repeat_unit' => "It is one of {$campaign->recurring?->name}'s campaigns: it goes out once."]);
+        }
+
+        $times = isset($data['repeat_times']) ? (int) $data['repeat_times'] : null;
+
+        if ($times !== null && $times <= $made) {
+            throw ValidationException::withMessages(['repeat_times' => 'It went out '.$this->times($made).' already: choose more times than that.']);
+        }
+
+        return [
+            'repeat_every' => (int) $data['repeat_every'],
+            'repeat_unit'  => $data['repeat_unit'],
+            'repeat_from'  => $when,
+            'repeat_until' => $data['repeat_until'] ?? null,
+            'repeat_times' => $times,
+        ];
+    }
+
+    /** Phase E3c: no repeat - it goes out once. */
+    private function once(): array
+    {
+        return ['repeat_every' => null, 'repeat_unit' => null, 'repeat_from' => null, 'repeat_until' => null, 'repeat_times' => null];
+    }
+
+    /** "once", "3 times". */
+    private function times(int $count): string
+    {
+        return $count === 1 ? 'once' : "{$count} times";
+    }
+
+    /** Phase E3c: when recurring $campaign goes out - "every week from 20 Dec 2026, 10:00, until 31 Jan 2027" or ", 4 times". */
+    private function recurs(Workspace $workspace, MarketingCampaign $campaign): string
+    {
+        return $campaign->every().' from '.$this->local($workspace, $campaign->repeat_from)
+            .($campaign->repeat_until ? ', until '.$campaign->repeat_until->format('j M Y') : '')
+            .($campaign->repeat_times ? ", {$campaign->repeat_times} times" : '');
+    }
+
+    /** A draft again: no time, nor approval asked or given - nor, since Phase E3c, a repeat. */
     private function unscheduled(): array
     {
         return [
+            ...$this->once(),
             'status'         => MarketingCampaign::DRAFT,
             'send_method'    => null,
             'scheduled_for'  => null,
