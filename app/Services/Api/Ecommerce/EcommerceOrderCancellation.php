@@ -13,6 +13,7 @@ use App\Repositories\User\CatalogProductRepository;
 use App\Repositories\User\EcommerceFulfilmentRepository;
 use App\Repositories\User\EcommerceOrderRepository;
 use App\Repositories\User\EcommercePaymentLinkRepository;
+use App\Services\Api\Loyalty\LoyaltyCouponSales;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Api\Sales\SalesDocumentFlow;
 use App\Services\Shared\ActivityLogService;
@@ -55,6 +56,7 @@ class EcommerceOrderCancellation
         protected StoreOrderMailer $mailer,
         protected EcommercePaymentLinkRepository $paymentLinks,
         protected EcommerceFulfilmentRepository $fulfilments,
+        protected LoyaltyCouponSales $couponSales,
     ) {}
 
     public function cancel(Workspace $workspace, User $user, int $id, string $reason): EcommerceOrder
@@ -93,6 +95,9 @@ class EcommerceOrderCancellation
             if ($invoice && $invoice->status === SalesDocumentStatus::Issued && ! $credited) {
                 $this->salesFlow->void($workspace, DocumentType::Invoice, $invoice->id, $user, "Online order {$order->number} cancelled: {$reason}");
             }
+
+            // Doc 21 Phase G2e: the loyalty coupon it took a use no more - its invoice credited or none issued yet too.
+            $this->couponSales->releaseOrder($order);
 
             // Phase F6a: its payment links still active ask no more.
             $this->paymentLinks->revokeActive($order, $user->id, EcommercePaymentLink::CANCELLED);

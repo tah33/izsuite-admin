@@ -34,8 +34,8 @@ class EcommerceOrderRepository
     /** Phase G3a: its digital products and services as its customer is shown them - each line's item, for how it is delivered, and its delivery. */
     private const CUSTOMER_DELIVERIES = ['lines.item.files', 'deliveries.downloads'];
 
-    /** Phases H1 and H2a: the discounts it took, each shown to its customer by its name while its discount is theirs. */
-    private const CUSTOMER_DISCOUNTS = ['promotions'];
+    /** Phases H1 and H2a: the discounts it took, each shown to its customer by its name while its discount is theirs - (Doc 21 Phase G2e) its loyalty coupon too. */
+    private const CUSTOMER_DISCOUNTS = ['promotions', 'couponRedemption.coupon:id,name'];
 
     /** Doc 20 Phase I4b: the plan each line bought, by name - its subscription shown to its customer. */
     private const CUSTOMER_PLANS = ['lines.plan:id,name'];

@@ -9,6 +9,7 @@ use App\Models\User\EcommerceOrderEmail;
 use App\Models\User\EcommerceOrderLine;
 use App\Models\User\EcommercePaymentMethod;
 use App\Models\User\EcommerceSetting;
+use App\Models\User\LoyaltyCoupon;
 use App\Models\User\Storefront;
 use App\Models\User\StorefrontCustomer;
 use App\Repositories\User\EcommerceCartRepository;
@@ -63,6 +64,7 @@ class StorefrontOrderPlacement
         protected EcommerceOrderHolds $holds,
         protected StorefrontCartService $cartService,
         protected MarketingCampaignAttribution $attribution,
+        protected StorefrontCoupons $coupons,
     ) {}
 
     /**
@@ -188,6 +190,9 @@ class StorefrontOrderPlacement
 
             $this->carts->update($cart, ['status' => EcommerceCart::CONVERTED, 'converted_at' => now()]);
 
+            // Doc 21 Phase G2e: a loyalty coupon it took, kept with it - a use from now on.
+            $this->coupons->keep($order, $quote['discounts']);
+
             if ($account) {
                 $this->addresses->keepFromOrder($account, $order->billing_address, $order->shipping_address);
             }
@@ -197,7 +202,11 @@ class StorefrontOrderPlacement
             }
 
             ActivityLogService::recordCustomer($storefront->workspace, 'created', "Online order {$order->number} placed on {$storefront->name} by {$order->customer['name']}"
-                .($quote['discounts'] === [] ? '' : ', with '.implode(', ', array_map(fn (array $one) => $one['discount']->code ? "code {$one['discount']->code}" : $one['discount']->name, $quote['discounts']))), $order);
+                .($quote['discounts'] === [] ? '' : ', with '.implode(', ', array_map(fn (array $one) => match (true) {
+                    $one['discount'] instanceof LoyaltyCoupon => "coupon {$one['discount']->code}",
+                    (bool) $one['discount']->code             => "code {$one['discount']->code}",
+                    default                                    => $one['discount']->name,
+                }, $quote['discounts']))), $order);
 
             // Phase F4: held as it is placed, with Hold Orders for Review on, when something wants a look.
             $this->holds->holdAsPlaced($storefront->workspace, $order, $settings);
@@ -277,7 +286,12 @@ class StorefrontOrderPlacement
             return [];
         }
 
-        $why = array_map(fn (array $one) => $one['discount']->code ? "Discount code {$one['discount']->code} ({$one['discount']->name})" : $one['discount']->name, $quote['discounts']);
+        $why = array_map(fn (array $one) => match (true) {
+            // Doc 21 Phase G2e: a loyalty coupon by its code.
+            $one['discount'] instanceof LoyaltyCoupon => "Coupon {$one['discount']->code} ({$one['discount']->name})",
+            (bool) $one['discount']->code             => "Discount code {$one['discount']->code} ({$one['discount']->name})",
+            default                                    => $one['discount']->name,
+        }, $quote['discounts']);
 
         return [
             'discount_type'   => EcommerceOrder::AMOUNT,
@@ -286,17 +300,23 @@ class StorefrontOrderPlacement
         ];
     }
 
-    /** Phases H1 and H2a: each discount the order takes, as it is now - kept with it - and what it takes off. */
+    /**
+     * Phases H1 and H2a: each discount the order takes, as it is now - kept
+     * with it - and what it takes off. A loyalty coupon is kept as its use
+     * (Doc 21 Phase G2e - StorefrontCoupons).
+     */
     private function promotions(array $quote): array
     {
-        return array_map(fn (array $one) => [
+        $discounts = array_filter($quote['discounts'], fn (array $one) => ! $one['discount'] instanceof LoyaltyCoupon);
+
+        return array_values(array_map(fn (array $one) => [
             'ecommerce_discount_id' => $one['discount']->id,
             'name'                  => $one['discount']->name,
             'code'                  => $one['discount']->code,
             'kind'                  => $one['discount']->kind,
             'value'                 => $one['discount']->value === null ? null : (string) $one['discount']->value,
             'off'                   => $one['off'],
-        ], $quote['discounts']);
+        ], $discounts));
     }
 
     /** What the order needs before it is placed (19.20), each refused under its field. */

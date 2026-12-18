@@ -14,6 +14,8 @@ class LoyaltyCouponRedemptionResource extends JsonResource
             'id'          => $this->id,
             'channel'     => $this->channel,
             'sale'        => $this->salesDocument ? ['id' => $this->salesDocument->id, 'number' => $this->salesDocument->number] : null,
+            // Doc 21 Phase G2e: the online order it was taken on - its sale once the order is confirmed.
+            'order'       => $this->ecommerceOrder ? ['id' => $this->ecommerceOrder->id, 'number' => $this->ecommerceOrder->number] : null,
             'customer'    => $this->contact?->name,
             'amount'      => $this->amount,
             'currency'    => $this->currency,

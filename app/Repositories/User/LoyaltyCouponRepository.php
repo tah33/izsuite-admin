@@ -79,11 +79,17 @@ class LoyaltyCouponRepository
             ->exists();
     }
 
-    /** $coupon's uses - its sales made and not voided - in all, or $contactId's. */
-    public function uses(LoyaltyCoupon $coupon, ?int $contactId = null): int
+    /**
+     * $coupon's uses - its sales made and not voided - in all, or $contactId's.
+     * Read under a shared lock when $lock (Phase G2e) - as a sale is made, its
+     * coupon locked - so they are counted as they stand, not as the
+     * transaction first saw them.
+     */
+    public function uses(LoyaltyCoupon $coupon, ?int $contactId = null, bool $lock = false): int
     {
         return $this->used($coupon->redemptions())
             ->when($contactId !== null, fn ($query) => $query->where('contact_id', $contactId))
+            ->when($lock, fn ($query) => $query->sharedLock())
             ->count();
     }
 

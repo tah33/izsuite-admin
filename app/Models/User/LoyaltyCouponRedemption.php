@@ -17,12 +17,16 @@ class LoyaltyCouponRedemption extends Model
 
     public const POS = 'pos';
 
+    /** Doc 21 Phase G2e: at the online store's checkout - a use as its order is placed. */
+    public const STORE = 'store';
+
     protected $fillable = [
         'workspace_id',
         'coupon_id',
         'code',
         'channel',
         'sales_document_id',
+        'ecommerce_order_id',
         'contact_id',
         'amount',
         'currency',
@@ -34,6 +38,7 @@ class LoyaltyCouponRedemption extends Model
     protected $casts = [
         'coupon_id'         => 'integer',
         'sales_document_id' => 'integer',
+        'ecommerce_order_id' => 'integer',
         'contact_id'        => 'integer',
         'amount'            => 'decimal:2',
         'base_amount'       => 'decimal:2',
@@ -49,6 +54,12 @@ class LoyaltyCouponRedemption extends Model
     public function salesDocument(): BelongsTo
     {
         return $this->belongsTo(SalesDocument::class);
+    }
+
+    /** Doc 21 Phase G2e: the online order it was taken on - its invoice linked once it is confirmed. */
+    public function ecommerceOrder(): BelongsTo
+    {
+        return $this->belongsTo(EcommerceOrder::class);
     }
 
     public function contact(): BelongsTo

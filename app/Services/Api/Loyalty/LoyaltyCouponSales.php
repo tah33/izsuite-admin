@@ -2,6 +2,7 @@
 
 namespace App\Services\Api\Loyalty;
 
+use App\Models\User\EcommerceOrder;
 use App\Models\User\LoyaltyCoupon;
 use App\Models\User\LoyaltyCouponRedemption;
 use App\Models\User\SalesDocument;
@@ -20,11 +21,20 @@ use Illuminate\Validation\ValidationException;
  * Voiding the invoice releases it. What it takes off is worked out on the
  * lines it is for, after their own discounts and their share of the sale's,
  * and stays as saved: a sale made keeps its discount. At the Point of Sale
- * (Phase G2c) a sale is made at once: its coupon is redeemed as it is.
+ * (Phase G2c) a sale is made at once: its coupon is redeemed as it is. At
+ * the online store (Phase G2e) its use is counted as the order is placed,
+ * kept with the order, linked to its invoice as it is confirmed, and given
+ * back as the order is cancelled.
  */
 class LoyaltyCouponSales
 {
     private const SCALE = 8;
+
+    /** Phase G2e: at the online store, a coupon for some customers, or counting each one's uses, asks a guest to sign in. */
+    public const SIGN_IN = 'Sign in to your account to use this coupon.';
+
+    /** Phase G2e: at the online store, a coupon not active is said to be as the store's own codes are. */
+    public const NOT_VALID = 'This discount code is not valid.';
 
     /** Where a sale is made, as a refusal says it (Phase G2c). */
     private const WHERE = ['sales' => 'in Sales', 'pos' => 'at the Point of Sale', 'store' => 'at the Online Store'];
@@ -39,11 +49,12 @@ class LoyaltyCouponSales
      * and totals with its own discount - and $header's customer, date and
      * exchange rate: null with no code, else why it cannot be taken, or it
      * and what it takes off in the sale's currency - in $channel, Sales unless
-     * said.
+     * said. Locked when $lock (Phase G2e) - as an online order is placed,
+     * inside its transaction - so its uses are counted once.
      *
-     * @return null|array{refused: string}|array{coupon: LoyaltyCoupon, code: string, amount: string}
+     * @return null|array{refused: string, none?: true}|array{coupon: LoyaltyCoupon, code: string, amount: string}
      */
-    public function take(Workspace $workspace, array $header, array $rows, array $totals, ?string $code, string $channel = LoyaltyCouponRedemption::SALES): ?array
+    public function take(Workspace $workspace, array $header, array $rows, array $totals, ?string $code, string $channel = LoyaltyCouponRedemption::SALES, bool $lock = false): ?array
     {
         $code = mb_strtoupper(trim((string) $code));
 
@@ -52,16 +63,17 @@ class LoyaltyCouponSales
         }
 
         $on      = WorkspaceApps::for($workspace)->has('loyalty');
-        $coupon  = $on ? $this->coupons->findByCode($workspace, $code) : null;
+        $coupon  = $on ? $this->coupons->findByCode($workspace, $code, $lock) : null;
         $format  = $this->format($workspace);
         $refused = match (true) {
             ! $on     => 'Coupons need the Loyalty app: turn it on in the Apps Center first.',
             ! $coupon => 'No coupon has this code.',
-            default   => $this->refusal($workspace, $coupon, $channel, $header['contact_id'] ?? null, (string) $header['document_date'], $format),
+            default   => $this->refusal($workspace, $coupon, $channel, $header['contact_id'] ?? null, (string) $header['document_date'], $format, $lock),
         };
 
         if ($refused) {
-            return ['refused' => $refused];
+            // Phase G2e: none - the Loyalty app off or no coupon with the code - said apart, for the online store's own codes.
+            return ['refused' => $refused, ...($coupon ? [] : ['none' => true])];
         }
 
         $sold     = array_filter($rows, fn (array $row) => empty($row['deposit_invoice_id']));
@@ -69,7 +81,7 @@ class LoyaltyCouponSales
         $eligible = array_filter($sold, fn (array $row) => $coupon->all_items || $this->isFor($coupon, $row['item_id'] ?? null, $kinds));
 
         if (! $eligible) {
-            return ['refused' => 'This coupon is for items this sale does not have.'];
+            return ['refused' => $channel === LoyaltyCouponRedemption::STORE ? 'This coupon is for products not in your cart.' : 'This coupon is for items this sale does not have.'];
         }
 
         $soldTotal = Decimal::sum(array_column($sold, 'amount'));
@@ -77,7 +89,7 @@ class LoyaltyCouponSales
         $rate      = (string) ($header['exchange_rate'] ?? '1');
 
         if ($coupon->minimum !== null && bccomp(Decimal::round(bcmul($left, $rate, self::SCALE)), (string) $coupon->minimum, 2) < 0) {
-            return ['refused' => 'This coupon is for sales of '.$format->money((string) $coupon->minimum, $workspace->base_currency).' or more.'];
+            return ['refused' => 'This coupon is for '.($channel === LoyaltyCouponRedemption::STORE ? 'orders' : 'sales').' of '.$format->money((string) $coupon->minimum, $workspace->base_currency).' or more.'];
         }
 
         return ['coupon' => $coupon, 'code' => $coupon->code, 'amount' => $this->amount($coupon, $eligible, $soldTotal, (string) $totals['discount_total'], $left, $rate)];
@@ -138,7 +150,7 @@ class LoyaltyCouponSales
 
         $coupon  = $this->coupons->findLocked($workspace, $redemption->coupon_id);
         $refused = $coupon
-            ? $this->refusal($workspace, $coupon, LoyaltyCouponRedemption::SALES, $document->contact_id, $this->day($document), $this->format($workspace))
+            ? $this->refusal($workspace, $coupon, LoyaltyCouponRedemption::SALES, $document->contact_id, $this->day($document), $this->format($workspace), true)
             : 'it is no more.';
 
         if ($refused) {
@@ -159,6 +171,60 @@ class LoyaltyCouponSales
     }
 
     /**
+     * Phase G2e: the coupon $taken - its coupon, code and what it takes off
+     * the order, checked and locked by take() - kept with $order, an online
+     * order placed, inside its transaction: a use from then on, its customer
+     * the order's.
+     *
+     * @param  array{coupon: LoyaltyCoupon, code: string, amount: string}  $taken
+     */
+    public function keepOrder(EcommerceOrder $order, array $taken): void
+    {
+        $this->redemptions->keepForOrder($order, [
+            'workspace_id' => $order->workspace_id,
+            'coupon_id'    => $taken['coupon']->id,
+            'code'         => $taken['code'],
+            'channel'      => LoyaltyCouponRedemption::STORE,
+            'contact_id'   => $order->contact_id,
+            'amount'       => $taken['amount'],
+            'currency'     => $order->currency,
+            'base_amount'  => Decimal::round(bcmul($taken['amount'], (string) $order->exchange_rate, self::SCALE)),
+            'redeemed_at'  => now(),
+            'released_at'  => null,
+        ]);
+    }
+
+    /** Phase G2e: $order's coupon, if it took one. */
+    public function ofOrder(EcommerceOrder $order): ?LoyaltyCouponRedemption
+    {
+        return $this->redemptions->forOrder($order);
+    }
+
+    /**
+     * Phase G2e: $redemption, an online order's coupon, linked to $invoice,
+     * the order's invoice issued as it is confirmed - voiding it gives the use
+     * back, as for any invoice's coupon - its customer the invoice's where the
+     * order was placed by a guest.
+     */
+    public function invoiced(?LoyaltyCouponRedemption $redemption, SalesDocument $invoice): void
+    {
+        if ($redemption === null) {
+            return;
+        }
+
+        $this->redemptions->update($redemption, [
+            'sales_document_id' => $invoice->id,
+            'contact_id'        => $redemption->contact_id ?? $invoice->contact_id,
+        ]);
+    }
+
+    /** Phase G2e: $order's coupon a use no more: the order is cancelled. */
+    public function releaseOrder(EcommerceOrder $order): void
+    {
+        $this->redemptions->releaseOrder($order);
+    }
+
+    /**
      * The coupon $taken (take()'s) redeemed on $invoice, a sale made at once
      * in $channel - at the Point of Sale (Phase G2c) - inside the sale's
      * transaction: checked again - its days, its customers, its uses - with
@@ -169,7 +235,7 @@ class LoyaltyCouponSales
     {
         $coupon  = $this->coupons->findLocked($workspace, $taken['coupon']->id);
         $refused = $coupon
-            ? $this->refusal($workspace, $coupon, $channel, $customerId, $this->day($invoice), $this->format($workspace))
+            ? $this->refusal($workspace, $coupon, $channel, $customerId, $this->day($invoice), $this->format($workspace), true)
             : 'it is no more.';
 
         if ($refused) {
@@ -190,22 +256,29 @@ class LoyaltyCouponSales
         ]);
     }
 
-    /** Why $coupon cannot be taken in $channel on a sale of $contactId's dated $day, if it cannot - what is checked again as the sale is made. */
-    private function refusal(Workspace $workspace, LoyaltyCoupon $coupon, string $channel, ?int $contactId, string $day, DocumentFormat $format): ?string
+    /**
+     * Why $coupon cannot be taken in $channel on a sale of $contactId's dated
+     * $day, if it cannot - what is checked again as the sale is made, its uses
+     * then read under a lock ($lock, Phase G2e).
+     */
+    private function refusal(Workspace $workspace, LoyaltyCoupon $coupon, string $channel, ?int $contactId, string $day, DocumentFormat $format, bool $lock = false): ?string
     {
+        // Phase G2e: at the online store, said to the shopper - their account the customer, none for a guest.
+        $store = $channel === LoyaltyCouponRedemption::STORE;
+
         return match (true) {
             ! WorkspaceApps::for($workspace)->has('loyalty')       => 'Coupons need the Loyalty app: turn it on in the Apps Center first.',
-            $coupon->status === LoyaltyCoupon::DRAFT               => 'This coupon is a draft: make it active first.',
-            $coupon->status === LoyaltyCoupon::DISABLED            => 'This coupon is disabled.',
+            $coupon->status === LoyaltyCoupon::DRAFT               => $store ? self::NOT_VALID : 'This coupon is a draft: make it active first.',
+            $coupon->status === LoyaltyCoupon::DISABLED            => $store ? self::NOT_VALID : 'This coupon is disabled.',
             $coupon->stateOn($day) === LoyaltyCoupon::SCHEDULED    => 'This coupon is taken from '.$format->date($coupon->starts_on->toDateString()).'.',
             $coupon->stateOn($day) === LoyaltyCoupon::EXPIRED      => 'This coupon ended on '.$format->date($coupon->ends_on->toDateString()).'.',
             ! in_array($channel, $coupon->channels ?? [], true)    => 'This coupon is not taken '.self::WHERE[$channel].'.',
-            $coupon->discount_type === LoyaltyCoupon::FREE_SHIPPING => 'This coupon takes off shipping, at the Online Store alone.',
-            ! $coupon->all_customers && ! $contactId               => 'This coupon is for some customers only: choose the customer first.',
-            ! $coupon->all_customers && ! $this->coupons->forCustomer($coupon, $contactId) => 'This coupon is not for this customer.',
-            $coupon->usage_limit !== null && $this->coupons->uses($coupon) >= $coupon->usage_limit => 'This coupon has been used as many times as it may be.',
-            $coupon->per_customer_limit !== null && ! $contactId   => "This coupon counts each customer's uses: choose the customer first.",
-            $coupon->per_customer_limit !== null && $this->coupons->uses($coupon, $contactId) >= $coupon->per_customer_limit => 'This customer has used this coupon as many times as one may.',
+            $coupon->discount_type === LoyaltyCoupon::FREE_SHIPPING && ! $store => 'This coupon takes off shipping, at the Online Store alone.',
+            ! $coupon->all_customers && ! $contactId               => $store ? self::SIGN_IN : 'This coupon is for some customers only: choose the customer first.',
+            ! $coupon->all_customers && ! $this->coupons->forCustomer($coupon, $contactId) => $store ? 'This coupon is not for your account.' : 'This coupon is not for this customer.',
+            $coupon->usage_limit !== null && $this->coupons->uses($coupon, null, $lock) >= $coupon->usage_limit => 'This coupon has been used as many times as it may be.',
+            $coupon->per_customer_limit !== null && ! $contactId   => $store ? self::SIGN_IN : "This coupon counts each customer's uses: choose the customer first.",
+            $coupon->per_customer_limit !== null && $this->coupons->uses($coupon, $contactId, $lock) >= $coupon->per_customer_limit => $store ? 'You have used this coupon as many times as one may.' : 'This customer has used this coupon as many times as one may.',
             default                                                => null,
         };
     }
@@ -233,6 +306,11 @@ class LoyaltyCouponSales
      */
     private function amount(LoyaltyCoupon $coupon, array $eligible, string $soldTotal, string $own, string $left, string $rate): string
     {
+        // Phase G2e: free shipping takes off the shipping's price, as the online store works it out.
+        if ($coupon->discount_type === LoyaltyCoupon::FREE_SHIPPING) {
+            return '0.00';
+        }
+
         $sum  = Decimal::sum(array_column($eligible, 'amount'));
         $base = Decimal::isZero($soldTotal) ? '0.00' : bcsub($sum, Decimal::round(bcdiv(bcmul($own, $sum, self::SCALE), $soldTotal, self::SCALE)), 2);
 

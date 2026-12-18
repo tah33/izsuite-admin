@@ -7,6 +7,7 @@ use App\Enums\SalesDocumentStatus;
 use App\Models\User\Contact;
 use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceOrderLine;
+use App\Models\User\LoyaltyCouponRedemption;
 use App\Models\User\SalesDocument;
 use App\Models\User\User;
 use App\Models\User\Workspace;
@@ -14,6 +15,7 @@ use App\Repositories\User\LocationRepository;
 use App\Repositories\User\SalesDocumentRepository;
 use App\Repositories\User\SalesSettingRepository;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
+use App\Services\Api\Loyalty\LoyaltyCouponSales;
 use App\Services\Api\Loyalty\LoyaltySales;
 use App\Services\Api\Sales\SalesLines;
 use App\Services\Api\Sales\SalesSnapshots;
@@ -21,6 +23,7 @@ use App\Services\Documents\DocumentNumbers;
 use App\Services\Documents\DocumentTemplates;
 use App\Services\Sales\SalesCalculator;
 use App\Services\User\Apps\WorkspaceApps;
+use App\Support\Decimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 
@@ -59,6 +62,7 @@ class EcommerceOrderInvoicing
         protected ExchangeRateService $exchangeRates,
         protected EcommerceOrderTotals $totals,
         protected LoyaltySales $loyaltySales,
+        protected LoyaltyCouponSales $couponSales,
     ) {}
 
     /** $order's invoice, issued on $today by $user to $contact - inside the transaction that confirms the order. */
@@ -68,6 +72,8 @@ class EcommerceOrderInvoicing
         $result   = $this->calculate($order, $rows);
         $location = $order->location_id ? $this->locations->findFor($workspace, $order->location_id) : null;
         $settings = $this->salesSettings->forWorkspace($workspace);
+        // Doc 21 Phase G2e: the loyalty coupon it took, a part of its discount.
+        $coupon   = $this->couponOf($order);
 
         $invoice = $this->salesDocuments->createMadeBy($workspace, [
             'type'               => DocumentType::Invoice,
@@ -95,6 +101,7 @@ class EcommerceOrderInvoicing
             'notes'              => $settings->notes,
             'terms'              => $settings->terms,
             ...Arr::only($result, self::TOTALS),
+            'coupon_discount'    => $this->couponPart($coupon, $result),
             'balance_due'        => $result['grand_total'],
             'issued_at'          => now(),
             'business_snapshot'  => $this->snapshots->business($workspace, $location, $order->currency),
@@ -108,6 +115,9 @@ class EcommerceOrderInvoicing
 
         // Doc 21 Phase F2c: its loyalty points, pending.
         $this->loyaltySales->issued($invoice);
+
+        // Doc 21 Phase G2e: its coupon's use linked to it - voiding it gives the use back.
+        $this->couponSales->invoiced($coupon, $invoice);
 
         return $invoice;
     }
@@ -127,6 +137,8 @@ class EcommerceOrderInvoicing
         $this->salesDocuments->update($invoice, [
             ...Arr::only($result, self::TOTALS),
             ...$this->discount($order),
+            // Doc 21 Phase G2e: its coupon's part, within the discount as it is now.
+            'coupon_discount'   => $this->couponPart($this->couponOf($order), $result),
             'payment_status'    => bccomp($result['grand_total'], '0', 2) > 0 ? SalesDocument::PAYMENT_UNPAID : 'paid',
             'balance_due'       => $result['grand_total'],
             // Its contact gone from Contacts: its customer kept as it was issued.
@@ -136,6 +148,20 @@ class EcommerceOrderInvoicing
 
         // Doc 21 Phase F2c: its loyalty points as it is now.
         $this->loyaltySales->rewritten($invoice);
+    }
+
+    /** Doc 21 Phase G2e: the loyalty coupon $order took, while it is a use. */
+    private function couponOf(EcommerceOrder $order): ?LoyaltyCouponRedemption
+    {
+        $coupon = $this->couponSales->ofOrder($order);
+
+        return $coupon?->released_at === null ? $coupon : null;
+    }
+
+    /** Doc 21 Phase G2e: what $coupon took off - a part of the invoice's discount, $result's, so never more than it: the business may have lowered it. */
+    private function couponPart(?LoyaltyCouponRedemption $coupon, array $result): string
+    {
+        return $coupon ? Decimal::min((string) $coupon->amount, (string) $result['discount_total']) : '0.00';
     }
 
     /** $rows totalled as the order is: its discount (Phase F5b) an amount, shared over them as Sales shares an invoice's. */

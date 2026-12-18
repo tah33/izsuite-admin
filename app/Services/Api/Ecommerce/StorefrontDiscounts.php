@@ -3,6 +3,7 @@
 namespace App\Services\Api\Ecommerce;
 
 use App\Models\User\EcommerceDiscount;
+use App\Models\User\LoyaltyCoupon;
 use App\Models\User\StorefrontCustomer;
 use App\Models\User\Workspace;
 use App\Repositories\User\ContactRepository;
@@ -37,6 +38,10 @@ use Illuminate\Support\Collection;
  * nothing off keeps none out. Each takes off its own share of the prices as
  * they are; together never more than the products come to (an order's
  * discount, Phase F5b), nor the shipping twice.
+ *
+ * A code none of them has may be a loyalty coupon's (Doc 21 Phase G2e -
+ * StorefrontCoupons), checked by its own rules and taken beside them by the
+ * same rule, at their first priority.
  */
 class StorefrontDiscounts
 {
@@ -44,6 +49,7 @@ class StorefrontDiscounts
         protected EcommerceDiscountRepository $discounts,
         protected StorefrontPricing $pricing,
         protected ContactRepository $contacts,
+        protected StorefrontCoupons $coupons,
     ) {}
 
     /**
@@ -52,11 +58,12 @@ class StorefrontDiscounts
      * listings), $parcel what the shipping rates weigh; $email the customer's,
      * and (Phase H2b) $account the one they are signed in to, if they are.
      * Locked when $lock - as the order is placed, inside its transaction - so
-     * their uses are counted once.
+     * their uses are counted once. (Doc 21 Phase G2e) $code may be a loyalty
+     * coupon's.
      *
      * @return array{
-     *     code: array{discount: ?EcommerceDiscount, code: string, problem: ?string}|null,
-     *     taken: list<array{discount: EcommerceDiscount, off: string}>,
+     *     code: array{discount: EcommerceDiscount|LoyaltyCoupon|null, code: string, problem: ?string}|null,
+     *     taken: list<array{discount: EcommerceDiscount|LoyaltyCoupon, off: string}>,
      *     off: ?string
      * }
      */
@@ -74,7 +81,10 @@ class StorefrontDiscounts
         $fits      = [];
 
         if ($code !== '') {
-            $fit     = $given ? $check($given) : ['problem' => 'This discount code is not valid.', 'off' => null];
+            // Doc 21 Phase G2e: a code none of the store's discounts has may be a loyalty coupon's.
+            $coupon  = $given ? null : $this->coupons->fit($workspace, $code, $this->sold($rows), $cart['shipping'], $terms, $today, $account, $lock);
+            $fit     = $coupon ?? ($given ? $check($given) : ['problem' => 'This discount code is not valid.', 'off' => null]);
+            $given ??= $coupon['coupon'] ?? null;
             $problem = $fit['problem'];
 
             if ($problem === null && bccomp($fit['off'], '0', 2) > 0) {
@@ -181,12 +191,12 @@ class StorefrontDiscounts
      * and every one taken go with others. The code given ($given), left out,
      * with the discount it does not go with.
      *
-     * @param  list<array{discount: EcommerceDiscount, off: string}>  $fits
-     * @return array{taken: list<array{discount: EcommerceDiscount, off: string}>, blocker: ?EcommerceDiscount}
+     * @param  list<array{discount: EcommerceDiscount|LoyaltyCoupon, off: string}>  $fits
+     * @return array{taken: list<array{discount: EcommerceDiscount|LoyaltyCoupon, off: string}>, blocker: ?EcommerceDiscount}
      */
-    private function together(array $fits, ?EcommerceDiscount $given): array
+    private function together(array $fits, EcommerceDiscount|LoyaltyCoupon|null $given): array
     {
-        usort($fits, fn (array $a, array $b) => ($a['discount']->priority <=> $b['discount']->priority)
+        usort($fits, fn (array $a, array $b) => ($this->priority($a['discount']) <=> $this->priority($b['discount']))
             ?: bccomp($b['off'], $a['off'], 2)
             ?: ($a['discount']->id <=> $b['discount']->id));
 
@@ -211,8 +221,8 @@ class StorefrontDiscounts
      * for free shipping, of the shipping - in the order taken; those left
      * with nothing to take off dropped.
      *
-     * @param  list<array{discount: EcommerceDiscount, off: string}>  $taken
-     * @return list<array{discount: EcommerceDiscount, off: string}>
+     * @param  list<array{discount: EcommerceDiscount|LoyaltyCoupon, off: string}>  $taken
+     * @return list<array{discount: EcommerceDiscount|LoyaltyCoupon, off: string}>
      */
     private function capped(array $taken, array $cart): array
     {
@@ -222,7 +232,7 @@ class StorefrontDiscounts
         foreach ($taken as $at => $one) {
             $off = $one['off'];
 
-            if ($one['discount']->kind === EcommerceDiscount::FREE_SHIPPING) {
+            if ($this->freeShipping($one['discount'])) {
                 $off      = Decimal::min($off, $shipping);
                 $shipping = bcsub($shipping, $off, 2);
             }
@@ -293,6 +303,26 @@ class StorefrontDiscounts
             'verified'  => $verified,
             'contact'   => $needed ? $this->contacts->findCurrent($workspace, $account->contact_id)?->id : null,
         ];
+    }
+
+    /** Doc 21 Phase G2e: the cart's products as a coupon weighs them - each with its item and price, as the business keeps prices. */
+    private function sold(array $rows): array
+    {
+        $products = array_filter($rows, fn (array $row) => ($row['kind'] ?? 'product') !== 'shipping');
+
+        return array_values(array_map(fn (array $row) => ['item_id' => $row['item_id'] ?? null, 'amount' => $this->base($row)], $products));
+    }
+
+    /** Where $discount stands in the order of priority: a loyalty coupon at the store's first (Doc 21 Phase G2e). */
+    private function priority(EcommerceDiscount|LoyaltyCoupon $discount): int
+    {
+        return $discount instanceof LoyaltyCoupon ? StorefrontCoupons::PRIORITY : (int) $discount->priority;
+    }
+
+    /** Whether $discount takes off the shipping - a loyalty coupon by its discount's type (Doc 21 Phase G2e). */
+    private function freeShipping(EcommerceDiscount|LoyaltyCoupon $discount): bool
+    {
+        return ($discount instanceof LoyaltyCoupon ? $discount->discount_type : $discount->kind) === EcommerceDiscount::FREE_SHIPPING;
     }
 
     /** A row's quantity by its price, to the cent, as the business keeps prices - as SalesCalculator works it out. */

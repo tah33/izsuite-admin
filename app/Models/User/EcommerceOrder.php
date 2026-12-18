@@ -6,6 +6,7 @@ use App\Support\Decimal;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * An order placed on a storefront (Doc 19 sections 19.15 to 19.20 - Phase
@@ -316,18 +317,30 @@ class EcommerceOrder extends Model
         return $this->hasMany(EcommerceOrderPromotion::class)->orderBy('id');
     }
 
+    /** Doc 21 Phase G2e: the loyalty coupon it took at checkout, if any - a use from its placing, released when it is cancelled. */
+    public function couponRedemption(): HasOne
+    {
+        return $this->hasOne(LoyaltyCouponRedemption::class);
+    }
+
     /**
      * Phases H1 and H2a: the discounts it took, each with its share of its
      * discount as the store shows it - while its discount is still theirs;
      * none once the business changed it (Phase F5b), the discounts staying on
-     * record, their uses counted.
+     * record, their uses counted. (Doc 21 Phase G2e) The loyalty coupon it
+     * took after them, by its name.
      *
      * @return list<array{name: string, code: ?string, off: string}>
      */
     public function promotionsShown(): array
     {
-        $promotions = $this->promotions;
-        $offs       = $promotions->map(fn (EcommerceOrderPromotion $promotion) => (string) $promotion->off)->all();
+        $taken = $this->promotions->values()->map(fn (EcommerceOrderPromotion $promotion) => ['name' => $promotion->name, 'code' => $promotion->code, 'off' => (string) $promotion->off])->all();
+
+        if ($coupon = $this->couponRedemption) {
+            $taken[] = ['name' => $coupon->coupon?->name ?? $coupon->code, 'code' => $coupon->code, 'off' => (string) $coupon->amount];
+        }
+
+        $offs = array_column($taken, 'off');
 
         if ($offs === [] || $this->discount_type !== self::AMOUNT || bccomp((string) $this->discount_value, Decimal::sum($offs), 2) !== 0) {
             return [];
@@ -335,6 +348,6 @@ class EcommerceOrder extends Model
 
         $shares = Decimal::shares((string) $this->discount_total, $offs);
 
-        return $promotions->values()->map(fn (EcommerceOrderPromotion $promotion, int $at) => ['name' => $promotion->name, 'code' => $promotion->code, 'off' => $shares[$at]])->all();
+        return array_map(fn (array $one, string $share) => [...$one, 'off' => $share], $taken, $shares);
     }
 }
