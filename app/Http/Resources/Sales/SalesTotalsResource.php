@@ -29,6 +29,8 @@ class SalesTotalsResource extends JsonResource
                 // Doc 21 Phase G3a: and the loyalty points it spends - a part of discount_total too - or why they cannot be.
                 'points'         => $this->resource['points'],
                 'points_refused' => $this->resource['points_refused'],
+                // Doc 21 Phase G3b: the customer's points available to spend, and their name.
+                'points_available' => $this->resource['points_available'],
             ] : []),
         ];
     }

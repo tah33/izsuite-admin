@@ -56,6 +56,7 @@ class CalculateSalesRequest extends FormRequest
             'lines.*.item_id'        => ['nullable', 'integer'],
             'contact_id'             => ['nullable', 'integer', Rule::exists('contacts', 'id')->where('workspace_id', $workspace?->id)],
             'document_date'          => ['nullable', 'date_format:Y-m-d'],
+            'location_id'            => ['sometimes', 'nullable', 'integer'],
         ];
     }
 }

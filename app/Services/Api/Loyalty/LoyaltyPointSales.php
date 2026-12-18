@@ -69,11 +69,11 @@ class LoyaltyPointSales
         $name      = $programme->points_name ?: 'points';
 
         if ($programme->redeem_minimum && $points < $programme->redeem_minimum) {
-            return ['refused' => "At least {$programme->redeem_minimum} {$name} are redeemed at once."];
+            return ['refused' => 'At least '.number_format($programme->redeem_minimum)." {$name} are redeemed at once."];
         }
 
         if ($points > $membership->available_points) {
-            return ['refused' => "The customer has {$membership->available_points} {$name} available."];
+            return ['refused' => 'The customer has '.number_format($membership->available_points)." {$name} available."];
         }
 
         $rate   = (string) ($header['exchange_rate'] ?? '1');
@@ -88,10 +88,28 @@ class LoyaltyPointSales
 
             return ['refused' => ($programme->redeem_max_percent && $programme->redeem_max_percent < 100
                 ? "{$this->title($name)} pay at most {$programme->redeem_max_percent}% of a sale"
-                : "{$this->title($name)} pay no more than the sale comes to")." - {$fewer} {$name} on this one."];
+                : "{$this->title($name)} pay no more than the sale comes to").' - '.number_format($fewer)." {$name} on this one."];
         }
 
         return ['points' => $points, 'amount' => $amount, 'base' => $base, 'membership' => $membership];
+    }
+
+    /**
+     * Doc 21 Phase G3b: the points $contactId may spend in $family's sales at
+     * $locationId - their membership's available points and its points' name -
+     * none while Loyalty is off, or while none of theirs redeem there.
+     *
+     * @return array{available: int, name: string}|null
+     */
+    public function available(Workspace $workspace, ?int $contactId, ?int $locationId, string $family = 'sales'): ?array
+    {
+        if (! WorkspaceApps::for($workspace)->has('loyalty')) {
+            return null;
+        }
+
+        $membership = $this->redeeming($workspace, $contactId, $family, $locationId, false);
+
+        return $membership ? ['available' => (int) $membership->available_points, 'name' => $membership->programme->points_name ?: 'points'] : null;
     }
 
     /** $taken refused at the form's points field. */
@@ -120,12 +138,12 @@ class LoyaltyPointSales
         $refused    = match (true) {
             ! $on                                   => 'the Loyalty app is off.',
             ! $membership                           => 'the customer has no loyalty membership whose points are redeemed here.',
-            $points > $membership->available_points => "the customer has {$membership->available_points} available.",
+            $points > $membership->available_points => 'the customer has '.number_format($membership->available_points).' available.',
             default                                  => null,
         };
 
         if ($refused) {
-            throw ValidationException::withMessages(['loyalty_points' => "The {$points} points cannot be redeemed now: {$refused} Take them off the invoice to issue it."]);
+            throw ValidationException::withMessages(['loyalty_points' => "The ".number_format($points)." points cannot be redeemed now: {$refused} Take them off the invoice to issue it."]);
         }
 
         $this->ledger->post($membership, $this->today($workspace), [

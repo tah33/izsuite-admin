@@ -12,6 +12,7 @@ use App\Repositories\User\ContactRepository;
 use App\Repositories\User\SalesSettingRepository;
 use App\Repositories\User\SalesTeamRepository;
 use App\Repositories\User\TaxRateRepository;
+use App\Services\Api\Loyalty\LoyaltyPointSales;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
 use App\Services\Crm\OpportunityDocuments;
 use App\Services\Shared\WorkspaceAccess;
@@ -51,6 +52,7 @@ class SalesFormService
         protected SalesTeamRepository $salesTeams,
         protected OpportunityDocuments $opportunityDocuments,
         protected WorkspaceAccess $access,
+        protected LoyaltyPointSales $loyaltyPointSales,
     ) {}
 
     /**
@@ -162,6 +164,8 @@ class SalesFormService
             'exchange_rate'  => $data['exchange_rate'] ?? '1',
             'contact_id'     => $data['contact_id'] ?? null,
             'document_date'  => $data['document_date'] ?? $this->salesDocumentService->today($workspace),
+            // Doc 21 Phase G3b: where it is sold - a programme may redeem at some locations.
+            'location_id'    => $data['location_id'] ?? null,
         ];
 
         if (! array_key_exists('coupon_code', $data) && ! array_key_exists('loyalty_points', $data)) {
@@ -180,6 +184,8 @@ class SalesFormService
             // Doc 21 Phase G3a: the points spent, or why they cannot be.
             'points'         => isset($spent['amount']) ? ['points' => $spent['points'], 'amount' => $spent['amount']] : null,
             'points_refused' => $spent['refused'] ?? null,
+            // Doc 21 Phase G3b: the customer's points available to spend here, when the form asks.
+            'points_available' => array_key_exists('loyalty_points', $data) ? $this->loyaltyPointSales->available($workspace, $header['contact_id'], $header['location_id']) : null,
         ];
     }
 

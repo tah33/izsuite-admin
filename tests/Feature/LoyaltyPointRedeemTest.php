@@ -68,6 +68,10 @@ class LoyaltyPointRedeemTest extends TestCase
             ->assertJsonPath('data.points', ['points' => 200, 'amount' => '10.00'])->assertJsonPath('data.points_refused', null)
             ->assertJsonPath('data.discount_total', '10.00');
 
+        // Phase G3b: asked with none yet, the customer's Stars available.
+        $this->postJson('/api/v1/sales/calculate', [...$this->invoice(), 'loyalty_points' => null])->assertOk()
+            ->assertJsonPath('data.points_available', ['available' => 1000, 'name' => 'Stars'])->assertJsonPath('data.points', null);
+
         // A draft holds them: nothing spent yet.
         $id = $this->draft('invoices', ['document_date' => '2026-11-20', 'loyalty_points' => 200]);
         $this->getJson("/api/v1/sales/invoices/{$id}")->assertOk()->assertJsonPath('data.points', ['points' => 200, 'amount' => '10.00']);
@@ -87,7 +91,7 @@ class LoyaltyPointRedeemTest extends TestCase
         $refused   = fn (int $points) => $this->postJson('/api/v1/sales/calculate', [...$this->invoice(), 'loyalty_points' => $points])->assertOk()->json('data.points_refused');
 
         $this->assertSame('At least 50 Stars are redeemed at once.', $refused(20));
-        $this->assertSame('The customer has 1000 Stars available.', $refused(5000));
+        $this->assertSame('The customer has 1,000 Stars available.', $refused(5000));
 
         // At most half the sale: 147.50 of 295.00 - 2,950 Stars; the member's 1,000 are worth 50.00.
         $this->putJson(self::PROGRAMMES."/{$this->programmeOf($member)}", [...$this->programmeBody(), 'redeem_max_percent' => 10])->assertOk();
@@ -100,7 +104,7 @@ class LoyaltyPointRedeemTest extends TestCase
         // Another customer, a member of none.
         $other = $this->business->contacts()->create(['type' => 'customer', 'name' => 'Rafiq Stores', 'user_id' => $this->user->id]);
         $this->postJson('/api/v1/sales/calculate', [...$this->invoice(['contact_id' => $other->id]), 'loyalty_points' => 100])->assertOk()
-            ->assertJsonPath('data.points_refused', 'This customer has no loyalty membership whose points are redeemed here.');
+            ->assertJsonPath('data.points_refused', 'This customer has no loyalty membership whose points are redeemed here.')->assertJsonPath('data.points_available', null);
 
         // Loyalty off.
         $this->postJson('/api/v1/apps/loyalty/deactivate')->assertOk();
