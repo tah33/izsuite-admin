@@ -48,6 +48,7 @@ class MarketingJourneyRepository
             ->with([
                 'location:id,name', 'creator:'.self::PEOPLE, 'updater:'.self::PEOPLE,
                 'steps.template:id,name,status', 'steps.purpose:id,name,is_active', 'steps.customerGroup:id,name',
+                'steps.coupon:id,name,code,status', 'steps.programme:id,name,points_name,status',
             ])
             ->find($id);
     }
@@ -107,7 +108,7 @@ class MarketingJourneyRepository
     /** Journey $id, as a run takes it: its business, and its steps with what they send. */
     public function forRun(int $id): ?MarketingJourney
     {
-        return MarketingJourney::query()->with(['workspace', 'steps.campaign.template', 'steps.campaign.purpose', 'steps.purpose'])->find($id);
+        return MarketingJourney::query()->with(['workspace', 'steps.campaign.template', 'steps.campaign.purpose', 'steps.purpose', 'steps.coupon.items', 'steps.programme'])->find($id);
     }
 
     /** The name of $workspace's first journey not archived with a step sending template $templateId: one that keeps it so. */

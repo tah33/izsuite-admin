@@ -309,7 +309,7 @@ class MarketingJourneyEnrolmentRepository
             ->where('journey_id', $journey->id)
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
             ->when($search, fn (Builder $query) => $query->whereHas('contact', fn (Builder $contact) => $contact->where(fn (Builder $either) => $either->where('name', 'like', $search)->orWhere('email', 'like', $search))))
-            ->with('contact:id,name,email')
+            ->with(['contact:id,name,email', 'coupon:id,code'])
             ->orderByDesc('entered_at')
             ->orderByDesc('id')
             ->paginate(self::PER_PAGE, ['*'], 'page', $page);

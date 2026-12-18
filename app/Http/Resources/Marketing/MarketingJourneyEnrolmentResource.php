@@ -20,6 +20,8 @@ class MarketingJourneyEnrolmentResource extends JsonResource
             'entered_at'  => $this->entered_at?->toIso8601String(),
             'finished_at' => $this->finished_at?->toIso8601String(),
             'subject'     => $this->relationLoaded('subject') ? $this->getRelation('subject') : null,
+            // Doc 21 Phase G4c: the code a coupon step gave them last.
+            'code'        => $this->relationLoaded('coupon') && $this->coupon ? ['id' => $this->coupon->id, 'code' => $this->coupon->code] : null,
         ];
     }
 }

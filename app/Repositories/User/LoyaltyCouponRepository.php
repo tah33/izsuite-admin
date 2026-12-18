@@ -8,6 +8,7 @@ use App\Models\User\Workspace;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /** Doc 21 Phase G1a: the queries on Loyalty's coupons - and, from Phase G2a, those of taking one on a sale. */
@@ -144,6 +145,24 @@ class LoyaltyCouponRepository
     }
 
     /** $query of redemptions narrowed to the uses: redeemed, and not released. */
+    /** Doc 21 Phase G4c: the coupons a journey's codes may take their terms from - the business's own, not one customer's, and not disabled. */
+    public function termsFor(Workspace $workspace): Collection
+    {
+        return LoyaltyCoupon::query()->where('workspace_id', $workspace->id)->whereNull('contact_id')->where('status', '!=', LoyaltyCoupon::DISABLED)->orderBy('name')->get(['id', 'name', 'code', 'status']);
+    }
+
+    /** Doc 21 Phase G4c: code $id, while it is active, running on $today and unused. */
+    public function running(Workspace $workspace, int $id, string $today): ?LoyaltyCoupon
+    {
+        return LoyaltyCoupon::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('status', LoyaltyCoupon::ACTIVE)
+            ->where(fn (Builder $query) => $query->whereNull('starts_on')->orWhereDate('starts_on', '<=', $today))
+            ->where(fn (Builder $query) => $query->whereNull('ends_on')->orWhereDate('ends_on', '>=', $today))
+            ->whereDoesntHave('redemptions', fn (Builder $redemptions) => self::used($redemptions))
+            ->find($id);
+    }
+
     public static function used(Builder|HasMany $query): Builder|HasMany
     {
         return $query->whereNotNull('redeemed_at')->whereNull('released_at');

@@ -10,6 +10,7 @@ use App\Models\User\MarketingSuppression;
 use App\Repositories\User\MarketingJourneyEnrolmentRepository;
 use App\Repositories\User\MarketingSuppressionRepository;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Doc 21 Phase E1: contacts moved on through a journey's steps (21.19). Before
@@ -17,7 +18,8 @@ use Illuminate\Support\Collection;
  * them; once they meet its exit condition; their contact gone; from Phase
  * E3a, their cart or subscription gone - and at a condition they do not
  * meet. An e-mail goes on once dealt with, a wait holds them, and after
- * the last step they have finished it.
+ * the last step they have finished it. Phase G4c: a coupon or reward is
+ * given and the step left at once - never twice.
  */
 class MarketingJourneyProgress
 {
@@ -26,6 +28,7 @@ class MarketingJourneyProgress
         protected MarketingSuppressionRepository $suppressions,
         protected MarketingJourneyEmails $emails,
         protected MarketingJourneySubjects $subjects,
+        protected MarketingJourneyRewards $rewards,
     ) {}
 
     /** $due - enrolments of $journey whose step is due - each moved on as far as it goes now. */
@@ -71,6 +74,15 @@ class MarketingJourneyProgress
                 $this->enrolments->update($enrolment, ['position' => $step->position + 1, 'next_run_at' => now()->addHours($step->waitHours())]);
 
                 return;
+            }
+
+            if ($step->kind === MarketingJourneyStep::REWARD) {
+                DB::transaction(function () use ($journey, $step, $enrolment, $context) {
+                    $this->rewards->give($journey, $step, $enrolment, $context['today']);
+                    $this->enrolments->update($enrolment, ['position' => $step->position + 1, 'next_run_at' => now()]);
+                });
+
+                continue;
             }
 
             if ($step->kind === MarketingJourneyStep::CONDITION && ! $this->met($journey, $step, $enrolment)) {

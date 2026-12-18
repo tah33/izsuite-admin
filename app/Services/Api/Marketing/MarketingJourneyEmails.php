@@ -35,6 +35,7 @@ class MarketingJourneyEmails
         protected MarketingSendingControls $controls,
         protected BusinessCalendar $calendar,
         protected MarketingJourneySubjects $subjects,
+        protected MarketingJourneyRewards $rewards,
     ) {}
 
     /** What a run's e-mails share: the business's sending controls, the room they leave, its day and its default language. */
@@ -93,7 +94,7 @@ class MarketingJourneyEmails
             return null;
         }
 
-        if ($this->delivery->deliver($workspace, $campaign, $message, $context['today'], $sender, $context['controls'], $this->subjects->block($workspace, $journey, $enrolment))) {
+        if ($this->delivery->deliver($workspace, $campaign, $message, $context['today'], $sender, $context['controls'], $this->subjects->block($workspace, $journey, $enrolment).$this->rewards->block($workspace, $enrolment, $context['today']))) {
             foreach (['day', 'month'] as $period) {
                 if ($context['room'][$period] !== null) {
                     $context['room'][$period]--;

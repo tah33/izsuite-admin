@@ -63,6 +63,7 @@ class MarketingJourneyService
             'location_id'    => $every ? null : $this->locationAccess->defaultFor($workspace),
             'whole_business' => $every,
             'triggers'       => $this->triggers($workspace),
+            ...$this->steps->loyaltyChoices($workspace),
         ];
     }
 

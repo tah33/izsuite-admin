@@ -20,6 +20,9 @@ class MarketingJourneyOptionsResource extends JsonResource
             'location_id'    => $options['location_id'],
             'whole_business' => $options['whole_business'],
             'triggers'       => $options['triggers'],
+            // Doc 21 Phase G4c: what a coupon or reward step may give - none while Loyalty is off.
+            'coupons'        => $options['coupons']->map(fn ($coupon) => ['id' => $coupon->id, 'name' => $coupon->name, 'code' => $coupon->code])->values(),
+            'programmes'     => $options['programmes']->map(fn ($programme) => ['id' => $programme->id, 'name' => $programme->name, 'points_name' => $programme->points_name])->values(),
         ];
     }
 }

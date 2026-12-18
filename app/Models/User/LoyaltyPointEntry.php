@@ -67,6 +67,9 @@ class LoyaltyPointEntry extends Model
     /** Doc 21 Phase G3e: an online order's points, spent as the shopper placed it. */
     public const SOURCE_STOREFRONT = 'storefront';
 
+    /** Doc 21 Phase G4c: bonus points a journey gave. */
+    public const SOURCE_JOURNEY = 'journey';
+
     protected $fillable = [
         'workspace_id',
         'membership_id',

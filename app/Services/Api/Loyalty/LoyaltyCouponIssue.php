@@ -7,6 +7,7 @@ use App\Models\User\Workspace;
 use App\Repositories\User\EcommerceDiscountRepository;
 use App\Repositories\User\LoyaltyCouponRepository;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 
 /**
  * Doc 21 Phase G4a: a single-use code of one customer's own (21.24, 21.26) -
@@ -14,6 +15,9 @@ use Carbon\CarbonImmutable;
  * many days - issued for a reward redeemed. Its code - a prefix, a dash and
  * eight letters and digits, none easily mistaken - is one across the coupons
  * and the online store's discount codes. It goes with other discounts.
+ *
+ * Phase G4c: one given on a journey - on the terms of one of the business's
+ * coupons, under its code.
  */
 class LoyaltyCouponIssue
 {
@@ -55,6 +59,42 @@ class LoyaltyCouponIssue
 
         if ($offer['item_id'] !== null) {
             $this->coupons->replaceItems($coupon, [['item_id' => $offer['item_id'], 'item_category_id' => null, 'item_brand_id' => null]]);
+        }
+
+        return $coupon;
+    }
+
+    /**
+     * Doc 21 Phase G4c: a code of one customer's own on $terms' terms - what
+     * it takes off, on what, its least sale, where it is taken and whether it
+     * goes with other discounts - from $today for $days days, its code $terms'
+     * own, a dash and eight letters and digits.
+     */
+    public function copy(Workspace $workspace, int $contactId, LoyaltyCoupon $terms, string $today, int $days): LoyaltyCoupon
+    {
+        $coupon = $this->coupons->create([
+            'workspace_id'       => $workspace->id,
+            'name'               => $terms->name,
+            'code'               => $this->code($workspace, rtrim(Str::limit($terms->code, 20, ''), '-')),
+            'discount_type'      => $terms->discount_type,
+            'discount_value'     => $terms->discount_value,
+            'max_discount'       => $terms->max_discount,
+            'starts_on'          => $today,
+            'ends_on'            => CarbonImmutable::parse($today)->addDays(max(1, $days) - 1)->toDateString(),
+            'channels'           => $terms->channels,
+            'all_customers'      => false,
+            'contact_id'         => $contactId,
+            'all_items'          => $terms->all_items,
+            'minimum'            => $terms->minimum,
+            'usage_limit'        => 1,
+            'per_customer_limit' => 1,
+            'combines'           => $terms->combines,
+            'status'             => LoyaltyCoupon::ACTIVE,
+            'activated_at'       => now(),
+        ]);
+
+        if (! $terms->all_items) {
+            $this->coupons->replaceItems($coupon, $terms->items->map(fn ($row) => ['item_id' => $row->item_id, 'item_category_id' => $row->item_category_id, 'item_brand_id' => $row->item_brand_id])->all());
         }
 
         return $coupon;

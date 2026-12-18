@@ -51,6 +51,12 @@ class LoyaltyProgrammeRepository
             ->find($id);
     }
 
+    /** Doc 21 Phase G4c: the programmes a journey may give bonus points in - the business's, not ended or archived. */
+    public function giving(Workspace $workspace): Collection
+    {
+        return LoyaltyProgramme::query()->where('workspace_id', $workspace->id)->whereNotIn('status', [LoyaltyProgramme::ENDED, LoyaltyProgramme::ARCHIVED])->orderBy('name')->get(['id', 'name', 'points_name', 'status']);
+    }
+
     public function create(array $data): LoyaltyProgramme
     {
         return LoyaltyProgramme::create($data);

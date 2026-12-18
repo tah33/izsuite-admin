@@ -8,8 +8,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Doc 21 Phase E1: one step of a journey (21.19): an e-mail - a template,
  * sent under a consent purpose - a wait, or a simple condition, which those
- * who meet it go on from and the rest leave the journey at. Coupons and
- * rewards come with Loyalty (Phases F and G).
+ * who meet it go on from and the rest leave the journey at.
+ *
+ * Doc 21 Phase G4c: a coupon or reward given - a code of the contact's own
+ * on the terms of one of the business's coupons, lasting so many days, or
+ * bonus points in a loyalty programme - while Loyalty is on.
  */
 class MarketingJourneyStep extends Model
 {
@@ -19,7 +22,9 @@ class MarketingJourneyStep extends Model
 
     public const CONDITION = 'condition';
 
-    public const KINDS = [self::EMAIL => 'Send an E-mail', self::WAIT => 'Wait', self::CONDITION => 'Check a Condition'];
+    public const REWARD = 'reward';
+
+    public const KINDS = [self::EMAIL => 'Send an E-mail', self::WAIT => 'Wait', self::CONDITION => 'Check a Condition', self::REWARD => 'Give a Coupon or Reward'];
 
     public const HOURS = 'hours';
 
@@ -50,6 +55,15 @@ class MarketingJourneyStep extends Model
 
     public const MAX_TAG = 30;
 
+    public const OFFER_COUPON = 'coupon';
+
+    public const OFFER_POINTS = 'points';
+
+    public const OFFERS = [self::OFFER_COUPON => 'A Code of Their Own', self::OFFER_POINTS => 'Bonus Points'];
+
+    /** How long a code a journey gives lasts at most: ten years. */
+    public const MAX_VALID_DAYS = 3650;
+
     protected $fillable = [
         'journey_id',
         'position',
@@ -62,6 +76,11 @@ class MarketingJourneyStep extends Model
         'condition',
         'customer_group_id',
         'tag',
+        'offer',
+        'coupon_id',
+        'valid_days',
+        'programme_id',
+        'points',
     ];
 
     protected $casts = [
@@ -72,6 +91,10 @@ class MarketingJourneyStep extends Model
         'campaign_id'        => 'integer',
         'wait_amount'        => 'integer',
         'customer_group_id'  => 'integer',
+        'coupon_id'          => 'integer',
+        'valid_days'         => 'integer',
+        'programme_id'       => 'integer',
+        'points'             => 'integer',
     ];
 
     public function journey(): BelongsTo
@@ -97,6 +120,18 @@ class MarketingJourneyStep extends Model
     public function customerGroup(): BelongsTo
     {
         return $this->belongsTo(CustomerGroup::class, 'customer_group_id');
+    }
+
+    /** Doc 21 Phase G4c: the coupon whose terms its codes take. */
+    public function coupon(): BelongsTo
+    {
+        return $this->belongsTo(LoyaltyCoupon::class, 'coupon_id');
+    }
+
+    /** Doc 21 Phase G4c: the programme its bonus points are given in. */
+    public function programme(): BelongsTo
+    {
+        return $this->belongsTo(LoyaltyProgramme::class, 'programme_id');
     }
 
     /** How long a wait step waits, in hours. */

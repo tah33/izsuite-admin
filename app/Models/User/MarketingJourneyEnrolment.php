@@ -12,6 +12,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * Phase E3a: what its event was about, for a trigger of another app's - the
  * cart, or the subscription (subject_id) - which, once gone, takes them out.
+ *
+ * Phase G4c: the code a coupon step gave them last (coupon_id), which the
+ * journey's later e-mails show.
  */
 class MarketingJourneyEnrolment extends Model
 {
@@ -68,6 +71,7 @@ class MarketingJourneyEnrolment extends Model
         'contact_id',
         'event_key',
         'subject_id',
+        'coupon_id',
         'position',
         'next_run_at',
         'status',
@@ -80,6 +84,7 @@ class MarketingJourneyEnrolment extends Model
         'journey_id'  => 'integer',
         'contact_id'  => 'integer',
         'subject_id'  => 'integer',
+        'coupon_id'   => 'integer',
         'position'    => 'integer',
         'next_run_at' => 'datetime',
         'entered_at'  => 'datetime',
@@ -94,5 +99,10 @@ class MarketingJourneyEnrolment extends Model
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class);
+    }
+
+    public function coupon(): BelongsTo
+    {
+        return $this->belongsTo(LoyaltyCoupon::class, 'coupon_id');
     }
 }

@@ -2,6 +2,8 @@
 
 namespace App\Services\Api\Marketing;
 
+use App\Models\User\LoyaltyCoupon;
+use App\Models\User\LoyaltyProgramme;
 use App\Models\User\MarketingCampaign;
 use App\Models\User\MarketingJourney;
 use App\Models\User\MarketingJourneyStep;
@@ -9,6 +11,8 @@ use App\Models\User\MarketingTemplate;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\CustomerGroupRepository;
+use App\Repositories\User\LoyaltyCouponRepository;
+use App\Repositories\User\LoyaltyProgrammeRepository;
 use App\Repositories\User\MarketingCampaignRepository;
 use App\Repositories\User\MarketingJourneyRepository;
 use App\Repositories\User\MarketingTemplateRepository;
@@ -22,6 +26,9 @@ use Illuminate\Validation\ValidationException;
  * again before it is made active, and each e-mail step given its own
  * campaign then, which its e-mails go out through. Phase E3a: made active
  * only while its trigger's app is on, for another app's trigger.
+ *
+ * Phase G4c: a coupon or reward step gives the business's own coupon's
+ * terms or bonus points in its own programme, and needs Loyalty on.
  */
 class MarketingJourneySteps
 {
@@ -31,6 +38,8 @@ class MarketingJourneySteps
         protected MarketingTemplateRepository $templates,
         protected MarketingConsentPurposeService $purposes,
         protected CustomerGroupRepository $groups,
+        protected LoyaltyCouponRepository $coupons,
+        protected LoyaltyProgrammeRepository $programmes,
     ) {}
 
     /**
@@ -47,10 +56,11 @@ class MarketingJourneySteps
         $rows      = [];
         $email     = null;
         $waited    = false;
+        $loyalty   = null;
 
         foreach (array_values($steps) as $index => $step) {
             $key = "steps.{$index}";
-            $row = ['kind' => $step['kind'], 'template_id' => null, 'consent_purpose_id' => null, 'wait_amount' => null, 'wait_unit' => null, 'condition' => null, 'customer_group_id' => null, 'tag' => null];
+            $row = ['kind' => $step['kind'], 'template_id' => null, 'consent_purpose_id' => null, 'wait_amount' => null, 'wait_unit' => null, 'condition' => null, 'customer_group_id' => null, 'tag' => null, 'offer' => null, 'coupon_id' => null, 'valid_days' => null, 'programme_id' => null, 'points' => null];
 
             if ($step['kind'] === MarketingJourneyStep::EMAIL) {
                 $row['template_id']        = $this->own($step['template_id'] ?? null, $templates, "{$key}.template_id", 'Choose one of your templates that is not inactive.', $errors);
@@ -64,6 +74,8 @@ class MarketingJourneySteps
                 if ($row['wait_amount'] * ($row['wait_unit'] === MarketingJourneyStep::DAYS ? 1 : 1 / 24) > MarketingJourneyStep::MAX_WAIT_DAYS) {
                     $errors["{$key}.wait_amount"] = 'Wait '.MarketingJourneyStep::MAX_WAIT_DAYS.' days at most.';
                 }
+            } elseif ($step['kind'] === MarketingJourneyStep::REWARD) {
+                $this->reward($workspace, $step, $key, $row, $errors, $loyalty);
             } else {
                 $row['condition'] = $step['condition'];
 
@@ -125,6 +137,10 @@ class MarketingJourneySteps
                 }
             }
 
+            if ($step->kind === MarketingJourneyStep::REWARD) {
+                $this->rewardReady($journey, $step, $index, $errors);
+            }
+
             if ($step->condition === MarketingJourneyStep::IN_GROUP && $step->customer_group_id === null) {
                 $errors["steps.{$index}.customer_group_id"] = 'Its customer group was deleted: choose another.';
             }
@@ -159,6 +175,64 @@ class MarketingJourneySteps
             ]);
 
             $this->journeys->updateStep($step, ['campaign_id' => $campaign->id]);
+        }
+    }
+
+    /** Doc 21 Phase G4c: what a journey's coupon or reward steps may give - none while Loyalty is off. @return array{coupons: Collection, programmes: Collection} */
+    public function loyaltyChoices(Workspace $workspace): array
+    {
+        $on = WorkspaceApps::for($workspace)->has('loyalty');
+
+        return [
+            'coupons'    => $on ? $this->coupons->termsFor($workspace) : collect(),
+            'programmes' => $on ? $this->programmes->giving($workspace) : collect(),
+        ];
+    }
+
+    /** Coupon or reward step $step as $row: a coupon of the business's own, not disabled, for so many days - or points in one of its programmes not ended - while Loyalty is on. */
+    private function reward(Workspace $workspace, array $step, string $key, array &$row, array &$errors, ?array &$loyalty): void
+    {
+        if (! WorkspaceApps::for($workspace)->has('loyalty')) {
+            $errors["{$key}.kind"] = 'Giving a coupon or reward needs the Loyalty app: turn it on first.';
+
+            return;
+        }
+
+        $loyalty ??= $this->loyaltyChoices($workspace);
+        $row['offer'] = $step['offer'];
+
+        if ($step['offer'] === MarketingJourneyStep::OFFER_COUPON) {
+            $row['coupon_id']  = $this->own($step['coupon_id'] ?? null, $loyalty['coupons']->pluck('id')->all(), "{$key}.coupon_id", 'Choose one of your coupons that is not disabled.', $errors);
+            $row['valid_days'] = (int) $step['valid_days'];
+        } else {
+            $row['programme_id'] = $this->own($step['programme_id'] ?? null, $loyalty['programmes']->pluck('id')->all(), "{$key}.programme_id", 'Choose one of your loyalty programmes that has not ended.', $errors);
+            $row['points']       = (int) $step['points'];
+        }
+    }
+
+    /** Coupon or reward step $step, number $index, refused unless Loyalty is on and what it gives is there to give. */
+    private function rewardReady(MarketingJourney $journey, MarketingJourneyStep $step, int $index, array &$errors): void
+    {
+        if (! WorkspaceApps::for($journey->workspace)->has('loyalty')) {
+            $errors["steps.{$index}.kind"] = 'It gives a coupon or reward: turn the Loyalty app on first.';
+
+            return;
+        }
+
+        [$key, $error] = $step->offer === MarketingJourneyStep::OFFER_COUPON
+            ? ['coupon_id', match (true) {
+                $step->coupon === null                            => 'Its coupon was deleted: choose another.',
+                $step->coupon->status === LoyaltyCoupon::DISABLED => "Its coupon, {$step->coupon->name}, is disabled: choose another.",
+                default                                           => null,
+            }]
+            : ['programme_id', match (true) {
+                $step->programme === null                                                                                => 'Its loyalty programme was deleted: choose another.',
+                in_array($step->programme->status, [LoyaltyProgramme::ENDED, LoyaltyProgramme::ARCHIVED], true) => "Its loyalty programme, {$step->programme->name}, has ended: choose another.",
+                default                                                                                                  => null,
+            }];
+
+        if ($error !== null) {
+            $errors["steps.{$index}.{$key}"] = $error;
         }
     }
 
