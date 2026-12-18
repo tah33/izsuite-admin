@@ -126,6 +126,9 @@ class PosSale
                 ...$totals,
                 // Doc 21 Phase G2c: its coupon's part of discount_total.
                 'coupon_discount'   => $sale['coupon']['amount'] ?? '0.00',
+                // Doc 21 Phase G3c: the loyalty points it spends, and their part of discount_total.
+                'points_redeemed'   => $sale['points']['points'] ?? 0,
+                'points_discount'   => $sale['points']['amount'] ?? '0.00',
                 'balance_due'       => $totals['grand_total'],
                 'issued_at'         => now(),
                 'business_snapshot' => $this->snapshots->business($workspace, $location, $register->currency),
@@ -139,6 +142,9 @@ class PosSale
 
             // Doc 21 Phase G2c: its coupon checked again, the coupon locked - its last use taken once - and redeemed.
             $this->coupons->redeem($workspace, $invoice, $sale['coupon'] ?? null, $contact);
+
+            // Doc 21 Phase G3c: its loyalty points checked again, their member locked, and spent.
+            $this->coupons->spend($workspace, $invoice);
 
             $order = $this->orders->create($workspace, [
                 'pos_session_id'    => $session->id,

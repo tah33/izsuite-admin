@@ -37,6 +37,12 @@ class PosCartQuoteResource extends JsonResource
                 'coupon'         => $this->resource['coupon'],
                 'coupon_refused' => $this->resource['coupon_refused'],
             ] : []),
+            // Doc 21 Phase G3c: its loyalty points, when it gives them: spent - a part of discount_total - or why not; and those the customer has.
+            ...(array_key_exists('points', $this->resource) ? [
+                'points'           => $this->resource['points'],
+                'points_refused'   => $this->resource['points_refused'],
+                'points_available' => $this->resource['points_available'],
+            ] : []),
         ];
     }
 }

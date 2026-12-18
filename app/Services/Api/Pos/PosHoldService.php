@@ -68,7 +68,9 @@ class PosHoldService
         $discount = $this->counter->discount($data);
         // Doc 21 Phase G2c: its coupon's code kept as given - priced with it while it can be taken, checked again as it is resumed.
         $code     = $this->coupons->code($data['coupon_code'] ?? null);
-        $coupon   = $this->coupons->priced($workspace, $register, $contact, $lines, $rate, $today, $discount, $code);
+        // Doc 21 Phase G3c: so are its loyalty points - spent only as the sale is made.
+        $points   = $this->coupons->points($data['loyalty_points'] ?? null);
+        $coupon   = $this->coupons->priced($workspace, $register, $contact, $lines, $rate, $today, $discount, $code, null, $points);
         $priced   = $coupon['priced'];
 
         // What the user may not give is not held either.
@@ -90,6 +92,7 @@ class PosHoldService
                 'discount' => $discount === null ? null : [...$discount, 'reason' => trim((string) ($data['discount_reason'] ?? '')) ?: null],
                 'note'     => trim((string) ($data['note'] ?? '')) ?: null,
                 'coupon_code' => $code,
+                'loyalty_points' => $points,
             ],
             'prices'          => array_map(fn (array $price) => $price['price'], $priced['prices']),
             'currency'        => $register->currency,
@@ -171,7 +174,7 @@ class PosHoldService
      * likewise; its coupon while it can be taken (Doc 21 Phase G2c); priced
      * again at the register - and what changed, in words.
      *
-     * @return array{held: PosHeldOrder, contact: ?Contact, lines: list<array>, discount: ?array, note: ?string, coupon_code: ?string, changes: list<string>, total: string}
+     * @return array{held: PosHeldOrder, contact: ?Contact, lines: list<array>, discount: ?array, note: ?string, coupon_code: ?string, loyalty_points: ?int, changes: list<string>, total: string}
      */
     private function resumable(Workspace $workspace, PosSession $session, PosHeldOrder $held): array
     {
@@ -222,18 +225,25 @@ class PosHoldService
         }
 
         if ($lines === []) {
-            return ['held' => $held, 'contact' => $contact, 'lines' => [], 'discount' => null, 'note' => $cart['note'], 'coupon_code' => null, 'changes' => $changes, 'total' => '0.00'];
+            return ['held' => $held, 'contact' => $contact, 'lines' => [], 'discount' => null, 'note' => $cart['note'], 'coupon_code' => null, 'loyalty_points' => null, 'changes' => $changes, 'total' => '0.00'];
         }
 
         $today  = $this->counter->today($workspace);
         $code   = $cart['coupon_code'] ?? null;
-        $coupon = $this->coupons->priced($workspace, $register, $contact, $lines, $this->counter->rate($workspace, $session, $today), $today, $discount, $code);
+        $points = $this->coupons->points($cart['loyalty_points'] ?? null);
+        $coupon = $this->coupons->priced($workspace, $register, $contact, $lines, $this->counter->rate($workspace, $session, $today), $today, $discount, $code, null, $points);
         $priced = $coupon['priced'];
 
         // Doc 21 Phase G2c: a coupon that cannot be taken now - ended, used up, not for this customer - is left out.
         if (isset($coupon['taken']['refused'])) {
             $changes[] = "Coupon {$code} cannot be taken now: ".lcfirst($coupon['taken']['refused']).' It is left out.';
             $code      = null;
+        }
+
+        // Doc 21 Phase G3c: so are loyalty points that cannot be spent now.
+        if (isset($coupon['spent']['refused'])) {
+            $changes[] = 'The '.number_format($points).' loyalty points cannot be spent now: '.lcfirst($coupon['spent']['refused']).' They are left out.';
+            $points    = null;
         }
 
         foreach ($priced['prices'] as $index => $price) {
@@ -246,7 +256,7 @@ class PosHoldService
             }];
         }
 
-        return ['held' => $held, 'contact' => $contact, 'lines' => $lines, 'discount' => $discount, 'note' => $cart['note'], 'coupon_code' => $code, 'changes' => $changes, 'total' => $priced['totals']['grand_total']];
+        return ['held' => $held, 'contact' => $contact, 'lines' => $lines, 'discount' => $discount, 'note' => $cart['note'], 'coupon_code' => $code, 'loyalty_points' => $points, 'changes' => $changes, 'total' => $priced['totals']['grand_total']];
     }
 
     /** One of the orders waiting at the user's register - else a 404, or a 409 saying why it waits no longer. */

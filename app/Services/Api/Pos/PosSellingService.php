@@ -155,12 +155,18 @@ class PosSellingService
         $lines    = $this->counter->lines($workspace, $data['lines']);
         $discount = $this->counter->discount($data);
         // Doc 21 Phase G2c: priced with its coupon; the limits measure its own discounts.
-        $coupon   = $this->coupons->priced($workspace, $session->register, $contact, $lines, $rate, $today, $discount, $data['coupon_code'] ?? null);
+        // Doc 21 Phase G3c: and with the customer's loyalty points.
+        $coupon   = $this->coupons->priced($workspace, $session->register, $contact, $lines, $rate, $today, $discount, $data['coupon_code'] ?? null, null, $this->coupons->points($data['loyalty_points'] ?? null));
         $limits   = $this->discounts->check($workspace, $lines, $coupon['own'], $discount, false, $data['approvals'] ?? []);
 
         return [
             ...$this->pricing->shown($coupon['priced']), 'beyond_limit' => $limits['beyond'], 'limit' => $limits['limit'],
             ...(array_key_exists('coupon_code', $data) ? ['coupon' => $this->coupons->shown($coupon['taken']), 'coupon_refused' => $coupon['taken']['refused'] ?? null] : []),
+            ...(array_key_exists('loyalty_points', $data) ? [
+                'points'           => $this->coupons->shownPoints($coupon['spent']),
+                'points_refused'   => $coupon['spent']['refused'] ?? null,
+                'points_available' => $this->coupons->available($workspace, $contact, $session->register),
+            ] : []),
         ];
     }
 

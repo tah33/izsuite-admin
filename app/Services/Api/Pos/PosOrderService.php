@@ -92,9 +92,12 @@ class PosOrderService
         $discount = $this->counter->discount($data);
         // Doc 21 Phase G2c: priced with its coupon, which is checked again, locked, as the sale is made.
         $code     = $data['coupon_code'] ?? null;
-        $coupon   = $this->coupons->priced($workspace, $register, $contact, $lines, $rate, $today, $discount, $code);
+        // Doc 21 Phase G3c: and with the customer's loyalty points, spent as it is made, their member locked.
+        $points   = $this->coupons->points($data['loyalty_points'] ?? null);
+        $coupon   = $this->coupons->priced($workspace, $register, $contact, $lines, $rate, $today, $discount, $code, null, $points);
         $priced   = $coupon['priced'];
         $taken    = isset($coupon['taken']['coupon']) ? $coupon['taken'] : null;
+        $spent    = $this->coupons->shownPoints($coupon['spent']);
 
         foreach ($priced['prices'] as $index => $price) {
             if ($price['price'] === null) {
@@ -103,6 +106,7 @@ class PosOrderService
         }
 
         $this->coupons->refuseIf($coupon['taken']);
+        $this->coupons->refusePointsIf($coupon['spent']);
 
         if (bccomp($priced['totals']['grand_total'], Decimal::round((string) $data['total']), 2) !== 0) {
             $this->refuse("The total is now {$register->currency} {$priced['totals']['grand_total']}: check the cart, and take the payment again.");
@@ -120,7 +124,7 @@ class PosOrderService
         $step    = $setting->cash_rounding;
 
         if ($step !== null && collect($rows)->contains(fn (array $row) => $methods->get((int) $row['method_id'])['method']->gives_change ?? false)) {
-            $priced = $this->coupons->priced($workspace, $register, $contact, $lines, $rate, $today, $discount, $code, (string) $step)['priced'];
+            $priced = $this->coupons->priced($workspace, $register, $contact, $lines, $rate, $today, $discount, $code, (string) $step, $points)['priced'];
         }
 
         $total     = $priced['totals']['grand_total'];
@@ -153,6 +157,8 @@ class PosOrderService
             'override_approver' => $limits['override_approver']?->id,
             // Doc 21 Phase G2c: its coupon, taken - redeemed as the sale is made.
             'coupon'          => $taken,
+            // Doc 21 Phase G3c: its loyalty points - spent as the sale is made.
+            'points'          => $spent,
             'note'            => trim((string) ($data['note'] ?? '')) ?: null,
             'rate'            => $rate,
             'today'           => $today,
@@ -174,6 +180,7 @@ class PosOrderService
 
         ActivityLogService::record('created', "Sold {$order->number} at the register \"{$register->name}\" ({$register->code}) to {$contact->name}, for {$register->currency} {$total}"
             .($taken ? " with the coupon {$taken['code']} ({$register->currency} {$taken['amount']} off)" : '')
+            .($spent ? ($taken ? ' and ' : ' with ').number_format($spent['points'])." loyalty points ({$register->currency} {$spent['amount']} off)" : '')
             .($paid === '' ? '' : ": {$paid}").($beyond === null ? '' : " - its discount beyond the limit because {$beyond['reason']}")
             // Phase I2: what a manager approved at the register, by name.
             .(($beyond['approver'] ?? null) ? ", approved by {$beyond['approver']->name}" : '')

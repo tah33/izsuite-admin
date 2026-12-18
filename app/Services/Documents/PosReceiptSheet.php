@@ -61,7 +61,8 @@ class PosReceiptSheet
 
     /**
      * The items' subtotal - the invoice's, without its Cash rounding line -
-     * the sale's own discount and its coupon's (Doc 21 Phase G2c), each tax,
+     * the sale's own discount, its coupon's (Doc 21 Phase G2c) and its loyalty
+     * points' (Phase G3c), each tax,
      * whether prices include it, the cash rounding (+ or −) and the total.
      */
     public function totals(PosOrder $order, DocumentFormat $format): array
@@ -69,12 +70,14 @@ class PosReceiptSheet
         $invoice  = $order->invoice;
         $money    = fn ($amount) => $format->money((string) $amount, $order->currency);
         $rounding = (string) ($order->cash_rounding ?? '0');
-        $own      = bcsub((string) $invoice->discount_total, (string) $invoice->coupon_discount, 2);
+        $own      = bcsub(bcsub((string) $invoice->discount_total, (string) $invoice->coupon_discount, 2), (string) $invoice->points_discount, 2);
 
         return [
             'subtotal'  => $money(bcsub((string) $invoice->subtotal, $rounding, 2)),
             'discount'  => Decimal::isZero($own) ? null : $money($own),
             'coupon'    => Decimal::isZero((string) $invoice->coupon_discount) ? null : ['code' => $invoice->couponRedemption?->code, 'amount' => $money($invoice->coupon_discount)],
+            // Doc 21 Phase G3c: the loyalty points it spent.
+            'points'    => Decimal::isZero((string) $invoice->points_discount) ? null : ['points' => number_format((int) $invoice->points_redeemed), 'amount' => $money($invoice->points_discount)],
             'taxes'     => array_map(fn (array $tax) => [
                 'name'   => $tax['name'],
                 'rate'   => $this->documentSheet->rate((string) $tax['rate'], $tax['treatment'] ?? null),

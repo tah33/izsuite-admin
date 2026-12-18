@@ -43,6 +43,8 @@ class QuotePosCartRequest extends FormRequest
             'discount_value'          => ['nullable', 'numeric', 'decimal:0,4', 'min:0', 'max:9999999999999.99'],
             // Doc 21 Phase G2c: a loyalty coupon's code.
             'coupon_code'             => ['sometimes', 'nullable', 'string', 'max:40'],
+            // Doc 21 Phase G3c: the customer's loyalty points to spend.
+            'loyalty_points'          => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100000000'],
             // Doc 18 Phase I2: a manager's approvals at the register, each a token.
             'approvals'               => ['nullable', 'array'],
             'approvals.beyond'        => ['nullable', 'string', 'max:80'],

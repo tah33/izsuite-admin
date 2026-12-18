@@ -70,6 +70,10 @@
         @if (! empty($coupon))
             <tr><td>{{ __('Coupon', [], $lang) }} {{ $coupon['code'] }}</td><td class="num">−{{ $coupon['amount'] }}</td></tr>
         @endif
+        {{-- Doc 21 Phase G3c: the loyalty points it spent. --}}
+        @if (! empty($points))
+            <tr><td>{{ __('Loyalty Points', [], $lang) }} ({{ $points['points'] }})</td><td class="num">−{{ $points['amount'] }}</td></tr>
+        @endif
         @foreach ($taxes as $tax)
             <tr><td>{{ $tax['name'] }} {{ $tax['rate'] }}{{ $inclusive ? ' ('.__('included', [], $lang).')' : '' }}</td><td class="num">{{ $tax['amount'] }}</td></tr>
         @endforeach

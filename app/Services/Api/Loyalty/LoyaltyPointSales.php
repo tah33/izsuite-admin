@@ -143,7 +143,7 @@ class LoyaltyPointSales
         };
 
         if ($refused) {
-            throw ValidationException::withMessages(['loyalty_points' => "The ".number_format($points)." points cannot be redeemed now: {$refused} Take them off the invoice to issue it."]);
+            throw ValidationException::withMessages(['loyalty_points' => "The ".number_format($points)." points cannot be redeemed now: {$refused} ".($family === 'pos' ? 'Take them off the sale to complete it.' : 'Take them off the invoice to issue it.')]);
         }
 
         $this->ledger->post($membership, $this->today($workspace), [
