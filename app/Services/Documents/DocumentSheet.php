@@ -130,8 +130,16 @@ class DocumentSheet
 
         $rows = [['Subtotal', $money($document->subtotal), false]];
 
-        if ($positive($document->discount_total)) {
-            $rows[] = ['Discount', '−'.$money($document->discount_total), false];
+        // An invoice's coupon (Doc 21 Phase G2a) is a part of its discount: shown on a row of its own.
+        $coupon = (string) ($document->coupon_discount ?? '0');
+        $own    = bcsub((string) $document->discount_total, $coupon, 2);
+
+        if ($positive($own)) {
+            $rows[] = ['Discount', '−'.$money($own), false];
+        }
+
+        if ($positive($coupon)) {
+            $rows[] = [trim('Coupon '.$document->couponRedemption?->code), '−'.$money($coupon), false];
         }
 
         foreach ($document->taxes ?? [] as $tax) {

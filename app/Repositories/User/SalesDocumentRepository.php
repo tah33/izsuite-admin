@@ -35,6 +35,7 @@ class SalesDocumentRepository
      */
     private const SHOWN_WITH = [
         'lines', 'contact', 'location:id,name',
+        'couponRedemption:id,sales_document_id,code',
         'source:id,type,number,status,amount_paid,refunded_amount',
         'conversions:id,source_id,type,number,status',
         'creditNotes:id,source_id,type,number,status,document_date,grand_total,applied_amount,refunded_amount,balance_due,payment_status',
@@ -132,7 +133,7 @@ class SalesDocumentRepository
     /** With what its PDF shows - for one drawn away from its page: an email, a secure link. */
     public function loadForPdf(SalesDocument $document): SalesDocument
     {
-        return $document->load(['lines', 'contact', 'location:id,name', 'source:id,type,number', 'posOrder:id,sales_document_id,number']);
+        return $document->load(['lines', 'contact', 'location:id,name', 'source:id,type,number', 'posOrder:id,sales_document_id,number', 'couponRedemption:id,sales_document_id,code']);
     }
 
     /** With its customer and its location whole - what issuing keeps of them (Doc 20 Phase C1's recurring invoices). */

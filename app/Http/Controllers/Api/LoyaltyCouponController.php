@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Loyalty\ListLoyaltyCouponRedemptionsRequest;
 use App\Http\Requests\Api\Loyalty\ListLoyaltyCouponsRequest;
 use App\Http\Requests\Api\Loyalty\SaveLoyaltyCouponRequest;
 use App\Http\Resources\Loyalty\LoyaltyCouponOptionsResource;
+use App\Http\Resources\Loyalty\LoyaltyCouponRedemptionResource;
 use App\Http\Resources\Loyalty\LoyaltyCouponResource;
 use App\Services\Api\Loyalty\LoyaltyCouponService;
 use Illuminate\Http\JsonResponse;
@@ -51,6 +53,22 @@ class LoyaltyCouponController extends Controller
             $coupon = $this->couponService->find($this->currentWorkspace($request), $id);
 
             return response()->json(['data' => LoyaltyCouponResource::detailed($coupon)]);
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** A page of the coupon's uses, the latest first (Doc 21 Phase G2a). */
+    public function redemptions(ListLoyaltyCouponRedemptionsRequest $request, int $id): JsonResponse
+    {
+        try {
+            $page = $this->couponService->redemptions($this->currentWorkspace($request), $id, (int) ($request->validated()['page'] ?? 1));
+
+            return response()->json([
+                'data'       => LoyaltyCouponRedemptionResource::collection($page->items()),
+                'pagination' => slim_pagination($page),
+            ]);
         } catch (\Throwable $e) {
             report($e);
             throw $e;

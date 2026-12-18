@@ -37,6 +37,8 @@ class LoyaltyCouponResource extends JsonResource
             'ends_on'        => $this->ends_on?->toDateString(),
             'channels'       => $this->channels ?? [],
             'status'         => $this->currentState ?? $this->status,
+            // Its uses - its sales made and not voided (Doc 21 Phase G2a).
+            'uses'           => (int) ($this->uses ?? 0),
         ];
 
         if (! $this->detailed) {

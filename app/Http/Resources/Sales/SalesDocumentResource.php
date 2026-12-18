@@ -129,6 +129,10 @@ class SalesDocumentResource extends JsonResource
                 : null,
             'subtotal'             => $this->subtotal,
             'discount_total'       => $this->discount_total,
+            // An invoice's coupon (Doc 21 Phase G2a): what it took off, a part of discount_total.
+            'coupon'               => $this->when($this->type === DocumentType::Invoice, fn () => $this->couponRedemption
+                ? $this->hideValues('sales', ['code' => $this->couponRedemption->code, 'amount' => $this->coupon_discount], ['amount'])
+                : null),
             'tax_total'            => $this->tax_total,
             'grand_total'          => $this->grand_total,
             'net_total'            => $this->net_total,

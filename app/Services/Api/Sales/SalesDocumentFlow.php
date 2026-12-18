@@ -14,6 +14,7 @@ use App\Repositories\User\SalesDeliveryRepository;
 use App\Repositories\User\SalesDocumentRepository;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
 use App\Services\Api\Crm\CrmOpportunityClosing;
+use App\Services\Api\Loyalty\LoyaltyCouponSales;
 use App\Services\Api\Loyalty\LoyaltySales;
 use App\Services\Documents\DocumentNumbers;
 use App\Services\Documents\DocumentTemplates;
@@ -69,6 +70,7 @@ class SalesDocumentFlow
         protected CustomerCredit $customerCredit,
         protected CrmOpportunityClosing $opportunityClosing,
         protected LoyaltySales $loyaltySales,
+        protected LoyaltyCouponSales $loyaltyCouponSales,
     ) {}
 
     /**
@@ -173,6 +175,9 @@ class SalesDocumentFlow
                 'updated_by'     => $user->id,
             ]);
 
+            // Doc 21 Phase G2a: its coupon checked again, locked, and redeemed - at the rate it was issued at.
+            $this->loyaltyCouponSales->redeem($workspace, $document);
+
             // Doc 21 Phase F2c: an invoice's loyalty points, pending.
             $this->loyaltySales->issued($document);
         });
@@ -264,6 +269,9 @@ class SalesDocumentFlow
 
             // Doc 21 Phase F2c: an invoice's loyalty points taken back.
             $this->loyaltySales->follow($document);
+
+            // Doc 21 Phase G2a: its coupon a use no more.
+            $this->loyaltyCouponSales->release($document);
         });
 
         $this->refreshOrder($document);

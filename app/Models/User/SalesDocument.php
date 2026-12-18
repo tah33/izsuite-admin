@@ -94,6 +94,7 @@ class SalesDocument extends Model
         'discount_value',
         'subtotal',
         'discount_total',
+        'coupon_discount',
         'tax_total',
         'grand_total',
         'net_total',
@@ -152,6 +153,7 @@ class SalesDocument extends Model
         'discount_value'    => 'decimal:4',
         'subtotal'          => 'decimal:2',
         'discount_total'    => 'decimal:2',
+        'coupon_discount'   => 'decimal:2',
         'tax_total'         => 'decimal:2',
         'grand_total'       => 'decimal:2',
         'net_total'         => 'decimal:2',
@@ -270,6 +272,12 @@ class SalesDocument extends Model
     public function posReturn(): HasOne
     {
         return $this->hasOne(PosReturn::class, 'credit_note_id');
+    }
+
+    /** The coupon taken on it (Doc 21 Phase G2a) - an invoice's, if any. */
+    public function couponRedemption(): HasOne
+    {
+        return $this->hasOne(LoyaltyCouponRedemption::class);
     }
 
     /** The POS sale it is the invoice of (Doc 18 Phase C2) - none for any other. */

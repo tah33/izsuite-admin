@@ -85,7 +85,7 @@ class LoyaltyCouponsTest extends TestCase
         $this->assertTrue(ActivityLog::query()->where('description', 'Added coupon Winter Ten (WINTER-10)')->exists());
 
         $row = $this->getJson(self::COUPONS)->assertOk()->assertJsonPath('pagination.total', 1)->json('data.0');
-        $this->assertSame(['id', 'name', 'code', 'discount_type', 'discount_value', 'max_discount', 'starts_on', 'ends_on', 'channels', 'status'], array_keys($row));
+        $this->assertSame(['id', 'name', 'code', 'discount_type', 'discount_value', 'max_discount', 'starts_on', 'ends_on', 'channels', 'status', 'uses'], array_keys($row));
         $this->assertSame(['WINTER-10', 'active', ['sales']], [$row['code'], $row['status'], $row['channels']]);
 
         $this->getJson(self::COUPONS."/{$coupon}")->assertOk()->assertJsonPath('data.group_ids', [$regulars])->assertJsonPath('data.minimum', '100.00');

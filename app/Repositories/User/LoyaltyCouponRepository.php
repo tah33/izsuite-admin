@@ -7,8 +7,10 @@ use App\Models\User\LoyaltyCouponItem;
 use App\Models\User\Workspace;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
-/** Doc 21 Phase G1a: the queries on Loyalty's coupons. */
+/** Doc 21 Phase G1a: the queries on Loyalty's coupons - and, from Phase G2a, those of taking one on a sale. */
 class LoyaltyCouponRepository
 {
     public const PER_PAGE = 25;
@@ -28,6 +30,7 @@ class LoyaltyCouponRepository
                 $query->where(fn (Builder $query) => $query->where('name', 'like', $like)->orWhere('code', 'like', $like));
             })
             ->when($filters['status'] ?? null, fn (Builder $query, string $state) => $this->inState($query, $state, $today))
+            ->withCount(['redemptions as uses' => fn ($query) => $this->used($query)])
             ->orderByDesc('id')
             ->paginate(self::PER_PAGE, ['*'], 'page', $page);
     }
@@ -40,6 +43,7 @@ class LoyaltyCouponRepository
                 'groups:id,name', 'creator:'.self::PEOPLE, 'updater:'.self::PEOPLE,
                 'items.item:id,name', 'items.category:id,name', 'items.brand:id,name',
             ])
+            ->withCount(['redemptions as uses' => fn ($query) => $this->used($query)])
             ->find($id);
     }
 
@@ -47,6 +51,54 @@ class LoyaltyCouponRepository
     public function codeTaken(Workspace $workspace, string $code, ?int $except = null): bool
     {
         return LoyaltyCoupon::query()->where('workspace_id', $workspace->id)->where('code', $code)->when($except, fn ($query) => $query->whereKeyNot($except))->exists();
+    }
+
+    /** $workspace's coupon with $code, in capitals, with what it is for - locked until the transaction ends, when $lock. */
+    public function findByCode(Workspace $workspace, string $code, bool $lock = false): ?LoyaltyCoupon
+    {
+        return LoyaltyCoupon::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('code', $code)
+            ->when($lock, fn (Builder $query) => $query->lockForUpdate())
+            ->with('items')
+            ->first();
+    }
+
+    /** $workspace's coupon $id, locked until the transaction ends: a sale taking it is checked against its uses alone. */
+    public function findLocked(Workspace $workspace, int $id): ?LoyaltyCoupon
+    {
+        return LoyaltyCoupon::query()->where('workspace_id', $workspace->id)->lockForUpdate()->find($id);
+    }
+
+    /** Whether $contactId is in one of $coupon's customer groups. */
+    public function forCustomer(LoyaltyCoupon $coupon, int $contactId): bool
+    {
+        return DB::table('customer_group_contacts')
+            ->whereIn('customer_group_id', DB::table('loyalty_coupon_groups')->where('coupon_id', $coupon->id)->select('customer_group_id'))
+            ->where('contact_id', $contactId)
+            ->exists();
+    }
+
+    /** $coupon's uses - its sales made and not voided - in all, or $contactId's. */
+    public function uses(LoyaltyCoupon $coupon, ?int $contactId = null): int
+    {
+        return $this->used($coupon->redemptions())
+            ->when($contactId !== null, fn ($query) => $query->where('contact_id', $contactId))
+            ->count();
+    }
+
+    /** The category and brand of each of $workspace's items in $ids, by item. @return array<int, array{category_id: ?int, brand_id: ?int}> */
+    public function itemKinds(Workspace $workspace, array $ids): array
+    {
+        return DB::table('items')
+            ->where('workspace_id', $workspace->id)
+            ->whereIn('id', array_values(array_unique($ids)))
+            ->get(['id', 'category_id', 'brand_id'])
+            ->mapWithKeys(fn (object $item) => [(int) $item->id => [
+                'category_id' => $item->category_id === null ? null : (int) $item->category_id,
+                'brand_id'    => $item->brand_id === null ? null : (int) $item->brand_id,
+            ]])
+            ->all();
     }
 
     public function create(array $data): LoyaltyCoupon
@@ -76,6 +128,12 @@ class LoyaltyCouponRepository
         foreach ($rows as $row) {
             LoyaltyCouponItem::create([...$row, 'coupon_id' => $coupon->id]);
         }
+    }
+
+    /** $query of redemptions narrowed to the uses: redeemed, and not released. */
+    private function used(Builder|HasMany $query): Builder|HasMany
+    {
+        return $query->whereNotNull('redeemed_at')->whereNull('released_at');
     }
 
     /** $query narrowed to the coupons that stand in $state on $today. */

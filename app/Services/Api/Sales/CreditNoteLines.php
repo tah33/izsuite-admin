@@ -174,14 +174,16 @@ class CreditNoteLines
     /**
      * The invoice's document discount for these rows: the same percentage, or
      * its amount's share by subtotal - worked out from the rows' own subtotal.
+     * A coupon's part of it (Doc 21 Phase G2a) is an amount: with one, the
+     * whole discount is shared by subtotal, so none of it is credited back.
      */
     private function documentDiscount(SalesDocument $invoice, array $rows): array
     {
-        if (! $invoice->discount_type || Decimal::isZero((string) $invoice->discount_total)) {
+        if (Decimal::isZero((string) $invoice->discount_total)) {
             return ['discount_type' => null, 'discount_value' => null];
         }
 
-        if ($invoice->discount_type === 'percent') {
+        if ($invoice->discount_type === 'percent' && Decimal::isZero((string) $invoice->coupon_discount)) {
             return ['discount_type' => 'percent', 'discount_value' => (string) $invoice->discount_value];
         }
 

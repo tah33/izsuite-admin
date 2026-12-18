@@ -112,6 +112,12 @@ class LoyaltyCoupon extends Model
         return $this->hasMany(LoyaltyCouponItem::class, 'coupon_id')->orderBy('id');
     }
 
+    /** Where it was taken (Doc 21 Phase G2a): a draft's not yet redeemed, a voided sale's released. */
+    public function redemptions(): HasMany
+    {
+        return $this->hasMany(LoyaltyCouponRedemption::class, 'coupon_id');
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

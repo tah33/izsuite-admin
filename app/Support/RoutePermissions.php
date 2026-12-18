@@ -586,6 +586,8 @@ final class RoutePermissions
             'api.loyalty.coupons.index'   => 'loyalty.loyalty.view',
             'api.loyalty.coupons.options' => 'loyalty.loyalty.view',
             'api.loyalty.coupons.show'    => 'loyalty.loyalty.view',
+            // Doc 21 Phase G2a: a coupon's uses.
+            'api.loyalty.coupons.redemptions' => 'loyalty.loyalty.view',
             'api.loyalty.coupons.store'   => 'loyalty.coupons.manage',
             'api.loyalty.coupons.update'  => 'loyalty.coupons.manage',
             'api.loyalty.coupons.destroy' => 'loyalty.coupons.manage',

@@ -1732,6 +1732,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/coupons/options', [LoyaltyCouponController::class, 'options'])->name('api.loyalty.coupons.options');
         Route::post('/coupons', [LoyaltyCouponController::class, 'store'])->middleware('idempotent')->name('api.loyalty.coupons.store');
         Route::get('/coupons/{id}', [LoyaltyCouponController::class, 'show'])->whereNumber('id')->name('api.loyalty.coupons.show');
+        // Phase G2a: a coupon's uses.
+        Route::get('/coupons/{id}/redemptions', [LoyaltyCouponController::class, 'redemptions'])->whereNumber('id')->name('api.loyalty.coupons.redemptions');
         Route::put('/coupons/{id}', [LoyaltyCouponController::class, 'update'])->whereNumber('id')->name('api.loyalty.coupons.update');
         Route::delete('/coupons/{id}', [LoyaltyCouponController::class, 'destroy'])->whereNumber('id')->name('api.loyalty.coupons.destroy');
     });

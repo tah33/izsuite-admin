@@ -9,6 +9,7 @@ use App\Models\User\Workspace;
 use App\Repositories\User\CustomerGroupRepository;
 use App\Repositories\User\EcommerceDiscountRepository;
 use App\Repositories\User\ItemLabelRepository;
+use App\Repositories\User\LoyaltyCouponRedemptionRepository;
 use App\Repositories\User\LoyaltyCouponRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
@@ -28,6 +29,7 @@ class LoyaltyCouponService
 {
     public function __construct(
         protected LoyaltyCouponRepository $coupons,
+        protected LoyaltyCouponRedemptionRepository $redemptions,
         protected EcommerceDiscountRepository $discounts,
         protected LoyaltyProgrammeParts $parts,
         protected CustomerGroupRepository $groups,
@@ -63,6 +65,14 @@ class LoyaltyCouponService
         $coupon->currentState = $coupon->stateOn($this->today($workspace));
 
         return $coupon;
+    }
+
+    /** A page of coupon $id's uses, the latest first (Doc 21 Phase G2a). */
+    public function redemptions(Workspace $workspace, int $id, int $page): LengthAwarePaginator
+    {
+        $coupon = $this->coupons->findFor($workspace, $id) ?? abort(404, 'Coupon not found.');
+
+        return $this->redemptions->list($coupon, $page);
     }
 
     public function create(Workspace $workspace, User $user, array $data): LoyaltyCoupon

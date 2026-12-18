@@ -145,20 +145,44 @@ class SalesFormService
         ];
     }
 
-    /** $data is validated: the lines and what the totals depend on. */
+    /**
+     * $data is validated: the lines and what the totals depend on. With a
+     * coupon code - an invoice's (Doc 21 Phase G2a) - its lines' items, its
+     * customer and its date too: the coupon is taken, or why it is not said,
+     * the totals still worked out.
+     */
     public function calculate(Workspace $workspace, array $data): array
     {
-        $lines = $workspace->usesTaxes() ? $data['lines'] : array_map(fn (array $line) => [...$line, 'tax_rate_id' => null], $data['lines']);
-
-        [$totals, $rows] = $this->salesDocumentService->totals([
+        $lines  = $workspace->usesTaxes() ? $data['lines'] : array_map(fn (array $line) => [...$line, 'tax_rate_id' => null], $data['lines']);
+        $header = [
             'discount_type'  => $data['discount_type'] ?? null,
             'discount_value' => $data['discount_value'] ?? null,
             'price_tax_mode' => $data['price_tax_mode'] ?? $workspace->price_tax_mode,
             'tax_rounding'   => $data['tax_rounding'] ?? $workspace->tax_rounding,
             'exchange_rate'  => $data['exchange_rate'] ?? '1',
-        ], $this->salesLines->rows($workspace, $lines));
+            'contact_id'     => $data['contact_id'] ?? null,
+            'document_date'  => $data['document_date'] ?? $this->salesDocumentService->today($workspace),
+        ];
 
-        return [...$totals, 'lines' => array_map(fn (array $row) => Arr::only($row, ['discount_amount', 'amount', 'tax_amount']), $rows)];
+        if (! array_key_exists('coupon_code', $data)) {
+            [$totals, $rows] = $this->salesDocumentService->totals($header, $this->salesLines->rows($workspace, $lines));
+
+            return [...$totals, 'lines' => $this->calculated($rows)];
+        }
+
+        [$totals, $rows, $taken] = $this->salesDocumentService->couponTotals($workspace, $header, $this->salesLines->rows($workspace, $lines), $data['coupon_code']);
+
+        return [
+            ...$totals,
+            'lines'          => $this->calculated($rows),
+            'coupon'         => isset($taken['coupon']) ? ['code' => $taken['code'], 'amount' => $taken['amount']] : null,
+            'coupon_refused' => $taken['refused'] ?? null,
+        ];
+    }
+
+    private function calculated(array $rows): array
+    {
+        return array_map(fn (array $row) => Arr::only($row, ['discount_amount', 'amount', 'tax_amount']), $rows);
     }
 
     private function inEffect(TaxRate $rate, string $date): bool

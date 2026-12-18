@@ -22,6 +22,11 @@ class SalesTotalsResource extends JsonResource
             'grand_total'      => $this->resource['grand_total'],
             'base_grand_total' => $this->resource['base_grand_total'],
             'taxes'            => $this->resource['taxes'],
+            // An invoice's coupon (Doc 21 Phase G2a), when its form gives a code: taken - a part of discount_total - or why not.
+            ...(array_key_exists('coupon', $this->resource) ? [
+                'coupon'         => $this->resource['coupon'],
+                'coupon_refused' => $this->resource['coupon_refused'],
+            ] : []),
         ];
     }
 }
