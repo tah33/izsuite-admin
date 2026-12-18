@@ -76,6 +76,7 @@ class PosSale
         protected CreditNoteRefunds $refunds,
         protected PosReturnRepository $returns,
         protected LoyaltySales $loyaltySales,
+        protected PosCoupons $coupons,
     ) {}
 
     /**
@@ -83,7 +84,8 @@ class PosSale
      * payments - checked, each its method, account_id, amount, tendered,
      * change and reference - the order's discount, why the discounts go
      * beyond the limit (Phase C3), its note, the rate and today - and what
-     * its receipt ends with (Phase C4). The order, completed.
+     * its receipt ends with (Phase C4) - and its coupon, taken (Doc 21 Phase
+     * G2c). The order, completed.
      */
     public function record(Workspace $workspace, User $user, PosSession $session, Contact $contact, array $sale): PosOrder
     {
@@ -122,6 +124,8 @@ class PosSale
                 'discount_reason'   => $sale['discount_reason'],
                 'notes'             => $note,
                 ...$totals,
+                // Doc 21 Phase G2c: its coupon's part of discount_total.
+                'coupon_discount'   => $sale['coupon']['amount'] ?? '0.00',
                 'balance_due'       => $totals['grand_total'],
                 'issued_at'         => now(),
                 'business_snapshot' => $this->snapshots->business($workspace, $location, $register->currency),
@@ -132,6 +136,9 @@ class PosSale
             ], $appId);
 
             $this->salesDocuments->replaceLines($invoice, array_map(fn (array $row) => [...$row, 'source_line_id' => null], $priced['rows']));
+
+            // Doc 21 Phase G2c: its coupon checked again, the coupon locked - its last use taken once - and redeemed.
+            $this->coupons->redeem($workspace, $invoice, $sale['coupon'] ?? null, $contact);
 
             $order = $this->orders->create($workspace, [
                 'pos_session_id'    => $session->id,

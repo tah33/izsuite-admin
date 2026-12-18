@@ -8,10 +8,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Doc 21 Phase G2a: a coupon taken on a sale. A draft's is not yet redeemed;
  * its sale made, it is a use until the sale is voided, which releases it.
+ * Its channel: Sales, or the Point of Sale (Phase G2c), whose sales are made
+ * at once.
  */
 class LoyaltyCouponRedemption extends Model
 {
     public const SALES = 'sales';
+
+    public const POS = 'pos';
 
     protected $fillable = [
         'workspace_id',

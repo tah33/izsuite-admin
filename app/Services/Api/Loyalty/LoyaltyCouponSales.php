@@ -19,11 +19,15 @@ use Illuminate\Validation\ValidationException;
  * its coupon locked, as it is issued - which redeems it, a use from then on.
  * Voiding the invoice releases it. What it takes off is worked out on the
  * lines it is for, after their own discounts and their share of the sale's,
- * and stays as saved: a sale made keeps its discount.
+ * and stays as saved: a sale made keeps its discount. At the Point of Sale
+ * (Phase G2c) a sale is made at once: its coupon is redeemed as it is.
  */
 class LoyaltyCouponSales
 {
     private const SCALE = 8;
+
+    /** Where a sale is made, as a refusal says it (Phase G2c). */
+    private const WHERE = ['sales' => 'in Sales', 'pos' => 'at the Point of Sale', 'store' => 'at the Online Store'];
 
     public function __construct(
         private LoyaltyCouponRepository $coupons,
@@ -34,11 +38,12 @@ class LoyaltyCouponSales
      * The coupon $code takes on a sale priced at $rows and $totals - its lines
      * and totals with its own discount - and $header's customer, date and
      * exchange rate: null with no code, else why it cannot be taken, or it
-     * and what it takes off in the sale's currency.
+     * and what it takes off in the sale's currency - in $channel, Sales unless
+     * said.
      *
      * @return null|array{refused: string}|array{coupon: LoyaltyCoupon, code: string, amount: string}
      */
-    public function take(Workspace $workspace, array $header, array $rows, array $totals, ?string $code): ?array
+    public function take(Workspace $workspace, array $header, array $rows, array $totals, ?string $code, string $channel = LoyaltyCouponRedemption::SALES): ?array
     {
         $code = mb_strtoupper(trim((string) $code));
 
@@ -52,7 +57,7 @@ class LoyaltyCouponSales
         $refused = match (true) {
             ! $on     => 'Coupons need the Loyalty app: turn it on in the Apps Center first.',
             ! $coupon => 'No coupon has this code.',
-            default   => $this->refusal($workspace, $coupon, LoyaltyCouponRedemption::SALES, $header['contact_id'] ?? null, (string) $header['document_date'], $format),
+            default   => $this->refusal($workspace, $coupon, $channel, $header['contact_id'] ?? null, (string) $header['document_date'], $format),
         };
 
         if ($refused) {
@@ -153,6 +158,38 @@ class LoyaltyCouponSales
         $this->redemptions->release($document);
     }
 
+    /**
+     * The coupon $taken (take()'s) redeemed on $invoice, a sale made at once
+     * in $channel - at the Point of Sale (Phase G2c) - inside the sale's
+     * transaction: checked again - its days, its customers, its uses - with
+     * the coupon locked, so two sales cannot both take its last use. The
+     * customer is $customerId: none for the walk-in one.
+     */
+    public function redeemAt(Workspace $workspace, SalesDocument $invoice, array $taken, string $channel, ?int $customerId): void
+    {
+        $coupon  = $this->coupons->findLocked($workspace, $taken['coupon']->id);
+        $refused = $coupon
+            ? $this->refusal($workspace, $coupon, $channel, $customerId, $this->day($invoice), $this->format($workspace))
+            : 'it is no more.';
+
+        if ($refused) {
+            throw ValidationException::withMessages(['coupon_code' => "Coupon {$taken['code']} cannot be taken now: ".lcfirst($refused).' Take it off the sale to complete it.']);
+        }
+
+        $this->redemptions->keep($invoice, [
+            'workspace_id' => $invoice->workspace_id,
+            'coupon_id'    => $coupon->id,
+            'code'         => $taken['code'],
+            'channel'      => $channel,
+            'contact_id'   => $invoice->contact_id,
+            'amount'       => $taken['amount'],
+            'currency'     => $invoice->currency,
+            'base_amount'  => Decimal::round(bcmul($taken['amount'], (string) $invoice->exchange_rate, self::SCALE)),
+            'redeemed_at'  => now(),
+            'released_at'  => null,
+        ]);
+    }
+
     /** Why $coupon cannot be taken in $channel on a sale of $contactId's dated $day, if it cannot - what is checked again as the sale is made. */
     private function refusal(Workspace $workspace, LoyaltyCoupon $coupon, string $channel, ?int $contactId, string $day, DocumentFormat $format): ?string
     {
@@ -162,7 +199,7 @@ class LoyaltyCouponSales
             $coupon->status === LoyaltyCoupon::DISABLED            => 'This coupon is disabled.',
             $coupon->stateOn($day) === LoyaltyCoupon::SCHEDULED    => 'This coupon is taken from '.$format->date($coupon->starts_on->toDateString()).'.',
             $coupon->stateOn($day) === LoyaltyCoupon::EXPIRED      => 'This coupon ended on '.$format->date($coupon->ends_on->toDateString()).'.',
-            ! in_array($channel, $coupon->channels ?? [], true)    => 'This coupon is not taken in '.LoyaltyCoupon::CHANNELS[$channel].'.',
+            ! in_array($channel, $coupon->channels ?? [], true)    => 'This coupon is not taken '.self::WHERE[$channel].'.',
             $coupon->discount_type === LoyaltyCoupon::FREE_SHIPPING => 'This coupon takes off shipping, at the Online Store alone.',
             ! $coupon->all_customers && ! $contactId               => 'This coupon is for some customers only: choose the customer first.',
             ! $coupon->all_customers && ! $this->coupons->forCustomer($coupon, $contactId) => 'This coupon is not for this customer.',

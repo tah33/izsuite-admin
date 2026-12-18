@@ -84,6 +84,8 @@ class PosOrderRepository
         return $order->load([
             'invoice', 'invoice.location', 'register:id,name,code,location_id', 'cashier:id,first_name,last_name', 'contact:id,name,email',
             'payments', 'lines.invoiceLine',
+            // Doc 21 Phase G2c: its coupon's code.
+            'invoice.couponRedemption:id,sales_document_id,code',
         ]);
     }
 

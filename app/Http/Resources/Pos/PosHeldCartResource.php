@@ -33,6 +33,8 @@ class PosHeldCartResource extends JsonResource
                 'discount_value'  => $line['discount_value'],
             ], $lines),
             'discount'   => $this->resource['discount'],
+            // Doc 21 Phase G2c: its coupon's code, while the coupon can be taken.
+            'coupon_code' => $this->resource['coupon_code'],
             'note'       => $this->resource['note'],
             'changes'    => $this->resource['changes'],
             'held_total' => (string) $held->grand_total,

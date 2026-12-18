@@ -56,6 +56,7 @@ class PosSellingService
         protected PosHeldOrderRepository $held,
         protected PosCustomerCredit $credit,
         protected PosDeviceRepository $devices,
+        protected PosCoupons $coupons,
     ) {}
 
     /** $data is validated (see ShowPosCustomerCreditRequest): the customer. What credit of theirs can pay a sale at the user's register (Phase D3b). */
@@ -153,10 +154,14 @@ class PosSellingService
         $contact  = isset($data['contact_id']) ? $this->counter->customer($workspace, (int) $data['contact_id']) : null;
         $lines    = $this->counter->lines($workspace, $data['lines']);
         $discount = $this->counter->discount($data);
-        $priced   = $this->pricing->priced($workspace, $session->register, $contact, $lines, $rate, $today, $discount);
-        $limits   = $this->discounts->check($workspace, $lines, $priced, $discount, false, $data['approvals'] ?? []);
+        // Doc 21 Phase G2c: priced with its coupon; the limits measure its own discounts.
+        $coupon   = $this->coupons->priced($workspace, $session->register, $contact, $lines, $rate, $today, $discount, $data['coupon_code'] ?? null);
+        $limits   = $this->discounts->check($workspace, $lines, $coupon['own'], $discount, false, $data['approvals'] ?? []);
 
-        return [...$this->pricing->shown($priced), 'beyond_limit' => $limits['beyond'], 'limit' => $limits['limit']];
+        return [
+            ...$this->pricing->shown($coupon['priced']), 'beyond_limit' => $limits['beyond'], 'limit' => $limits['limit'],
+            ...(array_key_exists('coupon_code', $data) ? ['coupon' => $this->coupons->shown($coupon['taken']), 'coupon_refused' => $coupon['taken']['refused'] ?? null] : []),
+        ];
     }
 
     /** $item with its price at the register, from $prices (PosPricing::standard()) - none when there is no rate. */

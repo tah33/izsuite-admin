@@ -66,6 +66,10 @@
         @if ($discount)
             <tr><td>{{ __('Discount', [], $lang) }}</td><td class="num">−{{ $discount }}</td></tr>
         @endif
+        {{-- Doc 21 Phase G2c: the sale's coupon - none on a refund's receipt. --}}
+        @if (! empty($coupon))
+            <tr><td>{{ __('Coupon', [], $lang) }} {{ $coupon['code'] }}</td><td class="num">−{{ $coupon['amount'] }}</td></tr>
+        @endif
         @foreach ($taxes as $tax)
             <tr><td>{{ $tax['name'] }} {{ $tax['rate'] }}{{ $inclusive ? ' ('.__('included', [], $lang).')' : '' }}</td><td class="num">{{ $tax['amount'] }}</td></tr>
         @endforeach

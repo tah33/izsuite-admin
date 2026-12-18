@@ -32,6 +32,11 @@ class PosCartQuoteResource extends JsonResource
             'taxes'          => array_map(fn (array $tax) => ['name' => $tax['name'], 'rate' => (string) $tax['rate'], 'amount' => $tax['tax_amount']], $this->resource['taxes']),
             'beyond_limit'   => $this->resource['beyond_limit'],
             'limit'          => $this->resource['limit'],
+            // A cart's coupon (Doc 21 Phase G2c), when it gives a code: taken - a part of discount_total - or why not.
+            ...(array_key_exists('coupon', $this->resource) ? [
+                'coupon'         => $this->resource['coupon'],
+                'coupon_refused' => $this->resource['coupon_refused'],
+            ] : []),
         ];
     }
 }

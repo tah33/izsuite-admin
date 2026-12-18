@@ -25,7 +25,8 @@ use Illuminate\Validation\ValidationException;
  * C3), in the cashier's own open session (PosCounter), to one of the
  * business's active customers - the walk-in one to start.
  *
- * The cart is priced again as it is now (PosPricing): every line needs a
+ * The cart is priced again as it is now (PosPricing, with its coupon by
+ * PosCoupons - Doc 21 Phase G2c): every line needs a
  * price, and the total must be the one the cashier took the payment for,
  * else the sale is refused, saying what it is now. Its discounts and price
  * overrides are the user's to give, each override with why; beyond
@@ -60,7 +61,6 @@ class PosOrderService
 
     public function __construct(
         protected PosCounter $counter,
-        protected PosPricing $pricing,
         protected PosDiscounts $discounts,
         protected PosSale $sale,
         protected PosOrderRepository $orders,
@@ -70,15 +70,16 @@ class PosOrderService
         protected SalesSettingRepository $salesSettings,
         protected PosCustomerCredit $posCredit,
         protected PosExchanges $exchanges,
+        protected PosCoupons $coupons,
     ) {}
 
     /**
      * $data is validated (see CompletePosOrderRequest): the customer, the
      * lines - each an item, its quantity, a note, a price typed over and a
-     * discount - the order's discount and why it goes beyond the limit, the
-     * order's note, the total the payment was taken for, and the payments,
-     * each its method, amount, what was handed over and its reference. The
-     * order, completed.
+     * discount - the order's discount and why it goes beyond the limit, its
+     * coupon's code (Doc 21 Phase G2c), the order's note, the total the
+     * payment was taken for, and the payments, each its method, amount, what
+     * was handed over and its reference. The order, completed.
      */
     public function complete(Workspace $workspace, array $data): PosOrder
     {
@@ -89,7 +90,11 @@ class PosOrderService
         $contact  = $this->counter->customer($workspace, (int) $data['contact_id']);
         $lines    = $this->counter->lines($workspace, $data['lines']);
         $discount = $this->counter->discount($data);
-        $priced   = $this->pricing->priced($workspace, $register, $contact, $lines, $rate, $today, $discount);
+        // Doc 21 Phase G2c: priced with its coupon, which is checked again, locked, as the sale is made.
+        $code     = $data['coupon_code'] ?? null;
+        $coupon   = $this->coupons->priced($workspace, $register, $contact, $lines, $rate, $today, $discount, $code);
+        $priced   = $coupon['priced'];
+        $taken    = isset($coupon['taken']['coupon']) ? $coupon['taken'] : null;
 
         foreach ($priced['prices'] as $index => $price) {
             if ($price['price'] === null) {
@@ -97,11 +102,14 @@ class PosOrderService
             }
         }
 
+        $this->coupons->refuseIf($coupon['taken']);
+
         if (bccomp($priced['totals']['grand_total'], Decimal::round((string) $data['total']), 2) !== 0) {
             $this->refuse("The total is now {$register->currency} {$priced['totals']['grand_total']}: check the cart, and take the payment again.");
         }
 
-        $limits = $this->discounts->check($workspace, $lines, $priced, $discount, true, $data['approvals'] ?? []);
+        // The limits measure the sale's own discounts: a coupon is none of the cashier's.
+        $limits = $this->discounts->check($workspace, $lines, $coupon['own'], $discount, true, $data['approvals'] ?? []);
         // Phase I2: allowed by the cashier, or approved at the register - and who did.
         $beyond = $limits['beyond'] ? $this->discounts->allowBeyond($workspace, $data['discount_reason'] ?? null, $limits['limit'], $data['approvals'] ?? []) : null;
 
@@ -112,7 +120,7 @@ class PosOrderService
         $step    = $setting->cash_rounding;
 
         if ($step !== null && collect($rows)->contains(fn (array $row) => $methods->get((int) $row['method_id'])['method']->gives_change ?? false)) {
-            $priced = $this->pricing->priced($workspace, $register, $contact, $lines, $rate, $today, $discount, (string) $step);
+            $priced = $this->coupons->priced($workspace, $register, $contact, $lines, $rate, $today, $discount, $code, (string) $step)['priced'];
         }
 
         $total     = $priced['totals']['grand_total'];
@@ -143,6 +151,8 @@ class PosOrderService
             'discount_reason' => $beyond['reason'] ?? null,
             'discount_approver' => $beyond['approver_id'] ?? null,
             'override_approver' => $limits['override_approver']?->id,
+            // Doc 21 Phase G2c: its coupon, taken - redeemed as the sale is made.
+            'coupon'          => $taken,
             'note'            => trim((string) ($data['note'] ?? '')) ?: null,
             'rate'            => $rate,
             'today'           => $today,
@@ -163,6 +173,7 @@ class PosOrderService
         $paid = $exchange && bccomp($exchange['payback'], '0', 2) > 0 ? "{$paid}, {$exchange['cash']['name']} {$exchange['payback']} paid back" : $paid;
 
         ActivityLogService::record('created', "Sold {$order->number} at the register \"{$register->name}\" ({$register->code}) to {$contact->name}, for {$register->currency} {$total}"
+            .($taken ? " with the coupon {$taken['code']} ({$register->currency} {$taken['amount']} off)" : '')
             .($paid === '' ? '' : ": {$paid}").($beyond === null ? '' : " - its discount beyond the limit because {$beyond['reason']}")
             // Phase I2: what a manager approved at the register, by name.
             .(($beyond['approver'] ?? null) ? ", approved by {$beyond['approver']->name}" : '')

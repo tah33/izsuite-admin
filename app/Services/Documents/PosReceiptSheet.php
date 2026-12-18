@@ -61,18 +61,20 @@ class PosReceiptSheet
 
     /**
      * The items' subtotal - the invoice's, without its Cash rounding line -
-     * the sale's discount, each tax, whether prices include it, the cash
-     * rounding (+ or −) and the total.
+     * the sale's own discount and its coupon's (Doc 21 Phase G2c), each tax,
+     * whether prices include it, the cash rounding (+ or −) and the total.
      */
     public function totals(PosOrder $order, DocumentFormat $format): array
     {
         $invoice  = $order->invoice;
         $money    = fn ($amount) => $format->money((string) $amount, $order->currency);
         $rounding = (string) ($order->cash_rounding ?? '0');
+        $own      = bcsub((string) $invoice->discount_total, (string) $invoice->coupon_discount, 2);
 
         return [
             'subtotal'  => $money(bcsub((string) $invoice->subtotal, $rounding, 2)),
-            'discount'  => Decimal::isZero((string) $invoice->discount_total) ? null : $money($invoice->discount_total),
+            'discount'  => Decimal::isZero($own) ? null : $money($own),
+            'coupon'    => Decimal::isZero((string) $invoice->coupon_discount) ? null : ['code' => $invoice->couponRedemption?->code, 'amount' => $money($invoice->coupon_discount)],
             'taxes'     => array_map(fn (array $tax) => [
                 'name'   => $tax['name'],
                 'rate'   => $this->documentSheet->rate((string) $tax['rate'], $tax['treatment'] ?? null),

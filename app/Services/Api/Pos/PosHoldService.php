@@ -41,13 +41,13 @@ class PosHoldService
 
     public function __construct(
         protected PosCounter $counter,
-        protected PosPricing $pricing,
         protected PosDiscounts $discounts,
         protected PosHeldOrderRepository $held,
         protected PosSettingRepository $settings,
         protected ItemRepository $items,
         protected WorkspaceSequence $sequence,
         protected WorkspaceAccess $access,
+        protected PosCoupons $coupons,
     ) {}
 
     /** The orders held at the user's register, still waiting, the latest first. */
@@ -66,10 +66,13 @@ class PosHoldService
         $contact  = isset($data['contact_id']) ? $this->counter->customer($workspace, (int) $data['contact_id']) : null;
         $lines    = $this->counter->lines($workspace, $data['lines']);
         $discount = $this->counter->discount($data);
-        $priced   = $this->pricing->priced($workspace, $register, $contact, $lines, $rate, $today, $discount);
+        // Doc 21 Phase G2c: its coupon's code kept as given - priced with it while it can be taken, checked again as it is resumed.
+        $code     = $this->coupons->code($data['coupon_code'] ?? null);
+        $coupon   = $this->coupons->priced($workspace, $register, $contact, $lines, $rate, $today, $discount, $code);
+        $priced   = $coupon['priced'];
 
         // What the user may not give is not held either.
-        $this->discounts->check($workspace, $lines, $priced, $discount, false, $data['approvals'] ?? []);
+        $this->discounts->check($workspace, $lines, $coupon['own'], $discount, false, $data['approvals'] ?? []);
 
         $hours = $this->settings->forWorkspace($workspace)->hold_hours;
         $held  = $this->held->create($workspace, [
@@ -86,6 +89,7 @@ class PosHoldService
                 ], $lines),
                 'discount' => $discount === null ? null : [...$discount, 'reason' => trim((string) ($data['discount_reason'] ?? '')) ?: null],
                 'note'     => trim((string) ($data['note'] ?? '')) ?: null,
+                'coupon_code' => $code,
             ],
             'prices'          => array_map(fn (array $price) => $price['price'], $priced['prices']),
             'currency'        => $register->currency,
@@ -164,9 +168,10 @@ class PosHoldService
      * $held as the user's cart takes it now: its customer, while a sale can
      * be made to them; its items still sold, each with its price typed over
      * and discount where the user may give them; the order's discount
-     * likewise; priced again at the register - and what changed, in words.
+     * likewise; its coupon while it can be taken (Doc 21 Phase G2c); priced
+     * again at the register - and what changed, in words.
      *
-     * @return array{held: PosHeldOrder, contact: ?Contact, lines: list<array>, discount: ?array, note: ?string, changes: list<string>, total: string}
+     * @return array{held: PosHeldOrder, contact: ?Contact, lines: list<array>, discount: ?array, note: ?string, coupon_code: ?string, changes: list<string>, total: string}
      */
     private function resumable(Workspace $workspace, PosSession $session, PosHeldOrder $held): array
     {
@@ -217,11 +222,19 @@ class PosHoldService
         }
 
         if ($lines === []) {
-            return ['held' => $held, 'contact' => $contact, 'lines' => [], 'discount' => null, 'note' => $cart['note'], 'changes' => $changes, 'total' => '0.00'];
+            return ['held' => $held, 'contact' => $contact, 'lines' => [], 'discount' => null, 'note' => $cart['note'], 'coupon_code' => null, 'changes' => $changes, 'total' => '0.00'];
         }
 
         $today  = $this->counter->today($workspace);
-        $priced = $this->pricing->priced($workspace, $register, $contact, $lines, $this->counter->rate($workspace, $session, $today), $today, $discount);
+        $code   = $cart['coupon_code'] ?? null;
+        $coupon = $this->coupons->priced($workspace, $register, $contact, $lines, $this->counter->rate($workspace, $session, $today), $today, $discount, $code);
+        $priced = $coupon['priced'];
+
+        // Doc 21 Phase G2c: a coupon that cannot be taken now - ended, used up, not for this customer - is left out.
+        if (isset($coupon['taken']['refused'])) {
+            $changes[] = "Coupon {$code} cannot be taken now: ".lcfirst($coupon['taken']['refused']).' It is left out.';
+            $code      = null;
+        }
 
         foreach ($priced['prices'] as $index => $price) {
             $name = $lines[$index]['item']->name;
@@ -233,7 +246,7 @@ class PosHoldService
             }];
         }
 
-        return ['held' => $held, 'contact' => $contact, 'lines' => $lines, 'discount' => $discount, 'note' => $cart['note'], 'changes' => $changes, 'total' => $priced['totals']['grand_total']];
+        return ['held' => $held, 'contact' => $contact, 'lines' => $lines, 'discount' => $discount, 'note' => $cart['note'], 'coupon_code' => $code, 'changes' => $changes, 'total' => $priced['totals']['grand_total']];
     }
 
     /** One of the orders waiting at the user's register - else a 404, or a 409 saying why it waits no longer. */
