@@ -93,6 +93,7 @@ use App\Http\Controllers\Api\LoyaltyMemberController;
 use App\Http\Controllers\Api\LoyaltyMemberTierController;
 use App\Http\Controllers\Api\LoyaltyProgrammeController;
 use App\Http\Controllers\Api\LoyaltySaleController;
+use App\Http\Controllers\Api\LoyaltyCouponController;
 use App\Http\Controllers\Api\LoyaltyTierController;
 use App\Http\Controllers\Api\MarketingOverviewController;
 use App\Http\Controllers\Api\MarketingSendingControlController;
@@ -1726,6 +1727,13 @@ Route::prefix('v1')->group(function () {
         Route::delete('/tiers/{id}', [LoyaltyTierController::class, 'destroy'])->whereNumber('id')->name('api.loyalty.tiers.destroy');
         Route::get('/members/{id}/tier-changes', [LoyaltyMemberTierController::class, 'changes'])->whereNumber('id')->name('api.loyalty.members.tier-changes');
         Route::post('/members/{id}/tier', [LoyaltyMemberTierController::class, 'update'])->whereNumber('id')->name('api.loyalty.members.tier');
+        // Phase G1a: its coupons.
+        Route::get('/coupons', [LoyaltyCouponController::class, 'index'])->name('api.loyalty.coupons.index');
+        Route::get('/coupons/options', [LoyaltyCouponController::class, 'options'])->name('api.loyalty.coupons.options');
+        Route::post('/coupons', [LoyaltyCouponController::class, 'store'])->middleware('idempotent')->name('api.loyalty.coupons.store');
+        Route::get('/coupons/{id}', [LoyaltyCouponController::class, 'show'])->whereNumber('id')->name('api.loyalty.coupons.show');
+        Route::put('/coupons/{id}', [LoyaltyCouponController::class, 'update'])->whereNumber('id')->name('api.loyalty.coupons.update');
+        Route::delete('/coupons/{id}', [LoyaltyCouponController::class, 'destroy'])->whereNumber('id')->name('api.loyalty.coupons.destroy');
     });
 
     /*

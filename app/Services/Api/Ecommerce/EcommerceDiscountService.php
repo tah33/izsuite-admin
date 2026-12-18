@@ -6,6 +6,7 @@ use App\Models\User\EcommerceDiscount;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\EcommerceDiscountRepository;
+use App\Repositories\User\LoyaltyCouponRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -27,6 +28,7 @@ class EcommerceDiscountService
     public function __construct(
         protected EcommerceDiscountRepository $discounts,
         protected BusinessCalendar $calendar,
+        protected LoyaltyCouponRepository $coupons,
     ) {}
 
     public function page(Workspace $workspace, ?string $search, int $perPage): LengthAwarePaginator
@@ -126,6 +128,11 @@ class EcommerceDiscountService
 
         if ($code !== null && $this->discounts->codeTaken($workspace, $code, $except)) {
             throw ValidationException::withMessages(['code' => 'Another of your discounts has this code: choose another.']);
+        }
+
+        // Doc 21 Phase G1a: a code is one across these and Loyalty's coupons.
+        if ($code !== null && $this->coupons->codeTaken($workspace, $code)) {
+            throw ValidationException::withMessages(['code' => 'One of your loyalty coupons has this code: choose another.']);
         }
 
         $customers = $data['customers'] ?? EcommerceDiscount::EVERYONE;

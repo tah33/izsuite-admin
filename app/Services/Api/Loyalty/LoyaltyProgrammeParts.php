@@ -104,13 +104,19 @@ class LoyaltyProgrammeParts
     /** $exclusions as rows: each an item, a category or a brand of the business - the same twice kept once. */
     public function exclusions(Workspace $workspace, array $exclusions): array
     {
+        return $this->subjects($workspace, $exclusions, 'exclusions');
+    }
+
+    /** $subjects, sent as $field, as rows: each an item, a category or a brand of the business - the same twice kept once (Phase G1a: a coupon's items too). */
+    public function subjects(Workspace $workspace, array $subjects, string $field): array
+    {
         $rows = [];
 
-        foreach (array_values($exclusions) as $index => $exclusion) {
-            $named = array_filter(array_intersect_key($exclusion, array_flip(LoyaltyEarningRule::SUBJECTS)), fn ($id) => $id !== null);
+        foreach (array_values($subjects) as $index => $subject) {
+            $named = array_filter(array_intersect_key($subject, array_flip(LoyaltyEarningRule::SUBJECTS)), fn ($id) => $id !== null);
 
             if (count($named) !== 1) {
-                throw ValidationException::withMessages(["exclusions.{$index}" => 'Choose an item, a category or a brand.']);
+                throw ValidationException::withMessages(["{$field}.{$index}" => 'Choose an item, a category or a brand.']);
             }
 
             $row = ['item_id' => null, 'item_category_id' => null, 'item_brand_id' => null, array_key_first($named) => (int) reset($named)];
@@ -120,7 +126,7 @@ class LoyaltyProgrammeParts
             }
         }
 
-        $this->known($workspace, $rows, 'exclusions');
+        $this->known($workspace, $rows, $field);
 
         return $rows;
     }

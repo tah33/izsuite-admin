@@ -216,6 +216,8 @@ final class Permissions
         'loyalty.programmes' => ['Loyalty Programmes', 'loyalty', ['manage' => 'Manage Loyalty Programmes']],
         'loyalty.members'    => ['Loyalty Members', 'loyalty', ['manage' => 'Manage Loyalty Members']],
         'loyalty.points'     => ['Loyalty Points', 'loyalty', ['adjust' => 'Adjust Loyalty Points']],
+        // Doc 21 Phase G1a: coupons, seen by those who see Loyalty.
+        'loyalty.coupons'    => ['Loyalty Coupons', 'loyalty', ['manage' => 'Manage Coupons']],
     ];
 
     /**
@@ -382,6 +384,7 @@ final class Permissions
         'loyalty.programmes.manage'    => ['loyalty.loyalty.view'],
         'loyalty.members.manage'       => ['loyalty.loyalty.view'],
         'loyalty.points.adjust'        => ['loyalty.loyalty.view'],
+        'loyalty.coupons.manage'       => ['loyalty.loyalty.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],

@@ -582,6 +582,13 @@ final class RoutePermissions
             'api.loyalty.tiers.destroy'        => 'loyalty.programmes.manage',
             'api.loyalty.members.tier-changes' => 'loyalty.loyalty.view',
             'api.loyalty.members.tier'         => 'loyalty.members.manage',
+            // Doc 21 Phase G1a: its coupons.
+            'api.loyalty.coupons.index'   => 'loyalty.loyalty.view',
+            'api.loyalty.coupons.options' => 'loyalty.loyalty.view',
+            'api.loyalty.coupons.show'    => 'loyalty.loyalty.view',
+            'api.loyalty.coupons.store'   => 'loyalty.coupons.manage',
+            'api.loyalty.coupons.update'  => 'loyalty.coupons.manage',
+            'api.loyalty.coupons.destroy' => 'loyalty.coupons.manage',
             // Doc 19 Phase A1: eCommerce's storefronts.
             'api.ecommerce.storefronts.index'   => 'ecommerce.store.view',
             'api.ecommerce.storefronts.options' => 'ecommerce.store.manage',
