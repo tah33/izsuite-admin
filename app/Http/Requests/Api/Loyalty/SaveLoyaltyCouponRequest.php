@@ -27,7 +27,7 @@ class SaveLoyaltyCouponRequest extends FormRequest
             'name'                    => ['required', 'string', 'max:'.LoyaltyCoupon::MAX_NAME],
             'code'                    => ['required', 'string', 'max:'.LoyaltyCoupon::MAX_CODE, 'regex:/^\s*[A-Za-z0-9-]+\s*$/'],
             'discount_type'           => ['required', Rule::in(LoyaltyCoupon::DISCOUNT_TYPES)],
-            'discount_value'          => $type === LoyaltyCoupon::FREE_SHIPPING
+            'discount_value'          => in_array($type, [LoyaltyCoupon::FREE_SHIPPING, LoyaltyCoupon::FREE_ITEM], true)
                 ? ['nullable']
                 : ['required', 'numeric', 'decimal:0,2', 'gt:0', $type === LoyaltyCoupon::PERCENTAGE ? 'max:100' : 'max:'.LoyaltyCoupon::MAX_AMOUNT],
             'max_discount'            => ['exclude_unless:discount_type,'.LoyaltyCoupon::PERCENTAGE, 'nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:'.LoyaltyCoupon::MAX_AMOUNT],

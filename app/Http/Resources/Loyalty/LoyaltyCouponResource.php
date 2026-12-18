@@ -51,6 +51,8 @@ class LoyaltyCouponResource extends JsonResource
             'all_customers'      => (bool) $this->all_customers,
             'group_ids'          => $this->groups->pluck('id')->values(),
             'groups'             => $this->groups->pluck('name')->values(),
+            // Doc 21 Phase G4a: a code of one customer's own - a reward's.
+            'customer'           => $this->contact_id ? ['id' => $this->contact_id, 'name' => $this->contact?->name] : null,
             'all_items'          => (bool) $this->all_items,
             'items'              => $this->items->map(fn (LoyaltyCouponItem $item) => [
                 'item_id'          => $item->item_id,

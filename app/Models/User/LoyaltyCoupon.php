@@ -36,7 +36,10 @@ class LoyaltyCoupon extends Model
 
     public const FREE_SHIPPING = 'free_shipping';
 
-    public const DISCOUNT_TYPES = [self::PERCENTAGE, self::AMOUNT, self::FREE_SHIPPING];
+    /** Doc 21 Phase G4a: one of the items it is for free - the cheapest. */
+    public const FREE_ITEM = 'free_item';
+
+    public const DISCOUNT_TYPES = [self::PERCENTAGE, self::AMOUNT, self::FREE_SHIPPING, self::FREE_ITEM];
 
     /** Where it is taken, and the app each needs. */
     public const CHANNELS = [
@@ -71,6 +74,7 @@ class LoyaltyCoupon extends Model
         'ends_on',
         'channels',
         'all_customers',
+        'contact_id',
         'all_items',
         'minimum',
         'usage_limit',
@@ -105,6 +109,12 @@ class LoyaltyCoupon extends Model
     public function groups(): BelongsToMany
     {
         return $this->belongsToMany(CustomerGroup::class, 'loyalty_coupon_groups', 'coupon_id');
+    }
+
+    /** Doc 21 Phase G4a: the customer a code of their own is for - a reward's. */
+    public function contact(): BelongsTo
+    {
+        return $this->belongsTo(Contact::class);
     }
 
     public function items(): HasMany

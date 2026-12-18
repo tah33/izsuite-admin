@@ -311,6 +311,27 @@ class LoyaltyCouponSales
             return '0.00';
         }
 
+        // Doc 21 Phase G4a: a free item - the cheapest one of those it is for, as sold, less its share of the sale's own discount.
+        if ($coupon->discount_type === LoyaltyCoupon::FREE_ITEM) {
+            $unit = null;
+
+            foreach ($eligible as $row) {
+                $quantity = (string) ($row['quantity'] ?? '1');
+
+                if (bccomp($quantity, '0', 4) <= 0) {
+                    continue;
+                }
+
+                $one  = Decimal::min((string) $row['amount'], Decimal::round(bcdiv((string) $row['amount'], $quantity, self::SCALE)));
+                $unit = $unit === null ? $one : Decimal::min($unit, $one);
+            }
+
+            $unit ??= '0.00';
+            $base = Decimal::isZero($soldTotal) ? '0.00' : bcsub($unit, Decimal::round(bcdiv(bcmul($own, $unit, self::SCALE), $soldTotal, self::SCALE)), 2);
+
+            return Decimal::max('0.00', Decimal::min($base, $left));
+        }
+
         $sum  = Decimal::sum(array_column($eligible, 'amount'));
         $base = Decimal::isZero($soldTotal) ? '0.00' : bcsub($sum, Decimal::round(bcdiv(bcmul($own, $sum, self::SCALE), $soldTotal, self::SCALE)), 2);
 

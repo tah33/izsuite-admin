@@ -24,6 +24,8 @@ class LoyaltyCouponRepository
 
         return LoyaltyCoupon::query()
             ->where('workspace_id', $workspace->id)
+            // Doc 21 Phase G4a: a code of one customer's own - a reward's - is on their page, not here.
+            ->whereNull('contact_id')
             ->when(filled($search), function (Builder $query) use ($search) {
                 $like = '%'.addcslashes(trim($search), '%_\\').'%';
 
@@ -40,7 +42,7 @@ class LoyaltyCouponRepository
         return LoyaltyCoupon::query()
             ->where('workspace_id', $workspace->id)
             ->with([
-                'groups:id,name', 'creator:'.self::PEOPLE, 'updater:'.self::PEOPLE,
+                'groups:id,name', 'contact:id,name', 'creator:'.self::PEOPLE, 'updater:'.self::PEOPLE,
                 'items.item:id,name', 'items.category:id,name', 'items.brand:id,name',
             ])
             ->withCount(['redemptions as uses' => fn ($query) => $this->used($query)])
@@ -73,6 +75,11 @@ class LoyaltyCouponRepository
     /** Whether $contactId is in one of $coupon's customer groups. */
     public function forCustomer(LoyaltyCoupon $coupon, int $contactId): bool
     {
+        // Doc 21 Phase G4a: a code of one customer's own is theirs alone.
+        if ($coupon->contact_id !== null) {
+            return (int) $coupon->contact_id === $contactId;
+        }
+
         return DB::table('customer_group_contacts')
             ->whereIn('customer_group_id', DB::table('loyalty_coupon_groups')->where('coupon_id', $coupon->id)->select('customer_group_id'))
             ->where('contact_id', $contactId)
@@ -137,7 +144,7 @@ class LoyaltyCouponRepository
     }
 
     /** $query of redemptions narrowed to the uses: redeemed, and not released. */
-    private function used(Builder|HasMany $query): Builder|HasMany
+    public static function used(Builder|HasMany $query): Builder|HasMany
     {
         return $query->whereNotNull('redeemed_at')->whereNull('released_at');
     }

@@ -90,8 +90,10 @@ use App\Http\Controllers\Api\MarketingContactSuppressionController;
 use App\Http\Controllers\Api\MarketingCustomerGroupController;
 use App\Http\Controllers\Api\MarketingCustomerGroupMemberController;
 use App\Http\Controllers\Api\LoyaltyMemberController;
+use App\Http\Controllers\Api\LoyaltyMemberRewardController;
 use App\Http\Controllers\Api\LoyaltyMemberTierController;
 use App\Http\Controllers\Api\LoyaltyProgrammeController;
+use App\Http\Controllers\Api\LoyaltyRewardController;
 use App\Http\Controllers\Api\LoyaltySaleController;
 use App\Http\Controllers\Api\LoyaltyCouponController;
 use App\Http\Controllers\Api\LoyaltyTierController;
@@ -1727,6 +1729,14 @@ Route::prefix('v1')->group(function () {
         Route::delete('/tiers/{id}', [LoyaltyTierController::class, 'destroy'])->whereNumber('id')->name('api.loyalty.tiers.destroy');
         Route::get('/members/{id}/tier-changes', [LoyaltyMemberTierController::class, 'changes'])->whereNumber('id')->name('api.loyalty.members.tier-changes');
         Route::post('/members/{id}/tier', [LoyaltyMemberTierController::class, 'update'])->whereNumber('id')->name('api.loyalty.members.tier');
+        // Doc 21 Phase G4a: a programme's rewards, and a member's.
+        Route::get('/programmes/{id}/rewards', [LoyaltyRewardController::class, 'index'])->whereNumber('id')->name('api.loyalty.rewards.index');
+        Route::post('/programmes/{id}/rewards', [LoyaltyRewardController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.loyalty.rewards.store');
+        Route::put('/rewards/{id}', [LoyaltyRewardController::class, 'update'])->whereNumber('id')->name('api.loyalty.rewards.update');
+        Route::delete('/rewards/{id}', [LoyaltyRewardController::class, 'destroy'])->whereNumber('id')->name('api.loyalty.rewards.destroy');
+        Route::get('/members/{id}/rewards', [LoyaltyMemberRewardController::class, 'index'])->whereNumber('id')->name('api.loyalty.members.rewards');
+        Route::post('/members/{id}/rewards', [LoyaltyMemberRewardController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.loyalty.members.redeem');
+        Route::post('/members/{id}/rewards/{redemptionId}/cancel', [LoyaltyMemberRewardController::class, 'cancel'])->whereNumber(['id', 'redemptionId'])->name('api.loyalty.members.rewards.cancel');
         // Phase G1a: its coupons.
         Route::get('/coupons', [LoyaltyCouponController::class, 'index'])->name('api.loyalty.coupons.index');
         Route::get('/coupons/options', [LoyaltyCouponController::class, 'options'])->name('api.loyalty.coupons.options');

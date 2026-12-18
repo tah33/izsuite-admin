@@ -310,7 +310,7 @@ class StorefrontDiscounts
     {
         $products = array_filter($rows, fn (array $row) => ($row['kind'] ?? 'product') !== 'shipping');
 
-        return array_values(array_map(fn (array $row) => ['item_id' => $row['item_id'] ?? null, 'amount' => $this->base($row)], $products));
+        return array_values(array_map(fn (array $row) => ['item_id' => $row['item_id'] ?? null, 'quantity' => $row['quantity'] ?? 1, 'amount' => $this->base($row)], $products));
     }
 
     /** Where $discount stands in the order of priority: a loyalty coupon at the store's first (Doc 21 Phase G2e). */

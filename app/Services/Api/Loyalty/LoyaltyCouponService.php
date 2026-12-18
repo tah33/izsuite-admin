@@ -168,6 +168,11 @@ class LoyaltyCouponService
             throw ValidationException::withMessages(['discount_type' => 'Free shipping is for the Online Store: choose it among its channels.']);
         }
 
+        // Doc 21 Phase G4a: a free item is one of those it is for.
+        if ($type === LoyaltyCoupon::FREE_ITEM && (bool) $data['all_items']) {
+            throw ValidationException::withMessages(['all_items' => 'A free item is one of those it is for: choose its items, categories or brands.']);
+        }
+
         $usage    = $data['usage_limit'] ?? null;
         $customer = $data['per_customer_limit'] ?? null;
 
@@ -191,7 +196,7 @@ class LoyaltyCouponService
                 'name'               => trim($data['name']),
                 'code'               => $code,
                 'discount_type'      => $type,
-                'discount_value'     => $type === LoyaltyCoupon::FREE_SHIPPING ? null : $data['discount_value'],
+                'discount_value'     => in_array($type, [LoyaltyCoupon::FREE_SHIPPING, LoyaltyCoupon::FREE_ITEM], true) ? null : $data['discount_value'],
                 'max_discount'       => $type === LoyaltyCoupon::PERCENTAGE ? ($data['max_discount'] ?? null) : null,
                 'starts_on'          => $data['starts_on'] ?? null,
                 'ends_on'            => $ends,

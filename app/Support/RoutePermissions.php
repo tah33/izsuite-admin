@@ -582,6 +582,14 @@ final class RoutePermissions
             'api.loyalty.tiers.destroy'        => 'loyalty.programmes.manage',
             'api.loyalty.members.tier-changes' => 'loyalty.loyalty.view',
             'api.loyalty.members.tier'         => 'loyalty.members.manage',
+            // Doc 21 Phase G4a: rewards, and a member's.
+            'api.loyalty.rewards.index'          => 'loyalty.loyalty.view',
+            'api.loyalty.rewards.store'          => 'loyalty.programmes.manage',
+            'api.loyalty.rewards.update'         => 'loyalty.programmes.manage',
+            'api.loyalty.rewards.destroy'        => 'loyalty.programmes.manage',
+            'api.loyalty.members.rewards'        => 'loyalty.loyalty.view',
+            'api.loyalty.members.redeem'         => 'loyalty.points.redeem',
+            'api.loyalty.members.rewards.cancel' => 'loyalty.points.redeem',
             // Doc 21 Phase G1a: its coupons.
             'api.loyalty.coupons.index'   => 'loyalty.loyalty.view',
             'api.loyalty.coupons.options' => 'loyalty.loyalty.view',
