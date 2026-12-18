@@ -62,6 +62,8 @@ class LoyaltyLedger
             'balance'           => $balance,
             'pending_balance'   => $waiting,
             'sales_document_id' => $movement['sales_document_id'] ?? null,
+            // Doc 21 Phase G3e: an online order's, before its invoice.
+            'ecommerce_order_id' => $movement['ecommerce_order_id'] ?? null,
             'occurred_on'       => $day,
             // What it adds expires on its day; an expiring lot's entry keeps the lot's.
             'expires_on'        => $points > 0 ? ($movement['expires_on'] ?? null) : $lot?->expires_on?->toDateString(),

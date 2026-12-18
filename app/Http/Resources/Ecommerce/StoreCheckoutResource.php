@@ -73,6 +73,10 @@ class StoreCheckoutResource extends JsonResource
             // Phase H2a: the discounts taken - the code's and automatic ones - in the order taken, each by its name, a code's
             // with its code, and its share of the totals' discount.
             'discounts'        => array_map(fn (array $one) => ['name' => $one['discount']->name, 'code' => $one['discount']->code, 'off' => $one['shown']], $quote['discounts']),
+            // Doc 21 Phase G3e: the loyalty points given - spent, with their share of the totals' discount, or why not - and those the member signed in has here.
+            'points'           => isset($quote['spent']['amount']) ? ['points' => $quote['spent']['points'], 'off' => $quote['points_off']] : null,
+            'points_refused'   => $quote['spent']['refused'] ?? null,
+            'points_available' => $quote['points_available'],
             'checkout'         => [
                 'guests' => (bool) $settings->guest_checkout, 'signed_in' => $this->resource['signed_in'] ?? false, 'phone' => $settings->checkout_phone, 'notes' => (bool) $settings->checkout_notes, 'open' => $this->resource['open'],
                 'marketing' => $this->resource['marketing'] ?? null,

@@ -44,6 +44,8 @@ class PlaceStoreOrderRequest extends FormRequest
             'marketing'             => ['sometimes', 'boolean'],
             // Phase H1: a discount code, checked again as the order is placed.
             'discount_code'         => ['nullable', 'string', 'max:40'],
+            // Doc 21 Phase G3e: the loyalty points the member signed in spends - checked again as the order is placed.
+            'loyalty_points'        => ['nullable', 'integer', 'min:1', 'max:100000000'],
             'expected_total'        => ['required', 'numeric'],
             'campaign'              => ['sometimes', 'nullable', 'array'],
             'campaign.source'       => ['nullable', 'string', 'max:100'],

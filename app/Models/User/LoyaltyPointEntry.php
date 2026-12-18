@@ -64,6 +64,9 @@ class LoyaltyPointEntry extends Model
 
     public const SOURCE_SCHEDULER = 'scheduler';
 
+    /** Doc 21 Phase G3e: an online order's points, spent as the shopper placed it. */
+    public const SOURCE_STOREFRONT = 'storefront';
+
     protected $fillable = [
         'workspace_id',
         'membership_id',
@@ -77,6 +80,7 @@ class LoyaltyPointEntry extends Model
         'balance',
         'pending_balance',
         'sales_document_id',
+        'ecommerce_order_id',
         'occurred_on',
         'expires_on',
         'reason',
@@ -107,5 +111,11 @@ class LoyaltyPointEntry extends Model
     public function salesDocument(): BelongsTo
     {
         return $this->belongsTo(SalesDocument::class);
+    }
+
+    /** Doc 21 Phase G3e: the online order whose points it spent or gave back - before its invoice, and after beside it. */
+    public function ecommerceOrder(): BelongsTo
+    {
+        return $this->belongsTo(EcommerceOrder::class);
     }
 }

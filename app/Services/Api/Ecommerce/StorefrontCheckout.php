@@ -50,6 +50,7 @@ class StorefrontCheckout
         protected SalesLines $salesLines,
         protected SalesCalculator $calculator,
         protected StorefrontDiscounts $discounts,
+        protected StorefrontPoints $loyaltyPoints,
     ) {}
 
     /**
@@ -57,7 +58,8 @@ class StorefrontCheckout
      * postal_code - the billing country, the delivery (shipping or pickup),
      * shipping_method_id, pickup_point_id and payment_method_id; for the
      * discounts (Phases H1 to H2b) discount_code, email, account - the
-     * StorefrontCustomer signed in, if any - and lock_discount.
+     * StorefrontCustomer signed in, if any - and lock_discount; (Doc 21
+     * Phase G3e) loyalty_points, the points the member signed in spends.
      */
     public function quote(Storefront $storefront, EcommerceCart $cart, array $choices, string $today): array
     {
@@ -88,8 +90,11 @@ class StorefrontCheckout
         // Phase H2b: and the account its customer is signed in to, for the discounts of those signed in or of chosen contacts.
         $discounts = $this->discounts->take($workspace, $choices['discount_code'] ?? null, $rows, $read, $terms, $parcel, $today, $choices['email'] ?? null, $choices['account'] ?? null, (bool) ($choices['lock_discount'] ?? false));
         $off       = $discounts['off'];
+        $before    = $this->totals($workspace, $rows, $terms, $off);
 
-        $totals  = $this->totals($workspace, $rows, $terms, $off);
+        // Doc 21 Phase G3e: the loyalty points of the member signed in, on what it comes to with its discounts - a part of its discount too.
+        $spent  = $this->loyaltyPoints->take($storefront, $before, $terms, $today, $choices['account'] ?? null, $choices['loyalty_points'] ?? null, (bool) ($choices['lock_discount'] ?? false));
+        $totals = isset($spent['amount']) ? $this->totals($workspace, $rows, $terms, bcadd($off ?? '0.00', $spent['amount'], 2)) : $before;
         $billing = strtoupper(trim((string) ($choices['billing_country'] ?? '')));
         $paying  = $this->paymentOptions->for($workspace, $terms['currency'], $delivery === EcommerceOrder::SHIPPING ? $country : ($billing ?: $country), $totals['totals']['grand_total'], match ($delivery) {
             EcommerceOrder::SHIPPING => 'shipped',
@@ -117,8 +122,12 @@ class StorefrontCheckout
             // Phase H1: the code given - or why it does not apply. Phase H2a: the discounts taken, in the
             // order taken, each with its share of the discount as the store shows it; and what they take off.
             'discount'       => $discounts['code'],
-            'discounts'      => $this->shown($discounts['taken'], $totals['shown']['discount']),
+            'discounts'      => $this->shown($discounts['taken'], $before['shown']['discount']),
             'off'            => $off,
+            // Doc 21 Phase G3e: the points spent - and their part of the discount as the store shows it - or why not; those the member has.
+            'spent'            => $spent,
+            'points_off'       => isset($spent['amount']) ? bcsub($totals['shown']['discount'], $before['shown']['discount'], 2) : null,
+            'points_available' => ($choices['lock_discount'] ?? false) ? null : $this->loyaltyPoints->available($storefront, $choices['account'] ?? null),
         ];
     }
 

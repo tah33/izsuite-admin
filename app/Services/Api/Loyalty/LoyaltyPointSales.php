@@ -3,6 +3,7 @@
 namespace App\Services\Api\Loyalty;
 
 use App\Enums\SalesDocumentStatus;
+use App\Models\User\EcommerceOrder;
 use App\Models\User\LoyaltyMembership;
 use App\Models\User\LoyaltyPointEntry;
 use App\Models\User\LoyaltyProgramme;
@@ -34,6 +35,11 @@ class LoyaltyPointSales
 {
     private const SCALE = 10;
 
+    /** Doc 21 Phase G3e: take()'s refusals a shopper is told in their own words (StorefrontPoints). */
+    public const OFF = 'Points are redeemed through the Loyalty app: turn it on in the Apps Center first.';
+
+    public const NONE = 'This customer has no loyalty membership whose points are redeemed here.';
+
     public function __construct(
         protected LoyaltySaleRepository $sales,
         protected LoyaltyMembershipRepository $memberships,
@@ -56,13 +62,13 @@ class LoyaltyPointSales
         }
 
         if (! WorkspaceApps::for($workspace)->has('loyalty')) {
-            return ['refused' => 'Points are redeemed through the Loyalty app: turn it on in the Apps Center first.'];
+            return ['refused' => self::OFF];
         }
 
         $membership = $this->redeeming($workspace, $header['contact_id'] ?? null, $family, $header['location_id'] ?? null, $lock);
 
         if (! $membership) {
-            return ['refused' => 'This customer has no loyalty membership whose points are redeemed here.'];
+            return ['refused' => self::NONE];
         }
 
         $programme = $membership->programme;
@@ -195,6 +201,75 @@ class LoyaltyPointSales
                 'expires_on'        => $change > 0 ? $this->ledger->expiryFrom($day, $membership->programme->expiry_months) : null,
                 'reason'            => ($change > 0 ? 'Given back: ' : 'Redeemed again: ').$this->named($invoice).($invoice->status === SalesDocumentStatus::Void ? ' voided' : ' credited'),
                 'source'            => LoyaltyPointEntry::SOURCE_API,
+            ]);
+        }
+    }
+
+    /**
+     * Doc 21 Phase G3e: the points $spent (take()'s, their member locked) on
+     * $order, an online order just placed - inside the transaction placing it:
+     * taken from the member now, linked to the order until its invoice is
+     * issued (invoicedOrder()).
+     */
+    public function spendOrder(Workspace $workspace, EcommerceOrder $order, array $spent): void
+    {
+        $this->ledger->post($spent['membership'], $this->today($workspace), [
+            'type'               => LoyaltyPointEntry::REDEEMED,
+            'points'             => -$spent['points'],
+            'value'              => $spent['base'],
+            'ecommerce_order_id' => $order->id,
+            'reason'             => "Redeemed on order {$order->number}",
+            'source'             => LoyaltyPointEntry::SOURCE_STOREFRONT,
+        ]);
+    }
+
+    /**
+     * Doc 21 Phase G3e: the points $order spent, linked to $invoice - the
+     * order's invoice, issued as it is confirmed - so voiding or crediting it
+     * gives them back, as any invoice's (follow()).
+     */
+    public function invoicedOrder(EcommerceOrder $order, SalesDocument $invoice): void
+    {
+        if ((int) $order->points_redeemed > 0) {
+            $this->sales->linkOrder($order->id, $invoice->id);
+        }
+    }
+
+    /**
+     * Doc 21 Phase G3e: $order cancelled before its invoice was issued -
+     * inside the transaction cancelling it: the points it spent given back,
+     * never to a closed membership. Those its invoice holds come back as the
+     * invoice is voided or credited (follow()).
+     */
+    public function releaseOrder(Workspace $workspace, EcommerceOrder $order): void
+    {
+        if ((int) $order->points_redeemed <= 0) {
+            return;
+        }
+
+        $day = $this->today($workspace);
+
+        foreach ($this->sales->redeemingFromOrder($order->id) as $held) {
+            $membership = $this->memberships->locked($held);
+
+            if (! $membership || $membership->status === LoyaltyMembership::CLOSED) {
+                continue;
+            }
+
+            $spent = $this->sales->redeemedFromOrder($membership, $order->id);
+            $back  = $spent['spent'] - $spent['back'];
+
+            if ($back <= 0) {
+                continue;
+            }
+
+            $this->ledger->post($membership, $day, [
+                'type'               => LoyaltyPointEntry::REDEEMED,
+                'points'             => $back,
+                'ecommerce_order_id' => $order->id,
+                'expires_on'         => $this->ledger->expiryFrom($day, $membership->programme->expiry_months),
+                'reason'             => "Given back: order {$order->number} cancelled",
+                'source'             => LoyaltyPointEntry::SOURCE_API,
             ]);
         }
     }

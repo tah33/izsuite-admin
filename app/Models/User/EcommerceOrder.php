@@ -121,6 +121,9 @@ class EcommerceOrder extends Model
         'subtotal',
         'shipping_total',
         'discount_total',
+        // Doc 21 Phase G3e: the loyalty points it spent, and what they took off - a part of its discount.
+        'points_redeemed',
+        'points_discount',
         'tax_total',
         'grand_total',
         'net_total',
@@ -200,6 +203,8 @@ class EcommerceOrder extends Model
         'shipping_total'              => 'decimal:2',
         'discount_value'              => 'decimal:4',
         'discount_total'              => 'decimal:2',
+        'points_redeemed'             => 'integer',
+        'points_discount'             => 'decimal:2',
         'tax_total'                   => 'decimal:2',
         'grand_total'                 => 'decimal:2',
         'net_total'                   => 'decimal:2',
@@ -328,7 +333,7 @@ class EcommerceOrder extends Model
      * discount as the store shows it - while its discount is still theirs;
      * none once the business changed it (Phase F5b), the discounts staying on
      * record, their uses counted. (Doc 21 Phase G2e) The loyalty coupon it
-     * took after them, by its name.
+     * took after them, by its name; (Phase G3e) then its loyalty points.
      *
      * @return list<array{name: string, code: ?string, off: string}>
      */
@@ -338,6 +343,10 @@ class EcommerceOrder extends Model
 
         if ($coupon = $this->couponRedemption) {
             $taken[] = ['name' => $coupon->coupon?->name ?? $coupon->code, 'code' => $coupon->code, 'off' => (string) $coupon->amount];
+        }
+
+        if ((int) $this->points_redeemed > 0) {
+            $taken[] = ['name' => 'Loyalty Points ('.number_format((int) $this->points_redeemed).')', 'code' => null, 'off' => (string) $this->points_discount];
         }
 
         $offs = array_column($taken, 'off');

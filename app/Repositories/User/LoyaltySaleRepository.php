@@ -10,6 +10,7 @@ use App\Models\User\LoyaltyPointLot;
 use App\Models\User\LoyaltyProgramme;
 use App\Models\User\SalesDocument;
 use App\Models\User\Workspace;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -120,6 +121,45 @@ class LoyaltySaleRepository
             ->first();
 
         return ['spent' => (int) $row->spent, 'back' => (int) $row->back];
+    }
+
+    /** Doc 21 Phase G3e: the memberships that spent points on online order $orderId before its invoice, oldest first. */
+    public function redeemingFromOrder(int $orderId): Collection
+    {
+        return LoyaltyMembership::query()
+            ->whereIn('id', $this->ofOrder($orderId)->select('membership_id'))
+            ->orderBy('id')
+            ->get(['id']);
+    }
+
+    /**
+     * Doc 21 Phase G3e: the points $membership spent on online order $orderId
+     * before its invoice, and those given back since.
+     *
+     * @return array{spent: int, back: int}
+     */
+    public function redeemedFromOrder(LoyaltyMembership $membership, int $orderId): array
+    {
+        $row = $this->ofOrder($orderId)
+            ->where('membership_id', $membership->id)
+            ->selectRaw('COALESCE(SUM(CASE WHEN reason LIKE ? THEN -points ELSE 0 END), 0) as spent', ['Redeemed on %'])
+            ->selectRaw('COALESCE(SUM(CASE WHEN reason LIKE ? THEN 0 ELSE points END), 0) as back', ['Redeemed on %'])
+            ->toBase()
+            ->first();
+
+        return ['spent' => (int) $row->spent, 'back' => (int) $row->back];
+    }
+
+    /** Doc 21 Phase G3e: online order $orderId's points entries linked to invoice $invoiceId - the order's, just issued. */
+    public function linkOrder(int $orderId, int $invoiceId): void
+    {
+        $this->ofOrder($orderId)->update(['sales_document_id' => $invoiceId]);
+    }
+
+    /** Doc 21 Phase G3e: online order $orderId's Redeemed entries not yet its invoice's. */
+    private function ofOrder(int $orderId): Builder
+    {
+        return LoyaltyPointEntry::query()->where('ecommerce_order_id', $orderId)->whereNull('sales_document_id')->where('type', LoyaltyPointEntry::REDEEMED);
     }
 
     /** The invoice $membership first earned from, not voided - its first purchase - if any. */

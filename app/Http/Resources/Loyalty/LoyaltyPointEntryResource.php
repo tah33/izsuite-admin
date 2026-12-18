@@ -33,6 +33,8 @@ class LoyaltyPointEntryResource extends JsonResource
             'expires_on'      => $this->expires_on?->toDateString(),
             'reason'          => $this->reason,
             'sale'            => $sale ? ['id' => $sale->id, 'type' => $sale->type->value, 'number' => $sale->number] : null,
+            // Doc 21 Phase G3e: an online order's, whose invoice keeps it once the order is confirmed.
+            'order'           => $this->ecommerce_order_id && $this->ecommerceOrder ? ['id' => $this->ecommerceOrder->id, 'number' => $this->ecommerceOrder->number] : null,
             'by'              => $this->user?->name,
             'source'          => $this->source,
             'created_at'      => $this->created_at?->toIso8601String(),

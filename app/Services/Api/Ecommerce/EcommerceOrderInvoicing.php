@@ -16,6 +16,7 @@ use App\Repositories\User\SalesDocumentRepository;
 use App\Repositories\User\SalesSettingRepository;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
 use App\Services\Api\Loyalty\LoyaltyCouponSales;
+use App\Services\Api\Loyalty\LoyaltyPointSales;
 use App\Services\Api\Loyalty\LoyaltySales;
 use App\Services\Api\Sales\SalesLines;
 use App\Services\Api\Sales\SalesSnapshots;
@@ -63,6 +64,7 @@ class EcommerceOrderInvoicing
         protected EcommerceOrderTotals $totals,
         protected LoyaltySales $loyaltySales,
         protected LoyaltyCouponSales $couponSales,
+        protected LoyaltyPointSales $pointSales,
     ) {}
 
     /** $order's invoice, issued on $today by $user to $contact - inside the transaction that confirms the order. */
@@ -102,6 +104,8 @@ class EcommerceOrderInvoicing
             'terms'              => $settings->terms,
             ...Arr::only($result, self::TOTALS),
             'coupon_discount'    => $this->couponPart($coupon, $result),
+            // Doc 21 Phase G3e: the loyalty points it spent, their part of its discount.
+            ...$this->pointsPart($order, $coupon, $result),
             'balance_due'        => $result['grand_total'],
             'issued_at'          => now(),
             'business_snapshot'  => $this->snapshots->business($workspace, $location, $order->currency),
@@ -119,6 +123,9 @@ class EcommerceOrderInvoicing
         // Doc 21 Phase G2e: its coupon's use linked to it - voiding it gives the use back.
         $this->couponSales->invoiced($coupon, $invoice);
 
+        // Doc 21 Phase G3e: the points it spent linked to it - voiding or crediting it gives them back.
+        $this->pointSales->invoicedOrder($order, $invoice);
+
         return $invoice;
     }
 
@@ -132,13 +139,16 @@ class EcommerceOrderInvoicing
     {
         $rows   = $this->rows($workspace, $order);
         $result = $this->calculate($order, $rows);
+        $coupon = $this->couponOf($order);
 
         $this->salesDocuments->replaceLines($invoice, array_map(fn (array $row, array $calculated) => [...$row, ...$calculated], $rows, $result['lines']));
         $this->salesDocuments->update($invoice, [
             ...Arr::only($result, self::TOTALS),
             ...$this->discount($order),
             // Doc 21 Phase G2e: its coupon's part, within the discount as it is now.
-            'coupon_discount'   => $this->couponPart($this->couponOf($order), $result),
+            'coupon_discount'   => $this->couponPart($coupon, $result),
+            // Doc 21 Phase G3e: its points' part too, after the coupon's.
+            ...$this->pointsPart($order, $coupon, $result),
             'payment_status'    => bccomp($result['grand_total'], '0', 2) > 0 ? SalesDocument::PAYMENT_UNPAID : 'paid',
             'balance_due'       => $result['grand_total'],
             // Its contact gone from Contacts: its customer kept as it was issued.
@@ -162,6 +172,18 @@ class EcommerceOrderInvoicing
     private function couponPart(?LoyaltyCouponRedemption $coupon, array $result): string
     {
         return $coupon ? Decimal::min((string) $coupon->amount, (string) $result['discount_total']) : '0.00';
+    }
+
+    /**
+     * Doc 21 Phase G3e: the points $order spent and their part of $result's
+     * discount - what they took off, within what is left of it after
+     * $coupon's part: the business may have lowered it.
+     */
+    private function pointsPart(EcommerceOrder $order, ?LoyaltyCouponRedemption $coupon, array $result): array
+    {
+        $left = Decimal::max('0.00', bcsub((string) $result['discount_total'], $this->couponPart($coupon, $result), 2));
+
+        return ['points_redeemed' => (int) $order->points_redeemed, 'points_discount' => Decimal::min((string) $order->points_discount, $left)];
     }
 
     /** $rows totalled as the order is: its discount (Phase F5b) an amount, shared over them as Sales shares an invoice's. */

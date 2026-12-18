@@ -23,7 +23,7 @@ class LoyaltyPointRepository
     {
         return LoyaltyPointEntry::query()
             ->where('membership_id', $membership->id)
-            ->with(['user:id,first_name,last_name', 'salesDocument:id,type,number'])
+            ->with(['user:id,first_name,last_name', 'salesDocument:id,type,number', 'ecommerceOrder:id,number'])
             ->orderByDesc('id')
             ->paginate(self::PER_PAGE, ['*'], 'page', $page);
     }

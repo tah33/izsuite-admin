@@ -65,6 +65,7 @@ class StorefrontOrderPlacement
         protected StorefrontCartService $cartService,
         protected MarketingCampaignAttribution $attribution,
         protected StorefrontCoupons $coupons,
+        protected StorefrontPoints $loyaltyPoints,
     ) {}
 
     /**
@@ -167,6 +168,9 @@ class StorefrontOrderPlacement
                 'shipping_total'     => $quote['shown']['shipping'],
                 // As the store showed it, as an order's discount is kept (Phase F5b).
                 'discount_total'     => $quote['shown']['discount'],
+                // Doc 21 Phase G3e: the loyalty points it spends, and what they take off - a part of its discount.
+                'points_redeemed'    => $quote['spent']['points'] ?? 0,
+                'points_discount'    => $quote['spent']['amount'] ?? '0.00',
                 'tax_total'          => $quote['totals']['tax_total'],
                 'grand_total'        => $quote['totals']['grand_total'],
                 'net_total'          => $quote['totals']['net_total'],
@@ -193,6 +197,9 @@ class StorefrontOrderPlacement
             // Doc 21 Phase G2e: a loyalty coupon it took, kept with it - a use from now on.
             $this->coupons->keep($order, $quote['discounts']);
 
+            // Doc 21 Phase G3e: its loyalty points spent, their member locked - linked to it until its invoice.
+            $this->loyaltyPoints->spend($storefront->workspace, $order, $quote['spent']);
+
             if ($account) {
                 $this->addresses->keepFromOrder($account, $order->billing_address, $order->shipping_address);
             }
@@ -201,12 +208,7 @@ class StorefrontOrderPlacement
                 $this->customers->recordConsent($storefront, $contact, $order);
             }
 
-            ActivityLogService::recordCustomer($storefront->workspace, 'created', "Online order {$order->number} placed on {$storefront->name} by {$order->customer['name']}"
-                .($quote['discounts'] === [] ? '' : ', with '.implode(', ', array_map(fn (array $one) => match (true) {
-                    $one['discount'] instanceof LoyaltyCoupon => "coupon {$one['discount']->code}",
-                    (bool) $one['discount']->code             => "code {$one['discount']->code}",
-                    default                                    => $one['discount']->name,
-                }, $quote['discounts']))), $order);
+            ActivityLogService::recordCustomer($storefront->workspace, 'created', "Online order {$order->number} placed on {$storefront->name} by {$order->customer['name']}".$this->taking($quote), $order);
 
             // Phase F4: held as it is placed, with Hold Orders for Review on, when something wants a look.
             $this->holds->holdAsPlaced($storefront->workspace, $order, $settings);
@@ -272,6 +274,8 @@ class StorefrontOrderPlacement
             'email'              => $data['customer']['email'] ?? null,
             'account'            => $account,
             'lock_discount'      => true,
+            // Doc 21 Phase G3e: the loyalty points the member spends - checked again, their member locked.
+            'loyalty_points'     => $data['loyalty_points'] ?? null,
         ];
     }
 
@@ -282,7 +286,10 @@ class StorefrontOrderPlacement
      */
     private function promotion(array $quote): array
     {
-        if ($quote['discounts'] === []) {
+        // Doc 21 Phase G3e: and its loyalty points, after them.
+        $points = isset($quote['spent']['amount']) ? $quote['spent'] : null;
+
+        if ($quote['discounts'] === [] && $points === null) {
             return [];
         }
 
@@ -293,11 +300,31 @@ class StorefrontOrderPlacement
             default                                    => $one['discount']->name,
         }, $quote['discounts']);
 
+        if ($points !== null) {
+            $why[] = 'Loyalty Points ('.number_format($points['points']).')';
+        }
+
         return [
             'discount_type'   => EcommerceOrder::AMOUNT,
-            'discount_value'  => $quote['off'],
+            'discount_value'  => bcadd($quote['off'] ?? '0.00', $points['amount'] ?? '0.00', 2),
             'discount_reason' => mb_substr(implode('; ', $why), 0, 500),
         ];
+    }
+
+    /** Phases H1 and H2a: what the order took, for its activity - its codes and discounts and (Doc 21 Phase G3e) its loyalty points. */
+    private function taking(array $quote): string
+    {
+        $with = array_map(fn (array $one) => match (true) {
+            $one['discount'] instanceof LoyaltyCoupon => "coupon {$one['discount']->code}",
+            (bool) $one['discount']->code             => "code {$one['discount']->code}",
+            default                                    => $one['discount']->name,
+        }, $quote['discounts']);
+
+        if (isset($quote['spent']['amount'])) {
+            $with[] = number_format($quote['spent']['points']).' loyalty points';
+        }
+
+        return $with === [] ? '' : ', with '.implode(', ', $with);
     }
 
     /**
@@ -329,6 +356,11 @@ class StorefrontOrderPlacement
         // Phase H1: a code given is applied, or refused under its field.
         if ($quote['discount'] !== null && $quote['discount']['problem'] !== null) {
             throw ValidationException::withMessages(['discount_code' => $quote['discount']['problem']]);
+        }
+
+        // Doc 21 Phase G3e: loyalty points that cannot be spent, under their field - nothing made.
+        if (isset($quote['spent']['refused'])) {
+            throw ValidationException::withMessages(['loyalty_points' => $quote['spent']['refused']]);
         }
 
         if ($settings->checkout_phone === 'required' && trim((string) ($data['customer']['phone'] ?? '')) === '') {
