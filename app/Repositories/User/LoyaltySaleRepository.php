@@ -65,7 +65,7 @@ class LoyaltySaleRepository
     public function earningFrom(int $invoiceId): Collection
     {
         return LoyaltyMembership::query()
-            ->whereIn('id', LoyaltyPointEntry::query()->where('sales_document_id', $invoiceId)->select('membership_id'))
+            ->whereIn('id', LoyaltyPointEntry::query()->where('sales_document_id', $invoiceId)->where('type', '!=', LoyaltyPointEntry::REDEEMED)->select('membership_id'))
             ->orderBy('id')
             ->get(['id']);
     }
@@ -83,6 +83,7 @@ class LoyaltySaleRepository
         $row = LoyaltyPointEntry::query()
             ->where('membership_id', $membership->id)
             ->where('sales_document_id', $invoiceId)
+            ->where('type', '!=', LoyaltyPointEntry::REDEEMED)
             ->selectRaw('COUNT(*) as entries, COALESCE(SUM(CASE WHEN type = ? THEN pending ELSE 0 END), 0) as given', [LoyaltyPointEntry::PENDING])
             ->selectRaw('COALESCE(SUM(points + pending), 0) as held, COALESCE(SUM(pending), 0) as waiting')
             ->selectRaw('COALESCE(SUM(CASE WHEN type = ? THEN COALESCE(value, 0) ELSE 0 END), 0) as worth', [LoyaltyPointEntry::PENDING])
@@ -90,6 +91,35 @@ class LoyaltySaleRepository
             ->first();
 
         return ['entries' => (int) $row->entries, 'given' => (int) $row->given, 'held' => (int) $row->held, 'waiting' => (int) $row->waiting, 'worth' => number_format((float) $row->worth, 2, '.', '')];
+    }
+
+    /** Doc 21 Phase G3a: the memberships that spent points on invoice $invoiceId, oldest first. */
+    public function redeemingFrom(int $invoiceId): Collection
+    {
+        return LoyaltyMembership::query()
+            ->whereIn('id', LoyaltyPointEntry::query()->where('sales_document_id', $invoiceId)->where('type', LoyaltyPointEntry::REDEEMED)->select('membership_id'))
+            ->orderBy('id')
+            ->get(['id']);
+    }
+
+    /**
+     * Doc 21 Phase G3a: the points $membership spent on invoice $invoiceId, and
+     * those given back since - less any taken again.
+     *
+     * @return array{spent: int, back: int}
+     */
+    public function redeemedFrom(LoyaltyMembership $membership, int $invoiceId): array
+    {
+        $row = LoyaltyPointEntry::query()
+            ->where('membership_id', $membership->id)
+            ->where('sales_document_id', $invoiceId)
+            ->where('type', LoyaltyPointEntry::REDEEMED)
+            ->selectRaw('COALESCE(SUM(CASE WHEN reason LIKE ? THEN -points ELSE 0 END), 0) as spent', ['Redeemed on %'])
+            ->selectRaw('COALESCE(SUM(CASE WHEN reason LIKE ? THEN 0 ELSE points END), 0) as back', ['Redeemed on %'])
+            ->toBase()
+            ->first();
+
+        return ['spent' => (int) $row->spent, 'back' => (int) $row->back];
     }
 
     /** The invoice $membership first earned from, not voided - its first purchase - if any. */
@@ -113,7 +143,7 @@ class LoyaltySaleRepository
         return LoyaltyPointLot::query()
             ->where('membership_id', $membership->id)
             ->where('remaining', '>', 0)
-            ->whereIn('entry_id', LoyaltyPointEntry::query()->where('membership_id', $membership->id)->where('sales_document_id', $invoiceId)->select('id'))
+            ->whereIn('entry_id', LoyaltyPointEntry::query()->where('membership_id', $membership->id)->where('sales_document_id', $invoiceId)->where('type', '!=', LoyaltyPointEntry::REDEEMED)->select('id'))
             ->orderByRaw('expires_on is null')
             ->orderBy('expires_on')
             ->orderBy('id')
@@ -142,6 +172,7 @@ class LoyaltySaleRepository
         return LoyaltyPointEntry::query()
             ->join('sales_documents as d', 'd.id', '=', 'loyalty_point_entries.sales_document_id')
             ->where('loyalty_point_entries.programme_id', $programme->id)
+            ->where('loyalty_point_entries.type', '!=', LoyaltyPointEntry::REDEEMED)
             ->where(fn ($query) => $query->where('d.status', SalesDocumentStatus::Void->value)
                 ->orWhere(fn ($query) => $query->where('d.payment_status', 'paid')->where('d.document_date', '<=', $lastDay)))
             ->groupBy('loyalty_point_entries.membership_id', 'loyalty_point_entries.sales_document_id')

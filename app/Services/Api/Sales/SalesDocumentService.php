@@ -4,6 +4,7 @@ namespace App\Services\Api\Sales;
 
 use App\Services\Api\BusinessSetup\ExchangeRateService;
 use App\Services\Api\Loyalty\LoyaltyCouponSales;
+use App\Services\Api\Loyalty\LoyaltyPointSales;
 use App\Services\Shared\EditConflicts;
 use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
@@ -64,6 +65,7 @@ class SalesDocumentService
         protected SalesOrderDeposits $salesOrderDeposits,
         protected SalesPricingChecks $salesPricingChecks,
         protected LoyaltyCouponSales $loyaltyCouponSales,
+        protected LoyaltyPointSales $loyaltyPointSales,
     ) {}
 
     /** The business's today, which expiry and overdue are measured by: "2026-10-28". */
@@ -106,8 +108,10 @@ class SalesDocumentService
             $this->salesPricingChecks->check($workspace, $header, $lines, null);
 
             // An invoice's coupon, on what it comes to (Doc 21 Phase G2a).
-            [$totals, $rows, $coupon] = $this->couponTotals($workspace, $header, $lines, $type === DocumentType::Invoice ? ($data['coupon_code'] ?? null) : null);
+            // Doc 21 Phase G3a: and the loyalty points its customer spends on it.
+            [$totals, $rows, $coupon, $points] = $this->couponTotals($workspace, $header, $lines, $type === DocumentType::Invoice ? ($data['coupon_code'] ?? null) : null, $type === DocumentType::Invoice ? ($data['loyalty_points'] ?? null) : null);
             $this->loyaltyCouponSales->refuseIf($coupon);
+            $this->loyaltyPointSales->refuseIf($points);
 
             $document = $this->salesDocumentRepository->create($workspace, [...$header, ...$totals]);
 
@@ -156,8 +160,12 @@ class SalesDocumentService
             // An invoice's coupon - the form's, or the one it has when the form does not say - on what it comes to now (Doc 21 Phase G2a).
             $code = $type !== DocumentType::Invoice ? null
                 : (array_key_exists('coupon_code', $data) ? $data['coupon_code'] : $this->loyaltyCouponSales->codeOf($document));
-            [$totals, $rows, $coupon] = $this->couponTotals($workspace, [...$header, ...$document->only(['price_tax_mode', 'tax_rounding'])], $lines, $code);
+            // Doc 21 Phase G3a: its loyalty points - the form's, or those it holds when the form does not say.
+            $spend = $type !== DocumentType::Invoice ? null
+                : (array_key_exists('loyalty_points', $data) ? $data['loyalty_points'] : ((int) $document->points_redeemed ?: null));
+            [$totals, $rows, $coupon, $points] = $this->couponTotals($workspace, [...$header, ...$document->only(['price_tax_mode', 'tax_rounding'])], $lines, $code, $spend);
             $this->loyaltyCouponSales->refuseIf($coupon);
+            $this->loyaltyPointSales->refuseIf($points);
             $rows = $this->subscriptionLinks($document, $this->sourceLinks($document, $rows));
 
             $this->salesDocumentRepository->update($document, [...$header, ...$totals]);
@@ -300,20 +308,29 @@ class SalesDocumentService
      * off then joins that discount - shared over its lines before tax, as the
      * online store's codes are. A role's discount limit counts its own alone.
      *
-     * @return array{0: array, 1: array, 2: ?array} the totals with coupon_discount, the rows, and the coupon taken - or why it is not
+     * (Doc 21 Phase G3a) Then the loyalty $points its customer spends, on what
+     * it comes to with its coupon: what they take off joins its discount too.
+     *
+     * @return array{0: array, 1: array, 2: ?array, 3: ?array} the totals with coupon_discount, points_redeemed and points_discount, the rows, the coupon taken and the points spent - or why not
      */
-    public function couponTotals(Workspace $workspace, array $header, array $lines, ?string $code): array
+    public function couponTotals(Workspace $workspace, array $header, array $lines, ?string $code, ?int $points = null): array
     {
         [$totals, $rows] = $this->totals($header, $lines);
         $taken           = $this->loyaltyCouponSales->take($workspace, $header, $rows, $totals, $code);
+        $coupon          = isset($taken['amount']) && ! Decimal::isZero($taken['amount']) ? $taken['amount'] : '0.00';
 
-        if (! isset($taken['amount']) || Decimal::isZero($taken['amount'])) {
-            return [[...$totals, 'coupon_discount' => '0.00'], $rows, $taken];
+        if (! Decimal::isZero($coupon)) {
+            [$totals, $rows] = $this->totals([...$header, 'discount_type' => 'amount', 'discount_value' => bcadd((string) $totals['discount_total'], $coupon, 2)], $lines);
         }
 
-        [$totals, $rows] = $this->totals([...$header, 'discount_type' => 'amount', 'discount_value' => bcadd((string) $totals['discount_total'], $taken['amount'], 2)], $lines);
+        $spent = $this->loyaltyPointSales->take($workspace, $header, $rows, $totals, $points);
+        $off   = $spent['amount'] ?? '0.00';
 
-        return [[...$totals, 'coupon_discount' => $taken['amount']], $rows, $taken];
+        if (! Decimal::isZero($off)) {
+            [$totals, $rows] = $this->totals([...$header, 'discount_type' => 'amount', 'discount_value' => bcadd((string) $totals['discount_total'], $off, 2)], $lines);
+        }
+
+        return [[...$totals, 'coupon_discount' => $coupon, 'points_redeemed' => isset($spent['amount']) ? $spent['points'] : 0, 'points_discount' => $off], $rows, $taken, $spent];
     }
 
     /** What the log calls it: "invoice INV-00001", or "draft invoice for "Uddin Traders"". */

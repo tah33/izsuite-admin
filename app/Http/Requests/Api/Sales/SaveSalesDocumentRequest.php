@@ -164,6 +164,7 @@ class SaveSalesDocumentRequest extends FormRequest
             'discount_reason'            => ['nullable', 'string', 'max:500'],
             // An invoice's coupon (Doc 21 Phase G2a): left out, a saved draft keeps the one it has.
             'coupon_code'                => ['sometimes', 'nullable', 'string', 'max:40'],
+            'loyalty_points'             => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100000000'],
             // The price list and rule that priced it (Doc 16 Phase F1): the business's own.
             'lines.*.price_list_id'      => ['nullable', 'integer', Rule::exists(PriceList::class, 'id')->where('workspace_id', $workspace?->id)],
             'lines.*.price_list_rule_id' => ['nullable', 'integer', Rule::exists(PriceListRule::class, 'id')->whereIn('price_list_id', PriceList::query()->where('workspace_id', $workspace?->id)->pluck('id')->all())],

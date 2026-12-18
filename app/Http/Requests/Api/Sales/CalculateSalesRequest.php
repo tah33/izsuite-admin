@@ -52,6 +52,7 @@ class CalculateSalesRequest extends FormRequest
             'exchange_rate'          => ['nullable', 'numeric', 'gt:0', 'max:9999999999'],
             // An invoice's coupon (Doc 21 Phase G2a): what it is taken on - its lines' items, its customer, its date.
             'coupon_code'            => ['sometimes', 'nullable', 'string', 'max:40'],
+            'loyalty_points'         => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100000000'],
             'lines.*.item_id'        => ['nullable', 'integer'],
             'contact_id'             => ['nullable', 'integer', Rule::exists('contacts', 'id')->where('workspace_id', $workspace?->id)],
             'document_date'          => ['nullable', 'date_format:Y-m-d'],

@@ -164,19 +164,22 @@ class SalesFormService
             'document_date'  => $data['document_date'] ?? $this->salesDocumentService->today($workspace),
         ];
 
-        if (! array_key_exists('coupon_code', $data)) {
+        if (! array_key_exists('coupon_code', $data) && ! array_key_exists('loyalty_points', $data)) {
             [$totals, $rows] = $this->salesDocumentService->totals($header, $this->salesLines->rows($workspace, $lines));
 
             return [...$totals, 'lines' => $this->calculated($rows)];
         }
 
-        [$totals, $rows, $taken] = $this->salesDocumentService->couponTotals($workspace, $header, $this->salesLines->rows($workspace, $lines), $data['coupon_code']);
+        [$totals, $rows, $taken, $spent] = $this->salesDocumentService->couponTotals($workspace, $header, $this->salesLines->rows($workspace, $lines), $data['coupon_code'] ?? null, $data['loyalty_points'] ?? null);
 
         return [
             ...$totals,
             'lines'          => $this->calculated($rows),
             'coupon'         => isset($taken['coupon']) ? ['code' => $taken['code'], 'amount' => $taken['amount']] : null,
             'coupon_refused' => $taken['refused'] ?? null,
+            // Doc 21 Phase G3a: the points spent, or why they cannot be.
+            'points'         => isset($spent['amount']) ? ['points' => $spent['points'], 'amount' => $spent['amount']] : null,
+            'points_refused' => $spent['refused'] ?? null,
         ];
     }
 

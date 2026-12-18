@@ -26,6 +26,9 @@ class SalesTotalsResource extends JsonResource
             ...(array_key_exists('coupon', $this->resource) ? [
                 'coupon'         => $this->resource['coupon'],
                 'coupon_refused' => $this->resource['coupon_refused'],
+                // Doc 21 Phase G3a: and the loyalty points it spends - a part of discount_total too - or why they cannot be.
+                'points'         => $this->resource['points'],
+                'points_refused' => $this->resource['points_refused'],
             ] : []),
         ];
     }

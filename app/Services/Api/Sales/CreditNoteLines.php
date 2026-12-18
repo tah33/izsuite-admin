@@ -183,7 +183,7 @@ class CreditNoteLines
             return ['discount_type' => null, 'discount_value' => null];
         }
 
-        if ($invoice->discount_type === 'percent' && Decimal::isZero((string) $invoice->coupon_discount)) {
+        if ($invoice->discount_type === 'percent' && Decimal::isZero((string) $invoice->coupon_discount) && Decimal::isZero((string) $invoice->points_discount)) {
             return ['discount_type' => 'percent', 'discount_value' => (string) $invoice->discount_value];
         }
 

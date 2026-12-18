@@ -69,6 +69,12 @@ class LoyaltyMembershipRepository
         $membership->update($data);
     }
 
+    /** Doc 21 Phase G3a: $membership again, with its programme - not held. */
+    public function withProgramme(LoyaltyMembership $membership): ?LoyaltyMembership
+    {
+        return LoyaltyMembership::query()->with(['programme', 'tier'])->find($membership->id);
+    }
+
     /** $membership again, held until the transaction ends, with its programme. */
     public function locked(LoyaltyMembership $membership): ?LoyaltyMembership
     {

@@ -131,8 +131,10 @@ class DocumentSheet
         $rows = [['Subtotal', $money($document->subtotal), false]];
 
         // An invoice's coupon (Doc 21 Phase G2a) is a part of its discount: shown on a row of its own.
+        // (Doc 21 Phase G3a) So are the loyalty points it spends.
         $coupon = (string) ($document->coupon_discount ?? '0');
-        $own    = bcsub((string) $document->discount_total, $coupon, 2);
+        $points = (string) ($document->points_discount ?? '0');
+        $own    = bcsub(bcsub((string) $document->discount_total, $coupon, 2), $points, 2);
 
         if ($positive($own)) {
             $rows[] = ['Discount', '−'.$money($own), false];
@@ -140,6 +142,10 @@ class DocumentSheet
 
         if ($positive($coupon)) {
             $rows[] = [trim('Coupon '.$document->couponRedemption?->code), '−'.$money($coupon), false];
+        }
+
+        if ($positive($points)) {
+            $rows[] = ['Loyalty Points ('.number_format((int) $document->points_redeemed).')', '−'.$money($points), false];
         }
 
         foreach ($document->taxes ?? [] as $tax) {

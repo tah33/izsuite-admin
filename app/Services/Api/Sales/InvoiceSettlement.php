@@ -8,6 +8,7 @@ use App\Repositories\User\SalesAllocationRepository;
 use App\Repositories\User\SalesDocumentRepository;
 use App\Repositories\User\SalesPaymentRepository;
 use App\Services\Api\Ecommerce\EcommerceOrderPaymentStatus;
+use App\Services\Api\Loyalty\LoyaltyPointSales;
 use App\Services\Api\Loyalty\LoyaltySales;
 use App\Services\Api\Subscriptions\CustomerSubscriptionStanding;
 use App\Support\Decimal;
@@ -44,6 +45,7 @@ class InvoiceSettlement
         protected EcommerceOrderPaymentStatus $ecommerceOrders,
         protected CustomerSubscriptionStanding $subscriptionStanding,
         protected LoyaltySales $loyaltySales,
+        protected LoyaltyPointSales $loyaltyPointSales,
     ) {}
 
     public function settle(SalesDocument $invoice): void
@@ -99,6 +101,9 @@ class InvoiceSettlement
 
         // Doc 21 Phase F2c: its loyalty points, as it is paid, credited and refunded.
         $this->loyaltySales->follow($invoice);
+
+        // Doc 21 Phase G3a: the share of the points it spent that its credit notes credit, given back.
+        $this->loyaltyPointSales->follow($invoice);
     }
 
     /** unpaid, partially_paid, paid or refunded. */

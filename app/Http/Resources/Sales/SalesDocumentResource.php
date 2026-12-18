@@ -133,6 +133,10 @@ class SalesDocumentResource extends JsonResource
             'coupon'               => $this->when($this->type === DocumentType::Invoice, fn () => $this->couponRedemption
                 ? $this->hideValues('sales', ['code' => $this->couponRedemption->code, 'amount' => $this->coupon_discount], ['amount'])
                 : null),
+            // Doc 21 Phase G3a: the loyalty points it spends, and what they took off - a part of discount_total.
+            'points'               => $this->when($this->type === DocumentType::Invoice, fn () => $this->points_redeemed > 0
+                ? $this->hideValues('sales', ['points' => $this->points_redeemed, 'amount' => $this->points_discount], ['amount'])
+                : null),
             'tax_total'            => $this->tax_total,
             'grand_total'          => $this->grand_total,
             'net_total'            => $this->net_total,
