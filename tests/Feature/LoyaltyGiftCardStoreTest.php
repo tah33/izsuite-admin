@@ -84,7 +84,8 @@ class LoyaltyGiftCardStoreTest extends TestCase
             ->assertJsonPath('data.gift_cards', [$this->paying('A', '20.00', '0.00')])
             ->assertJsonPath('data.to_pay', '4.00')
             ->assertJsonPath('data.totals.grand_total', '24.00')
-            ->assertJsonPath('data.chosen.payment_method_id', $this->ids['Bank Transfer']);
+            ->assertJsonPath('data.chosen.payment_method_id', $this->ids['Bank Transfer'])
+            ->assertJsonPath('data.checkout.gift_cards', true);
         // B after it pays the $4 left: no method is offered, none is needed.
         $this->quoted([$this->cards['A']['code'], $this->cards['B']['code']])
             ->assertJsonPath('data.gift_cards', [$this->paying('A', '20.00', '0.00'), $this->paying('B', '4.00', '96.00')])
@@ -108,6 +109,7 @@ class LoyaltyGiftCardStoreTest extends TestCase
             ->assertJsonPath('data.gift_cards', [['last4' => $this->cards['A']['last4'], 'amount' => '20.00']])
             ->assertJsonPath('data.totals.gift_cards', '20.00')
             ->assertJsonPath('data.payment.name', 'Bank Transfer')
+            ->assertJsonPath('data.to_pay', '4.00')
             ->json('data.key');
         $order = EcommerceOrder::sole();
         $this->assertSame(['20.00', 'partially_paid'], [(string) $order->gift_card_amount, $order->payment_status]);
@@ -118,12 +120,12 @@ class LoyaltyGiftCardStoreTest extends TestCase
         // Its log, page, payment and e-mail know what the card paid.
         $this->getJson(self::ORDERS."/{$order->id}/activity")->assertJsonPath('data.0.description', 'Online order EC-00001 placed on Rahman Shop by Karim Rahman, with a gift card paying USD 20.00');
         $this->getJson(self::ORDERS."/{$order->id}")->assertOk()
-            ->assertJsonPath('data.gift_cards', [['number' => $this->cards['A']['number'], 'last4' => $this->cards['A']['last4'], 'amount' => '20.00', 'given_back' => '0.00']])
+            ->assertJsonPath('data.gift_cards', [['card_id' => $this->cards['A']['id'], 'number' => $this->cards['A']['number'], 'last4' => $this->cards['A']['last4'], 'amount' => '20.00', 'given_back' => '0.00']])
             ->assertJsonPath('data.totals.gift_cards', '20.00');
         $this->getJson(self::ORDERS."/{$order->id}/payment")->assertOk()->assertJsonPath('data.balance', '4.00');
         Mail::assertSent(StoreOrderMail::class, fn (StoreOrderMail $mail) => ($mail->order['totals']['Paid by Gift Card'] ?? null) === '−'.$this->money('20.00')
             && $mail->order['payment_note'] === "Pay {$this->money('4.00')}, with your order number, EC-00001, as the payment's reference.");
-        $this->asCustomer(null)->getJson(self::STORE."/orders/{$key}")->assertOk()->assertJsonPath('data.gift_cards.0.amount', '20.00');
+        $this->asCustomer(null)->getJson(self::STORE."/orders/{$key}")->assertOk()->assertJsonPath('data.gift_cards.0.amount', '20.00')->assertJsonPath('data.to_pay', '4.00');
 
         // Paid in part, it is edited no more.
         $this->admin()->putJson(self::ORDERS."/{$order->id}/discount", ['type' => 'amount', 'value' => 2, 'reason' => 'Goodwill'])
@@ -138,6 +140,8 @@ class LoyaltyGiftCardStoreTest extends TestCase
         // The $4 paid: the order is paid.
         $this->postJson(self::ORDERS."/{$order->id}/payments", ['amount' => '4.00', 'payment_date' => '2026-11-27'])->assertOk();
         $this->assertSame(['paid', 'paid'], [$order->fresh()->payment_status, $invoice->fresh()->payment_status]);
+        // Doc 21 Phase H2f: what is left to pay follows its invoice - nothing now.
+        $this->asCustomer(null)->getJson(self::STORE."/orders/{$key}")->assertOk()->assertJsonPath('data.to_pay', '0.00');
     }
 
     public function test_an_order_its_gift_cards_pay_in_full_takes_no_payment_method_and_is_paid(): void
@@ -156,7 +160,8 @@ class LoyaltyGiftCardStoreTest extends TestCase
         // Placed: paid by its gift cards, by no method - its e-mail says nothing is left to pay.
         $this->place($this->freshCart(), $this->order('24.00', [...$both, 'expected_to_pay' => '0.00']))->assertCreated()
             ->assertJsonPath('data.payment.name', 'Gift card')
-            ->assertJsonPath('data.payment.type', 'gift_card');
+            ->assertJsonPath('data.payment.type', 'gift_card')
+            ->assertJsonPath('data.to_pay', '0.00');
         $order = EcommerceOrder::sole();
         $this->assertSame(['paid', null, '24.00'], [$order->payment_status, $order->ecommerce_payment_method_id, (string) $order->gift_card_amount]);
         $this->assertSame(['0.00', '96.00'], [$this->balance('A'), $this->balance('B')]);
@@ -208,6 +213,7 @@ class LoyaltyGiftCardStoreTest extends TestCase
 
         // Paid back by its own way: a mug's $8 goes back to the card - no money.
         $this->refund($order, [$mug], 'method')->assertOk()
+            ->assertJsonPath('message', 'Refunded USD 8.00: USD 8.00 given back to gift card '.$this->cards['A']['number'].'. The customer is e-mailed.')
             ->assertJsonPath('data.refunds.0.gift_cards_back', '8.00')
             ->assertJsonPath('data.refunds.0.gift_cards', [['number' => $this->cards['A']['number'], 'last4' => $this->cards['A']['last4'], 'amount' => '8.00']])
             ->assertJsonPath('data.refunds.0.refunded', '0.00')
@@ -226,6 +232,7 @@ class LoyaltyGiftCardStoreTest extends TestCase
 
         // The other mug and the delivery paid back: the $12 left on the card's payment goes back to it, the $1 more in money - the credit kept stays.
         $this->refund($order, [$mug, ['line' => $lines[2]->id, 'quantity' => 1, 'unit_price' => 5]], 'method')->assertOk()
+            ->assertJsonPath('message', 'Refunded USD 13.00: USD 12.00 given back to gift card '.$this->cards['A']['number'].', USD 1.00 paid back by Bank Transfer. The customer is e-mailed.')
             ->assertJsonPath('data.refunds.2.total', '13.00')
             ->assertJsonPath('data.refunds.2.gift_cards_back', '12.00')
             ->assertJsonPath('data.refunds.2.refunded', '1.00')
@@ -263,7 +270,8 @@ class LoyaltyGiftCardStoreTest extends TestCase
 
         // Loyalty off, gift cards are taken no more.
         $this->admin()->postJson('/api/v1/apps/loyalty/deactivate')->assertOk();
-        $this->quoted([$this->cards['A']['code']])->assertJsonPath('data.gift_cards.0.problem', 'Gift cards are not taken at this store.')->assertJsonPath('data.to_pay', '24.00');
+        $this->quoted([$this->cards['A']['code']])->assertJsonPath('data.gift_cards.0.problem', 'Gift cards are not taken at this store.')->assertJsonPath('data.to_pay', '24.00')
+            ->assertJsonPath('data.checkout.gift_cards', false);
     }
 
     /** The cart quoted with $codes, shipped by Standard and paid by bank transfer - as a guest. */

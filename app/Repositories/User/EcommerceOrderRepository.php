@@ -25,8 +25,8 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class EcommerceOrderRepository
 {
-    /** Phase F2: an order's invoice as its customer is shown it - its number, and its secure link while one works. */
-    private const CUSTOMER_INVOICE = ['invoice:id,number', 'invoice.activeLink'];
+    /** Phase F2: an order's invoice as its customer is shown it - its number, and its secure link while one works; (Doc 21 Phase H2f) what it owes. */
+    private const CUSTOMER_INVOICE = ['invoice:id,number,balance_due', 'invoice.activeLink'];
 
     /** Phase G1: its shipments or pickup as its customer is shown them, with what each holds. */
     private const CUSTOMER_FULFILMENTS = ['fulfilments.lines'];

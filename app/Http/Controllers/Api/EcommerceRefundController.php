@@ -83,11 +83,14 @@ class EcommerceRefundController extends Controller
         }
     }
 
-    /** What the page says of $refund: what it credited, and what went back - or stays as credit - and (Phase I2b) whose access it revoked. */
+    /** What the page says of $refund: what it credited, and what went back - to the gift cards that paid it (Doc 21 Phase H2f), then in money - or stays as credit - and (Phase I2b) whose access it revoked. */
     private function said(EcommerceRefund $refund, array $revoked): string
     {
         $currency = $refund->currency;
-        $back     = bccomp((string) $refund->refunded, '0', 2) > 0 ? "{$currency} {$refund->refunded} paid back by {$refund->method_name}" : 'nothing paid back';
+        $numbers  = array_column($refund->gift_cards ?? [], 'number');
+        $cards    = bccomp((string) $refund->gift_card_refunded, '0', 2) > 0 ? "{$currency} {$refund->gift_card_refunded} given back to gift card".(count($numbers) > 1 ? 's ' : ' ').implode(', ', $numbers) : '';
+        $money    = bccomp((string) $refund->refunded, '0', 2) > 0 ? "{$currency} {$refund->refunded} paid back by {$refund->method_name}" : '';
+        $back     = implode(', ', array_filter([$cards, $money])) ?: 'nothing paid back';
         $kept     = bccomp((string) $refund->kept, '0', 2) > 0 ? ", {$currency} {$refund->kept} kept as the customer's credit" : '';
         $access   = $revoked !== [] ? ' Access to '.implode(', ', $revoked).' is revoked.' : '';
 

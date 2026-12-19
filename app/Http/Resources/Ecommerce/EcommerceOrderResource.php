@@ -224,6 +224,8 @@ class EcommerceOrderResource extends JsonResource
             // Doc 21 Phase H2e: the gift cards that paid it as it was placed - each by its number and last four, what it paid and
             // what of it went back since.
             'gift_cards'         => $order->giftCardPayments->map(fn (LoyaltyGiftCardEntry $payment) => [
+                // Doc 21 Phase H2f: its card, for its page.
+                'card_id'    => $payment->gift_card_id,
                 'number'     => $payment->giftCard?->number,
                 'last4'      => $payment->giftCard?->last4,
                 'amount'     => bcmul((string) $payment->amount, '-1', 2),

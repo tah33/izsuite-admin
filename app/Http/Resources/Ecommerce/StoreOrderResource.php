@@ -86,6 +86,8 @@ class StoreOrderResource extends JsonResource
                 'grand_total' => $order->grand_total,
                 'gift_cards'  => (string) $order->gift_card_amount,
             ],
+            // Doc 21 Phase H2f: what is left to pay - what its invoice owes once it is confirmed, until then what its gift cards leave.
+            'to_pay'             => $order->invoice ? (string) $order->invoice->balance_due : $order->leftToPay(),
             // Phase G1: its shipments, or its pickup, as they stand - never one cancelled, nor the business's notes.
             'fulfilments'        => $order->fulfilments->where('status', '!=', EcommerceFulfilment::CANCELLED)->map(fn (EcommerceFulfilment $fulfilment) => [
                 'kind'            => $fulfilment->kind,

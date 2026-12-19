@@ -68,6 +68,12 @@ class StorefrontGiftCards
         protected BusinessCalendar $calendar,
     ) {}
 
+    /** Doc 21 Phase H2f: whether $storefront takes gift cards - while its business has Loyalty on - for checkout to offer them. */
+    public function takenAt(Storefront $storefront): bool
+    {
+        return WorkspaceApps::for($storefront->workspace)->has('loyalty');
+    }
+
     /**
      * The gift cards of $codes paying an order at $storefront in $currency
      * that comes to $total, on $today, for the shopper at $address: each code
@@ -79,7 +85,7 @@ class StorefrontGiftCards
     public function take(Storefront $storefront, array $codes, string $currency, string $total, string $today, ?string $address): array
     {
         $codes = array_values(array_filter(array_map(fn ($code) => is_string($code) ? LoyaltyGiftCard::normalize($code) : '', $codes), fn (string $code) => $code !== ''));
-        $on    = $codes !== [] && WorkspaceApps::for($storefront->workspace)->has('loyalty');
+        $on    = $codes !== [] && $this->takenAt($storefront);
         $left  = $total;
         $taken = [];
 

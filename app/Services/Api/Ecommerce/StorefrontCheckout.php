@@ -139,6 +139,8 @@ class StorefrontCheckout
             'gift_cards'       => $cards['cards'],
             'gift_card_amount' => $cards['amount'],
             'to_pay'           => $toPay,
+            // Doc 21 Phase H2f: whether the store takes gift cards, for checkout to offer them.
+            'gift_cards_taken' => $this->giftCards->takenAt($storefront),
         ];
     }
 

@@ -85,6 +85,8 @@ class StoreCheckoutResource extends JsonResource
             'checkout'         => [
                 'guests' => (bool) $settings->guest_checkout, 'signed_in' => $this->resource['signed_in'] ?? false, 'phone' => $settings->checkout_phone, 'notes' => (bool) $settings->checkout_notes, 'open' => $this->resource['open'],
                 'marketing' => $this->resource['marketing'] ?? null,
+                // Doc 21 Phase H2f: whether the store takes gift cards - checkout's Gift Card field is offered while it does.
+                'gift_cards' => $quote['gift_cards_taken'],
             ],
             'policies'         => $policies,
         ];
