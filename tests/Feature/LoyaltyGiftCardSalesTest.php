@@ -232,6 +232,20 @@ class LoyaltyGiftCardSalesTest extends TestCase
         $this->assertNull($card->fresh()->taken_back_at);
     }
 
+    public function test_a_gift_cards_line_takes_no_tax_even_given_one(): void
+    {
+        // Doc 21 Phase H2j: tax is charged on what a gift card pays for - its line given VAT, as a form from before might send, keeps none.
+        $gift = $this->giftCard('50.00');
+        $id   = $this->issuedInvoice(['document_date' => '2026-11-20', 'lines' => [[...$this->giftLine($gift, '1', '50.00'), 'tax_rate_id' => $this->vat->id], ...array_slice($this->invoice()['lines'], 0, 1)]]);
+
+        $this->getJson("/api/v1/sales/invoices/{$id}")->assertOk()
+            ->assertJsonPath('data.lines.0.tax_rate_id', null)
+            ->assertJsonPath('data.lines.1.tax_rate_id', $this->vat->id)
+            ->assertJsonPath('data.subtotal', '320.00')
+            ->assertJsonPath('data.tax_total', '40.50')
+            ->assertJsonPath('data.grand_total', '360.50');
+    }
+
     public function test_a_programme_leaving_gift_cards_out_gives_no_points_for_them(): void
     {
         $gift  = $this->giftCard('50.00');

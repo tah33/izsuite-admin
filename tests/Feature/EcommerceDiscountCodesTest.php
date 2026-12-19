@@ -117,6 +117,24 @@ class EcommerceDiscountCodesTest extends TestCase
         ])->all();
     }
 
+    public function test_a_code_takes_nothing_off_a_gift_card(): void
+    {
+        // Doc 21 Phase H2j: what a gift card is sold for is what it is worth.
+        $this->items['Gift Card'] = $this->business->items()->create(['type' => 'gift_card', 'unit' => 'Card', 'usage' => 'sales', 'name' => 'Gift Card', 'sale_price' => '25.00']);
+        $this->listed('Gift Card');
+        $this->discount();
+
+        // With the mugs and the towel, 10% of their 19.00 alone; with gift cards alone, refused, saying why.
+        $this->quoted('SAVE10', products: ['ceramic-mug' => 2, 'tea-towel' => 1, 'gift-card' => 1])
+            ->assertJsonPath('data.discount.problem', null)
+            ->assertJsonPath('data.totals.subtotal', '44.00')
+            ->assertJsonPath('data.totals.discount', '1.90')
+            ->assertJsonPath('data.totals.grand_total', '47.10');
+        $this->quoted('SAVE10', products: ['gift-card' => 2])
+            ->assertJsonPath('data.discount.problem', 'Discount codes take nothing off gift cards.')
+            ->assertJsonPath('data.totals.grand_total', '50.00');
+    }
+
     public function test_a_discount_the_business_changes_no_longer_names_the_code(): void
     {
         $this->discount();

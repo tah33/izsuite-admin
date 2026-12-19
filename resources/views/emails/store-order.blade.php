@@ -54,6 +54,9 @@
                                 @case ('digital_delivered')
                                     <p style="margin:0 0 12px;">Here is what we delivered from your order <strong>{{ $order['number'] }}</strong>:</p>
                                     @break
+                                @case ('gift_cards_delivered')
+                                    <p style="margin:0 0 12px;">{{ ($order['cards'] ?? 1) > 1 ? 'Your gift cards' : 'Your gift card' }} from your order <strong>{{ $order['number'] }}</strong> {{ ($order['cards'] ?? 1) > 1 ? 'are' : 'is' }} ready to use:</p>
+                                    @break
                                 @case ('service_performed')
                                     <p style="margin:0 0 12px;">This service from your order <strong>{{ $order['number'] }}</strong> was performed on {{ $order['performed_on'] }}:</p>
                                     @break

@@ -20,6 +20,10 @@ use App\Repositories\User\TaxRateRepository;
  *
  * The lines come validated (see SaveSalesDocumentRequest): their items and
  * rates belong to the business.
+ *
+ * (Doc 21 Phase H2j) A gift card's line takes no tax - tax is charged on what
+ * it pays for - and is marked gift_card, so no coupon, points or online
+ * discount is worked out on it: what it is sold for is what it is worth.
  */
 class SalesLines
 {
@@ -40,7 +44,7 @@ class SalesLines
 
         return array_map(function (array $line, int $index) use ($items, $rates, $warranties) {
             $item     = $items->get($line['item_id'] ?? 0);
-            $rate     = $rates->get($line['tax_rate_id'] ?? 0);
+            $rate     = $item?->isGiftCard() ? null : $rates->get($line['tax_rate_id'] ?? 0);
             $discount = isset($line['discount_value']) && $line['discount_value'] !== '' && ($line['discount_type'] ?? null);
 
             return [
@@ -67,6 +71,8 @@ class SalesLines
                 ...$this->tax($rate),
                 'components'     => $item ? $this->components($item) : null,
                 'warranty'       => $item && $warranties ? $this->warranty($item) : null,
+                // Doc 21 Phase H2j: a gift card's line, for the coupons, points and online discounts to leave out; never saved as such.
+                'gift_card'      => (bool) $item?->isGiftCard(),
             ];
         }, $lines, array_keys($lines));
     }

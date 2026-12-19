@@ -77,15 +77,23 @@ class LoyaltyCouponSales
         }
 
         $sold     = array_filter($rows, fn (array $row) => empty($row['deposit_invoice_id']));
-        $kinds    = $coupon->all_items ? [] : $this->coupons->itemKinds($workspace, array_filter(array_column($sold, 'item_id')));
-        $eligible = array_filter($sold, fn (array $row) => $coupon->all_items || $this->isFor($coupon, $row['item_id'] ?? null, $kinds));
+        // Doc 21 Phase H2j: never on a gift card - what it is sold for is what it is worth.
+        $priced   = array_filter($sold, fn (array $row) => empty($row['gift_card']));
+        $kinds    = $coupon->all_items ? [] : $this->coupons->itemKinds($workspace, array_filter(array_column($priced, 'item_id')));
+        $eligible = array_filter($priced, fn (array $row) => $coupon->all_items || $this->isFor($coupon, $row['item_id'] ?? null, $kinds));
 
         if (! $eligible) {
-            return ['refused' => $channel === LoyaltyCouponRedemption::STORE ? 'This coupon is for products not in your cart.' : 'This coupon is for items this sale does not have.'];
+            return ['refused' => match (true) {
+                $priced === [] && $sold !== []              => 'A coupon takes nothing off gift cards.',
+                $channel === LoyaltyCouponRedemption::STORE => 'This coupon is for products not in your cart.',
+                default                                     => 'This coupon is for items this sale does not have.',
+            }];
         }
 
+        // What it comes to with its own discount - (Phase H2j) without its gift cards, less their share of that discount.
         $soldTotal = Decimal::sum(array_column($sold, 'amount'));
-        $left      = bcsub($soldTotal, (string) $totals['discount_total'], 2);
+        $total     = Decimal::sum(array_column($priced, 'amount'));
+        $left      = Decimal::max('0.00', bcsub($total, Decimal::isZero($soldTotal) ? '0.00' : Decimal::round(bcdiv(bcmul((string) $totals['discount_total'], $total, self::SCALE), $soldTotal, self::SCALE)), 2));
         $rate      = (string) ($header['exchange_rate'] ?? '1');
 
         if ($coupon->minimum !== null && bccomp(Decimal::round(bcmul($left, $rate, self::SCALE)), (string) $coupon->minimum, 2) < 0) {

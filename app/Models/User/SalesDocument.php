@@ -245,6 +245,12 @@ class SalesDocument extends Model
         return $this->belongsTo(Location::class);
     }
 
+    /** Doc 21 Phase H2j: the gift cards it sold - those taken back too - in the order they were given. */
+    public function giftCardsSold(): HasMany
+    {
+        return $this->hasMany(LoyaltyGiftCard::class, 'sales_document_id')->orderBy('id');
+    }
+
     /** Its lines, in their order. */
     public function lines(): HasMany
     {

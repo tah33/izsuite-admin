@@ -5,14 +5,17 @@ namespace App\Services\Api\Loyalty;
 use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
 use App\Jobs\SendGiftCardEmail;
+use App\Models\User\EcommerceOrderEmail;
 use App\Models\User\LoyaltyGiftCard;
 use App\Models\User\LoyaltyGiftCardEntry;
 use App\Models\User\SalesDocument;
 use App\Models\User\SalesDocumentLine;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Repositories\User\EcommerceOrderRepository;
 use App\Repositories\User\LoyaltyGiftCardRepository;
 use App\Repositories\User\SalesDocumentRepository;
+use App\Services\Api\Ecommerce\StoreOrderMailer;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Support\Decimal;
@@ -45,6 +48,8 @@ class LoyaltyGiftCardSales
         protected LoyaltyGiftCardService $giftCards,
         protected LoyaltyGiftCardLedger $ledger,
         protected BusinessCalendar $calendar,
+        protected EcommerceOrderRepository $orders,
+        protected StoreOrderMailer $storeMails,
     ) {}
 
     /** $invoice's gift cards as it stands now: given once it is paid, for each whole unit not credited; taken back as it is credited or voided. */
@@ -81,9 +86,16 @@ class LoyaltyGiftCardSales
             }
         }
 
-        // Its customer has the codes by e-mail, once the change is saved.
-        if ($given !== [] && ($invoice->customer_snapshot['email'] ?? null)) {
-            SendGiftCardEmail::dispatch($workspace->id, $given)->afterCommit();
+        // Its customer has the codes by e-mail, once the change is saved - (Phase H2j) an online order's under its
+        // store's name, kept with the order as its other e-mails are.
+        if ($given !== []) {
+            $order = $this->orders->ofInvoice($invoice);
+
+            if ($order) {
+                $this->storeMails->queue($order, EcommerceOrderEmail::GIFT_CARDS_DELIVERED, null, ['cards' => $given]);
+            } elseif ($invoice->customer_snapshot['email'] ?? null) {
+                SendGiftCardEmail::dispatch($workspace->id, $given)->afterCommit();
+            }
         }
     }
 

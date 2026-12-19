@@ -30,6 +30,10 @@ use Illuminate\Support\Collection;
  *   reached its customer once its subscription is made - as the order is
  *   confirmed - and the order paid, as a digital product delivered once it
  *   is paid;
+ * - from Doc 21 Phase H2j, a gift card bought, among what does not ship,
+ *   has reached its customer likewise - its cards given, and their codes
+ *   e-mailed, as its invoice is paid in full - and is no digital product:
+ *   nothing delivers it by hand;
  * - its status, while it is confirmed or further: Processing once anything is
  *   sent, ready, delivered or performed, Completed once it has all reached its
  *   customer and is paid - a delivery records no payment (19.27) - and
@@ -60,10 +64,10 @@ class EcommerceOrderProgress
         return $order->lines->where('kind', EcommerceOrderLine::PRODUCT)->where('shipped', true)->keyBy('id');
     }
 
-    /** Phase G3a: $order's products that do not ship - its digital products and services - keyed by line id. */
+    /** Phase G3a: $order's products that do not ship - its digital products and services - keyed by line id; (Doc 21 Phase H2j) not a gift card, its cards given as it is paid. */
     public function deliverable(EcommerceOrder $order): Collection
     {
-        return $order->lines->where('kind', EcommerceOrderLine::PRODUCT)->where('shipped', false)->keyBy('id');
+        return $order->lines->where('kind', EcommerceOrderLine::PRODUCT)->where('shipped', false)->reject(fn (EcommerceOrderLine $line) => $line->isGiftCard())->keyBy('id');
     }
 
     /** How much of each of $order's products its fulfilments not cancelled hold: [order line id => quantity]. */
@@ -154,15 +158,17 @@ class EcommerceOrderProgress
     /** Phase G3a: how many of its digital products and services reached the customer - none, some or all - or null when it has none. */
     private function deliveredOf(EcommerceOrder $order, Collection $deliveries): ?string
     {
-        $lines = $this->deliverable($order);
+        // Doc 21 Phase H2j: its gift cards bought among them.
+        $lines = $order->lines->where('kind', EcommerceOrderLine::PRODUCT)->where('shipped', false);
 
         if ($lines->isEmpty()) {
             return null;
         }
 
         // Doc 20 Phase I4b: a plan bought, once its subscription is made and the order paid - paid back since or not.
+        // Doc 21 Phase H2j: a gift card bought likewise, its cards given as its invoice is paid in full.
         $paid = in_array($order->payment_status, [EcommerceOrder::PAID, EcommerceOrder::PARTIALLY_REFUNDED, EcommerceOrder::REFUNDED], true);
-        $done = $lines->filter(fn (EcommerceOrderLine $line) => $line->isSubscription()
+        $done = $lines->filter(fn (EcommerceOrderLine $line) => $line->isSubscription() || $line->isGiftCard()
             ? $order->confirmed_at !== null && $paid
             : ($deliveries->get($line->id)?->isDone() ?? false))->count();
 

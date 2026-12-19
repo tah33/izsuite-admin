@@ -114,6 +114,12 @@ class EcommerceOrderLine extends Model
         return $this->plan_version !== null;
     }
 
+    /** Doc 21 Phase H2j: a gift card bought - neither shipped nor delivered as a digital product: its cards are given, and their codes e-mailed, as its invoice is paid in full (LoyaltyGiftCardSales). */
+    public function isGiftCard(): bool
+    {
+        return $this->item?->type === Item::TYPE_GIFT_CARD;
+    }
+
     /** Phase G3b: its item's Digital Files, from its item's files, loaded - in the order they were added. */
     public function digitalFiles(): Collection
     {

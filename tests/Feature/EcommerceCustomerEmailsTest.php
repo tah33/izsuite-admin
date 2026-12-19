@@ -64,10 +64,12 @@ class EcommerceCustomerEmailsTest extends TestCase
     public function test_the_customer_emails_are_listed_saved_with_their_words_and_logged(): void
     {
         $this->getJson(self::EMAILS)->assertOk()
-            ->assertJsonCount(19, 'data')
+            ->assertJsonCount(20, 'data')
             ->assertJsonPath('data.0', ['kind' => 'order_received', 'optional' => false, 'send' => true, 'words' => null])
             ->assertJsonPath('data.1', ['kind' => 'order_confirmed', 'optional' => true, 'send' => true, 'words' => null])
-            ->assertJsonPath('data.18.kind', 'refund_completed');
+            // Doc 21 Phase H2j: a gift card's code always goes.
+            ->assertJsonPath('data.10', ['kind' => 'gift_cards_delivered', 'optional' => false, 'send' => true, 'words' => null])
+            ->assertJsonPath('data.19.kind', 'refund_completed');
 
         // An e-mail the customer needs always goes.
         $this->saveEmails([['kind' => 'order_received', 'send' => true], ['kind' => 'payment_failed', 'send' => false]])

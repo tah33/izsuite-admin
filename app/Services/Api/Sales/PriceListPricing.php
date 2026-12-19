@@ -23,6 +23,9 @@ use Illuminate\Support\Collection;
  * A fixed price is the list's, in its currency. A discount comes off the
  * item's sale price and a markup goes on its cost, both in the base currency,
  * so in another currency they are turned at the document's rate.
+ *
+ * (Doc 21 Phase H2j) No list prices a gift card: it is sold at its value,
+ * which is what it is worth.
  */
 class PriceListPricing
 {
@@ -104,6 +107,10 @@ class PriceListPricing
     /** The rule of $list that prices $quantity of $item on $date: the most specific, then from the highest quantity. */
     private function ruleFor(PriceList $list, Item $item, string $quantity, string $date): ?PriceListRule
     {
+        if ($item->isGiftCard()) {
+            return null;
+        }
+
         return $list->rules
             ->filter(fn (PriceListRule $rule) => $this->matches($rule, $item)
                 && bccomp((string) $rule->min_quantity, $quantity, 3) <= 0

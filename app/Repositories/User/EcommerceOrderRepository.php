@@ -46,6 +46,9 @@ class EcommerceOrderRepository
     /** Doc 21 Phase H2e: the gift cards that paid it, each shown to its customer by its last four. */
     private const CUSTOMER_GIFT_CARDS = ['giftCardPayments.giftCard:id,last4'];
 
+    /** Doc 21 Phase H2j: the gift cards it sold, as its customer is shown them - never their codes. */
+    private const CUSTOMER_GIFT_CARDS_SOLD = ['invoice.giftCardsSold:id,sales_document_id,number,last4,initial_value,taken_back_at'];
+
     /** Made through the storefront, so its business is never read from $data; its lines with it, and (Phases H1 and H2a) the discounts it took ($promotions). */
     public function create(Storefront $storefront, array $data, array $lines, array $promotions = []): EcommerceOrder
     {
@@ -106,7 +109,7 @@ class EcommerceOrderRepository
         return EcommerceOrder::query()
             ->where('storefront_id', $storefront->id)
             ->where('access_token_hash', $keyHash)
-            ->with(['lines', ...self::CUSTOMER_INVOICE, ...self::CUSTOMER_FULFILMENTS, ...self::CUSTOMER_DELIVERIES, ...self::CUSTOMER_DISCOUNTS, ...self::CUSTOMER_PLANS, ...self::CUSTOMER_RETURNS, ...self::CUSTOMER_GIFT_CARDS])
+            ->with(['lines', ...self::CUSTOMER_INVOICE, ...self::CUSTOMER_FULFILMENTS, ...self::CUSTOMER_DELIVERIES, ...self::CUSTOMER_DISCOUNTS, ...self::CUSTOMER_PLANS, ...self::CUSTOMER_RETURNS, ...self::CUSTOMER_GIFT_CARDS, ...self::CUSTOMER_GIFT_CARDS_SOLD])
             ->first();
     }
 
@@ -125,7 +128,7 @@ class EcommerceOrderRepository
     /** Phase E2: $customer's order $id, with its lines, and (Phase F2) its invoice's working link - or none. */
     public function findOfAccount(StorefrontCustomer $customer, int $id): ?EcommerceOrder
     {
-        return EcommerceOrder::query()->where('storefront_customer_id', $customer->id)->whereKey($id)->with(['lines', ...self::CUSTOMER_INVOICE, ...self::CUSTOMER_FULFILMENTS, ...self::CUSTOMER_DELIVERIES, ...self::CUSTOMER_DISCOUNTS, ...self::CUSTOMER_PLANS, ...self::CUSTOMER_RETURNS, ...self::CUSTOMER_GIFT_CARDS])->first();
+        return EcommerceOrder::query()->where('storefront_customer_id', $customer->id)->whereKey($id)->with(['lines', ...self::CUSTOMER_INVOICE, ...self::CUSTOMER_FULFILMENTS, ...self::CUSTOMER_DELIVERIES, ...self::CUSTOMER_DISCOUNTS, ...self::CUSTOMER_PLANS, ...self::CUSTOMER_RETURNS, ...self::CUSTOMER_GIFT_CARDS, ...self::CUSTOMER_GIFT_CARDS_SOLD])->first();
     }
 
     /** Phase E2: the orders of $customer's e-mail that are no account's - guest orders, or a closed account's - made its own. */
@@ -193,6 +196,8 @@ class EcommerceOrderRepository
                 'refunds.creditNote:id,number', 'refunds.return:id,number', 'refunds.creator:id,first_name,last_name',
                 // Doc 21 Phase H2e: the gift cards that paid it, each with what went back to it.
                 'giftCardPayments.giftCard:id,number,last4', 'giftCardPayments.restorings:id,restores_entry_id,amount',
+                // Doc 21 Phase H2j: the gift cards it sold.
+                'invoice.giftCardsSold:id,sales_document_id,number,last4,currency,initial_value,balance,status,expires_on,taken_back_at',
             ])
             ->find($id);
     }

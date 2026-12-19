@@ -8,15 +8,18 @@ use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceOrderEmail;
 use App\Models\User\EcommerceOrderLine;
 use App\Models\User\EcommerceOrderDelivery;
+use App\Models\User\LoyaltyGiftCard;
 use App\Repositories\User\EcommerceFulfilmentRepository;
 use App\Repositories\User\EcommerceOrderDeliveryRepository;
 use App\Repositories\User\EcommerceOrderRepository;
 use App\Repositories\User\EcommerceSettingRepository;
+use App\Repositories\User\LoyaltyGiftCardRepository;
 use App\Services\Documents\DocumentFormat;
 use App\Services\Shared\BusinessCalendar;
 use App\Support\AddressFormat;
 use App\Support\Countries;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
 
 /**
@@ -34,6 +37,8 @@ use Illuminate\Support\Facades\Mail;
  * and Phase I2a's refunds by StoreRefundMailer, kept and sent here as any
  * other. From Phase I5 each shows the business's own words for its kind, and
  * one it stopped sending (Settings → eCommerce) is neither sent nor kept.
+ * Doc 21 Phase H2j's Gift Cards Delivered gives each gift card it sold with
+ * its whole code, read as it goes - none left standing, and it is not sent.
  */
 class StoreOrderMailer
 {
@@ -45,6 +50,7 @@ class StoreOrderMailer
         protected EcommerceSettingRepository $settings,
         protected StoreReturnMailer $returnMails,
         protected StoreRefundMailer $refundMails,
+        protected LoyaltyGiftCardRepository $giftCards,
     ) {}
 
     /**
@@ -92,6 +98,14 @@ class StoreOrderMailer
         $order      = $email->order;
         $storefront = $order->storefront;
         $about      = "order {$order->number} at {$storefront->name}";
+        // Doc 21 Phase H2j: its gift cards with their codes, read as it goes - each taken back meanwhile left out.
+        $cards      = $email->kind === EcommerceOrderEmail::GIFT_CARDS_DELIVERED ? $this->giftCards->soldWithCodes($order->workspace_id, $details['cards'] ?? []) : null;
+
+        if ($cards !== null && $cards->isEmpty()) {
+            $this->orders->updateEmail($email, ['status' => EcommerceOrderEmail::FAILED, 'error' => 'Its gift cards were taken back before it was sent.']);
+
+            return;
+        }
 
         Mail::to($email->to)->send(new StoreOrderMail(
             match ($email->kind) {
@@ -108,12 +122,14 @@ class StoreOrderMailer
                     ? ($order->lines->firstWhere('id', $details['lines'][0])?->title ?? 'Your digital product')." from your {$about} is ready"
                     : "Your digital products from {$about} are ready",
                 EcommerceOrderEmail::SERVICE_PERFORMED => ($order->lines->firstWhere('id', $details['line'] ?? 0)?->title ?? 'Your service')." from your {$about} is done",
+                // Doc 21 Phase H2j: its gift cards, with their codes.
+                EcommerceOrderEmail::GIFT_CARDS_DELIVERED => $cards->count() > 1 ? "Your gift cards from {$about} are ready" : "Your gift card from your {$about} is ready",
                 default                               => "Your {$about}",
             },
             $storefront->name,
             $storefront->support_email,
             $storefront->support_phone,
-            [...$this->shown($order, $link, $email->kind, $details), ...$this->fulfilled($order, $email->kind, $details), ...$this->delivered($order, $email->kind, $details), 'kind' => $email->kind, 'invoice' => $order->invoice?->number, 'words' => $words],
+            [...$this->shown($order, $link, $email->kind, $details), ...$this->fulfilled($order, $email->kind, $details), ...$this->delivered($order, $email->kind, $details), ...$this->gifted($order, $cards), 'kind' => $email->kind, 'invoice' => $order->invoice?->number, 'words' => $words],
         ));
 
         $this->orders->updateEmail($email, ['status' => EcommerceOrderEmail::SENT, 'sent_at' => now(), 'error' => null]);
@@ -289,6 +305,41 @@ class StoreOrderMailer
                 ? (string) ($deliveries->get($lines->first()?->id)?->note ?? '')
                 : implode("\n\n", $lines->map(fn (EcommerceOrderLine $line) => $this->handedOver($line, $deliveries->get($line->id), $terms))->all()),
             'payment_shown'  => $service && $order->payment_status !== EcommerceOrder::PAID,
+            'instructions'   => null,
+        ];
+    }
+
+    /**
+     * Doc 21 Phase H2j: what a gift card e-mail shows over the order's - the
+     * gift cards bought, without prices, and each card given: its number,
+     * value and whole code, then how to keep it - no payment. Nothing for
+     * other e-mails.
+     */
+    private function gifted(EcommerceOrder $order, ?Collection $cards): array
+    {
+        if ($cards === null) {
+            return [];
+        }
+
+        $workspace = $order->workspace;
+        $format    = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
+        $many      = $cards->count() > 1;
+
+        return [
+            'lines'          => $order->lines->filter(fn (EcommerceOrderLine $line) => $line->kind === EcommerceOrderLine::PRODUCT && $line->isGiftCard())->map(fn (EcommerceOrderLine $line) => [
+                'quantity' => $format->quantity((string) $line->quantity),
+                'title'    => $line->title,
+                'options'  => implode(', ', array_column($line->options ?? [], 'value')),
+                'amount'   => '',
+            ])->values()->all(),
+            'totals'         => [],
+            'cards'          => $cards->count(),
+            'delivery_title' => $many ? 'Your gift cards' : 'Your gift card',
+            'delivery'       => implode("\n\n", [
+                ...$cards->map(fn (LoyaltyGiftCard $card) => "Gift card {$card->number}, worth {$format->money((string) $card->initial_value, $card->currency)}\nCode: ".LoyaltyGiftCard::written($card->code))->all(),
+                $many ? 'Give a code when you pay with its card. Keep the codes safe: whoever has one can spend its card.' : 'Give the code when you pay with the card. Keep it safe: whoever has it can spend the card.',
+            ]),
+            'payment_shown'  => false,
             'instructions'   => null,
         ];
     }

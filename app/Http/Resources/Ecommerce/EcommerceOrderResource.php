@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Ecommerce;
 
 use App\Enums\SalesDocumentStatus;
+use App\Http\Resources\Loyalty\LoyaltyGiftCardSoldResource;
 use App\Models\User\EcommerceFulfilment;
 use App\Models\User\EcommerceFulfilmentLine;
 use App\Models\User\EcommerceOrder;
@@ -13,12 +14,15 @@ use App\Models\User\EcommerceOrderLine;
 use App\Models\User\EcommercePaymentLink;
 use App\Models\User\EcommerceReturn;
 use App\Models\User\EcommerceReturnLine;
+use App\Models\User\LoyaltyGiftCard;
 use App\Models\User\LoyaltyGiftCardEntry;
 use App\Models\User\SalesPayment;
 use App\Models\User\WorkspaceFile;
 use App\Services\Api\Subscriptions\CustomerSubscriptionOrders;
+use App\Services\Shared\BusinessCalendar;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Collection;
 
 /**
  * An online order on its page in the business (Doc 19 sections 19.18 and
@@ -163,8 +167,8 @@ class EcommerceOrderResource extends JsonResource
             ])->values(),
             // Phase G3a: its digital products and services - each as its item delivers it and where it stands, with its
             // delivery's license keys, the note to the customer, when and by whom, and when, by whom and why it was revoked.
-            // Doc 20 Phase I4b: a plan bought is under its subscriptions.
-            'deliverables'       => $order->lines->where('kind', EcommerceOrderLine::PRODUCT)->where('shipped', false)->reject(fn (EcommerceOrderLine $line) => $line->isSubscription())->map(function (EcommerceOrderLine $line) use ($order) {
+            // Doc 20 Phase I4b: a plan bought is under its subscriptions; (Doc 21 Phase H2j) a gift card under its gift cards sold.
+            'deliverables'       => $order->lines->where('kind', EcommerceOrderLine::PRODUCT)->where('shipped', false)->reject(fn (EcommerceOrderLine $line) => $line->isSubscription() || $line->isGiftCard())->map(function (EcommerceOrderLine $line) use ($order) {
                 $delivery = $order->deliveries->firstWhere('ecommerce_order_line_id', $line->id);
 
                 return [
@@ -247,7 +251,26 @@ class EcommerceOrderResource extends JsonResource
                     'dunning' => $row['subscription']->dunning,
                 ] : null,
             ], app(CustomerSubscriptionOrders::class)->ofOrder($order)),
+            // Doc 21 Phase H2j: the gift cards its invoice sold - those taken back too - as the invoice's page lists them: never
+            // their codes.
+            'gift_cards_sold'    => LoyaltyGiftCardSoldResource::collection($this->cardsSold($order)),
         ];
+    }
+
+    /** Doc 21 Phase H2j: the gift cards $order's invoice sold, each with where it stands on its business's today. */
+    private function cardsSold(EcommerceOrder $order): Collection
+    {
+        $cards = $order->invoice?->giftCardsSold ?? collect();
+
+        if ($cards->isNotEmpty()) {
+            $today = app(BusinessCalendar::class)->today($order->workspace)->toDateString();
+
+            $cards->each(function (LoyaltyGiftCard $card) use ($today) {
+                $card->currentState = $card->stateOn($today);
+            });
+        }
+
+        return $cards;
     }
 
     /** Phase G1: the order's product $lineId as a fulfilment names it - its title, and its options. */

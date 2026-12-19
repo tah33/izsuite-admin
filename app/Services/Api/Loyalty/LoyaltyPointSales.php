@@ -85,8 +85,17 @@ class LoyaltyPointSales
         $rate   = (string) ($header['exchange_rate'] ?? '1');
         $base   = $this->worth($programme, $points);
         $amount = Decimal::round(bcdiv($base, $rate, self::SCALE));
-        $sold   = Decimal::sum(array_column(array_filter($rows, fn (array $row) => empty($row['deposit_invoice_id'])), 'amount'));
-        $left   = Decimal::max('0.00', bcsub($sold, (string) $totals['discount_total'], 2));
+        $sold   = array_filter($rows, fn (array $row) => empty($row['deposit_invoice_id']));
+        $all    = Decimal::sum(array_column($sold, 'amount'));
+        // Doc 21 Phase H2j: never on a gift card - what it is sold for is what it is worth: what the sale comes to without them,
+        // less their share of its discount.
+        $priced = Decimal::sum(array_column(array_filter($sold, fn (array $row) => empty($row['gift_card'])), 'amount'));
+
+        if (Decimal::isZero($priced) && ! Decimal::isZero($all)) {
+            return ['refused' => "{$this->title($name)} do not pay for gift cards."];
+        }
+
+        $left   = Decimal::max('0.00', bcsub($priced, Decimal::isZero($all) ? '0.00' : Decimal::round(bcdiv(bcmul((string) $totals['discount_total'], $priced, self::SCALE), $all, self::SCALE)), 2));
         $most   = $programme->redeem_max_percent ? Decimal::min($left, bcdiv(bcmul($left, (string) $programme->redeem_max_percent, self::SCALE), '100', 2)) : $left;
 
         if (bccomp($amount, $most, 2) > 0) {

@@ -74,10 +74,9 @@ class CatalogVariantRepository
         return $changed;
     }
 
-    /** Sold, or sold and bought. */
+    /** Sold, or sold and bought - (Doc 21 Phase H2j) a gift card too: a gift card's variants are gift cards, each of its own value. */
     private function forSale(Workspace $workspace): Builder
     {
-        // Doc 21 Phase H2g: not a gift card - the online store does not sell them yet.
-        return Item::query()->where('workspace_id', $workspace->id)->whereIn('usage', [Item::USAGE_SALES, Item::USAGE_BOTH])->where('type', '!=', Item::TYPE_GIFT_CARD);
+        return Item::query()->where('workspace_id', $workspace->id)->whereIn('usage', [Item::USAGE_SALES, Item::USAGE_BOTH]);
     }
 }

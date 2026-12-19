@@ -100,7 +100,9 @@ class StorefrontCheckout
         $totals = isset($spent['amount']) ? $this->totals($workspace, $rows, $terms, bcadd($off ?? '0.00', $spent['amount'], 2)) : $before;
         // Doc 21 Phase H2e: the gift cards given - each paying all it can, in the order given, until it is paid - and what they leave to pay:
         // the payment methods are offered by what the order comes to, as before, and none is needed once they pay it all.
-        $cards   = $this->giftCards->take($storefront, (array) ($choices['gift_cards'] ?? []), $terms['currency'], $totals['totals']['grand_total'], $today, $choices['shopper'] ?? null);
+        // Phase H2j: none for an order buying gift cards.
+        $cards   = $this->giftCards->take($storefront, (array) ($choices['gift_cards'] ?? []), $terms['currency'], $totals['totals']['grand_total'], $today, $choices['shopper'] ?? null,
+            collect($read['lines'])->contains(fn (array $line) => $line['problem'] === null && $line['item']?->isGiftCard()));
         $toPay   = bcsub($totals['totals']['grand_total'], $cards['amount'], 2);
         $billing = strtoupper(trim((string) ($choices['billing_country'] ?? '')));
         $paying  = bccomp($toPay, '0', 2) <= 0 ? collect() : $this->paymentOptions->for($workspace, $terms['currency'], $delivery === EcommerceOrder::SHIPPING ? $country : ($billing ?: $country), $totals['totals']['grand_total'], match ($delivery) {
@@ -157,10 +159,10 @@ class StorefrontCheckout
         return array_map(fn (array $one, string $share) => [...$one, 'shown' => $share], $taken, $shares);
     }
 
-    /** Whether $item is delivered: a physical product or a combo - not a digital product or a service. */
+    /** Whether $item is delivered: a physical product or a combo - not a digital product, a service or (Doc 21 Phase H2j) a gift card. */
     public function ships(?Item $item): bool
     {
-        return $item !== null && ! in_array($item->type, ['digital', 'service'], true);
+        return $item !== null && ! in_array($item->type, ['digital', 'service', Item::TYPE_GIFT_CARD], true);
     }
 
     /** A cart line's weight in kg: its variant's each, else its listing's, by its quantity - none when neither gives one. */

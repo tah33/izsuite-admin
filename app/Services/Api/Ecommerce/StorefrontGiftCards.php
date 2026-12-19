@@ -78,11 +78,12 @@ class StorefrontGiftCards
      * The gift cards of $codes paying an order at $storefront in $currency
      * that comes to $total, on $today, for the shopper at $address: each code
      * in the order given - its last four, the card taken, what it pays and has
-     * left after, or why it cannot pay - and what they pay together.
+     * left after, or why it cannot pay - and what they pay together. (Doc 21
+     * Phase H2j) None pays an order buying gift cards ($forGiftCards).
      *
      * @return array{cards: list<array{last4: string, card: ?LoyaltyGiftCard, amount: string, left: ?string, problem: ?string}>, amount: string}
      */
-    public function take(Storefront $storefront, array $codes, string $currency, string $total, string $today, ?string $address): array
+    public function take(Storefront $storefront, array $codes, string $currency, string $total, string $today, ?string $address, bool $forGiftCards = false): array
     {
         $codes = array_values(array_filter(array_map(fn ($code) => is_string($code) ? LoyaltyGiftCard::normalize($code) : '', $codes), fn (string $code) => $code !== ''));
         $on    = $codes !== [] && $this->takenAt($storefront);
@@ -93,6 +94,7 @@ class StorefrontGiftCards
             $card    = null;
             $problem = match (true) {
                 ! $on                                 => 'Gift cards are not taken at this store.',
+                $forGiftCards                         => 'A gift card does not pay for gift cards: pay for this order another way.',
                 $this->tooMany($storefront, $address) => 'Too many gift card codes were tried: wait a minute, then try again.',
                 default                               => null,
             };

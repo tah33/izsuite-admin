@@ -167,6 +167,6 @@ class PriceListRepository
     /** The business's $ids items, with what the rules match and price them by. */
     public function itemsFor(Workspace $workspace, array $ids): Collection
     {
-        return Item::query()->where('workspace_id', $workspace->id)->whereIn('id', $ids)->get(['id', 'category_id', 'brand_id', 'sale_price', 'purchase_price']);
+        return Item::query()->where('workspace_id', $workspace->id)->whereIn('id', $ids)->get(['id', 'type', 'category_id', 'brand_id', 'sale_price', 'purchase_price']);
     }
 }

@@ -136,10 +136,10 @@ class CatalogProductRepository
         $stock->update(['stock_quantity' => $left]);
     }
 
-    /** Sold, or sold and bought - not a gift card: the online store does not sell them yet (Doc 21 Phase H2g). */
+    /** Sold, or sold and bought - (Doc 21 Phase H2j) a gift card too, never shipped: its codes are e-mailed as its order is paid. */
     private function forSale(Workspace $workspace): Builder
     {
-        return Item::query()->where('workspace_id', $workspace->id)->whereIn('usage', [Item::USAGE_SALES, Item::USAGE_BOTH])->where('type', '!=', Item::TYPE_GIFT_CARD);
+        return Item::query()->where('workspace_id', $workspace->id)->whereIn('usage', [Item::USAGE_SALES, Item::USAGE_BOTH]);
     }
 
     private function withStatus(Builder $query, string $status, string $today): void

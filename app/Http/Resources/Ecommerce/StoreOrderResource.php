@@ -9,6 +9,7 @@ use App\Models\User\EcommerceFulfilmentLine;
 use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceOrderDelivery;
 use App\Models\User\EcommerceOrderLine;
+use App\Models\User\LoyaltyGiftCard;
 use App\Models\User\LoyaltyGiftCardEntry;
 use App\Models\User\WorkspaceFile;
 use App\Services\Api\Subscriptions\CustomerSubscriptionOrders;
@@ -106,8 +107,8 @@ class StoreOrderResource extends JsonResource
             // Phase G3a: its digital products and services, as they stand - a product's keys, the note and its item's
             // instructions only while it is delivered (19.28: nothing protected before it is paid, or once revoked), a
             // service's day and note once performed; never why access was revoked.
-            // Doc 20 Phase I4b: a plan bought is under its subscriptions.
-            'deliverables'       => $order->lines->where('kind', EcommerceOrderLine::PRODUCT)->where('shipped', false)->reject(fn (EcommerceOrderLine $line) => $line->isSubscription())->map(function (EcommerceOrderLine $line) use ($order) {
+            // Doc 20 Phase I4b: a plan bought is under its subscriptions; (Doc 21 Phase H2j) a gift card under its gift cards.
+            'deliverables'       => $order->lines->where('kind', EcommerceOrderLine::PRODUCT)->where('shipped', false)->reject(fn (EcommerceOrderLine $line) => $line->isSubscription() || $line->isGiftCard())->map(function (EcommerceOrderLine $line) use ($order) {
                 $delivery = $order->deliveries->firstWhere('ecommerce_order_line_id', $line->id);
                 $state    = EcommerceOrderDelivery::stateOf($order, $line, $delivery);
                 $open     = $state === EcommerceOrderDelivery::DELIVERED;
@@ -154,6 +155,14 @@ class StoreOrderResource extends JsonResource
                 'next_billed_on' => $row['subscription'] ? $this->billedNext($row['subscription']) : null,
                 'ends_on'        => in_array($row['subscription']?->status, [CustomerSubscription::ACTIVE, CustomerSubscription::CANCELLATION_SCHEDULED, CustomerSubscription::PAUSED], true) ? $row['subscription']->cancels_on?->toDateString() : null,
             ], app(CustomerSubscriptionOrders::class)->forCustomer($order)),
+            // Doc 21 Phase H2j: the gift cards it bought, once given - each by its number, last four and value, and whether it was
+            // taken back since: their codes go only by e-mail.
+            'gift_cards_sold'    => ($order->invoice?->giftCardsSold ?? collect())->map(fn (LoyaltyGiftCard $card) => [
+                'number'     => $card->number,
+                'last4'      => $card->last4,
+                'value'      => (string) $card->initial_value,
+                'taken_back' => $card->taken_back_at !== null,
+            ])->values(),
         ];
     }
 

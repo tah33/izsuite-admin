@@ -232,6 +232,25 @@ class LoyaltyCouponStoreTest extends TestCase
         $this->assertNull($this->quoted('LAST-ONE')->json('data.discount.problem'));
     }
 
+    public function test_a_coupon_takes_nothing_off_a_gift_card(): void
+    {
+        // Doc 21 Phase H2j: what a gift card is sold for is what it is worth.
+        $this->items['Gift Card'] = $this->business->items()->create(['type' => 'gift_card', 'unit' => 'Card', 'usage' => 'sales', 'name' => 'Gift Card', 'sale_price' => '25.00']);
+        $this->listed('Gift Card');
+        $this->coupon();
+        $quoted = fn (array $products) => $this->quote($this->freshCart($products), [
+            'address' => ['country' => 'BD'], 'billing_country' => 'BD', 'delivery' => 'shipping', 'shipping_method_id' => $this->ids['Standard'],
+            'payment_method_id' => $this->ids['Bank Transfer'], 'discount_code' => 'store-10', 'email' => 'karim@example.test',
+        ])->assertOk();
+
+        // With the mugs and the towel, 10% of their 19.00 alone; with gift cards alone, refused, saying why.
+        $quoted(['ceramic-mug' => 2, 'tea-towel' => 1, 'gift-card' => 1])
+            ->assertJsonPath('data.discount.problem', null)
+            ->assertJsonPath('data.totals.discount', '1.90')
+            ->assertJsonPath('data.totals.grand_total', '47.10');
+        $quoted(['gift-card' => 2])->assertJsonPath('data.discount.problem', 'A coupon takes nothing off gift cards.');
+    }
+
     public function test_a_coupon_counting_each_customers_uses_is_for_those_signed_in(): void
     {
         $this->coupon(['name' => 'Once Each', 'code' => 'ONCE-EACH', 'discount_type' => 'amount', 'discount_value' => 3, 'per_customer_limit' => 1]);

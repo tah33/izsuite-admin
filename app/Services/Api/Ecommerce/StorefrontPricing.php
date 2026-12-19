@@ -197,9 +197,13 @@ class StorefrontPricing
         return $this->cents($terms['rate'] === '1' ? $price : bcdiv($price, $terms['rate'], 10));
     }
 
-    /** Phase D3: the tax rate $item's sale takes for no customer in particular, by id - null for none. */
+    /** Phase D3: the tax rate $item's sale takes for no customer in particular, by id - null for none, as for (Doc 21 Phase H2j) a gift card. */
     public function taxIdOf(Item $item, array $terms): ?int
     {
+        if ($item->isGiftCard()) {
+            return null;
+        }
+
         if (isset($terms['rates'][$item->sales_tax_id ?? 0])) {
             return (int) $item->sales_tax_id;
         }

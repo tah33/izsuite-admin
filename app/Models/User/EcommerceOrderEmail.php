@@ -64,11 +64,18 @@ class EcommerceOrderEmail extends Model
     /** Phase I2a: a refund made - its refund in the job's details (StoreRefundMailer). */
     public const REFUND_COMPLETED = 'refund_completed';
 
+    /**
+     * Doc 21 Phase H2j: its gift cards given, as its invoice is paid in full -
+     * each card's number, value and whole code, read as it is sent: its job
+     * carries only the cards' ids. Always sent: it carries what was bought.
+     */
+    public const GIFT_CARDS_DELIVERED = 'gift_cards_delivered';
+
     /** Phase I5: every kind, in the order Settings → eCommerce lists them. */
     public const KINDS = [
         self::ORDER_RECEIVED, self::ORDER_CONFIRMED, self::ORDER_CANCELLED,
         self::PAYMENT_RECEIVED, self::PAYMENT_FAILED, self::PAYMENT_LINK,
-        self::ORDER_SHIPPED, self::ORDER_READY, self::ORDER_DELIVERED, self::DIGITAL_DELIVERED, self::SERVICE_PERFORMED,
+        self::ORDER_SHIPPED, self::ORDER_READY, self::ORDER_DELIVERED, self::DIGITAL_DELIVERED, self::GIFT_CARDS_DELIVERED, self::SERVICE_PERFORMED,
         self::RETURN_REQUESTED, self::RETURN_APPROVED, self::RETURN_REJECTED, self::RETURN_RECEIVED, self::RETURN_CANCELLED, self::RETURN_REPLACED, self::RETURN_REPAIRED,
         self::REFUND_COMPLETED,
     ];

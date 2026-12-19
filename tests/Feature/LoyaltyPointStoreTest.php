@@ -179,6 +179,28 @@ class LoyaltyPointStoreTest extends TestCase
         $this->quoted(null, $this->karim)->assertJsonPath('data.points_available', null);
     }
 
+    public function test_points_do_not_pay_for_gift_cards(): void
+    {
+        // Doc 21 Phase H2j: what a gift card is sold for is what it is worth.
+        $this->items['Gift Card'] = $this->business->items()->create(['type' => 'gift_card', 'unit' => 'Card', 'usage' => 'sales', 'name' => 'Gift Card', 'sale_price' => '25.00']);
+        $this->listed('Gift Card');
+        $quoted = function (array $products, int $points) {
+            $this->asCustomer($this->karim);
+
+            return $this->quote($this->cartWith($products), [
+                'address' => ['country' => 'BD'], 'billing_country' => 'BD', 'delivery' => 'shipping', 'shipping_method_id' => $this->ids['Standard'],
+                'payment_method_id' => $this->ids['Bank Transfer'], 'loyalty_points' => $points, 'email' => 'karim@example.test',
+            ])->assertOk();
+        };
+        $withCard = ['ceramic-mug' => 2, 'tea-towel' => 1, 'gift-card' => 1];
+
+        // With the mugs and the towel, half of their 24.00 with its shipping at most - the card's 25.00 left out.
+        $this->assertSame('Stars pay at most 50% of an order - 240 Stars on this one.', $quoted($withCard, 300)->json('data.points_refused'));
+        $quoted($withCard, 240)->assertJsonPath('data.points', ['points' => 240, 'off' => '12.00'])->assertJsonPath('data.totals.grand_total', '37.00');
+        // With gift cards alone, refused, saying why.
+        $this->assertSame('Stars do not pay for gift cards.', $quoted(['gift-card' => 2], 100)->json('data.points_refused'));
+    }
+
     public function test_a_cancelled_order_gives_its_points_back_confirmed_or_not(): void
     {
         $this->asCustomer($this->karim);

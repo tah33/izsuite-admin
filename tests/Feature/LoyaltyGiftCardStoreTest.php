@@ -252,6 +252,29 @@ class LoyaltyGiftCardStoreTest extends TestCase
         }
     }
 
+    public function test_a_gift_card_does_not_pay_for_gift_cards(): void
+    {
+        // Doc 21 Phase H2j: an order buying gift cards takes none - a card's value is moved by no other card.
+        $this->items['Gift Card'] = $this->business->items()->create(['type' => 'gift_card', 'unit' => 'Card', 'usage' => 'sales', 'name' => 'Gift Card', 'sale_price' => '25.00']);
+        $this->listed('Gift Card');
+        $why = 'A gift card does not pay for gift cards: pay for this order another way.';
+        $this->asCustomer(null);
+        $cart = $this->cartWith(['ceramic-mug' => 1, 'gift-card' => 1]);
+
+        $this->quote($cart, [
+            'address' => ['country' => 'BD'], 'billing_country' => 'BD', 'delivery' => 'shipping', 'shipping_method_id' => $this->ids['Standard'],
+            'payment_method_id' => $this->ids['Bank Transfer'], 'gift_cards' => [$this->cards['B']['code']],
+        ])->assertOk()
+            ->assertJsonPath('data.gift_cards', [$this->refused('B', $why)])
+            ->assertJsonPath('data.totals.grand_total', '38.00');
+
+        // Placed with it anyway: refused, nothing taken.
+        $this->place($cart, $this->order('38.00', ['gift_cards' => [$this->cards['B']['code']], 'expected_to_pay' => '38.00']))
+            ->assertUnprocessable()->assertJsonValidationErrors(['gift_cards.0' => $why]);
+        $this->assertDatabaseCount('ecommerce_orders', 0);
+        $this->assertSame('100.00', $this->balance('B'));
+    }
+
     public function test_codes_matching_no_card_are_limited_a_minute_at_a_store(): void
     {
         // Ten codes matching no card - checkout's page drops each refused, so a code is not counted again.

@@ -172,7 +172,7 @@ class StorefrontDiscounts
         };
 
         if ($eligible === []) {
-            return $refuse('This code is for products not in your cart.');
+            return $refuse($cart['gift_cards'] && $cart['products'] === [] ? 'Discount codes take nothing off gift cards.' : 'This code is for products not in your cart.');
         }
 
         $base = Decimal::sum(array_column($eligible, 'base'));
@@ -250,9 +250,11 @@ class StorefrontDiscounts
      * The cart as discounts weigh it: each product row's listing, (Phase H2b)
      * its category - its listing's item's, as the store's category pages list
      * it - and its price by its quantity, as the business keeps prices, to the
-     * cent; what the products come to, and the shipping's.
+     * cent; what the products come to, and the shipping's. (Doc 21 Phase H2j)
+     * Its gift cards left out - what one is sold for is what it is worth -
+     * and whether it has any.
      *
-     * @return array{products: list<array{listing: ?int, category: ?int, base: string}>, all: string, shipping: string}
+     * @return array{products: list<array{listing: ?int, category: ?int, base: string}>, gift_cards: bool, all: string, shipping: string}
      */
     private function cart(array $rows, array $read): array
     {
@@ -264,11 +266,13 @@ class StorefrontDiscounts
             'category' => ($listings[$at]['product'] ?? null)?->item?->category_id,
             'base'     => $this->base($row),
         ], $products, array_keys($products));
+        $priced   = array_values(array_filter($weighed, fn (array $product, int $at) => empty($products[$at]['gift_card']), ARRAY_FILTER_USE_BOTH));
 
         return [
-            'products' => $weighed,
-            'all'      => Decimal::sum(array_column($weighed, 'base')),
-            'shipping' => Decimal::sum(array_map(fn (array $row) => $this->base($row), $shipped)),
+            'products'   => $priced,
+            'gift_cards' => count($priced) < count($weighed),
+            'all'        => Decimal::sum(array_column($priced, 'base')),
+            'shipping'   => Decimal::sum(array_map(fn (array $row) => $this->base($row), $shipped)),
         ];
     }
 
@@ -305,12 +309,12 @@ class StorefrontDiscounts
         ];
     }
 
-    /** Doc 21 Phase G2e: the cart's products as a coupon weighs them - each with its item and price, as the business keeps prices. */
+    /** Doc 21 Phase G2e: the cart's products as a coupon weighs them - each with its item and price, as the business keeps prices, and (Phase H2j) whether it is a gift card. */
     private function sold(array $rows): array
     {
         $products = array_filter($rows, fn (array $row) => ($row['kind'] ?? 'product') !== 'shipping');
 
-        return array_values(array_map(fn (array $row) => ['item_id' => $row['item_id'] ?? null, 'quantity' => $row['quantity'] ?? 1, 'amount' => $this->base($row)], $products));
+        return array_values(array_map(fn (array $row) => ['item_id' => $row['item_id'] ?? null, 'quantity' => $row['quantity'] ?? 1, 'amount' => $this->base($row), 'gift_card' => ! empty($row['gift_card'])], $products));
     }
 
     /** Where $discount stands in the order of priority: a loyalty coupon at the store's first (Doc 21 Phase G2e). */
