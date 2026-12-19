@@ -39,6 +39,8 @@ class QuoteStoreCheckoutRequest extends FormRequest
             'gift_cards'          => ['nullable', 'array', 'max:'.StorefrontGiftCards::MAX_CARDS],
             'gift_cards.*'        => ['required', 'string', 'max:40'],
             'email'               => ['nullable', 'string', 'max:255'],
+            // Doc 21 Phase H3a: a referrer's code - typed, or kept from their link.
+            'referral_code'       => ['nullable', 'string', 'max:40'],
             // Phase H3a: the name typed so far, and whether the customer ticked marketing by e-mail - for the cart's customer.
             'name'                => ['nullable', 'string', 'max:255'],
             'marketing'           => ['nullable', 'boolean'],

@@ -3,6 +3,7 @@
 namespace App\Services\Api\Ecommerce;
 
 use App\Models\User\EcommerceCart;
+use App\Services\Api\Loyalty\LoyaltyReferralSales;
 use App\Services\Api\Marketing\MarketingCampaignAttribution;
 use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceOrderEmail;
@@ -67,6 +68,8 @@ class StorefrontOrderPlacement
         protected StorefrontCoupons $coupons,
         protected StorefrontPoints $loyaltyPoints,
         protected StorefrontGiftCards $giftCards,
+        protected StorefrontReferrals $referrals,
+        protected LoyaltyReferralSales $referralSales,
     ) {}
 
     /**
@@ -101,6 +104,8 @@ class StorefrontOrderPlacement
             // Phase E2: whether its customer is signed in, so a store without guest checkout takes their order.
             'signed_in'  => $account !== null,
             'marketing'  => $marketing,
+            // Doc 21 Phase H3a: the referral code given - or why it is not taken.
+            'referral'   => $this->referrals->review($storefront, $today, $choices['referral_code'] ?? null, $account),
         ];
     }
 
@@ -206,6 +211,9 @@ class StorefrontOrderPlacement
 
             // Doc 21 Phase H2e: its gift cards locked, checked again and taken - linked to it until its invoice.
             $this->giftCards->redeem($storefront->workspace, $order, $quote['gift_cards'], $today);
+
+            // Doc 21 Phase H3a: the referral code it carries, recorded - pending - when it is taken; else it goes on without.
+            $this->referralSales->placed($storefront->workspace, $order, $contact, $data['referral_code'] ?? null, ['email' => $data['customer']['email'] ?? null, 'phone' => $data['customer']['phone'] ?? null], $today, $meta['ip'] ?? null);
 
             if ($account) {
                 $this->addresses->keepFromOrder($account, $order->billing_address, $order->shipping_address);

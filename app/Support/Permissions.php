@@ -220,6 +220,8 @@ final class Permissions
         'loyalty.coupons'    => ['Loyalty Coupons', 'loyalty', ['manage' => 'Manage Coupons']],
         // Doc 21 Phase H1a: gift cards, seen by those who see Loyalty - their whole codes by those who manage them.
         'loyalty.gift_cards' => ['Loyalty Gift Cards', 'loyalty', ['manage' => 'Manage Gift Cards']],
+        // Doc 21 Phase H3a: referral programmes and referrers, seen by those who see Loyalty.
+        'loyalty.referrals'  => ['Loyalty Referrals', 'loyalty', ['manage' => 'Manage Referrals']],
     ];
 
     /**
@@ -389,6 +391,7 @@ final class Permissions
         'loyalty.points.redeem'        => ['loyalty.loyalty.view'],
         'loyalty.coupons.manage'       => ['loyalty.loyalty.view'],
         'loyalty.gift_cards.manage'    => ['loyalty.loyalty.view'],
+        'loyalty.referrals.manage'     => ['loyalty.loyalty.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],

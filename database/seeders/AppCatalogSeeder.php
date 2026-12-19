@@ -293,6 +293,8 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'loyalty', 'Coupons', 'ticket', '/loyalty/coupons', 'lite', null],
         // Phase H1a: its gift cards.
         ['apps', 'loyalty', 'Gift Cards', 'gift', '/loyalty/gift-cards', 'lite', null],
+        // Phase H3a: its referral programmes.
+        ['apps', 'loyalty', 'Referrals', 'user-plus', '/loyalty/referrals', 'lite', null],
         ['apps', 'inventory', 'Stock', 'boxes', '/inventory/stock', 'lite', null],
         ['apps', 'inventory', 'Adjustments', 'sliders-horizontal', '/inventory/adjustments', 'lite', null],
 
@@ -357,6 +359,8 @@ class AppCatalogSeeder extends Seeder
         '/loyalty/programmes'        => 'loyalty.loyalty.view',
         '/loyalty/members'           => 'loyalty.loyalty.view',
         '/loyalty/coupons'           => 'loyalty.loyalty.view',
+        '/loyalty/gift-cards'        => 'loyalty.loyalty.view',
+        '/loyalty/referrals'         => 'loyalty.loyalty.view',
         '/purchases'          => 'purchases.purchases.view',
         '/purchases/payments' => 'purchases.payments.view',
         '/expenses'           => 'expenses.expenses.view',

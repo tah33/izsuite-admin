@@ -50,6 +50,8 @@ class PlaceStoreOrderRequest extends FormRequest
             // Doc 21 Phase H2e: the codes of the gift cards paying it, checked again as it is placed - and what checkout showed them leaving to pay.
             'gift_cards'            => ['nullable', 'array', 'max:'.StorefrontGiftCards::MAX_CARDS],
             'gift_cards.*'          => ['required', 'string', 'max:40'],
+            // Doc 21 Phase H3a: a referrer's code, checked again as the order is placed - the order going on without it when it is not taken.
+            'referral_code'         => ['nullable', 'string', 'max:40'],
             'expected_total'        => ['required', 'numeric'],
             'expected_to_pay'       => ['nullable', 'required_with:gift_cards', 'numeric'],
             'campaign'              => ['sometimes', 'nullable', 'array'],

@@ -20,6 +20,12 @@ class StorefrontRepository
         return $this->at($workspace, $locationIds)->with(self::SHOWN_WITH)->orderBy('name')->orderBy('id')->get();
     }
 
+    /** Doc 21 Phase H3a: $workspace's live storefronts, by name - for its referrers' links. */
+    public function liveFor(Workspace $workspace): Collection
+    {
+        return Storefront::query()->where('workspace_id', $workspace->id)->where('status', Storefront::LIVE)->orderBy('name')->get(['id', 'name', 'code']);
+    }
+
     public function findFor(Workspace $workspace, int $id, ?array $locationIds): ?Storefront
     {
         return $this->at($workspace, $locationIds)->with(self::SHOWN_WITH)->find($id);

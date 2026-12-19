@@ -87,20 +87,9 @@ class MarketingJourneyRewards
 
         return view('emails.marketing-journey-code', [
             'code'    => $code->code,
-            'offer'   => $this->offer($code, $format, $currency),
+            'offer'   => LoyaltyCouponIssue::offer($code, $format, $currency),
             'minimum' => $code->minimum !== null ? 'on orders of '.$format->money($code->minimum, $currency).' or more' : null,
             'until'   => $code->ends_on ? $format->date($code->ends_on->toDateString()) : null,
         ])->render();
-    }
-
-    /** What code $code takes off: "10% off, at most $20.00", "$5.00 off", "Free shipping" or "One item free". */
-    private function offer(LoyaltyCoupon $code, DocumentFormat $format, string $currency): string
-    {
-        return match ($code->discount_type) {
-            LoyaltyCoupon::PERCENTAGE    => rtrim(rtrim((string) $code->discount_value, '0'), '.').'% off'.($code->max_discount !== null ? ', at most '.$format->money((string) $code->max_discount, $currency) : ''),
-            LoyaltyCoupon::AMOUNT        => $format->money((string) $code->discount_value, $currency).' off',
-            LoyaltyCoupon::FREE_SHIPPING => 'Free shipping',
-            default                      => 'One item free',
-        };
     }
 }

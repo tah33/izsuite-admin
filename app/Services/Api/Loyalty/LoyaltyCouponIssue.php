@@ -6,6 +6,7 @@ use App\Models\User\LoyaltyCoupon;
 use App\Models\User\Workspace;
 use App\Repositories\User\EcommerceDiscountRepository;
 use App\Repositories\User\LoyaltyCouponRepository;
+use App\Services\Documents\DocumentFormat;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
@@ -98,6 +99,21 @@ class LoyaltyCouponIssue
         }
 
         return $coupon;
+    }
+
+    /**
+     * What code $code takes off: "10% off, at most $20.00", "$5.00 off",
+     * "Free shipping" or "One item free" - a journey's e-mails' (Phase G4c), and
+     * from Phase H3a a referral programme's rewards'.
+     */
+    public static function offer(LoyaltyCoupon $code, DocumentFormat $format, string $currency): string
+    {
+        return match ($code->discount_type) {
+            LoyaltyCoupon::PERCENTAGE    => rtrim(rtrim((string) $code->discount_value, '0'), '.').'% off'.($code->max_discount !== null ? ', at most '.$format->money((string) $code->max_discount, $currency) : ''),
+            LoyaltyCoupon::AMOUNT        => $format->money((string) $code->discount_value, $currency).' off',
+            LoyaltyCoupon::FREE_SHIPPING => 'Free shipping',
+            default                      => 'One item free',
+        };
     }
 
     /** A code no coupon or discount has. */

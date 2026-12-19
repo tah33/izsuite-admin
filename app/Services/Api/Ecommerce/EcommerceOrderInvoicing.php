@@ -17,6 +17,7 @@ use App\Repositories\User\SalesSettingRepository;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
 use App\Services\Api\Loyalty\LoyaltyCouponSales;
 use App\Services\Api\Loyalty\LoyaltyPointSales;
+use App\Services\Api\Loyalty\LoyaltyReferralSales;
 use App\Services\Api\Loyalty\LoyaltySales;
 use App\Services\Api\Sales\SalesLines;
 use App\Services\Api\Sales\SalesSnapshots;
@@ -65,6 +66,7 @@ class EcommerceOrderInvoicing
         protected LoyaltySales $loyaltySales,
         protected LoyaltyCouponSales $couponSales,
         protected LoyaltyPointSales $pointSales,
+        protected LoyaltyReferralSales $referralSales,
     ) {}
 
     /** $order's invoice, issued on $today by $user to $contact - inside the transaction that confirms the order. */
@@ -125,6 +127,9 @@ class EcommerceOrderInvoicing
 
         // Doc 21 Phase G3e: the points it spent linked to it - voiding or crediting it gives them back.
         $this->pointSales->invoicedOrder($order, $invoice);
+
+        // Doc 21 Phase H3a: the referral it carries linked to it - Phase H3c qualifies it on it.
+        $this->referralSales->invoiced($order, $invoice);
 
         return $invoice;
     }

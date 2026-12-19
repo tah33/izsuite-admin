@@ -8,6 +8,7 @@ use App\Repositories\User\AppOpenItemsRepository;
 use App\Repositories\User\CustomerSubscriptionSettingRepository;
 use App\Repositories\User\LoyaltyMembershipRepository;
 use App\Repositories\User\LoyaltyProgrammeRepository;
+use App\Repositories\User\LoyaltyReferralProgrammeRepository;
 use App\Services\Shared\BusinessCalendar;
 
 /**
@@ -38,6 +39,7 @@ class AppStops
         private BusinessCalendar $calendar,
         private LoyaltyProgrammeRepository $loyaltyProgrammes,
         private LoyaltyMembershipRepository $loyaltyMembers,
+        private LoyaltyReferralProgrammeRepository $referralProgrammes,
     ) {}
 
     /** @return list<string> */
@@ -54,10 +56,13 @@ class AppStops
     private function loyalty(Workspace $workspace): array
     {
         $programmes = $this->loyaltyProgrammes->activeCount($workspace);
+        // Doc 21 Phase H3a: its active referral programmes.
+        $referrals  = $this->referralProgrammes->activeCount($workspace);
         $standing   = $this->loyaltyMembers->standing($workspace);
 
         return array_values(array_filter([
             $programmes > 0 ? "Active programmes: {$programmes}. They issue no points - for sales, joining or birthdays - until it is on again." : null,
+            $referrals > 0 ? "Active referral programmes: {$referrals}. They take no referrals until it is on again; those taken wait." : null,
             $standing['members'] > 0
                 ? 'Members: '.$standing['members'].', holding '.number_format($standing['available']).' points available and '.number_format($standing['pending']).' pending. Their balances are kept, and can still be seen; no points are earned, adjusted or redeemed, and none expire, until it is on again.'
                 : null,

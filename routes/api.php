@@ -97,6 +97,9 @@ use App\Http\Controllers\Api\LoyaltyRewardController;
 use App\Http\Controllers\Api\LoyaltySaleController;
 use App\Http\Controllers\Api\LoyaltyCouponController;
 use App\Http\Controllers\Api\LoyaltyGiftCardController;
+use App\Http\Controllers\Api\LoyaltyReferralController;
+use App\Http\Controllers\Api\LoyaltyReferralProgrammeController;
+use App\Http\Controllers\Api\LoyaltyReferrerController;
 use App\Http\Controllers\Api\LoyaltyTierController;
 use App\Http\Controllers\Api\MarketingOverviewController;
 use App\Http\Controllers\Api\MarketingSendingControlController;
@@ -152,6 +155,7 @@ use App\Http\Controllers\Api\CustomerSubscriptionPaymentReportController;
 use App\Http\Controllers\Api\EcommerceCustomerEmailController;
 use App\Http\Controllers\Api\EcommerceOverviewController;
 use App\Http\Controllers\Api\StoreAccountNotificationController;
+use App\Http\Controllers\Api\StoreAccountReferralController;
 use App\Http\Controllers\Api\EcommerceShippingController;
 use App\Http\Controllers\Api\EcommercePaymentMethodController;
 use App\Http\Controllers\Api\EcommerceOrderController;
@@ -342,6 +346,9 @@ Route::prefix('v1')->group(function () {
             Route::get('/account/orders/{order}', [StoreAccountOrderController::class, 'show'])->whereNumber('order')->name('api.stores.account.orders.show');
             // Doc 19 Phase I5: the e-mails sent about the account's orders - its notifications.
             Route::get('/account/notifications', [StoreAccountNotificationController::class, 'index'])->name('api.stores.account.notifications');
+            // Doc 21 Phase H3a: the account's own referral code and link - made by its customer while a programme takes referrals.
+            Route::get('/account/referral', [StoreAccountReferralController::class, 'show'])->name('api.stores.account.referral.show');
+            Route::post('/account/referral', [StoreAccountReferralController::class, 'store'])->name('api.stores.account.referral.store');
             // Phase I1a: a return asked for from the account's order page.
             Route::post('/account/orders/{order}/returns', [StoreReturnController::class, 'ofAccount'])->whereNumber('order')->middleware('throttle:10,1,store-return')->name('api.stores.account.orders.returns');
             // Phase I1b: likewise withdrawn from the account's order page.
@@ -1765,6 +1772,23 @@ Route::prefix('v1')->group(function () {
         Route::post('/gift-cards/{id}/disable', [LoyaltyGiftCardController::class, 'disable'])->whereNumber('id')->name('api.loyalty.gift-cards.disable');
         Route::post('/gift-cards/{id}/adjust', [LoyaltyGiftCardController::class, 'adjust'])->whereNumber('id')->middleware('idempotent')->name('api.loyalty.gift-cards.adjust');
         Route::post('/gift-cards/{id}/code', [LoyaltyGiftCardController::class, 'code'])->whereNumber('id')->name('api.loyalty.gift-cards.code');
+        // Doc 21 Phase H3a: referral programmes, referrers' codes and the referrals (21.28).
+        Route::get('/referral-programmes', [LoyaltyReferralProgrammeController::class, 'index'])->name('api.loyalty.referral-programmes.index');
+        Route::get('/referral-programmes/options', [LoyaltyReferralProgrammeController::class, 'options'])->name('api.loyalty.referral-programmes.options');
+        Route::post('/referral-programmes', [LoyaltyReferralProgrammeController::class, 'store'])->middleware('idempotent')->name('api.loyalty.referral-programmes.store');
+        Route::get('/referral-programmes/{id}', [LoyaltyReferralProgrammeController::class, 'show'])->whereNumber('id')->name('api.loyalty.referral-programmes.show');
+        Route::put('/referral-programmes/{id}', [LoyaltyReferralProgrammeController::class, 'update'])->whereNumber('id')->name('api.loyalty.referral-programmes.update');
+        Route::delete('/referral-programmes/{id}', [LoyaltyReferralProgrammeController::class, 'destroy'])->whereNumber('id')->name('api.loyalty.referral-programmes.destroy');
+        Route::post('/referral-programmes/{id}/activate', [LoyaltyReferralProgrammeController::class, 'activate'])->whereNumber('id')->name('api.loyalty.referral-programmes.activate');
+        Route::post('/referral-programmes/{id}/pause', [LoyaltyReferralProgrammeController::class, 'pause'])->whereNumber('id')->name('api.loyalty.referral-programmes.pause');
+        Route::post('/referral-programmes/{id}/resume', [LoyaltyReferralProgrammeController::class, 'resume'])->whereNumber('id')->name('api.loyalty.referral-programmes.resume');
+        Route::post('/referral-programmes/{id}/end', [LoyaltyReferralProgrammeController::class, 'end'])->whereNumber('id')->name('api.loyalty.referral-programmes.end');
+        Route::get('/referrers', [LoyaltyReferrerController::class, 'index'])->name('api.loyalty.referrers.index');
+        Route::post('/referrers', [LoyaltyReferrerController::class, 'store'])->middleware('idempotent')->name('api.loyalty.referrers.store');
+        Route::get('/referrers/{id}', [LoyaltyReferrerController::class, 'show'])->whereNumber('id')->name('api.loyalty.referrers.show');
+        Route::post('/referrers/{id}/block', [LoyaltyReferrerController::class, 'block'])->whereNumber('id')->name('api.loyalty.referrers.block');
+        Route::post('/referrers/{id}/unblock', [LoyaltyReferrerController::class, 'unblock'])->whereNumber('id')->name('api.loyalty.referrers.unblock');
+        Route::get('/referrals', [LoyaltyReferralController::class, 'index'])->name('api.loyalty.referrals.index');
     });
 
     /*
