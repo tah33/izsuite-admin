@@ -11,6 +11,7 @@ use App\Models\User\Workspace;
 use App\Repositories\User\PosOrderRepository;
 use App\Repositories\User\PosSettingRepository;
 use App\Repositories\User\SalesSettingRepository;
+use App\Services\Api\Loyalty\LoyaltyGiftCardSales;
 use App\Services\Api\Sales\CustomerCredit;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Shared\ActivityLogService;
@@ -74,6 +75,7 @@ class PosOrderService
         protected PosExchanges $exchanges,
         protected PosCoupons $coupons,
         protected PosGiftCards $giftCards,
+        protected LoyaltyGiftCardSales $giftCardSales,
     ) {}
 
     /**
@@ -181,6 +183,10 @@ class PosOrderService
             'gift_cards'      => $cards,
         ]);
         $order = $this->orders->loadShown($order);
+        // Doc 21 Phase H2i: each gift card it sold, with its code - this answer gives them - and how many more it gives once paid in full.
+        $handed               = $this->giftCardSales->handOver($order->invoice);
+        $order->giftCardsSold = $handed['cards'];
+        $order->giftCardsOwed = $handed['owed'];
         $paid  = implode(', ', array_map(fn (array $payment) => "{$payment['method']->name} {$payment['amount']}".($payment['method']->confirms_later ? ' (pending)' : ''), $payments));
 
         $paid  = implode(', ', array_filter([$exchange ? "Exchange {$exchange['return']->number} {$exchange['applied']}" : '', bccomp($creditUse, '0', 2) > 0 ? "Customer credit {$creditUse}" : '', implode(', ', array_map(fn (array $use) => "Gift card {$use['card']->number} {$use['amount']}", $cards)), $paid, $credit ? "on account {$credit['amount']}" : '']));

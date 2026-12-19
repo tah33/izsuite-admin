@@ -8,6 +8,7 @@ use App\Models\Admin\Currency;
 use App\Models\Billing\Package;
 use App\Models\Frontend\Application;
 use App\Models\Shared\ActivityLog;
+use App\Models\Shared\IdempotencyKey;
 use App\Models\User\LoyaltyGiftCard;
 use App\Models\User\PaymentAccount;
 use App\Models\User\User;
@@ -17,6 +18,8 @@ use App\Services\Api\Loyalty\LoyaltyGiftCardMailer;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -243,22 +246,104 @@ class LoyaltyGiftCardSalesTest extends TestCase
 
     public function test_a_gift_card_sold_at_the_point_of_sale_is_given_as_it_is_paid_at_the_till(): void
     {
+        ['cash' => $method] = $this->till();
+        $gift = $this->giftCard('25.00');
+        Http::preventStrayRequests();
+        Http::fake(['*/forms/chromium/convert/html' => Http::response('%PDF-1.7 fake', 200, ['Content-Type' => 'application/pdf'])]);
+
+        $sale   = ['contact_id' => $this->customer->id, 'lines' => [['item_id' => $gift, 'quantity' => '2']], 'total' => '50.00', 'payments' => [['method_id' => $method, 'amount' => '50.00']]];
+        $answer = $this->postJson('/api/v1/pos/orders', $sale, ['Idempotency-Key' => 'till-sale-1'])->assertCreated()->assertJsonPath('data.gift_cards_owed', 0);
+
+        $cards = LoyaltyGiftCard::orderBy('id')->get();
+        $this->assertSame([['GC-00001', '25.00', 'active', 'sale'], ['GC-00002', '25.00', 'active', 'sale']], $cards->map(fn (LoyaltyGiftCard $card) => [$card->number, $card->balance, $card->status, $card->source])->all());
+        $this->assertSame('R1-00001', $cards->first()->sale->number);
+
+        // Phase H2i: the sale's answer gives each card it sold with its whole code.
+        $codes = $cards->map(fn (LoyaltyGiftCard $card) => LoyaltyGiftCard::written($card->code))->all();
+        $this->assertMatchesRegularExpression('/^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/', $codes[0]);
+        $this->assertSame([
+            ['number' => 'GC-00001', 'last4' => $cards[0]->last4, 'value' => '25.00', 'code' => $codes[0]],
+            ['number' => 'GC-00002', 'last4' => $cards[1]->last4, 'value' => '25.00', 'code' => $codes[1]],
+        ], $answer->json('data.gift_cards_sold'));
+
+        // Kept for a repeat encrypted - the repeat given it again, nothing sold twice.
+        $kept = IdempotencyKey::where('key', 'till-sale-1')->sole();
+        $this->assertStringNotContainsString($codes[0], (string) $kept->getRawOriginal('response'));
+        $this->assertStringContainsString($codes[0], (string) $kept->response);
+        $this->postJson('/api/v1/pos/orders', $sale, ['Idempotency-Key' => 'till-sale-1'])->assertCreated()
+            ->assertHeader('Idempotent-Replayed', 'true')->assertJsonPath('data.gift_cards_sold.1.code', $codes[1]);
+        $this->assertSame(2, LoyaltyGiftCard::count());
+
+        // The receipt's first copy gives the codes; a reprint, and the receipt e-mailed, their last four.
+        $order   = $answer->json('data.id');
+        $printed = function (): string {
+            /** @var Request $request */
+            [$request] = Http::recorded()->last();
+
+            return (string) collect($request->data())->firstWhere('filename', 'index.html')['contents'];
+        };
+        $this->get("/api/v1/pos/orders/{$order}/receipt", ['Accept' => 'application/json'])->assertOk();
+        $first = $printed();
+        $this->assertStringContainsString('Gift card GC-00001', $first);
+        $this->assertStringContainsString($codes[0], $first);
+        $this->assertStringContainsString($codes[1], $first);
+        $this->assertStringContainsString('Give a code when you pay with its card. Keep the codes safe: whoever has one can spend its card.', $first);
+
+        $this->get("/api/v1/pos/orders/{$order}/receipt", ['Accept' => 'application/json'])->assertOk();
+        $copy = $printed();
+        $this->assertStringContainsString('REPRINT', $copy);
+        $this->assertStringContainsString('Gift card GC-00002', $copy);
+        $this->assertStringContainsString("••••-••••-••••-{$cards[1]->last4}", $copy);
+        $this->assertStringNotContainsString($codes[0], $copy);
+        $this->assertStringNotContainsString($codes[1], $copy);
+        $this->assertStringContainsString('Their whole codes are on the first copy of this receipt.', $copy);
+
+        $this->postJson("/api/v1/pos/orders/{$order}/receipt/email", ['to' => 'buyer@uddin.test'])->assertOk();
+        $mailed = $printed();
+        $this->assertStringNotContainsString('REPRINT', $mailed);
+        $this->assertStringContainsString("••••-••••-••••-{$cards[0]->last4}", $mailed);
+        $this->assertStringNotContainsString($codes[0], $mailed);
+        $this->assertStringNotContainsString($codes[1], $mailed);
+    }
+
+    public function test_a_gift_card_sold_at_the_till_by_a_payment_that_waits_to_be_confirmed_is_given_once_it_is(): void
+    {
+        ['card' => $card, 'session' => $session] = $this->till(pending: true);
+        $gift = $this->giftCard('25.00');
+
+        // Phase H2i: none given yet - the answer says how many it gives once paid in full.
+        $this->postJson('/api/v1/pos/orders', ['contact_id' => $this->customer->id, 'lines' => [['item_id' => $gift, 'quantity' => '2']], 'total' => '50.00', 'payments' => [['method_id' => $card, 'amount' => '50.00', 'reference' => 'AUTH-1']]])
+            ->assertCreated()->assertJsonPath('data.gift_cards_sold', [])->assertJsonPath('data.gift_cards_owed', 2);
+        $this->assertSame(0, LoyaltyGiftCard::count());
+
+        $payment = $this->getJson("/api/v1/pos/sessions/{$session}/pending-payments")->assertOk()->json('data.0.id');
+        $this->postJson("/api/v1/pos/order-payments/{$payment}/confirm")->assertOk();
+        $this->assertSame(['GC-00001', 'GC-00002'], LoyaltyGiftCard::orderBy('id')->pluck('number')->all());
+    }
+
+    /**
+     * The Point of Sale on, with a register R1 at Dhaka taking cash - and,
+     * $pending, a Card that waits to be confirmed - and its session open:
+     * the methods' ids, and the session's.
+     *
+     * @return array{cash: int, card: ?int, session: int}
+     */
+    private function till(bool $pending = false): array
+    {
         Currency::firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'symbol' => '$', 'is_default' => true, 'is_active' => true]);
         Application::create(['app_key' => 'pos', 'name' => 'Point of Sale', 'family_key' => 'pos', 'edition' => 'full', 'category_id' => Application::where('app_key', 'loyalty')->value('category_id'), 'sort_order' => 30, 'is_active' => true, 'status' => 'available'])
             ->packages()->attach(Package::pluck('id'));
         $dhaka = $this->business->locations()->create(['user_id' => $this->user->id, 'name' => 'Dhaka', 'code' => 'DHK']);
         $this->business->paymentAccounts()->create(['type' => 'cash', 'name' => 'Shop Till', 'currency' => 'USD']);
         $this->postJson('/api/v1/apps/pos/activate')->assertOk();
-        $method   = (int) $this->getJson('/api/v1/pos/registers/options')->assertOk()->json('data.payment_methods.0.id');
-        $register = $this->postJson('/api/v1/pos/registers', ['name' => 'Front Counter', 'code' => 'R1', 'location_id' => $dhaka->id, 'currency' => 'USD', 'payment_method_ids' => [$method], 'cashier_ids' => [$this->user->id]])->assertCreated()->json('data.id');
-        $this->postJson('/api/v1/pos/sessions', ['pos_register_id' => $register, 'opening_float' => '50'])->assertCreated();
-        $gift = $this->giftCard('25.00');
+        $cash = (int) $this->getJson('/api/v1/pos/registers/options')->assertOk()->json('data.payment_methods.0.id');
+        $card = $pending ? (int) $this->postJson('/api/v1/business-settings/pos/payment-methods', [
+            'name' => 'Card', 'type' => 'card', 'payment_account_id' => $this->business->paymentAccounts()->create(['type' => 'bank', 'name' => 'City Bank', 'currency' => 'USD'])->id, 'needs_reference' => true, 'confirms_later' => true,
+        ])->assertCreated()->json('data.id') : null;
+        $register = $this->postJson('/api/v1/pos/registers', ['name' => 'Front Counter', 'code' => 'R1', 'location_id' => $dhaka->id, 'currency' => 'USD', 'payment_method_ids' => array_values(array_filter([$cash, $card])), 'cashier_ids' => [$this->user->id]])->assertCreated()->json('data.id');
+        $session  = $this->postJson('/api/v1/pos/sessions', ['pos_register_id' => $register, 'opening_float' => '50'])->assertCreated()->json('data.id');
 
-        $this->postJson('/api/v1/pos/orders', ['contact_id' => $this->customer->id, 'lines' => [['item_id' => $gift, 'quantity' => '2']], 'total' => '50.00', 'payments' => [['method_id' => $method, 'amount' => '50.00']]])->assertCreated();
-
-        $cards = LoyaltyGiftCard::orderBy('id')->get();
-        $this->assertSame([['GC-00001', '25.00', 'active', 'sale'], ['GC-00002', '25.00', 'active', 'sale']], $cards->map(fn (LoyaltyGiftCard $card) => [$card->number, $card->balance, $card->status, $card->source])->all());
-        $this->assertSame('R1-00001', $cards->first()->sale->number);
+        return ['cash' => $cash, 'card' => $card, 'session' => $session];
     }
 
     /** A gift card item worth $price, made through the API - its id. */

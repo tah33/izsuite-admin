@@ -55,8 +55,8 @@ class PosOrderRepository
 
     public function loadShown(PosOrder $order): PosOrder
     {
-        // Doc 21 Phase H2c: and the gift cards that paid it.
-        return $order->load(['payments', 'invoice:id,number', 'contact:id,email', 'exchangeReturn:id,number', 'giftCardPayments.giftCard:id,number,last4']);
+        // Doc 21 Phase H2c: and the gift cards that paid it - Phase H2i: its invoice as far as the gift cards it sold need.
+        return $order->load(['payments', 'invoice:id,workspace_id,type,status,payment_status,number', 'contact:id,email', 'exchangeReturn:id,number', 'giftCardPayments.giftCard:id,number,last4']);
     }
 
     /** One of the business's orders, at one of $locationIds - any, when null - or null. */

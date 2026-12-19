@@ -75,6 +75,12 @@ class LoyaltyGiftCardRepository
         return LoyaltyGiftCard::query()->where('sales_document_id', $invoice->id)->whereNull('taken_back_at')->orderBy('id')->get(self::SOLD);
     }
 
+    /** Doc 21 Phase H2i: the cards sold on $invoice that stand, with their codes - for the till's answer and its receipt's first copy. */
+    public function standingWithCodes(SalesDocument $invoice): Collection
+    {
+        return LoyaltyGiftCard::query()->where('sales_document_id', $invoice->id)->whereNull('taken_back_at')->orderBy('id')->get([...self::SOLD, 'code']);
+    }
+
     /** Doc 21 Phase H2g: cards $ids of workspace $workspaceId that stand, with their codes, their business and the invoice that sold them - to be e-mailed. */
     public function soldWithCodes(int $workspaceId, array $ids): Collection
     {

@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * A create request's key and its first answer (Doc 14 section 22 - Phase
  * A): a repeat with the same key gets that answer back instead of a second
- * record. Kept a day.
+ * record. Kept a day - its answer encrypted (Doc 21 Phase H2i): a gift
+ * card's issue, and a Point of Sale sale selling one, answer with whole
+ * codes.
  */
 class IdempotencyKey extends Model
 {
@@ -30,6 +32,7 @@ class IdempotencyKey extends Model
 
     protected $casts    = [
         'status_code' => 'integer',
+        'response'    => 'encrypted',
     ];
 
     public function answered(): bool

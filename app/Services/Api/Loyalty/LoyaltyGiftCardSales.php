@@ -88,6 +88,42 @@ class LoyaltyGiftCardSales
     }
 
     /**
+     * What a sale made at the till hands its customer (Phase H2i): each card
+     * its invoice sold that stands, with its code - the sale's answer gives
+     * them, and its receipt's first copy - and how many more its Gift Card
+     * lines give once it is paid in full: paid in part, or by a payment that
+     * waits to be confirmed, it gives none yet.
+     *
+     * @return array{cards: Collection<int, LoyaltyGiftCard>, owed: int}
+     */
+    public function handOver(SalesDocument $invoice): array
+    {
+        $lines = $this->documents->giftCardLinesOf($invoice);
+
+        if ($lines->isEmpty()) {
+            return ['cards' => collect(), 'owed' => 0];
+        }
+
+        $cards = $this->cards->standingWithCodes($invoice);
+
+        if ($invoice->type !== DocumentType::Invoice || $invoice->status !== SalesDocumentStatus::Issued) {
+            return ['cards' => $cards, 'owed' => 0];
+        }
+
+        $credited = $this->creditedOf($invoice);
+        $held     = $cards->countBy('sales_document_line_id');
+        $owed     = 0;
+
+        foreach ($lines as $line) {
+            if (bccomp((string) $line->unit_price, '0', 2) > 0) {
+                $owed += max(0, $this->whole($line->quantity) - ($credited[$line->id] ?? 0) - ($held[$line->id] ?? 0));
+            }
+        }
+
+        return ['cards' => $cards, 'owed' => $owed];
+    }
+
+    /**
      * How many cards a credit note may take of each of $invoice's Gift Card
      * lines - [line id => cards]: its whole units not credited yet, less its
      * cards used.

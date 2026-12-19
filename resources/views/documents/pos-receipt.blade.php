@@ -4,7 +4,8 @@
      the customer when one was chosen, each item with its quantity, price
      and discount, the totals and taxes, how it was paid - what was handed
      over, and the change - and the return policy. A copy after the first
-     says Reprint (PosReceiptService). A return's refund receipt (Phase E2)
+     says Reprint (PosReceiptService). Each gift card it sold shows its
+     whole code on the first copy alone (Doc 21 Phase H2i). A return's refund receipt (Phase E2)
      is drawn here too, headed so, naming its sale. --}}
 <!DOCTYPE html>
 <html lang="{{ $lang }}">
@@ -117,6 +118,26 @@
             <tr class="total"><td>{{ __('Change', [], $lang) }}</td><td class="num">{{ $change }}</td></tr>
         @endif
     </table>
+
+    {{-- Doc 21 Phase H2i: each gift card it sold - its whole code on the first copy alone. --}}
+    @if (! empty($cardsSold))
+        <div class="rule"></div>
+        <table>
+            @foreach ($cardsSold as $card)
+                <tr><td class="item">{{ __('Gift card', [], $lang) }} {{ $card['number'] }}</td><td class="num">{{ $card['value'] }}</td></tr>
+                <tr><td colspan="2"><span class="muted">{{ __('Code', [], $lang) }}</span> <strong>{{ $card['code'] }}</strong></td></tr>
+            @endforeach
+        </table>
+        @php
+            $cardNote = match (true) {
+                $cardCodes && count($cardsSold) > 1 => 'Give a code when you pay with its card. Keep the codes safe: whoever has one can spend its card.',
+                $cardCodes => 'Give the code when you pay with the card. Keep it safe: whoever has it can spend the card.',
+                count($cardsSold) > 1 => 'Their whole codes are on the first copy of this receipt.',
+                default => 'Its whole code is on the first copy of this receipt.',
+            };
+        @endphp
+        <div class="small" style="margin-top: 4px">{{ __($cardNote, [], $lang) }}</div>
+    @endif
 
     @if ($returnPolicy || $footer)
         <div class="rule"></div>

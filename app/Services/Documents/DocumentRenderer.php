@@ -496,11 +496,13 @@ class DocumentRenderer
      * A POS sale's receipt (Doc 18 section 18.19 - Phase C4), on an 80 mm
      * roll, drawn from what its invoice kept - the business as it was, its
      * template's language and formats - and the return policy and footer the
-     * order kept. A copy after the first says Reprint ($reprint). Its foot is
+     * order kept. A copy after the first says Reprint ($reprint). Each gift
+     * card it sold shows its whole code on the first copy alone ($codes, Doc 21
+     * Phase H2i) - a reprint, and the receipt e-mailed, its last four. Its foot is
      * empty: a receipt has no pages to count, and says "Powered by izSuite"
      * itself, as its invoice was issued with it.
      */
-    public function posReceipt(Workspace $workspace, PosOrder $order, bool $reprint): RenderedDocument
+    public function posReceipt(Workspace $workspace, PosOrder $order, bool $reprint, bool $codes = false): RenderedDocument
     {
         $invoice  = $order->invoice;
         $template = $this->documentTemplates->settingsFor($workspace, DocumentType::Invoice, $invoice->template_snapshot);
@@ -518,6 +520,9 @@ class DocumentRenderer
             'lines'        => $this->posReceiptSheet->lines($order, $format),
             ...$this->posReceiptSheet->totals($order, $format),
             'payments'     => $this->posReceiptSheet->payments($order, $format),
+            // Doc 21 Phase H2i: each gift card it sold - its whole code on the first copy alone.
+            'cardsSold'    => $this->posReceiptSheet->giftCardsSold($order, $format, $codes),
+            'cardCodes'    => $codes,
             'returnPolicy' => $texts['return_policy'] ?? null,
             'footer'       => $texts['footer'] ?? null,
             'poweredBy'    => $business['powered_by'] ?? true,

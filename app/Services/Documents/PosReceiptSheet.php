@@ -2,12 +2,14 @@
 
 namespace App\Services\Documents;
 
+use App\Models\User\LoyaltyGiftCard;
 use App\Models\User\LoyaltyGiftCardEntry;
 use App\Models\User\PosOrder;
 use App\Models\User\PosOrderLine;
 use App\Models\User\PosOrderPayment;
 use App\Models\User\PosReturn;
 use App\Models\User\Workspace;
+use App\Repositories\User\LoyaltyGiftCardRepository;
 use App\Repositories\User\PosSettingRepository;
 use App\Services\Shared\BusinessCalendar;
 use App\Support\Decimal;
@@ -18,7 +20,8 @@ use App\Support\Decimal;
  * business's time, at which register and by whom, and the customer - none for
  * the walk-in one; each item with its quantity, price, discount and amount;
  * the totals - the items' subtotal, the sale's discount, each tax, the cash
- * rounding and the total; each gift card that paid it (Doc 21 Phase H2c);
+ * rounding and the total; each gift card that paid it (Doc 21 Phase H2c),
+ * and each one it sold - its whole code on the first copy alone (Phase H2i);
  * and each payment, with what was handed over, and the change. Expects the order loaded for its receipt
  * (PosOrderRepository::loadForReceipt()).
  */
@@ -28,6 +31,7 @@ class PosReceiptSheet
         protected BusinessCalendar $calendar,
         protected DocumentSheet $documentSheet,
         protected PosSettingRepository $posSettings,
+        protected LoyaltyGiftCardRepository $giftCards,
     ) {}
 
     /** @return array{when: string, register: string, cashier: ?string, customer: ?string} */
@@ -164,5 +168,23 @@ class PosReceiptSheet
             'tendered'  => bccomp((string) $payment->tendered, (string) $payment->amount, 2) > 0 ? $money($payment->tendered) : null,
             'status'    => $payment->status === PosOrderPayment::COMPLETED ? null : $payment->status,
         ])->all();
+    }
+
+    /**
+     * Doc 21 Phase H2i: each gift card the sale sold that stands - its number
+     * and value, and its whole code on the first copy alone ($codes); a
+     * reprint, and the receipt e-mailed, show its last four.
+     *
+     * @return list<array{number: string, value: string, code: string}>
+     */
+    public function giftCardsSold(PosOrder $order, DocumentFormat $format, bool $codes): array
+    {
+        $cards = $codes ? $this->giftCards->standingWithCodes($order->invoice) : $this->giftCards->standingOf($order->invoice);
+
+        return $cards->map(fn (LoyaltyGiftCard $card) => [
+            'number' => $card->number,
+            'value'  => $format->money((string) $card->initial_value, $order->currency),
+            'code'   => $codes ? LoyaltyGiftCard::written($card->code) : "••••-••••-••••-{$card->last4}",
+        ])->values()->all();
     }
 }

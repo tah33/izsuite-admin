@@ -3,6 +3,7 @@
 namespace App\Models\User;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -87,6 +88,11 @@ class PosOrder extends Model
 
     /** Said as it is sold, never kept (Phase D3a): the customer is over their credit limit, which warns. */
     public ?string $creditWarning = null;
+
+    /** Said as it is sold, never kept (Doc 21 Phase H2i): each gift card it sold, with its code, and how many more it gives once paid in full. */
+    public ?Collection $giftCardsSold = null;
+
+    public int $giftCardsOwed = 0;
 
     protected static function booted(): void
     {

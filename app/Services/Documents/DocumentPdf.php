@@ -94,10 +94,10 @@ class DocumentPdf
         return $this->made($this->documentRenderer->supplierVoucher($workspace, $payment));
     }
 
-    /** @return array{0: string, 1: string} a POS sale's receipt, for a receipt printer's roll (Doc 18 Phase C4) - a copy after the first marked Reprint */
-    public function posReceipt(Workspace $workspace, PosOrder $order, bool $reprint): array
+    /** @return array{0: string, 1: string} a POS sale's receipt, for a receipt printer's roll (Doc 18 Phase C4) - a copy after the first marked Reprint, the gift cards it sold with their codes on the first copy alone ($codes, Doc 21 Phase H2i) */
+    public function posReceipt(Workspace $workspace, PosOrder $order, bool $reprint, bool $codes = false): array
     {
-        return $this->made($this->documentRenderer->posReceipt($workspace, $order, $reprint));
+        return $this->made($this->documentRenderer->posReceipt($workspace, $order, $reprint, $codes));
     }
 
     /** @return array{0: string, 1: string} a POS return's refund receipt, on the receipt's roll (Doc 18 Phase E2) */

@@ -65,7 +65,8 @@ class PosReceiptService
                 $this->orderAccess->mayHandle($order);
             }
 
-            $made = $this->documentPdf->posReceipt($workspace, $this->orders->loadForReceipt($order), $copy > 1);
+            // Doc 21 Phase H2i: the gift cards it sold with their codes on the first copy alone.
+            $made = $this->documentPdf->posReceipt($workspace, $this->orders->loadForReceipt($order), $copy > 1, $copy === 1);
 
             $this->orders->update($order, ['receipt_prints' => $copy]);
             // Doc 18 Phase I3: its register's receipt printers, used now.
