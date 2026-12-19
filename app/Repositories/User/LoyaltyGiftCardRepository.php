@@ -3,9 +3,11 @@
 namespace App\Repositories\User;
 
 use App\Models\User\LoyaltyGiftCard;
+use App\Models\User\SalesDocument;
 use App\Models\User\Workspace;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 /** Doc 21 Phase H1a: the queries for Loyalty's gift cards (21.27). */
 class LoyaltyGiftCardRepository
@@ -13,6 +15,9 @@ class LoyaltyGiftCardRepository
     public const PER_PAGE = 25;
 
     private const PEOPLE = 'id,first_name,last_name';
+
+    // Doc 21 Phase H2g: a card sold, as its invoice reads it - never its code.
+    private const SOLD = ['id', 'workspace_id', 'number', 'last4', 'currency', 'initial_value', 'balance', 'status', 'expires_on', 'sales_document_line_id', 'taken_back_at'];
 
     /**
      * A page of $workspace's gift cards, the latest first: found by number,
@@ -36,7 +41,7 @@ class LoyaltyGiftCardRepository
     {
         return LoyaltyGiftCard::query()
             ->where('workspace_id', $workspace->id)
-            ->with(['contact:id,name', 'creator:'.self::PEOPLE, 'updater:'.self::PEOPLE])
+            ->with(['contact:id,name', 'sale:id,number', 'creator:'.self::PEOPLE, 'updater:'.self::PEOPLE])
             ->find($id);
     }
 
@@ -56,6 +61,30 @@ class LoyaltyGiftCardRepository
     public function hashTaken(Workspace $workspace, string $hash): bool
     {
         return LoyaltyGiftCard::query()->where('workspace_id', $workspace->id)->where('code_hash', $hash)->exists();
+    }
+
+    /** Doc 21 Phase H2g: the cards sold on $invoice, those taken back too, the first made first. */
+    public function soldOn(SalesDocument $invoice): Collection
+    {
+        return LoyaltyGiftCard::query()->where('sales_document_id', $invoice->id)->orderBy('id')->get(self::SOLD);
+    }
+
+    /** Doc 21 Phase H2g: the cards sold on $invoice that stand - not taken back by its credit, nor by it voided. */
+    public function standingOf(SalesDocument $invoice): Collection
+    {
+        return LoyaltyGiftCard::query()->where('sales_document_id', $invoice->id)->whereNull('taken_back_at')->orderBy('id')->get(self::SOLD);
+    }
+
+    /** Doc 21 Phase H2g: cards $ids of workspace $workspaceId that stand, with their codes, their business and the invoice that sold them - to be e-mailed. */
+    public function soldWithCodes(int $workspaceId, array $ids): Collection
+    {
+        return LoyaltyGiftCard::query()
+            ->where('workspace_id', $workspaceId)
+            ->whereKey($ids)
+            ->whereNull('taken_back_at')
+            ->with(['workspace', 'sale:id,number,customer_snapshot'])
+            ->orderBy('id')
+            ->get();
     }
 
     public function create(array $data): LoyaltyGiftCard

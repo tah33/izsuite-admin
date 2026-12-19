@@ -43,6 +43,7 @@ class ItemTransfer implements ExportableTransfer
         Item::TYPE_DIGITAL  => ['digital product', 'digital', 'download'],
         Item::TYPE_SERVICE  => ['services'],
         Item::TYPE_COMBO    => ['bundle', 'kit', 'package'],
+        Item::TYPE_GIFT_CARD => ['gift voucher', 'gift certificate'],
     ];
 
     private const TYPE_LABELS = [
@@ -50,6 +51,7 @@ class ItemTransfer implements ExportableTransfer
         Item::TYPE_DIGITAL  => 'Digital Product',
         Item::TYPE_SERVICE  => 'Service',
         Item::TYPE_COMBO    => 'Combo',
+        Item::TYPE_GIFT_CARD => 'Gift Card',
     ];
 
     /** A unit for a row without one: the type's usual one, as the form starts with. */
@@ -235,6 +237,8 @@ class ItemTransfer implements ExportableTransfer
             $errors['type'] = $type === null ? 'Every item needs its type.' : 'Write Physical Product, Digital Product or Service.';
         } elseif ($type === Item::TYPE_COMBO) {
             $errors['type'] = 'Combos are not imported: make them in the app, from items you already have.';
+        } elseif ($type === Item::TYPE_GIFT_CARD) {
+            $errors['type'] = 'Gift cards are not imported: add them in the app, with Loyalty on.';
         }
 
         // A row whose type cannot be imported is checked as a product, so the

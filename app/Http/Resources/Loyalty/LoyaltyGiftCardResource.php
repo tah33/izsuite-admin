@@ -53,6 +53,8 @@ class LoyaltyGiftCardResource extends JsonResource
             'saved_status' => $this->status,
             'activated'    => $this->activated_at !== null,
             'notes'        => $this->notes,
+            // Doc 21 Phase H2g: the invoice it was sold on - none for one issued by hand - and when their credit took it back.
+            'sale'         => $this->sales_document_id ? ['id' => $this->sales_document_id, 'number' => $this->sale?->number, 'taken_back_at' => $this->taken_back_at?->toIso8601String()] : null,
             'created_at'   => $this->created_at?->toIso8601String(),
             'created_by'   => $this->creator?->name,
             'updated_at'   => $this->updated_at?->toIso8601String(),

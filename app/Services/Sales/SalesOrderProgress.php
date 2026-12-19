@@ -54,10 +54,10 @@ final class SalesOrderProgress
         };
     }
 
-    /** A line of goods, to be delivered: one whose item is not a service, or a description typed in. */
+    /** A line of goods, to be delivered: one whose item is not a service - nor a gift card, given once paid (Doc 21 Phase H2g) - or a description typed in. */
     public function needsDelivery(SalesDocumentLine $line): bool
     {
-        return $line->item?->type !== Item::TYPE_SERVICE;
+        return ! in_array($line->item?->type, [Item::TYPE_SERVICE, Item::TYPE_GIFT_CARD], true);
     }
 
     private function sum(Collection $lines, string $column): string

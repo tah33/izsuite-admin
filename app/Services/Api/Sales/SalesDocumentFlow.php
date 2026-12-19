@@ -15,6 +15,7 @@ use App\Repositories\User\SalesDocumentRepository;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
 use App\Services\Api\Crm\CrmOpportunityClosing;
 use App\Services\Api\Loyalty\LoyaltyCouponSales;
+use App\Services\Api\Loyalty\LoyaltyGiftCardSales;
 use App\Services\Api\Loyalty\LoyaltyPointSales;
 use App\Services\Api\Loyalty\LoyaltySales;
 use App\Services\Documents\DocumentNumbers;
@@ -73,6 +74,7 @@ class SalesDocumentFlow
         protected LoyaltySales $loyaltySales,
         protected LoyaltyCouponSales $loyaltyCouponSales,
         protected LoyaltyPointSales $loyaltyPointSales,
+        protected LoyaltyGiftCardSales $loyaltyGiftCardSales,
     ) {}
 
     /**
@@ -185,6 +187,9 @@ class SalesDocumentFlow
 
             // Doc 21 Phase F2c: an invoice's loyalty points, pending.
             $this->loyaltySales->issued($document);
+
+            // Doc 21 Phase H2g: one with nothing to pay is paid as it is issued - its gift cards given.
+            $this->loyaltyGiftCardSales->follow($document);
         });
 
         $this->refreshOrder($document);
@@ -260,6 +265,11 @@ class SalesDocumentFlow
             $this->refuse('Later invoices of the order deduct this deposit. Void them, or take the deduction off a draft, first.');
         }
 
+        // Doc 21 Phase H2g: the gift cards it sold are taken back with it - never one used.
+        if ($used = $this->loyaltyGiftCardSales->usedOf($document)) {
+            $this->refuse("Gift card {$used->number} it sold has been used, so it cannot be voided.");
+        }
+
         DB::transaction(function () use ($document, $user, $reason) {
             $this->salesDocumentRepository->update($document, [
                 'status'         => SalesDocumentStatus::Void,
@@ -280,6 +290,9 @@ class SalesDocumentFlow
 
             // Doc 21 Phase G3a: the loyalty points it spent given back.
             $this->loyaltyPointSales->follow($document);
+
+            // Doc 21 Phase H2g: the gift cards it sold taken back.
+            $this->loyaltyGiftCardSales->follow($document);
         });
 
         $this->refreshOrder($document);

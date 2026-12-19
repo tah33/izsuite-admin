@@ -96,7 +96,7 @@ class ItemRepository
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('is_active', $status === 'active'))
             ->when(filter_var($filters['for_combo'] ?? false, FILTER_VALIDATE_BOOLEAN), fn (Builder $query) => $query
                 ->where('is_active', true)
-                ->where('type', '!=', Item::TYPE_COMBO)
+                ->whereNotIn('type', [Item::TYPE_COMBO, Item::TYPE_GIFT_CARD])
                 ->where('usage', '!=', Item::USAGE_PURCHASE))
             ->when(filter_var($filters['for_sale'] ?? false, FILTER_VALIDATE_BOOLEAN), fn (Builder $query) => $query
                 ->where('is_active', true)

@@ -2,6 +2,7 @@
 
 namespace App\Services\Api\Loyalty;
 
+use App\Models\User\Item;
 use App\Models\User\LoyaltyEarningRule;
 use App\Models\User\LoyaltyProgramme;
 use App\Models\User\LoyaltyProgrammeExclusion;
@@ -68,7 +69,7 @@ class LoyaltySaleValue
         return ['value' => $value, 'spent' => $spent, 'units' => $units, 'points' => $points + $this->forSpending($programme, $spent)];
     }
 
-    /** Whether $line counts: not a deposit taken off, nor the POS's cash rounding, nor shipping left out, nor an item left out. */
+    /** Whether $line counts: not a deposit taken off, nor the POS's cash rounding, nor shipping left out, nor a gift card sold left out, nor an item left out. */
     private function counts(LoyaltyProgramme $programme, object $line, string $family): bool
     {
         if ($line->deposit_invoice_id !== null) {
@@ -82,6 +83,11 @@ class LoyaltySaleValue
                 'ecommerce' => ! $programme->exclude_shipping,
                 default     => true,
             };
+        }
+
+        // Doc 21 Phase H2g: a gift card sold earns nothing while the programme leaves them out - what it later pays for does.
+        if ($programme->exclude_gift_cards && ($line->item_type ?? null) === Item::TYPE_GIFT_CARD) {
+            return false;
         }
 
         return ! $programme->exclusions->contains(fn (LoyaltyProgrammeExclusion $out) => ($out->item_id !== null && $out->item_id === (int) $line->item_id)

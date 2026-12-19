@@ -5,6 +5,7 @@ namespace App\Services\Api\Sales;
 use App\Models\User\SalesDocument;
 use App\Models\User\SalesDocumentLine;
 use App\Repositories\User\SalesDocumentRepository;
+use App\Services\Api\Loyalty\LoyaltyGiftCardSales;
 use App\Services\Sales\SalesDocumentRules;
 use App\Support\Decimal;
 use Illuminate\Validation\ValidationException;
@@ -23,6 +24,10 @@ use Illuminate\Validation\ValidationException;
  * Nothing is credited twice: a line takes at most what its invoice line
  * amounted to, less what issued credit notes took of it already, and the
  * whole credit note at most what is left to credit of the invoice.
+ *
+ * A Gift Card line (Doc 21 Phase H2g) is credited by whole cards, at the
+ * price it was sold for, and never for a card that has been used: each card
+ * credited is taken back.
  */
 class CreditNoteLines
 {
@@ -30,6 +35,7 @@ class CreditNoteLines
         protected SalesDocumentRepository $salesDocumentRepository,
         protected SalesDocumentService $salesDocumentService,
         protected SalesDocumentRules $salesDocumentRules,
+        protected LoyaltyGiftCardSales $giftCardSales,
     ) {}
 
     /**
@@ -102,6 +108,7 @@ class CreditNoteLines
     public function check(SalesDocument $invoice, array $rows, string $grandTotal): void
     {
         $remaining = $this->remaining($invoice);
+        $cards     = $this->giftCardSales->creditable($invoice);
         $errors    = [];
 
         foreach (array_values($rows) as $index => $row) {
@@ -120,6 +127,8 @@ class CreditNoteLines
                 $errors["lines.{$index}.quantity"] = Decimal::isZero($left['remaining_amount'])
                     ? 'This line has been credited in full already.'
                     : "Only {$invoice->currency} {$left['remaining_amount']} of this line is left to credit.";
+            } elseif (isset($cards[$line->id]) && ($problem = $this->giftCardProblem($row, $line, $cards[$line->id]))) {
+                $errors["lines.{$index}.{$problem[0]}"] = $problem[1];
             }
         }
 
@@ -132,6 +141,24 @@ class CreditNoteLines
         if ($errors) {
             throw ValidationException::withMessages($errors);
         }
+    }
+
+    /**
+     * Doc 21 Phase H2g: what is wrong with $row crediting Gift Card $line, of
+     * which $creditable cards may be - [field, message] - or null.
+     */
+    private function giftCardProblem(array $row, SalesDocumentLine $line, int $creditable): ?array
+    {
+        $quantity = (string) $row['quantity'];
+
+        return match (true) {
+            bccomp($quantity, bcadd($quantity, '0', 0), 3) !== 0                   => ['quantity', 'A gift card is credited by whole cards.'],
+            bccomp((string) $row['unit_price'], (string) $line->unit_price, 2) !== 0 => ['unit_price', "A gift card is credited at the price it was sold for: {$line->unit_price}."],
+            bccomp($quantity, (string) $creditable, 3) > 0                         => ['quantity', $creditable === 0
+                ? 'Its gift cards have been used: a used gift card is not credited.'
+                : "Only {$creditable} of its gift cards can be credited: the others have been used."],
+            default                                                                 => null,
+        };
     }
 
     /**

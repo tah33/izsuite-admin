@@ -79,6 +79,9 @@ class LoyaltyGiftCard extends Model
 
     public const SOURCE_API = 'api';
 
+    // Doc 21 Phase H2g: made for a unit of an invoice's Gift Card line, once the invoice was paid.
+    public const SOURCE_SALE = 'sale';
+
     // Where it stands today, as stateOn() says: set when it is read, never saved.
     public ?string $currentState = null;
 
@@ -100,6 +103,10 @@ class LoyaltyGiftCard extends Model
         'contact_id',
         'notes',
         'source',
+        // Doc 21 Phase H2g: the invoice and line it was sold on, and when their credit or the invoice voided took it back.
+        'sales_document_id',
+        'sales_document_line_id',
+        'taken_back_at',
         'created_by',
         'updated_by',
     ];
@@ -114,6 +121,7 @@ class LoyaltyGiftCard extends Model
         'issued_on'     => 'date',
         'activated_at'  => 'datetime',
         'expires_on'    => 'date',
+        'taken_back_at' => 'datetime',
     ];
 
     public function workspace(): BelongsTo
@@ -124,6 +132,12 @@ class LoyaltyGiftCard extends Model
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class);
+    }
+
+    /** Doc 21 Phase H2g: the invoice it was sold on - none for one issued by hand. */
+    public function sale(): BelongsTo
+    {
+        return $this->belongsTo(SalesDocument::class, 'sales_document_id');
     }
 
     public function entries(): HasMany

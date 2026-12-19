@@ -30,7 +30,7 @@ abstract class OrderReport extends Report
             $left['to_invoice'] = $this->add($left['to_invoice'], $this->unreached($net, $line, 'invoiced_quantity'));
 
             // Goods, not services, as SalesOrderProgress::needsDelivery() has it.
-            if ($line->item?->type !== Item::TYPE_SERVICE) {
+            if (! in_array($line->item?->type, [Item::TYPE_SERVICE, Item::TYPE_GIFT_CARD], true)) {
                 $left['to_deliver'] = $this->add($left['to_deliver'], $this->unreached($net, $line, 'delivered_quantity'));
             }
         }

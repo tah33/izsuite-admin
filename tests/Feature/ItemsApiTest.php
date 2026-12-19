@@ -146,7 +146,7 @@ class ItemsApiTest extends TestCase
         $this->postJson('/api/v1/items', $this->payload(['type' => 'product', 'usage' => 'rent', 'unit' => str_repeat('u', 21)]))
             ->assertUnprocessable()
             ->assertJsonValidationErrors([
-                'type'  => 'Choose physical product, digital product, service or combo.',
+                'type'  => 'Choose physical product, digital product, service, combo or gift card.',
                 'usage' => 'Choose sales, purchase or both.',
                 'unit',
             ]);

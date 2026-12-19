@@ -177,6 +177,17 @@ class SalesDocumentRepository
             ->get(['id', 'source_line_id', 'quantity', 'amount']);
     }
 
+    /** Doc 21 Phase H2g: $invoice's lines of an item of the kind Gift Card, in order. */
+    public function giftCardLinesOf(SalesDocument $invoice): Collection
+    {
+        return SalesDocumentLine::query()
+            ->where('sales_document_id', $invoice->id)
+            ->whereIn('item_id', Item::query()->select('id')->where('workspace_id', $invoice->workspace_id)->where('type', Item::TYPE_GIFT_CARD))
+            ->orderBy('position')
+            ->orderBy('id')
+            ->get(['id', 'sales_document_id', 'item_id', 'name', 'quantity', 'unit_price']);
+    }
+
     /** An issued invoice of the business, with its lines - one a credit note can be made from. */
     public function findIssuedInvoiceFor(Workspace $workspace, int $id): ?SalesDocument
     {

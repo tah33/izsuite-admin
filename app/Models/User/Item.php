@@ -38,7 +38,10 @@ class Item extends Model
 
     public const TYPE_COMBO = 'combo';
 
-    public const TYPES = [self::TYPE_PHYSICAL, self::TYPE_DIGITAL, self::TYPE_SERVICE, self::TYPE_COMBO];
+    // Doc 21 Phase H2g: a gift card sold - only sold, never taxed, never in a combo; each whole unit paid for is a card worth its price.
+    public const TYPE_GIFT_CARD = 'gift_card';
+
+    public const TYPES = [self::TYPE_PHYSICAL, self::TYPE_DIGITAL, self::TYPE_SERVICE, self::TYPE_COMBO, self::TYPE_GIFT_CARD];
 
     public const USAGE_SALES = 'sales';
 
@@ -130,6 +133,11 @@ class Item extends Model
     public function isCombo(): bool
     {
         return $this->type === self::TYPE_COMBO;
+    }
+
+    public function isGiftCard(): bool
+    {
+        return $this->type === self::TYPE_GIFT_CARD;
     }
 
     /** Whether it can be picked on a sale. */

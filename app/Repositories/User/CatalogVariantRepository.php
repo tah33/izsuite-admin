@@ -77,6 +77,7 @@ class CatalogVariantRepository
     /** Sold, or sold and bought. */
     private function forSale(Workspace $workspace): Builder
     {
-        return Item::query()->where('workspace_id', $workspace->id)->whereIn('usage', [Item::USAGE_SALES, Item::USAGE_BOTH]);
+        // Doc 21 Phase H2g: not a gift card - the online store does not sell them yet.
+        return Item::query()->where('workspace_id', $workspace->id)->whereIn('usage', [Item::USAGE_SALES, Item::USAGE_BOTH])->where('type', '!=', Item::TYPE_GIFT_CARD);
     }
 }

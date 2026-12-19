@@ -38,7 +38,10 @@ class LoyaltyGiftCardEntry extends Model
 
     public const ADJUSTED = 'adjusted';
 
-    public const TYPES = [self::ISSUED, self::REDEEMED, self::RESTORED, self::ADJUSTED];
+    // Doc 21 Phase H2g: emptied as the sale it was sold on was credited or voided.
+    public const CREDITED = 'credited';
+
+    public const TYPES = [self::ISSUED, self::REDEEMED, self::RESTORED, self::ADJUSTED, self::CREDITED];
 
     public const MAX_REASON = 500;
 

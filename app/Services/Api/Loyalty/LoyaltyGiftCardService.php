@@ -82,33 +82,50 @@ class LoyaltyGiftCardService
         $this->lastDay($data['expires_on'] ?? null, $today);
 
         return DB::transaction(function () use ($workspace, $user, $data, $today, $value, $contact) {
-            $code = $this->newCode($workspace);
-            $card = $this->cards->create([
-                'workspace_id'  => $workspace->id,
-                'number'        => LoyaltyGiftCard::NUMBER_PREFIX.sprintf('%05d', $this->sequence->next($workspace->id, LoyaltyGiftCard::NUMBER_SEQUENCE)),
-                'code'          => $code,
-                'code_hash'     => LoyaltyGiftCard::hashOf($code),
-                'last4'         => substr($code, -4),
-                'currency'      => $workspace->base_currency,
-                'initial_value' => $value,
-                'balance'       => '0.00',
-                'status'        => $data['status'],
-                'issued_on'     => $today,
-                'activated_at'  => $data['status'] === LoyaltyGiftCard::ACTIVE ? now() : null,
-                'expires_on'    => $data['expires_on'] ?? null,
-                'contact_id'    => $contact?->id,
-                'notes'         => $this->notes($data['notes'] ?? null),
-                'source'        => LoyaltyGiftCard::SOURCE_API,
-                'created_by'    => $user->id,
-                'updated_by'    => $user->id,
-            ]);
-            $this->ledger->post($workspace, $card, LoyaltyGiftCardEntry::ISSUED, $value, $today, $user, field: 'value');
+            [$card, $code] = $this->make($workspace, $user, [
+                'currency'     => $workspace->base_currency,
+                'status'       => $data['status'],
+                'activated_at' => $data['status'] === LoyaltyGiftCard::ACTIVE ? now() : null,
+                'expires_on'   => $data['expires_on'] ?? null,
+                'contact_id'   => $contact?->id,
+                'notes'        => $this->notes($data['notes'] ?? null),
+                'source'       => LoyaltyGiftCard::SOURCE_API,
+            ], $value, $today);
 
             $to = $contact ? " to {$contact->name}" : '';
             ActivityLogService::record('created', "Issued gift card {$card->number} for {$this->ledger->money($workspace, $card, $value)}{$to}".($card->status === LoyaltyGiftCard::INACTIVE ? ', inactive' : ''), $card, ['source' => 'api']);
 
             return [$this->find($workspace, $card->id), LoyaltyGiftCard::written($code)];
         });
+    }
+
+    /**
+     * Doc 21 Phase H2g: a card made worth $value on $day - its number, code
+     * and first entry, which says $reason - from $card's own fields (currency,
+     * status, its customer, its sale...): the card and its code, whole. Issued
+     * by hand (issue()) or sold (LoyaltyGiftCardSales), in their transaction.
+     *
+     * @return array{0: LoyaltyGiftCard, 1: string}
+     */
+    public function make(Workspace $workspace, ?User $user, array $card, string $value, string $day, ?string $reason = null): array
+    {
+        $code = $this->newCode($workspace);
+        $made = $this->cards->create([
+            ...$card,
+            'workspace_id'  => $workspace->id,
+            'number'        => LoyaltyGiftCard::NUMBER_PREFIX.sprintf('%05d', $this->sequence->next($workspace->id, LoyaltyGiftCard::NUMBER_SEQUENCE)),
+            'code'          => $code,
+            'code_hash'     => LoyaltyGiftCard::hashOf($code),
+            'last4'         => substr($code, -4),
+            'initial_value' => $value,
+            'balance'       => '0.00',
+            'issued_on'     => $day,
+            'created_by'    => $user?->id,
+            'updated_by'    => $user?->id,
+        ]);
+        $this->ledger->post($workspace, $made, LoyaltyGiftCardEntry::ISSUED, $value, $day, $user, $reason !== null ? ['reason' => $reason] : [], 'value');
+
+        return [$made, $code];
     }
 
     /** Card $id's last day, customer and notes changed. */

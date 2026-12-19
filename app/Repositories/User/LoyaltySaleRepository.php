@@ -34,7 +34,7 @@ class LoyaltySaleRepository
         return $family ?? 'sales';
     }
 
-    /** $document's lines with what earning reads: amounts and tax, and the item's category and brand as the item is now. */
+    /** $document's lines with what earning reads: amounts and tax, and the item's category, brand and kind as the item is now. */
     public function linesOf(SalesDocument $document): Collection
     {
         return DB::table('sales_document_lines as l')
@@ -42,7 +42,7 @@ class LoyaltySaleRepository
             ->where('l.sales_document_id', $document->id)
             ->orderBy('l.position')
             ->orderBy('l.id')
-            ->get(['l.item_id', 'l.name', 'l.quantity', 'l.unit_price', 'l.amount', 'l.tax_amount', 'l.deposit_invoice_id', 'i.category_id', 'i.brand_id']);
+            ->get(['l.item_id', 'l.name', 'l.quantity', 'l.unit_price', 'l.amount', 'l.tax_amount', 'l.deposit_invoice_id', 'i.category_id', 'i.brand_id', 'i.type as item_type']);
     }
 
     /** $programme with what its earning reads: its rules, what it leaves out, and its locations. */

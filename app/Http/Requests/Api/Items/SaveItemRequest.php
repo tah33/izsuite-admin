@@ -3,9 +3,12 @@
 namespace App\Http\Requests\Api\Items;
 
 use App\Models\User\Item;
+use App\Models\User\LoyaltyGiftCard;
 use App\Models\User\TaxRate;
 use App\Repositories\User\ItemRepository;
+use App\Repositories\User\SalesDocumentRepository;
 use App\Repositories\User\TaxRateRepository;
+use App\Services\User\Apps\WorkspaceApps;
 use App\Support\Barcodes;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -33,11 +36,15 @@ class SaveItemRequest extends FormRequest
      * A combo is only sold. It needs its pricing and display methods, two or
      * more components with quantities above zero, and - priced on its own - a
      * sales price.
+     *
+     * A gift card (Doc 21 Phase H2g) is only sold, its sales price its value -
+     * above zero, at most what a card holds - with no sales tax.
      */
     public function rules(): array
     {
         $workspace  = $this->attributes->get('workspace');
         $combo      = $this->input('type') === Item::TYPE_COMBO;
+        $giftCard   = $this->input('type') === Item::TYPE_GIFT_CARD;
         $warranty   = $this->boolean('warranty_available');
         $price      = ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999999.99'];
         $text       = ['nullable', 'string', 'max:5000'];
@@ -47,7 +54,7 @@ class SaveItemRequest extends FormRequest
 
         return [
             'type'                  => ['required', Rule::in(Item::TYPES)],
-            'usage'                 => ['required', Rule::in($combo ? [Item::USAGE_SALES] : Item::USAGES)],
+            'usage'                 => ['required', Rule::in($combo || $giftCard ? [Item::USAGE_SALES] : Item::USAGES)],
             'name'                  => ['required', 'string', 'max:255'],
             'unit'                  => ['required', 'string', 'max:20'],
             'sku'                   => ['nullable', 'string', 'max:64', $unique('sku')],
@@ -55,8 +62,8 @@ class SaveItemRequest extends FormRequest
             'category_id'           => ['nullable', 'integer', $inBusiness('item_categories')],
             'brand_id'              => ['nullable', 'integer', $inBusiness('item_brands')],
             'description'           => $text,
-            'sale_price'            => [Rule::requiredIf($combo && $this->input('combo_pricing') === 'fixed'), ...$price],
-            'sales_tax_id'          => ['nullable', 'integer', $taxFor(TaxRate::SALES)],
+            'sale_price'            => [Rule::requiredIf(($combo && $this->input('combo_pricing') === 'fixed') || $giftCard), ...$price, ...($giftCard ? ['gt:0', 'max:'.LoyaltyGiftCard::MAX_VALUE] : [])],
+            'sales_tax_id'          => ['nullable', 'integer', 'prohibited_if:type,'.Item::TYPE_GIFT_CARD, $taxFor(TaxRate::SALES)],
             'sales_description'     => $text,
             // The full Sales app's (Doc 16 Phase B): sent only from its form, null for the business's.
             'invoice_policy'        => ['sometimes', 'nullable', Rule::in(['ordered', 'delivered'])],
@@ -103,6 +110,7 @@ class SaveItemRequest extends FormRequest
             $this->checkUseInCombos($validator, $edited);
             $this->checkTaxes($validator, $edited);
             $this->checkBarcode($validator, $edited);
+            $this->checkGiftCard($validator, $edited);
         }];
     }
 
@@ -175,6 +183,7 @@ class SaveItemRequest extends FormRequest
                 $component === null                                              => 'Choose an item of this business.',
                 $component->id === $edited?->id                                  => 'A combo cannot contain itself.',
                 $component->isCombo()                                            => 'A combo cannot contain another combo.',
+                $component->isGiftCard()                                         => 'A gift card cannot be part of a combo.',
                 ! $component->is_active && ! in_array($component->id, $kept, true) => "{$component->name} is inactive.",
                 ! $component->isSold()                                           => "{$component->name} is only purchased, so it cannot be sold in a combo.",
                 default                                                          => null,
@@ -200,8 +209,33 @@ class SaveItemRequest extends FormRequest
 
         if ($this->input('type') === Item::TYPE_COMBO) {
             $validator->errors()->add('type', "This item is part of the combo \"{$combo->name}\", so it cannot be a combo itself.");
+        } elseif ($this->input('type') === Item::TYPE_GIFT_CARD) {
+            $validator->errors()->add('type', "This item is part of the combo \"{$combo->name}\", so it cannot be a gift card.");
         } elseif ($this->input('usage') === Item::USAGE_PURCHASE) {
             $validator->errors()->add('usage', "This item is part of the combo \"{$combo->name}\", so it must stay sold.");
+        }
+    }
+
+    /**
+     * Doc 21 Phase H2g: a gift card is sold with Loyalty on - one made before
+     * it was switched off may still be edited. An item on sales documents
+     * already keeps its kind as to gift cards, so what they sold stays so.
+     */
+    private function checkGiftCard(Validator $validator, ?Item $edited): void
+    {
+        if ($validator->errors()->has('type')) {
+            return;
+        }
+
+        $giftCard = $this->input('type') === Item::TYPE_GIFT_CARD;
+        $was      = $edited?->type === Item::TYPE_GIFT_CARD;
+
+        if ($giftCard && ! $was && ! WorkspaceApps::for($this->attributes->get('workspace'))->has('loyalty')) {
+            $validator->errors()->add('type', 'Gift cards are sold with the Loyalty app: switch it on first.');
+        } elseif ($edited && $giftCard !== $was && app(SalesDocumentRepository::class)->usesItem($edited)) {
+            $validator->errors()->add('type', $was
+                ? 'It has been sold as a gift card, so it stays one.'
+                : 'It is on sales documents already, so it cannot become a gift card: add a new item for gift cards.');
         }
     }
 
@@ -224,15 +258,22 @@ class SaveItemRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'type.in'                     => 'Choose physical product, digital product, service or combo.',
-            'usage.in'                    => $this->input('type') === Item::TYPE_COMBO ? 'A combo can only be sold.' : 'Choose sales, purchase or both.',
+            'type.in'                     => 'Choose physical product, digital product, service, combo or gift card.',
+            'usage.in'                    => match ($this->input('type')) {
+                Item::TYPE_COMBO     => 'A combo can only be sold.',
+                Item::TYPE_GIFT_CARD => 'A gift card can only be sold.',
+                default              => 'Choose sales, purchase or both.',
+            },
             'sku.unique'                  => 'Another item of this business already has that SKU.',
             'barcode.unique'              => 'Another item of this business already has that barcode.',
             'category_id.exists'          => 'Choose one of this business\'s categories.',
             'brand_id.exists'             => 'Choose one of this business\'s brands.',
             'sales_tax_id.exists'         => 'Choose one of this business\'s sales taxes.',
             'purchase_tax_id.exists'      => 'Choose one of this business\'s purchase taxes.',
-            'sale_price.required'         => 'A combo with its own price needs a sales price.',
+            'sale_price.required'         => $this->input('type') === Item::TYPE_GIFT_CARD ? 'A gift card needs its value as its sales price.' : 'A combo with its own price needs a sales price.',
+            'sale_price.gt'               => 'A gift card needs a value above zero.',
+            'sales_tax_id.prohibited_if'  => 'A gift card takes no tax: tax is charged on what it pays for.',
+            ...($this->input('type') === Item::TYPE_GIFT_CARD ? ['sale_price.max' => 'A gift card holds at most '.number_format(LoyaltyGiftCard::MAX_VALUE, 2).'.'] : []),
             'components.required'         => 'A combo needs at least two components.',
             'components.min'              => 'A combo needs at least two components.',
             'components.*.item_id.distinct' => 'Each item can be a component once.',

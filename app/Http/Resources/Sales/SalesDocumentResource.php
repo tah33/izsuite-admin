@@ -8,7 +8,9 @@ use App\Enums\SalesDocumentStatus;
 use App\Http\Resources\Concerns\HidesValues;
 use App\Http\Resources\Contacts\ContactResource;
 use App\Http\Resources\Loyalty\LoyaltyGiftCardPaymentResource;
+use App\Http\Resources\Loyalty\LoyaltyGiftCardSoldResource;
 use App\Repositories\User\LoyaltyGiftCardEntryRepository;
+use App\Repositories\User\LoyaltyGiftCardRepository;
 use App\Repositories\User\CustomerAdvanceRepository;
 use App\Repositories\User\SalesAllocationRepository;
 use App\Repositories\User\SalesDeliveryRepository;
@@ -16,6 +18,7 @@ use App\Repositories\User\SalesReturnRepository;
 use App\Models\User\SalesReturn;
 use App\Models\User\CustomerAdvance;
 use App\Models\User\SalesDelivery;
+use App\Models\User\LoyaltyGiftCard;
 use App\Models\User\SalesDocument;
 use App\Models\User\SalesDocumentLine;
 use App\Services\Api\Sales\CustomerAdvanceService;
@@ -179,6 +182,12 @@ class SalesDocumentResource extends JsonResource
             // The gift cards taken as its payments, those given back too (Doc 21 Phase H2a).
             'gift_card_payments'   => $this->type === DocumentType::Invoice
                 ? LoyaltyGiftCardPaymentResource::collection(app(LoyaltyGiftCardEntryRepository::class)->paymentsOf($this->resource))
+                : null,
+            // The gift cards it sold, those its credit notes took back too (Doc 21 Phase H2g).
+            'gift_cards_sold'      => $this->type === DocumentType::Invoice
+                ? LoyaltyGiftCardSoldResource::collection(app(LoyaltyGiftCardRepository::class)->soldOn($this->resource)->each(function (LoyaltyGiftCard $card) {
+                    $card->currentState = $card->stateOn($this->today);
+                }))
                 : null,
             'allocations'          => in_array($this->type, [DocumentType::Invoice, DocumentType::CreditNote], true)
                 ? SalesAllocationResource::collection(app(SalesAllocationRepository::class)->historyOf($this->resource))
