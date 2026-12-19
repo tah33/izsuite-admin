@@ -218,6 +218,8 @@ final class Permissions
         'loyalty.points'     => ['Loyalty Points', 'loyalty', ['adjust' => 'Adjust Loyalty Points', 'redeem' => 'Redeem Points Manually']],
         // Doc 21 Phase G1a: coupons, seen by those who see Loyalty.
         'loyalty.coupons'    => ['Loyalty Coupons', 'loyalty', ['manage' => 'Manage Coupons']],
+        // Doc 21 Phase H1a: gift cards, seen by those who see Loyalty - their whole codes by those who manage them.
+        'loyalty.gift_cards' => ['Loyalty Gift Cards', 'loyalty', ['manage' => 'Manage Gift Cards']],
     ];
 
     /**
@@ -386,6 +388,7 @@ final class Permissions
         'loyalty.points.adjust'        => ['loyalty.loyalty.view'],
         'loyalty.points.redeem'        => ['loyalty.loyalty.view'],
         'loyalty.coupons.manage'       => ['loyalty.loyalty.view'],
+        'loyalty.gift_cards.manage'    => ['loyalty.loyalty.view'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],

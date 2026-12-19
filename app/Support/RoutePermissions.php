@@ -599,6 +599,18 @@ final class RoutePermissions
             'api.loyalty.coupons.store'   => 'loyalty.coupons.manage',
             'api.loyalty.coupons.update'  => 'loyalty.coupons.manage',
             'api.loyalty.coupons.destroy' => 'loyalty.coupons.manage',
+            // Doc 21 Phase H1a: its gift cards.
+            'api.loyalty.gift-cards.index'    => 'loyalty.loyalty.view',
+            'api.loyalty.gift-cards.show'     => 'loyalty.loyalty.view',
+            'api.loyalty.gift-cards.entries'  => 'loyalty.loyalty.view',
+            'api.loyalty.gift-cards.check'    => 'loyalty.loyalty.view',
+            'api.loyalty.gift-cards.store'    => 'loyalty.gift_cards.manage',
+            'api.loyalty.gift-cards.update'   => 'loyalty.gift_cards.manage',
+            'api.loyalty.gift-cards.destroy'  => 'loyalty.gift_cards.manage',
+            'api.loyalty.gift-cards.activate' => 'loyalty.gift_cards.manage',
+            'api.loyalty.gift-cards.disable'  => 'loyalty.gift_cards.manage',
+            'api.loyalty.gift-cards.adjust'   => 'loyalty.gift_cards.manage',
+            'api.loyalty.gift-cards.code'     => 'loyalty.gift_cards.manage',
             // Doc 19 Phase A1: eCommerce's storefronts.
             'api.ecommerce.storefronts.index'   => 'ecommerce.store.view',
             'api.ecommerce.storefronts.options' => 'ecommerce.store.manage',

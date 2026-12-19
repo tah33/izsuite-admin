@@ -96,6 +96,7 @@ use App\Http\Controllers\Api\LoyaltyProgrammeController;
 use App\Http\Controllers\Api\LoyaltyRewardController;
 use App\Http\Controllers\Api\LoyaltySaleController;
 use App\Http\Controllers\Api\LoyaltyCouponController;
+use App\Http\Controllers\Api\LoyaltyGiftCardController;
 use App\Http\Controllers\Api\LoyaltyTierController;
 use App\Http\Controllers\Api\MarketingOverviewController;
 use App\Http\Controllers\Api\MarketingSendingControlController;
@@ -1746,6 +1747,18 @@ Route::prefix('v1')->group(function () {
         Route::get('/coupons/{id}/redemptions', [LoyaltyCouponController::class, 'redemptions'])->whereNumber('id')->name('api.loyalty.coupons.redemptions');
         Route::put('/coupons/{id}', [LoyaltyCouponController::class, 'update'])->whereNumber('id')->name('api.loyalty.coupons.update');
         Route::delete('/coupons/{id}', [LoyaltyCouponController::class, 'destroy'])->whereNumber('id')->name('api.loyalty.coupons.destroy');
+        // Phase H1a: its gift cards - a code checked at most 30 times a minute.
+        Route::get('/gift-cards', [LoyaltyGiftCardController::class, 'index'])->name('api.loyalty.gift-cards.index');
+        Route::post('/gift-cards', [LoyaltyGiftCardController::class, 'store'])->middleware('idempotent')->name('api.loyalty.gift-cards.store');
+        Route::post('/gift-cards/check', [LoyaltyGiftCardController::class, 'check'])->middleware('throttle:30,1,gift-card-check')->name('api.loyalty.gift-cards.check');
+        Route::get('/gift-cards/{id}', [LoyaltyGiftCardController::class, 'show'])->whereNumber('id')->name('api.loyalty.gift-cards.show');
+        Route::put('/gift-cards/{id}', [LoyaltyGiftCardController::class, 'update'])->whereNumber('id')->name('api.loyalty.gift-cards.update');
+        Route::delete('/gift-cards/{id}', [LoyaltyGiftCardController::class, 'destroy'])->whereNumber('id')->name('api.loyalty.gift-cards.destroy');
+        Route::get('/gift-cards/{id}/entries', [LoyaltyGiftCardController::class, 'entries'])->whereNumber('id')->name('api.loyalty.gift-cards.entries');
+        Route::post('/gift-cards/{id}/activate', [LoyaltyGiftCardController::class, 'activate'])->whereNumber('id')->name('api.loyalty.gift-cards.activate');
+        Route::post('/gift-cards/{id}/disable', [LoyaltyGiftCardController::class, 'disable'])->whereNumber('id')->name('api.loyalty.gift-cards.disable');
+        Route::post('/gift-cards/{id}/adjust', [LoyaltyGiftCardController::class, 'adjust'])->whereNumber('id')->middleware('idempotent')->name('api.loyalty.gift-cards.adjust');
+        Route::post('/gift-cards/{id}/code', [LoyaltyGiftCardController::class, 'code'])->whereNumber('id')->name('api.loyalty.gift-cards.code');
     });
 
     /*

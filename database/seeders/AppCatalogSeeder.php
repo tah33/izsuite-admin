@@ -291,6 +291,8 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'loyalty', 'Members', 'id-card', '/loyalty/members', 'lite', null],
         // Phase G1a: its coupons.
         ['apps', 'loyalty', 'Coupons', 'ticket', '/loyalty/coupons', 'lite', null],
+        // Phase H1a: its gift cards.
+        ['apps', 'loyalty', 'Gift Cards', 'gift', '/loyalty/gift-cards', 'lite', null],
         ['apps', 'inventory', 'Stock', 'boxes', '/inventory/stock', 'lite', null],
         ['apps', 'inventory', 'Adjustments', 'sliders-horizontal', '/inventory/adjustments', 'lite', null],
 
