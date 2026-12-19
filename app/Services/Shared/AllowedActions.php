@@ -48,6 +48,11 @@ class AllowedActions
             $actions = array_values(array_diff($actions, ['create_subscription']));
         }
 
+        // A gift card pays an invoice that takes a payment while Loyalty is on (Doc 21 Phase H2b): offered after Record Payment.
+        if (in_array('record_payment', $actions, true) && $this->loyaltyOn()) {
+            array_splice($actions, array_search('record_payment', $actions, true) + 1, 0, ['pay_by_gift_card']);
+        }
+
         return $this->keep($actions, [
             'edit'                   => "{$kind}.edit",
             'accept'                 => "{$kind}.edit",
@@ -75,6 +80,7 @@ class AllowedActions
             'record_advance'         => 'sales.advances.record',
             'apply_credit'           => 'sales.advances.apply',
             'record_payment'         => 'sales.payments.record',
+            'pay_by_gift_card'       => 'sales.payments.record',
             'credit_note'            => 'sales.credit_notes.create',
             'refund'                 => $type === DocumentType::Invoice ? ['sales.credit_notes.create', 'sales.refunds.record'] : 'sales.refunds.record',
         ]);
@@ -201,6 +207,20 @@ class AllowedActions
         }
 
         return (bool) $request->attributes->get('subscriptions.on');
+    }
+
+    /** Whether the business the request is for has Loyalty on (Doc 21 Phase H2b), read once a request. */
+    private function loyaltyOn(): bool
+    {
+        $request = app(Request::class);
+
+        if (! $request->attributes->has('loyalty.on')) {
+            $workspace = $request->attributes->get('workspace');
+
+            $request->attributes->set('loyalty.on', $workspace instanceof Workspace && WorkspaceApps::for($workspace)->has('loyalty'));
+        }
+
+        return (bool) $request->attributes->get('loyalty.on');
     }
 
     /** A purchase's or an expense's actions - $group "purchases.purchases" or "expenses.expenses". */

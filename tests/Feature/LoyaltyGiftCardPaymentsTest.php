@@ -73,6 +73,10 @@ class LoyaltyGiftCardPaymentsTest extends TestCase
         $invoice = $this->issuedInvoice(['document_date' => '2026-11-20']);
         [$cardId, $code] = $this->card('100');
 
+        // Offered after Record Payment, while Loyalty is on.
+        $actions = $this->getJson("/api/v1/sales/invoices/{$invoice}")->json('data.actions');
+        $this->assertSame(array_search('record_payment', $actions, true) + 1, array_search('pay_by_gift_card', $actions, true));
+
         // Typed as the customer reads it: spaces, dashes and small letters are all one.
         $paid = $this->payBy($invoice, ' '.strtolower(substr($code, 0, 9)).' '.substr($code, 9), '60')->assertCreated()
             ->assertJsonPath('message', 'Paid by gift card GC-00001.')
@@ -161,7 +165,8 @@ class LoyaltyGiftCardPaymentsTest extends TestCase
             ->assertJsonPath('data.payment_status', 'paid')
             ->assertJsonCount(2, 'data.gift_card_payments');
 
-        // Owed nothing, it takes nothing more.
+        // Owed nothing, it takes nothing more - and offers no gift card.
+        $this->assertNotContains('pay_by_gift_card', $this->getJson("/api/v1/sales/invoices/{$invoice}")->json('data.actions'));
         $this->payBy($invoice, $second, '1')->assertUnprocessable()
             ->assertJsonPath('errors.amount.0', 'Only an issued invoice with something still to pay takes a payment.');
 
@@ -214,6 +219,9 @@ class LoyaltyGiftCardPaymentsTest extends TestCase
         // While Loyalty is off, no gift card is taken - Sales goes on.
         $this->postJson('/api/v1/apps/loyalty/deactivate')->assertOk();
         $this->payBy($invoice, $good, '10')->assertUnprocessable()->assertJsonPath('errors.code.0', 'Gift cards are taken while the Loyalty app is on.');
+        $actions = $this->getJson("/api/v1/sales/invoices/{$invoice}")->json('data.actions');
+        $this->assertContains('record_payment', $actions);
+        $this->assertNotContains('pay_by_gift_card', $actions);
 
         $this->assertSame(0, LoyaltyGiftCardEntry::query()->where('type', LoyaltyGiftCardEntry::REDEEMED)->count());
         $this->assertSame('0.00', (string) SalesDocument::query()->find($invoice)->gift_card_amount);
@@ -228,8 +236,9 @@ class LoyaltyGiftCardPaymentsTest extends TestCase
         Sanctum::actingAs($this->member(['sales.invoices.view']));
         $this->payBy($invoice, $code, '10')->assertForbidden();
         $this->postJson("/api/v1/sales/invoices/{$invoice}/gift-card-payments/{$payment}/give-back")->assertForbidden();
-        // What it paid is hidden from whoever does not see Sales values.
+        // What it paid is hidden from whoever does not see Sales values; no gift card is offered to them.
         $this->getJson("/api/v1/sales/invoices/{$invoice}")->assertOk()
+            ->assertJsonPath('data.actions', fn (array $actions) => ! in_array('pay_by_gift_card', $actions, true))
             ->assertJsonPath('data.gift_card_payments.0.amount', null)
             ->assertJsonPath('data.gift_card_payments.0.card.number', 'GC-00001')
             ->assertJsonPath('data.gift_card_amount', null);
