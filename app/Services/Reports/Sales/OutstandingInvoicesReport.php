@@ -9,8 +9,8 @@ use App\Support\Decimal;
 
 /**
  * Outstanding Invoices (Doc 07 section 9): issued invoices with something
- * still to pay on the as-of date - after payments, tax withheld and credit
- * notes by then - tax included, most overdue first, with the aging groups.
+ * still to pay on the as-of date - after payments, tax withheld, credit
+ * notes and - Doc 21 Phase H2a - gift cards by then - tax included, most overdue first, with the aging groups.
  * Each invoice in its own currency; the groups and total in the base one.
  * Tax Withheld shows while withholding applies. It may be narrowed to
  * unpaid or partly paid invoices.
@@ -46,6 +46,7 @@ class OutstandingInvoicesReport extends Report
                 $this->column('total', 'Invoice Total', 'money'),
                 $this->column('payments', 'Payments', 'money'),
                 $this->column('credit_notes', 'Credit Notes', 'money'),
+                $this->giftCardsShown($workspace) ? $this->column('gift_cards', 'Gift Cards', 'money') : null,
                 $this->withholdingShown($workspace) ? $this->column('withholding', 'Tax Withheld', 'money') : null,
                 $this->column('outstanding', 'Outstanding', 'money'),
                 $this->column('base_outstanding', "Outstanding ({$base})", 'money', $base),
@@ -73,7 +74,7 @@ class OutstandingInvoicesReport extends Report
             }
 
             $days    = $this->figures->daysOverdue($invoice->due_date, $asOf);
-            $settled = Decimal::sum([Decimal::of($invoice->paid_by), Decimal::of($invoice->withheld_by), Decimal::of($invoice->credited_by)]);
+            $settled = Decimal::sum([Decimal::of($invoice->paid_by), Decimal::of($invoice->withheld_by), Decimal::of($invoice->credited_by), Decimal::of($invoice->gift_card_by)]);
             $status  = Decimal::isZero($settled) ? 'unpaid' : 'partially_paid';
 
             if (($filters['payment_status'] ?? $status) !== $status) {
@@ -96,6 +97,8 @@ class OutstandingInvoicesReport extends Report
                 'payments'         => Decimal::round(Decimal::of($invoice->paid_by)),
                 // Its credit notes' credit kept on it, and - Doc 16 Phase D1 - the advances and other credit notes applied to it.
                 'credit_notes'     => Decimal::round(Decimal::sum([bcsub(bcsub(Decimal::of($invoice->credited_by), Decimal::of($invoice->refunded_by), 2), Decimal::of($invoice->given_by), 2), Decimal::of($invoice->allocated_by)])),
+                // What gift cards paid of it, less what was given back (Doc 21 Phase H2a).
+                'gift_cards'       => Decimal::round(Decimal::of($invoice->gift_card_by)),
                 'withholding'      => Decimal::round(Decimal::of($invoice->withheld_by)),
                 'outstanding'      => $owed,
                 'base_outstanding' => $this->figures->base($owed, $invoice->exchange_rate),

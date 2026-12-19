@@ -7,6 +7,8 @@ use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
 use App\Http\Resources\Concerns\HidesValues;
 use App\Http\Resources\Contacts\ContactResource;
+use App\Http\Resources\Loyalty\LoyaltyGiftCardPaymentResource;
+use App\Repositories\User\LoyaltyGiftCardEntryRepository;
 use App\Repositories\User\CustomerAdvanceRepository;
 use App\Repositories\User\SalesAllocationRepository;
 use App\Repositories\User\SalesDeliveryRepository;
@@ -53,7 +55,7 @@ class SalesDocumentResource extends JsonResource
     /** What a user without Sales Values does not see (Doc 12 section 14). */
     private const VALUES = [
         'discount_value', 'subtotal', 'discount_total', 'tax_total', 'grand_total', 'net_total', 'base_grand_total', 'taxes' => [],
-        'amount_paid', 'withholding_amount', 'credited_amount', 'applied_amount', 'refunded_amount', 'allocated_amount', 'balance_due', 'refundable',
+        'amount_paid', 'withholding_amount', 'credited_amount', 'applied_amount', 'refunded_amount', 'allocated_amount', 'gift_card_amount', 'balance_due', 'refundable',
     ];
 
     public function __construct($resource, private string $today)
@@ -149,6 +151,8 @@ class SalesDocumentResource extends JsonResource
             'refunded_amount'      => $this->refunded_amount,
             // An invoice's credit from advances and other credit notes; a credit note's applied to other invoices (Doc 16 Phase D1).
             'allocated_amount'     => $this->allocated_amount,
+            // An invoice's paid by gift cards (Doc 21 Phase H2a), apart from the money it was paid.
+            'gift_card_amount'     => $this->gift_card_amount,
             'balance_due'          => $this->balance_due,
             'refundable'           => $this->type === DocumentType::CreditNote ? $rules->refundable($this->resource) : null,
             'notes'                => $this->notes,
@@ -172,6 +176,10 @@ class SalesDocumentResource extends JsonResource
             ], ['grand_total', 'balance_due']))->all(),
             'payments'             => SalesPaymentListResource::collection($this->payments),
             // Credit applied to an invoice, or out of a credit note, the removed ones too (Doc 16 Phase D1).
+            // The gift cards taken as its payments, those given back too (Doc 21 Phase H2a).
+            'gift_card_payments'   => $this->type === DocumentType::Invoice
+                ? LoyaltyGiftCardPaymentResource::collection(app(LoyaltyGiftCardEntryRepository::class)->paymentsOf($this->resource))
+                : null,
             'allocations'          => in_array($this->type, [DocumentType::Invoice, DocumentType::CreditNote], true)
                 ? SalesAllocationResource::collection(app(SalesAllocationRepository::class)->historyOf($this->resource))
                 : null,

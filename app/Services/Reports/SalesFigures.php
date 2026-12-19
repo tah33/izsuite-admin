@@ -64,7 +64,8 @@ class SalesFigures
      * What an invoice from invoicesAsOf() still owed that day: its total less
      * payments and tax withheld, less the advances and other credit notes
      * applied to it, less its credit notes' credit not refunded or applied
-     * elsewhere - never below zero (see InvoiceSettlement).
+     * elsewhere, less what gift cards paid of it (Doc 21 Phase H2a) - never
+     * below zero (see InvoiceSettlement).
      */
     public function owedAsOf(SalesDocument $invoice): string
     {
@@ -72,6 +73,7 @@ class SalesFigures
             Decimal::of($invoice->paid_by),
             Decimal::of($invoice->withheld_by),
             Decimal::of($invoice->allocated_by),
+            Decimal::of($invoice->gift_card_by),
             bcsub(bcsub(Decimal::of($invoice->credited_by), Decimal::of($invoice->refunded_by), 2), Decimal::of($invoice->given_by), 2),
         ]);
         $owed = bcsub((string) $invoice->grand_total, $settled, 2);

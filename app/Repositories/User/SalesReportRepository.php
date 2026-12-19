@@ -6,6 +6,7 @@ use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
 use App\Models\User\CustomerAdvance;
 use App\Models\User\Item;
+use App\Models\User\LoyaltyGiftCardEntry;
 use App\Models\User\PriceList;
 use App\Models\User\SalesAllocation;
 use App\Models\User\SalesDelivery;
@@ -168,8 +169,40 @@ class SalesReportRepository
     }
 
     /**
+     * Doc 21 Phase H2a: gift cards taken as payments of invoices, and given
+     * back, from $from to $to, oldest first - each with its card's number and
+     * its invoice's currency and rate. $filters may keep them to one
+     * customer's invoices (contact_id), in one currency (currency), at some
+     * locations (location_ids).
+     */
+    public function giftCardsMoved(Workspace $workspace, string $from, string $to, array $filters = []): Collection
+    {
+        return LoyaltyGiftCardEntry::query()
+            ->where('workspace_id', $workspace->id)
+            ->whereNotNull('sales_document_id')
+            ->whereIn('type', [LoyaltyGiftCardEntry::REDEEMED, LoyaltyGiftCardEntry::RESTORED])
+            ->whereDate('occurred_on', '>=', $from)
+            ->whereDate('occurred_on', '<=', $to)
+            ->whereHas('salesDocument', fn (Builder $invoice) => $invoice
+                ->when($filters['contact_id'] ?? null, fn (Builder $query, $id) => $query->where('contact_id', $id))
+                ->when($filters['currency'] ?? null, fn (Builder $query, string $currency) => $query->where('currency', $currency))
+                ->when(isset($filters['location_ids']), fn (Builder $query) => $query->whereIn('location_id', $filters['location_ids'])))
+            ->with(['giftCard:id,number', 'salesDocument:id,number,currency,exchange_rate'])
+            ->orderBy('occurred_on')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /** Doc 21 Phase H2a: whether a gift card ever paid one of the business's invoices. */
+    public function hasGiftCardPayments(Workspace $workspace): bool
+    {
+        return LoyaltyGiftCardEntry::query()->where('workspace_id', $workspace->id)->whereNotNull('sales_document_id')->exists();
+    }
+
+    /**
      * Issued invoices dated on or before $asOf, each with what had settled it
-     * by then (paid_by, withheld_by, credited_by, refunded_by) - the parts of
+     * by then (paid_by, withheld_by, credited_by, refunded_by, and - Doc 21
+     * Phase H2a - gift_card_by, what gift cards paid less what was given back) - the parts of
      * InvoiceSettlement's balance, as of that day - and of what was applied
      * to it, how much came from advances (advanced_by). $filters may keep
      * them to those dated from issued_from to issued_to (Doc 16 Phase H3c).
@@ -216,13 +249,22 @@ class SalesReportRepository
             ->selectRaw('invoice_id, SUM(amount) as advanced_sum')
             ->groupBy('invoice_id');
 
+        // What gift cards paid of it by then, less what was given back (Doc 21 Phase H2a).
+        $giftCards = LoyaltyGiftCardEntry::query()
+            ->selectRaw('sales_document_id, SUM(0 - amount) as gift_card_sum')
+            ->where('workspace_id', $workspace->id)
+            ->whereNotNull('sales_document_id')
+            ->whereDate('occurred_on', '<=', $asOf)
+            ->groupBy('sales_document_id');
+
         return $this->documents($workspace, DocumentType::Invoice, $filters, 'sales_documents.')
             ->select(array_map(fn (string $column) => "sales_documents.{$column}", self::FIGURES))
             ->selectRaw('COALESCE(p.paid_sum, 0) as paid_by, COALESCE(p.withheld_sum, 0) as withheld_by, COALESCE(c.credited_sum, 0) as credited_by, COALESCE(r.refunded_sum, 0) as refunded_by')
-            ->selectRaw('COALESCE(a.allocated_sum, 0) as allocated_by, COALESCE(g.given_sum, 0) as given_by, COALESCE(v.advanced_sum, 0) as advanced_by')
+            ->selectRaw('COALESCE(a.allocated_sum, 0) as allocated_by, COALESCE(g.given_sum, 0) as given_by, COALESCE(v.advanced_sum, 0) as advanced_by, COALESCE(gc.gift_card_sum, 0) as gift_card_by')
             ->leftJoinSub($allocatedIn, 'a', 'a.invoice_id', '=', 'sales_documents.id')
             ->leftJoinSub($allocatedOut, 'g', 'g.source_id', '=', 'sales_documents.id')
             ->leftJoinSub($advanced, 'v', 'v.invoice_id', '=', 'sales_documents.id')
+            ->leftJoinSub($giftCards, 'gc', 'gc.sales_document_id', '=', 'sales_documents.id')
             ->when($filters['issued_from'] ?? null, fn (Builder $query, string $from) => $query->where('sales_documents.document_date', '>=', $from))
             ->when($filters['issued_to'] ?? null, fn (Builder $query, string $to) => $query->where('sales_documents.document_date', '<=', $to))
             ->leftJoinSub($payments, 'p', 'p.sales_document_id', '=', 'sales_documents.id')

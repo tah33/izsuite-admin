@@ -4,6 +4,7 @@ namespace App\Services\Api\Sales;
 
 use App\Models\User\SalesDocument;
 use App\Models\User\SalesPayment;
+use App\Repositories\User\LoyaltyGiftCardEntryRepository;
 use App\Repositories\User\SalesAllocationRepository;
 use App\Repositories\User\SalesDocumentRepository;
 use App\Repositories\User\SalesPaymentRepository;
@@ -46,6 +47,7 @@ class InvoiceSettlement
         protected CustomerSubscriptionStanding $subscriptionStanding,
         protected LoyaltySales $loyaltySales,
         protected LoyaltyPointSales $loyaltyPointSales,
+        protected LoyaltyGiftCardEntryRepository $giftCardEntries,
     ) {}
 
     public function settle(SalesDocument $invoice): void
@@ -57,7 +59,9 @@ class InvoiceSettlement
         $paid      = Decimal::sum($payments->pluck('applied_amount'));
         $withheld  = Decimal::sum($payments->pluck('withholding_amount'));
         $allocated = $this->salesAllocationRepository->sumTo($invoice);
-        $remaining = bcsub(bcsub(bcsub((string) $invoice->grand_total, $paid, 2), $withheld, 2), $allocated, 2);
+        // Doc 21 Phase H2a: what gift cards paid of it - no money into an account, settling it as credit applied does.
+        $cards     = $this->giftCardEntries->paidTo($invoice);
+        $remaining = bcsub(bcsub(bcsub(bcsub((string) $invoice->grand_total, $paid, 2), $withheld, 2), $allocated, 2), $cards, 2);
 
         $credited = $refunded = $applied = '0.00';
 
@@ -90,8 +94,9 @@ class InvoiceSettlement
             'credited_amount'    => $credited,
             'refunded_amount'    => $refunded,
             'allocated_amount'   => $allocated,
+            'gift_card_amount'   => $cards,
             'balance_due'        => $balance,
-            'payment_status'     => $this->paymentStatus($balance, $paid, Decimal::sum([$withheld, $applied, $allocated]), $refunded),
+            'payment_status'     => $this->paymentStatus($balance, $paid, Decimal::sum([$withheld, $applied, $allocated, $cards]), $refunded),
         ]);
 
         $this->ecommerceOrders->follow($invoice);

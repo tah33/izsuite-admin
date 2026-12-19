@@ -4,6 +4,7 @@ namespace App\Models\User;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Doc 21 Phase H1a: a line of a gift card's history (21.27) - its value
@@ -18,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $amount
  * @property string $balance_after
  * @property string|null $reason
+ * @property int|null $sales_document_id
+ * @property int|null $restores_entry_id
  * @property string $source
  * @property \Illuminate\Support\Carbon $occurred_on
  * @property int|null $created_by
@@ -49,6 +52,9 @@ class LoyaltyGiftCardEntry extends Model
         'amount',
         'balance_after',
         'reason',
+        // Doc 21 Phase H2a: the invoice it was taken for or given back from, and the entry it gives back.
+        'sales_document_id',
+        'restores_entry_id',
         'source',
         'occurred_on',
         'created_by',
@@ -68,5 +74,17 @@ class LoyaltyGiftCardEntry extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** Doc 21 Phase H2a: the invoice its value was taken for, or given back from. */
+    public function salesDocument(): BelongsTo
+    {
+        return $this->belongsTo(SalesDocument::class, 'sales_document_id');
+    }
+
+    /** Doc 21 Phase H2a: a payment's giving back, once it is given back. */
+    public function restoring(): HasOne
+    {
+        return $this->hasOne(self::class, 'restores_entry_id');
     }
 }

@@ -155,7 +155,7 @@ class DocumentSheet
         $rows[] = [$document->type === DocumentType::CreditNote ? 'Total Credit' : 'Total', $money($document->grand_total), true];
 
         if ($issued) {
-            foreach ([['Paid', $document->amount_paid, '−'], ['Tax Withheld', $document->withholding_amount, '−'], ['Credit Notes', $document->credited_amount, '−'], ['Refunded', $document->refunded_amount, '+']] as [$label, $amount, $sign]) {
+            foreach ([['Paid', $document->amount_paid, '−'], ['Tax Withheld', $document->withholding_amount, '−'], ['Credit Notes', $document->credited_amount, '−'], ['Gift Cards', $document->gift_card_amount, '−'], ['Refunded', $document->refunded_amount, '+']] as [$label, $amount, $sign]) {
                 if ($positive($amount)) {
                     $rows[] = [$label, $sign.$money($amount), false];
                 }

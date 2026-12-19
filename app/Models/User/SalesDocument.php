@@ -110,6 +110,7 @@ class SalesDocument extends Model
         'applied_amount',
         'refunded_amount',
         'allocated_amount',
+        'gift_card_amount',
         'balance_due',
         'notes',
         'internal_notes',
@@ -172,6 +173,7 @@ class SalesDocument extends Model
         'applied_amount'     => 'decimal:2',
         'refunded_amount'    => 'decimal:2',
         'allocated_amount'   => 'decimal:2',
+        'gift_card_amount'   => 'decimal:2',
         'balance_due'        => 'decimal:2',
         'business_snapshot' => 'array',
         'customer_snapshot' => 'array',
@@ -198,7 +200,8 @@ class SalesDocument extends Model
      */
     public function isSettledAtAll(): bool
     {
-        foreach (['amount_paid', 'withholding_amount', 'credited_amount', 'allocated_amount'] as $field) {
+        // Doc 21 Phase H2a: what gift cards paid of it, too.
+        foreach (['amount_paid', 'withholding_amount', 'credited_amount', 'allocated_amount', 'gift_card_amount'] as $field) {
             if (bccomp((string) ($this->{$field} ?? '0'), '0', 2) > 0) {
                 return true;
             }

@@ -229,6 +229,7 @@ use App\Http\Controllers\Api\SalesEmailController;
 use App\Http\Controllers\Api\SalesFormController;
 use App\Http\Controllers\Api\SalesLinkController;
 use App\Http\Controllers\Api\SalesPaymentAttachmentController;
+use App\Http\Controllers\Api\SalesGiftCardPaymentController;
 use App\Http\Controllers\Api\SalesPaymentController;
 use App\Http\Controllers\Api\SalesPdfController;
 use App\Http\Controllers\Api\SalesRefundController;
@@ -1033,6 +1034,9 @@ Route::prefix('v1')->group(function () {
         Route::delete('/payments/{id}/attachments/{fileId}', [SalesPaymentAttachmentController::class, 'destroy'])->whereNumber(['id', 'fileId'])->name('api.sales.payments.attachments.destroy');
 
         Route::post('/invoices/{id}/payments', [SalesPaymentController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.sales.invoices.payments.store');
+        // Doc 21 Phase H2a: gift cards taken as a payment, while Loyalty is on, and given back.
+        Route::post('/invoices/{id}/gift-card-payments', [SalesGiftCardPaymentController::class, 'store'])->whereNumber('id')->middleware(['idempotent', 'throttle:30,1,gift-card-check'])->name('api.sales.invoices.gift-card-payments.store');
+        Route::post('/invoices/{id}/gift-card-payments/{payment}/give-back', [SalesGiftCardPaymentController::class, 'giveBack'])->whereNumber(['id', 'payment'])->name('api.sales.invoices.gift-card-payments.give-back');
         Route::get('/invoices/{id}/credit-note-defaults', [CreditNoteController::class, 'defaults'])->whereNumber('id')->name('api.sales.credit-notes.defaults');
         Route::post('/invoices/{id}/credit-notes/calculate', [CreditNoteController::class, 'calculate'])->whereNumber('id')->name('api.sales.credit-notes.calculate');
         Route::post('/invoices/{id}/credit-notes', [CreditNoteController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.sales.credit-notes.store');

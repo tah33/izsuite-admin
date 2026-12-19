@@ -3,6 +3,7 @@
 namespace App\Services\Reports\Sales;
 
 use App\Enums\DocumentType;
+use App\Models\User\LoyaltyGiftCardEntry;
 use App\Models\User\SalesPayment;
 use App\Models\User\Workspace;
 use App\Repositories\User\ExpenseReportRepository;
@@ -19,7 +20,8 @@ use App\Support\Decimal;
 /**
  * Contact Statement (Doc 07 section 17), one side at a time. A customer's:
  * the balance they started the period with, then each issued invoice (a
- * debit), credit note and tax they withheld (credits), payment and refund,
+ * debit), credit note and tax they withheld (credits), payment and refund
+ * - a gift card taken as a payment too, and given back (Doc 21 Phase H2a) -
  * with the balance running - its notes end with where to pay, the accounts
  * in that currency shown to customers (Doc 05 section 9). A supplier's: each
  * recorded purchase and each expense they were the payee of (debits - owed
@@ -117,7 +119,8 @@ class ContactStatementReport extends Report
                     default           => 'Debits are purchases recorded - what is owed to the supplier; credits are tax withheld from what was paid them. Drafts, void purchases and reversed payments are left out.',
                 }]
                 : [
-                    'Debits are invoices and refunds paid out; credits are credit notes and tax the customer withheld. Drafts, cancelled and void documents and reversed payments are left out.',
+                    'Debits are invoices and refunds paid out; credits are credit notes and tax the customer withheld. Drafts, cancelled and void documents and reversed payments are left out.'
+                        .(collect($entries)->contains(fn (array $entry) => str_starts_with($entry['type'], 'Gift Card')) ? ' Gift cards taken as payments count as payments; given back, they are debits.' : ''),
                     ...array_map(fn (array $account) => $this->paymentDetails->line($account), $this->paymentDetails->for($workspace, $shown, null)),
                 ],
             sortable: false,
@@ -157,6 +160,21 @@ class ContactStatementReport extends Report
                 'credit'   => $refund ? '0.00' : $withheld,
                 'payment'  => $refund ? '0.00' : $amount,
                 'link'     => "/sales/payments/{$money->id}",
+            ]);
+        }
+
+        // Gift cards taken as payments (Doc 21 Phase H2a): they lower what the customer owes as a payment does - given back, it is owed again.
+        foreach ($this->sales->giftCardsMoved($workspace, self::DAWN, $to, ['contact_id' => $contactId, 'currency' => $currency, 'location_ids' => $locations]) as $move) {
+            $back   = $move->type === LoyaltyGiftCardEntry::RESTORED;
+            $value  = $back ? Decimal::round((string) $move->amount) : Decimal::round(bcmul((string) $move->amount, '-1', 2));
+            $amount = $currency ? $value : $this->figures->base($value, $move->salesDocument->exchange_rate);
+
+            $entries[] = $this->entry($move->occurred_on->toDateString(), 2, $move->id, $back ? 'Gift Card Given Back' : 'Gift Card', $move->giftCard?->number, null, [
+                'currency' => $move->salesDocument->currency,
+                'original' => $value,
+                'debit'    => $back ? $amount : '0.00',
+                'payment'  => $back ? '0.00' : $amount,
+                'link'     => "/sales/invoices/{$move->sales_document_id}",
             ]);
         }
 

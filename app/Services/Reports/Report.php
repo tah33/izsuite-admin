@@ -70,6 +70,12 @@ abstract class Report
             || $this->expenses->hasWithholdingHistory($workspace);
     }
 
+    /** Doc 21 Phase H2a: whether gift cards show - once any gift card paid one of the business's invoices. */
+    protected function giftCardsShown(Workspace $workspace): bool
+    {
+        return $this->sales->hasGiftCardPayments($workspace);
+    }
+
     /**
      * Drill Down (section 4) from a row that sums documents: the Documents
      * page with the issued invoices and credit notes behind it - its dates,

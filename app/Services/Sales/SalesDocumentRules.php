@@ -192,7 +192,8 @@ final class SalesDocumentRules
     {
         $creditable = $this->positive($this->creditable($invoice));
         $cash       = bcsub((string) $invoice->amount_paid, (string) $invoice->refunded_amount, 2);
-        $settledBy  = Decimal::sum([$invoice->amount_paid, $invoice->withholding_amount, $invoice->credited_amount, $invoice->allocated_amount]);
+        // Doc 21 Phase H2a: what gift cards paid of it settles it too - void only once they are given back.
+        $settledBy  = Decimal::sum([$invoice->amount_paid, $invoice->withholding_amount, $invoice->credited_amount, $invoice->allocated_amount, $invoice->gift_card_amount]);
         $leftOver   = bcsub(bcsub($settledBy, (string) $invoice->refunded_amount, 2), (string) $invoice->grand_total, 2);
 
         return array_values(array_filter([

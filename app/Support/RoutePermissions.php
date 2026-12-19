@@ -950,6 +950,9 @@ final class RoutePermissions
             'api.sales.credit-notes.update'         => 'sales.credit_notes.edit',
             'api.sales.credit-notes.refunds.store'  => 'sales.refunds.record',
             'api.sales.invoices.payments.store'     => 'sales.payments.record',
+            // Doc 21 Phase H2a: a gift card taken as a payment, and given back.
+            'api.sales.invoices.gift-card-payments.store'     => 'sales.payments.record',
+            'api.sales.invoices.gift-card-payments.give-back' => 'sales.payments.reverse',
             'api.sales.payments.index'              => 'sales.payments.view',
             'api.sales.payments.show'               => 'sales.payments.view',
             'api.sales.payments.pdf'                => 'sales.payments.view',
