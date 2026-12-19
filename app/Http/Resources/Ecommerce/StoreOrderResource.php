@@ -12,6 +12,7 @@ use App\Models\User\EcommerceOrderLine;
 use App\Models\User\LoyaltyGiftCard;
 use App\Models\User\LoyaltyGiftCardEntry;
 use App\Models\User\WorkspaceFile;
+use App\Services\Api\Ecommerce\EcommerceOrderProgress;
 use App\Services\Api\Subscriptions\CustomerSubscriptionOrders;
 use App\Services\Documents\DocumentLinks;
 use Illuminate\Http\Request;
@@ -163,8 +164,11 @@ class StoreOrderResource extends JsonResource
                 'value'      => (string) $card->initial_value,
                 'taken_back' => $card->taken_back_at !== null,
             ])->values(),
+            // Doc 21 Phase H2k: how many it bought are still to be given.
+            'gift_cards_owed'    => app(EcommerceOrderProgress::class)->giftCardsOwed($order),
         ];
     }
+
 
     /** Doc 20 Phase I4b: where $subscription stands for its customer - active (or past due), its cancellation scheduled, paused, cancelled or expired. */
     private function standing(CustomerSubscription $subscription): string

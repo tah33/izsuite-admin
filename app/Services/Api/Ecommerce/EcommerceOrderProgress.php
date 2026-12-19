@@ -70,6 +70,25 @@ class EcommerceOrderProgress
         return $order->lines->where('kind', EcommerceOrderLine::PRODUCT)->where('shipped', false)->reject(fn (EcommerceOrderLine $line) => $line->isGiftCard())->keyBy('id');
     }
 
+    /**
+     * Doc 21 Phase H2k: how many gift cards $order bought are still to be
+     * given - a card for each whole unit of a gift card line, given once its
+     * invoice is paid in full - none once they are given, or taken back, or
+     * once the order is cancelled. On its lines' items and its invoice's
+     * cards as they were loaded.
+     */
+    public function giftCardsOwed(EcommerceOrder $order): int
+    {
+        if ($order->status === EcommerceOrder::CANCELLED) {
+            return 0;
+        }
+
+        $bought = (int) $order->lines->filter(fn (EcommerceOrderLine $line) => $line->kind === EcommerceOrderLine::PRODUCT && $line->isGiftCard())
+            ->sum(fn (EcommerceOrderLine $line) => (int) floor((float) $line->quantity));
+
+        return max(0, $bought - ($order->invoice?->giftCardsSold?->count() ?? 0));
+    }
+
     /** How much of each of $order's products its fulfilments not cancelled hold: [order line id => quantity]. */
     public function sent(EcommerceOrder $order, ?Collection $fulfilments = null): array
     {

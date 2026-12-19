@@ -87,8 +87,9 @@ class LoyaltyGiftCardStoreSalesTest extends TestCase
         ])->assertSuccessful();
 
         // On the store: the mug at the list's price, with its tax; the gift card at its value - no list, no tax.
-        $this->getJson(self::STORE.'/products/ceramic-mug')->assertOk()->assertJsonPath('data.price', '7.92');
-        $this->getJson(self::STORE.'/products/gift-card')->assertOk()->assertJsonPath('data.price', '25.00');
+        // Phase H2k: the product page says which is a gift card.
+        $this->getJson(self::STORE.'/products/ceramic-mug')->assertOk()->assertJsonPath('data.price', '7.92')->assertJsonPath('data.gift_card', false);
+        $this->getJson(self::STORE.'/products/gift-card')->assertOk()->assertJsonPath('data.price', '25.00')->assertJsonPath('data.gift_card', true);
 
         // Two bought by Karim, signed in: nothing to deliver, no tax, no shipping.
         $karim = $this->verifiedCustomer();
@@ -97,7 +98,10 @@ class LoyaltyGiftCardStoreSalesTest extends TestCase
         $this->quote($cart, ['address' => ['country' => 'BD'], 'billing_country' => 'BD', 'payment_method_id' => $this->ids['Bank Transfer']])->assertOk()
             ->assertJsonPath('data.needs_delivery', false)
             ->assertJsonPath('data.totals.grand_total', '50.00');
-        $this->place($cart, $this->order('50.00', ['delivery' => null, 'shipping_method_id' => null]))->assertCreated();
+        // Phase H2k: its confirmation counting the cards still to come.
+        $this->place($cart, $this->order('50.00', ['delivery' => null, 'shipping_method_id' => null]))->assertCreated()
+            ->assertJsonPath('data.gift_cards_sold', [])
+            ->assertJsonPath('data.gift_cards_owed', 2);
         $order = EcommerceOrder::sole();
         $line  = $order->lines->sole();
         $this->assertSame([false, '25.00', 'item', null], [(bool) $line->shipped, (string) $line->unit_price, $line->price_source, $line->tax_rate_id]);
@@ -109,6 +113,8 @@ class LoyaltyGiftCardStoreSalesTest extends TestCase
         $this->assertSame([null, '0.00'], [$invoice->lines->sole()->tax_rate_id, (string) $invoice->tax_total]);
         $this->postJson(self::ORDERS."/{$order->id}/payments", ['amount' => '20.00', 'payment_date' => '2026-12-19'])->assertOk();
         $this->assertSame(0, LoyaltyGiftCard::count());
+        $this->asCustomer($karim)->getJson(self::STORE."/account/orders/{$order->id}")->assertOk()->assertJsonPath('data.gift_cards_sold', [])->assertJsonPath('data.gift_cards_owed', 2);
+        $this->admin();
         Mail::assertNotSent(StoreOrderMail::class, fn (StoreOrderMail $mail) => $mail->order['kind'] === EcommerceOrderEmail::GIFT_CARDS_DELIVERED);
 
         // Paid in full: a card for each, the order completed - nothing to deliver by hand.
@@ -140,12 +146,31 @@ class LoyaltyGiftCardStoreSalesTest extends TestCase
         $mine = fn (LoyaltyGiftCard $card, bool $back) => ['number' => $card->number, 'last4' => $card->last4, 'value' => '25.00', 'taken_back' => $back];
         $this->asCustomer($karim)->getJson(self::STORE."/account/orders/{$order->id}")->assertOk()
             ->assertJsonPath('data.gift_cards_sold', [$mine($cards[0], false), $mine($cards[1], false)])
+            ->assertJsonPath('data.gift_cards_owed', 0)
             ->assertJsonPath('data.deliverables', []);
 
         // One refunded: the later card taken back - each page saying so - the order still completed.
         $this->admin()->postJson(self::ORDERS."/{$order->id}/refunds", ['lines' => [['line' => $invoice->lines->sole()->id, 'quantity' => 1, 'unit_price' => 25]], 'reason' => 'One too many.', 'back' => 'credit'])->assertOk();
         $this->getJson(self::ORDERS."/{$order->id}")->assertJsonPath('data.gift_cards_sold.0.status', 'active')->assertJsonPath('data.gift_cards_sold.1.status', 'taken_back')->assertJsonPath('data.status', 'completed');
-        $this->asCustomer($karim)->getJson(self::STORE."/account/orders/{$order->id}")->assertJsonPath('data.gift_cards_sold', [$mine($cards[0], false), $mine($cards[1], true)]);
+        $this->asCustomer($karim)->getJson(self::STORE."/account/orders/{$order->id}")->assertJsonPath('data.gift_cards_sold', [$mine($cards[0], false), $mine($cards[1], true)])->assertJsonPath('data.gift_cards_owed', 0);
+    }
+
+    /** Phase H2k: an order cancelled before it is paid owes no card. */
+    public function test_a_cancelled_order_owes_no_gift_card(): void
+    {
+        $this->listed('Gift Card');
+        $karim = $this->verifiedCustomer();
+        $this->asCustomer($karim);
+        $this->place($this->cartWith(['gift-card' => 3]), $this->order('75.00', ['delivery' => null, 'shipping_method_id' => null]))->assertCreated()
+            ->assertJsonPath('data.gift_cards_owed', 3);
+        $order = EcommerceOrder::sole();
+
+        $this->admin()->postJson(self::ORDERS."/{$order->id}/cancel", ['reason' => 'Ordered by mistake.'])->assertOk();
+        $this->asCustomer($karim)->getJson(self::STORE."/account/orders/{$order->id}")->assertOk()
+            ->assertJsonPath('data.status', 'cancelled')
+            ->assertJsonPath('data.gift_cards_sold', [])
+            ->assertJsonPath('data.gift_cards_owed', 0);
+        $this->assertSame(0, LoyaltyGiftCard::count());
     }
 
     public function test_with_a_product_that_ships_a_gift_card_is_neither_shipped_nor_delivered_and_one_taken_back_meanwhile_is_not_e_mailed(): void

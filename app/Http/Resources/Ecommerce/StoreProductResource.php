@@ -46,6 +46,8 @@ class StoreProductResource extends JsonResource
             'category'          => $item->category ? ['name' => $item->category->name, 'slug' => $online?->slug] : null,
             'sku'               => $item->sku,
             'sales_method'      => $this->sales_method,
+            // Doc 21 Phase H2k: a gift card - its code e-mailed once its order is paid in full.
+            'gift_card'         => $item->isGiftCard(),
             'availability'      => $this->availability,
             'stock_quantity'    => $this->stock_quantity,
             'price'             => $pricing->priceOf($item, $this->terms),

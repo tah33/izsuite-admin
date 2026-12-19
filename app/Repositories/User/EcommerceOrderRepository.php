@@ -49,7 +49,7 @@ class EcommerceOrderRepository
     /** Doc 21 Phase H2j: the gift cards it sold, as its customer is shown them - never their codes. */
     private const CUSTOMER_GIFT_CARDS_SOLD = ['invoice.giftCardsSold:id,sales_document_id,number,last4,initial_value,taken_back_at'];
 
-    /** Made through the storefront, so its business is never read from $data; its lines with it, and (Phases H1 and H2a) the discounts it took ($promotions). */
+    /** Made through the storefront, so its business is never read from $data; its lines with it, and (Phases H1 and H2a) the discounts it took ($promotions) - (Doc 21 Phase H2k) each line's item loaded for its answer. */
     public function create(Storefront $storefront, array $data, array $lines, array $promotions = []): EcommerceOrder
     {
         $order = new EcommerceOrder(['storefront_id' => $storefront->id, ...$data]);
@@ -58,7 +58,7 @@ class EcommerceOrderRepository
         $order->lines()->createMany($lines);
         $order->promotions()->createMany($promotions);
 
-        return $order->load(['lines', 'promotions']);
+        return $order->load(['lines.item', 'promotions']);
     }
 
     /** The order $cart became, if it did. */
