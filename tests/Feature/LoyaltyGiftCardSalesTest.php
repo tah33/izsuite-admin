@@ -12,6 +12,7 @@ use App\Models\User\LoyaltyGiftCard;
 use App\Models\User\PaymentAccount;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Models\User\WorkspaceMember;
 use App\Services\Api\Loyalty\LoyaltyGiftCardMailer;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,6 +20,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
+use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\MakesSalesDocuments;
 use Tests\Concerns\OffersLoyalty;
 use Tests\Concerns\SignsIntoBusinesses;
@@ -149,6 +151,14 @@ class LoyaltyGiftCardSalesTest extends TestCase
         $this->pay($invoice, $this->cash, '60.00', ['payment_date' => '2026-11-20'])->assertCreated();
         $this->assertSame(2, LoyaltyGiftCard::count());
         Queue::assertPushed(SendGiftCardEmail::class, 1);
+
+        // Phase H2h: their values hidden from whoever does not see Sales values.
+        $viewer = User::factory()->create(['first_name' => 'Rafi', 'last_name' => 'Ahmed']);
+        $role   = $this->business->roles()->create(['name' => 'Invoices only', 'permissions' => ['sales.invoices.view']]);
+        $this->business->members()->create(['user_id' => $viewer->id, 'status' => 'active', 'role_id' => $role->id, 'location_access' => WorkspaceMember::ALL_LOCATIONS]);
+        Sanctum::actingAs($viewer);
+        $this->getJson("/api/v1/sales/invoices/{$invoice}")->assertOk()
+            ->assertJsonPath('data.gift_cards_sold.0', ['id' => $ids[0], 'number' => 'GC-00001', 'last4' => $sold[0]['last4'], 'value' => null, 'balance' => null, 'status' => 'active']);
     }
 
     public function test_a_credit_note_takes_back_whole_cards_at_their_price_the_latest_unused_first_never_a_used_one_and_voided_gives_new_ones(): void
