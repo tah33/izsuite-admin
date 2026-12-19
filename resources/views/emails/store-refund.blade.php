@@ -39,6 +39,9 @@
                             @if ($refund['refunded'])
                                 <p style="margin:0 0 8px;"><strong>{{ $refund['refunded'] }}</strong> is paid back to you{{ $refund['method'] ? ' by '.$refund['method'] : '' }}. It may take a few days to reach you.</p>
                             @endif
+                            @if ($refund['gift_cards'])
+                                <p style="margin:0 0 8px;"><strong>{{ $refund['gift_cards'] }}</strong> is back on your gift {{ str_contains($refund['cards'], ',') ? 'cards' : 'card' }} {{ $refund['cards'] }}.</p>
+                            @endif
                             @if ($refund['kept'])
                                 <p style="margin:0 0 8px;"><strong>{{ $refund['kept'] }}</strong> is kept as credit with us: ask us to take it off your next order.</p>
                             @endif

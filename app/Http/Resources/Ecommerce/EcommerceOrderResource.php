@@ -13,6 +13,7 @@ use App\Models\User\EcommerceOrderLine;
 use App\Models\User\EcommercePaymentLink;
 use App\Models\User\EcommerceReturn;
 use App\Models\User\EcommerceReturnLine;
+use App\Models\User\LoyaltyGiftCardEntry;
 use App\Models\User\SalesPayment;
 use App\Models\User\WorkspaceFile;
 use App\Services\Api\Subscriptions\CustomerSubscriptionOrders;
@@ -116,6 +117,7 @@ class EcommerceOrderResource extends JsonResource
                 'discount'    => (string) $order->discount_total,
                 'tax_total'   => (string) $order->tax_total,
                 'grand_total' => (string) $order->grand_total,
+                'gift_cards'  => (string) $order->gift_card_amount,
                 'taxes'       => array_map(fn (array $tax) => ['name' => $tax['name'] ?? null, 'rate' => isset($tax['rate']) ? (string) $tax['rate'] : null, 'amount' => (string) ($tax['tax_amount'] ?? '0')], $order->taxes ?? []),
             ],
             // Phase F6a: its payment links, the newest first - what each asks, the methods it offers, to whom and by whom it
@@ -219,6 +221,14 @@ class EcommerceOrderResource extends JsonResource
             ])->values(),
             // Phase I2a: its refunds, and whether its invoice - issued - has anything left to refund.
             'refunds'            => EcommerceRefundResource::collection($order->refunds),
+            // Doc 21 Phase H2e: the gift cards that paid it as it was placed - each by its number and last four, what it paid and
+            // what of it went back since.
+            'gift_cards'         => $order->giftCardPayments->map(fn (LoyaltyGiftCardEntry $payment) => [
+                'number'     => $payment->giftCard?->number,
+                'last4'      => $payment->giftCard?->last4,
+                'amount'     => bcmul((string) $payment->amount, '-1', 2),
+                'given_back' => $payment->givenBack(),
+            ])->values(),
             'refundable'         => $order->invoice !== null && $order->invoice->status === SalesDocumentStatus::Issued
                 && bccomp(bcsub((string) $order->invoice->grand_total, (string) $order->invoice->credited_amount, 2), '0', 2) > 0,
             // Doc 20 Phase I4b: the plans it sold, each with whether its subscription is made - as the order is confirmed - and,

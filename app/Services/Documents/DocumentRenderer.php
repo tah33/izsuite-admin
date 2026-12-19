@@ -285,6 +285,8 @@ class DocumentRenderer
                 $refund->creditNote ? ['Credit Note', $refund->creditNote->number] : null,
                 $refund->method_name ? ['Paid Back By', $refund->method_name] : null,
                 $payment?->account ? ['Paid From', $payment->account->name] : null,
+                // Doc 21 Phase H2e: what went back to the gift cards that paid the order, each by its last four.
+                Decimal::isZero((string) $refund->gift_card_refunded) ? null : ['Back to Gift Cards', $money($refund->gift_card_refunded).' ('.implode(', ', array_map(fn (array $card) => '••••'.$card['last4'], $refund->gift_cards ?? [])).')'],
                 ['Credited', $money($refund->total)],
                 Decimal::isZero((string) $refund->kept) ? null : ['Kept as Credit', $money($refund->kept)],
                 ['Reason', $refund->reason],

@@ -27,7 +27,7 @@ class StoreCheckoutController extends Controller
     public function quote(QuoteStoreCheckoutRequest $request, string $code): JsonResponse
     {
         try {
-            return response()->json(['data' => new StoreCheckoutResource($this->placement->review($code, $this->token($request), $request->validated(), $this->previewer($request), $request->attributes->get('storeCustomer')))]);
+            return response()->json(['data' => new StoreCheckoutResource($this->placement->review($code, $this->token($request), $request->validated(), $this->previewer($request), $request->attributes->get('storeCustomer'), $request->ip()))]);
 
         } catch (\Throwable $e) {
             report($e);

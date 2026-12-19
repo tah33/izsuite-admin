@@ -66,6 +66,7 @@ class StorefrontOrderPlacement
         protected MarketingCampaignAttribution $attribution,
         protected StorefrontCoupons $coupons,
         protected StorefrontPoints $loyaltyPoints,
+        protected StorefrontGiftCards $giftCards,
     ) {}
 
     /**
@@ -79,7 +80,7 @@ class StorefrontOrderPlacement
      *
      * @return array{quote: array, storefront: Storefront, settings: EcommerceSetting, policies: array, open: bool, signed_in: bool, marketing: ?bool}
      */
-    public function review(string $code, ?string $token, array $choices, ?\App\Models\User\User $previewer = null, ?StorefrontCustomer $account = null): array
+    public function review(string $code, ?string $token, array $choices, ?\App\Models\User\User $previewer = null, ?StorefrontCustomer $account = null, ?string $address = null): array
     {
         ['storefront' => $storefront, 'today' => $today, 'open' => $open] = $this->stores->openStore($code, $previewer);
         $cart = ($token ? $this->carts->findActive($storefront, hash('sha256', $token)) : null) ?? abort(404, 'Your cart has expired. Add the products again.');
@@ -91,7 +92,8 @@ class StorefrontOrderPlacement
 
         return [
             // Phase H2b: with the account its customer is signed in to - its e-mail theirs, as the order's is - for the discounts.
-            'quote'      => $this->checkout->quote($storefront, $cart, [...$choices, 'account' => $account, ...($account ? ['email' => $account->email] : [])], $today),
+            // Doc 21 Phase H2e: and the shopper's address, for the gift card codes they try.
+            'quote'      => $this->checkout->quote($storefront, $cart, [...$choices, 'account' => $account, 'shopper' => $address, ...($account ? ['email' => $account->email] : [])], $today),
             'storefront' => $storefront,
             'settings'   => $this->settings->forWorkspace($storefront->workspace),
             'policies'   => $this->stores->policiesOf($storefront),
@@ -139,7 +141,7 @@ class StorefrontOrderPlacement
             }
 
             $cart->load(['lines', 'lines.product:id,title,slug,options', 'lines.variant:id,option_values', 'lines.item:id,name']);
-            $quote = $this->checkout->quote($storefront, $cart, $this->choices($data, $account), $today);
+            $quote = $this->checkout->quote($storefront, $cart, $this->choices($data, $account, $meta['ip'] ?? null), $today);
 
             $this->check($storefront, $settings, $quote, $data);
 
@@ -156,7 +158,7 @@ class StorefrontOrderPlacement
                 'storefront_customer_id' => $account?->id,
                 'location_id'        => $storefront->location_id,
                 'status'             => EcommerceOrder::PENDING,
-                'payment_status'     => trim((string) ($data['payment_reference'] ?? '')) !== '' ? EcommerceOrder::PAYMENT_PENDING : EcommerceOrder::UNPAID,
+                'payment_status'     => $this->paymentStatus($quote, $data),
                 // Phase G3a: its digital products and services are delivered too, so even an order with nothing to ship is to be fulfilled.
                 'fulfilment_status'  => EcommerceOrder::UNFULFILLED,
                 'currency'           => $quote['terms']['currency'],
@@ -171,6 +173,8 @@ class StorefrontOrderPlacement
                 // Doc 21 Phase G3e: the loyalty points it spends, and what they take off - a part of its discount.
                 'points_redeemed'    => $quote['spent']['points'] ?? 0,
                 'points_discount'    => $quote['spent']['amount'] ?? '0.00',
+                // Doc 21 Phase H2e: what its gift cards pay - taken just below.
+                'gift_card_amount'   => $quote['gift_card_amount'],
                 'tax_total'          => $quote['totals']['tax_total'],
                 'grand_total'        => $quote['totals']['grand_total'],
                 'net_total'          => $quote['totals']['net_total'],
@@ -199,6 +203,9 @@ class StorefrontOrderPlacement
 
             // Doc 21 Phase G3e: its loyalty points spent, their member locked - linked to it until its invoice.
             $this->loyaltyPoints->spend($storefront->workspace, $order, $quote['spent']);
+
+            // Doc 21 Phase H2e: its gift cards locked, checked again and taken - linked to it until its invoice.
+            $this->giftCards->redeem($storefront->workspace, $order, $quote['gift_cards'], $today);
 
             if ($account) {
                 $this->addresses->keepFromOrder($account, $order->billing_address, $order->shipping_address);
@@ -257,7 +264,7 @@ class StorefrontOrderPlacement
      * delivers to, the delivery and the payment chosen - and the discounts,
      * with (Phase H2b) $account, the one its customer is signed in to.
      */
-    private function choices(array $data, ?StorefrontCustomer $account): array
+    private function choices(array $data, ?StorefrontCustomer $account, ?string $shopper): array
     {
         $delivery = $data['delivery'] ?? null;
         $address  = $delivery === EcommerceOrder::SHIPPING && ! ($data['shipping_same'] ?? true) ? ($data['shipping'] ?? []) : ($data['billing'] ?? []);
@@ -276,6 +283,9 @@ class StorefrontOrderPlacement
             'lock_discount'      => true,
             // Doc 21 Phase G3e: the loyalty points the member spends - checked again, their member locked.
             'loyalty_points'     => $data['loyalty_points'] ?? null,
+            // Doc 21 Phase H2e: the gift cards paying it, given by the shopper at the address $shopper - checked again, then locked as they are taken.
+            'gift_cards'         => $data['gift_cards'] ?? [],
+            'shopper'            => $shopper,
         ];
     }
 
@@ -322,6 +332,12 @@ class StorefrontOrderPlacement
 
         if (isset($quote['spent']['amount'])) {
             $with[] = number_format($quote['spent']['points']).' loyalty points';
+        }
+
+        // Doc 21 Phase H2e: and its gift cards.
+        if (bccomp($quote['gift_card_amount'], '0', 2) > 0) {
+            $paying = count(array_filter($quote['gift_cards'], fn (array $row) => $row['card'] !== null));
+            $with[] = ($paying === 1 ? 'a gift card' : "{$paying} gift cards")." paying {$quote['terms']['currency']} {$quote['gift_card_amount']}";
         }
 
         return $with === [] ? '' : ', with '.implode(', ', $with);
@@ -385,16 +401,31 @@ class StorefrontOrderPlacement
             }
         }
 
-        if (! $quote['payment']) {
+        // Doc 21 Phase H2e: a gift card that cannot pay, under its code - nothing made.
+        foreach ($quote['gift_cards'] as $index => $row) {
+            if ($row['problem'] !== null) {
+                throw ValidationException::withMessages(["gift_cards.{$index}" => $row['problem']]);
+            }
+        }
+
+        // Doc 21 Phase H2e: a way to pay what gift cards leave - none once they pay it all.
+        $owing = bccomp($quote['to_pay'], '0', 2) > 0;
+
+        if ($owing && ! $quote['payment']) {
             throw ValidationException::withMessages(['payment_method_id' => 'Choose one of the ways to pay offered for this order.']);
         }
 
-        if ($quote['payment']->reference === 'required' && trim((string) ($data['payment_reference'] ?? '')) === '') {
+        if ($owing && $quote['payment']->reference === 'required' && trim((string) ($data['payment_reference'] ?? '')) === '') {
             throw ValidationException::withMessages(['payment_reference' => "Give your payment's reference (its transaction ID)."]);
         }
 
         if (bccomp((string) $data['expected_total'], $quote['totals']['grand_total'], 2) !== 0) {
             $this->refuse("The total is now {$quote['terms']['currency']} {$quote['totals']['grand_total']}: review your order, then place it again.");
+        }
+
+        // Doc 21 Phase H2e: a card used meanwhile changes what is left to pay.
+        if ($quote['gift_cards'] !== [] && bccomp((string) ($data['expected_to_pay'] ?? '-1'), $quote['to_pay'], 2) !== 0) {
+            $this->refuse("Your gift cards now leave {$quote['terms']['currency']} {$quote['to_pay']} to pay: review your order, then place it again.");
         }
     }
 
@@ -450,9 +481,34 @@ class StorefrontOrderPlacement
         ];
     }
 
-    /** How it is paid, kept as it was, with the customer's reference when its method takes one. */
-    private function payment(EcommercePaymentMethod $method, array $data): array
+    /**
+     * Its payment status as it is placed: a reference given, waiting for its
+     * payment to be confirmed - else unpaid. Doc 21 Phase H2e: paid by its
+     * gift cards in full, paid; in part, with no reference, partly paid.
+     */
+    private function paymentStatus(array $quote, array $data): string
     {
+        $cards = bccomp($quote['gift_card_amount'], '0', 2) > 0;
+
+        return match (true) {
+            $cards && bccomp($quote['to_pay'], '0', 2) <= 0       => EcommerceOrder::PAID,
+            trim((string) ($data['payment_reference'] ?? '')) !== '' => EcommerceOrder::PAYMENT_PENDING,
+            $cards                                                  => EcommerceOrder::PARTIALLY_PAID,
+            default                                                 => EcommerceOrder::UNPAID,
+        };
+    }
+
+    /**
+     * How it is paid, kept as it was, with the customer's reference when its
+     * method takes one - (Doc 21 Phase H2e) by gift card, with no method,
+     * once its gift cards pay it all.
+     */
+    private function payment(?EcommercePaymentMethod $method, array $data): array
+    {
+        if ($method === null) {
+            return ['ecommerce_payment_method_id' => null, 'payment_snapshot' => EcommerceOrder::GIFT_CARD_PAYMENT, 'payment_reference' => null];
+        }
+
         return [
             'ecommerce_payment_method_id' => $method->id,
             'payment_snapshot'            => ['name' => $method->name, 'type' => $method->type, 'instructions' => $method->instructions, 'payment_account_id' => $method->payment_account_id],

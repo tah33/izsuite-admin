@@ -43,7 +43,8 @@ class EcommerceOrderPaymentStatus
         }
 
         // Phase I2a: it follows the money - an invoice settled by credit alone, no payment in it, paid nothing.
-        $paid   = bccomp((string) $invoice->amount_paid, '0', 2) > 0;
+        // Doc 21 Phase H2e: what gift cards paid of it too - a payment taken before, as money is.
+        $paid   = bccomp((string) $invoice->amount_paid, '0', 2) > 0 || bccomp((string) $invoice->gift_card_amount, '0', 2) > 0;
         $status = match (true) {
             $paid && $invoice->payment_status === EcommerceOrder::REFUNDED => EcommerceOrder::REFUNDED,
             // Phase I2a: some of what it was paid went back, the rest kept.

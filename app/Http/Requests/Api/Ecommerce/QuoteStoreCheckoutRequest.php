@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\Ecommerce;
 
+use App\Services\Api\Ecommerce\StorefrontGiftCards;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -34,10 +35,20 @@ class QuoteStoreCheckoutRequest extends FormRequest
             'discount_code'       => ['nullable', 'string', 'max:40'],
             // Doc 21 Phase G3e: the loyalty points the member signed in means to spend.
             'loyalty_points'      => ['nullable', 'integer', 'min:1', 'max:100000000'],
+            // Doc 21 Phase H2e: the codes of the gift cards paying it, in the order given.
+            'gift_cards'          => ['nullable', 'array', 'max:'.StorefrontGiftCards::MAX_CARDS],
+            'gift_cards.*'        => ['required', 'string', 'max:40'],
             'email'               => ['nullable', 'string', 'max:255'],
             // Phase H3a: the name typed so far, and whether the customer ticked marketing by e-mail - for the cart's customer.
             'name'                => ['nullable', 'string', 'max:255'],
             'marketing'           => ['nullable', 'boolean'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'gift_cards.max' => 'An order takes up to '.StorefrontGiftCards::MAX_CARDS.' gift cards.',
         ];
     }
 }

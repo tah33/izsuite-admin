@@ -106,7 +106,7 @@ class EcommerceRefundsTest extends TestCase
             ->assertJsonPath('data.method', 'Cash on Delivery')
             ->assertJsonPath('data.account', 'Cash Box');
         $this->postJson(self::ORDERS."/{$order->id}/refund/quote", ['lines' => [['line' => $lines['mug'], 'quantity' => 1, 'unit_price' => 8]]])->assertOk()
-            ->assertJsonPath('data', ['total' => '8.00', 'tax_total' => '0.00', 'back' => '8.00']);
+            ->assertJsonPath('data', ['total' => '8.00', 'tax_total' => '0.00', 'gift_cards' => '0.00', 'back' => '8.00']);
 
         // Refused: no reason, more than was invoiced, above its price.
         $mug = ['line' => $lines['mug'], 'quantity' => 1, 'unit_price' => 8];
@@ -154,7 +154,7 @@ class EcommerceRefundsTest extends TestCase
         // The customer's page lists it - never the reason.
         $this->page()->assertJsonPath('data.payment_status', 'partially_refunded')
             ->assertJsonPath('data.returns.0.status', 'completed')
-            ->assertJsonPath('data.refunds', [['at' => now()->toIso8601String(), 'total' => '8.00', 'refunded' => '8.00', 'kept' => '0.00', 'method' => 'Cash on Delivery']]);
+            ->assertJsonPath('data.refunds', [['at' => now()->toIso8601String(), 'total' => '8.00', 'refunded' => '8.00', 'gift_cards_back' => '0.00', 'kept' => '0.00', 'method' => 'Cash on Delivery']]);
     }
 
     public function test_the_order_itself_is_refunded_taking_off_what_it_owes_or_kept_as_credit(): void
@@ -200,7 +200,7 @@ class EcommerceRefundsTest extends TestCase
 
         // 20.00 of 28.00 paid: of a 16.00 credit, 8.00 takes off what it owes, 8.00 goes back.
         Sanctum::actingAs($this->user);
-        $this->postJson(self::ORDERS."/{$order->id}/refund/quote", ['lines' => $mugs])->assertJsonPath('data', ['total' => '16.00', 'tax_total' => '0.00', 'back' => '8.00']);
+        $this->postJson(self::ORDERS."/{$order->id}/refund/quote", ['lines' => $mugs])->assertJsonPath('data', ['total' => '16.00', 'tax_total' => '0.00', 'gift_cards' => '0.00', 'back' => '8.00']);
         $this->refund($order, $mugs)->assertOk()
             ->assertJsonPath('data.payment_status', 'partially_refunded')
             ->assertJsonPath('data.invoice.balance_due', '0.00')

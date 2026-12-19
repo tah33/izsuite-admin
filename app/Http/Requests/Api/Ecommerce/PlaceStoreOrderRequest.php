@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\Ecommerce;
 
+use App\Services\Api\Ecommerce\StorefrontGiftCards;
 use App\Support\Countries;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -46,7 +47,11 @@ class PlaceStoreOrderRequest extends FormRequest
             'discount_code'         => ['nullable', 'string', 'max:40'],
             // Doc 21 Phase G3e: the loyalty points the member signed in spends - checked again as the order is placed.
             'loyalty_points'        => ['nullable', 'integer', 'min:1', 'max:100000000'],
+            // Doc 21 Phase H2e: the codes of the gift cards paying it, checked again as it is placed - and what checkout showed them leaving to pay.
+            'gift_cards'            => ['nullable', 'array', 'max:'.StorefrontGiftCards::MAX_CARDS],
+            'gift_cards.*'          => ['required', 'string', 'max:40'],
             'expected_total'        => ['required', 'numeric'],
+            'expected_to_pay'       => ['nullable', 'required_with:gift_cards', 'numeric'],
             'campaign'              => ['sometimes', 'nullable', 'array'],
             'campaign.source'       => ['nullable', 'string', 'max:100'],
             'campaign.medium'       => ['nullable', 'string', 'max:100'],
@@ -87,6 +92,8 @@ class PlaceStoreOrderRequest extends FormRequest
             'shipping.country.in'     => 'Choose among the listed countries.',
             'accept_terms.accepted'   => 'Accept the terms and the privacy policy to place your order.',
             'expected_total.required' => 'Review your order before placing it.',
+            'expected_to_pay.required_with' => 'Review your order before placing it.',
+            'gift_cards.max'          => 'An order takes up to '.StorefrontGiftCards::MAX_CARDS.' gift cards.',
         ];
     }
 }

@@ -68,6 +68,8 @@ class EcommerceOrderEdits
             ! in_array($order->status, [EcommerceOrder::PENDING, EcommerceOrder::CONFIRMED, EcommerceOrder::ON_HOLD], true) => 'it is '.str_replace('_', ' ', $order->status),
             ! in_array($order->payment_status, [EcommerceOrder::UNPAID, EcommerceOrder::PAYMENT_PENDING, EcommerceOrder::PAYMENT_FAILED], true),
             $order->invoice?->isSettledAtAll() === true                                      => 'part of it is paid',
+            // Doc 21 Phase H2e: gift cards paid part of it as it was placed.
+            bccomp((string) $order->gift_card_amount, '0', 2) > 0                          => 'part of it is paid',
             ! in_array($order->fulfilment_status, [EcommerceOrder::UNFULFILLED, EcommerceOrder::NOT_REQUIRED], true) => 'it is being fulfilled',
             default                                                                          => null,
         };

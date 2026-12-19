@@ -45,10 +45,13 @@ class StoreRefundMailer
                 'lines'    => $refund->creditNote->lines->map(fn (SalesDocumentLine $line) => ['quantity' => $format->quantity((string) $line->quantity), 'title' => $line->name])->all(),
                 'total'    => $format->money((string) $refund->total, $refund->currency),
                 'refunded' => $money((string) $refund->refunded),
+                // Doc 21 Phase H2e: what went back to the gift cards that paid it, and to which.
+                'gift_cards' => $money((string) $refund->gift_card_refunded),
+                'cards'    => implode(', ', array_map(fn (array $card) => '••••'.$card['last4'], $refund->gift_cards ?? [])),
                 'method'   => $refund->method_name,
                 'kept'     => $money((string) $refund->kept),
                 // What the credit took off what the order still owed.
-                'owed'     => $money(bcsub(bcsub((string) $refund->total, (string) $refund->refunded, 2), (string) $refund->kept, 2)),
+                'owed'     => $money(bcsub(bcsub(bcsub((string) $refund->total, (string) $refund->refunded, 2), (string) $refund->kept, 2), (string) $refund->gift_card_refunded, 2)),
                 'link'     => $link,
                 'words'    => $words,
             ],

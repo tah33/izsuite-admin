@@ -31,6 +31,8 @@ class EcommerceRefundReviewResource extends JsonResource
             'return'  => $return ? ['id' => $return->id, 'number' => $return->number] : null,
             'lines'   => array_values(array_filter(array_map(fn (array $row) => bccomp($row['remaining_amount'], '0', 2) > 0 ? $this->line($row) : null, $this->resource['lines']))),
             'cash'    => $this->resource['cash'],
+            // Doc 21 Phase H2e: what of its gift cards' payments stands - given back to them first when it is paid back.
+            'gift_cards' => $this->resource['gift_cards'],
             'method'  => $payment ? ($order->payment_snapshot['name'] ?? $payment->account?->name) : null,
             'account' => $payment?->account?->name,
             // Phase I2b: the business's other methods it may go back by, each with its account.

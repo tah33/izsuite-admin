@@ -8,11 +8,9 @@ use App\Models\User\PosRegister;
 use App\Models\User\SalesDocument;
 use App\Models\User\User;
 use App\Models\User\Workspace;
-use App\Repositories\Shared\RowLockRepository;
-use App\Repositories\User\LoyaltyGiftCardEntryRepository;
 use App\Repositories\User\LoyaltyGiftCardRepository;
 use App\Services\Api\Loyalty\LoyaltyGiftCardLedger;
-use App\Services\Api\Sales\InvoiceSettlement;
+use App\Services\Api\Loyalty\LoyaltyGiftCardReturns;
 use App\Services\Shared\ActivityLogService;
 use App\Services\User\Apps\WorkspaceApps;
 use App\Support\Decimal;
@@ -47,11 +45,9 @@ class PosGiftCards
 
     public function __construct(
         protected PosCounter $counter,
-        protected RowLockRepository $rows,
         protected LoyaltyGiftCardRepository $cards,
-        protected LoyaltyGiftCardEntryRepository $entries,
         protected LoyaltyGiftCardLedger $ledger,
-        protected InvoiceSettlement $settlement,
+        protected LoyaltyGiftCardReturns $returns,
     ) {}
 
     /** The card with $code, however it was typed, as the register sees it - where it stands today - the checking logged. */
@@ -140,35 +136,8 @@ class PosGiftCards
      */
     public function giveBack(Workspace $workspace, User $user, SalesDocument $invoice, string $amount, string $today, string $number): array
     {
-        // Locked: two returns never give back the same share.
-        $invoice = $this->rows->lock($invoice);
-        $left    = $amount;
-        $cards   = [];
-
-        foreach ($this->entries->paymentsToGiveBack($invoice) as $payment) {
-            $back = Decimal::min($payment->standing(), $left);
-
-            if (bccomp($back, '0', 2) <= 0) {
-                continue;
-            }
-
-            $card    = $this->cards->findLocked($workspace, $payment->gift_card_id);
-            $this->ledger->post($workspace, $card, LoyaltyGiftCardEntry::RESTORED, $back, $today, $user, ['sales_document_id' => $invoice->id, 'restores_entry_id' => $payment->id, 'reason' => "Returned with {$number}"], 'refund');
-            $cards[] = ['card_id' => $card->id, 'number' => $card->number, 'last4' => $card->last4, 'amount' => $back];
-            $left    = bcsub($left, $back, 2);
-
-            ActivityLogService::record('restored', "Gave {$this->ledger->money($workspace, $card, $back)} back to gift card {$card->number} from sale {$invoice->number}'s return {$number}", $card, ['source' => 'api']);
-
-            if (bccomp($left, '0', 2) <= 0) {
-                break;
-            }
-        }
-
-        if ($cards !== []) {
-            $this->settlement->settle($invoice);
-        }
-
-        return ['amount' => bcsub($amount, $left, 2), 'cards' => $cards];
+        // Doc 21 Phase H2e: as an online order's refund gives back too.
+        return $this->returns->giveBack($workspace, $user, $invoice, $amount, $today, "Returned with {$number}", "sale {$invoice->number}'s return {$number}");
     }
 
     private function refuseUnlessLoyalty(Workspace $workspace, string $field): void

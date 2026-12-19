@@ -47,6 +47,7 @@ class EcommerceOrderConfirmation
         protected StoreOrderMailer $mailer,
         protected BusinessCalendar $calendar,
         protected CustomerSubscriptionOrders $subscriptionOrders,
+        protected StorefrontGiftCards $giftCards,
     ) {}
 
     /**
@@ -101,6 +102,9 @@ class EcommerceOrderConfirmation
             'confirmed_at'      => now(),
             'confirmed_by'      => $user->id,
         ]);
+
+        // Doc 21 Phase H2e: the gift cards that paid it as it was placed settle its invoice - linked to it now - its payment status following.
+        $this->giftCards->invoiced($order, $invoice);
 
         $this->mailer->queue($order, EcommerceOrderEmail::ORDER_CONFIRMED, $this->links->url($this->links->ensure($workspace, $invoice, $user)));
 

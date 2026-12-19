@@ -59,6 +59,7 @@ class EcommerceOrderCancellation
         protected EcommerceFulfilmentRepository $fulfilments,
         protected LoyaltyCouponSales $couponSales,
         protected LoyaltyPointSales $pointSales,
+        protected StorefrontGiftCards $giftCards,
     ) {}
 
     public function cancel(Workspace $workspace, User $user, int $id, string $reason): EcommerceOrder
@@ -77,6 +78,12 @@ class EcommerceOrderCancellation
 
             if (! in_array($order->fulfilment_status, self::NOT_SENT, true)) {
                 $this->refuse("Order {$order->number} is on its way or with its customer: it is returned, not cancelled.");
+            }
+
+            // Doc 21 Phase H2e: what gift cards paid of it given back to them first - its invoice settled again, and read again.
+            if ($this->giftCards->release($workspace, $user, $order)) {
+                $order   = $this->orders->forConfirming($order, true);
+                $invoice = $order->invoice;
             }
 
             // Phase I2b: credited in full by its refunds - paid back or kept as credit - it is cancelled, its invoice kept as it stands.

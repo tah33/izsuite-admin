@@ -20,6 +20,8 @@ class LoyaltyGiftCardEntryResource extends JsonResource
             'by'            => $this->creator?->name,
             // Doc 21 Phase H2a: the invoice it was taken for, or given back from.
             'invoice'       => $this->sales_document_id ? ['id' => $this->sales_document_id, 'number' => $this->salesDocument?->number] : null,
+            // Doc 21 Phase H2e: the online order it was taken for at checkout, or given back from.
+            'order'         => $this->ecommerce_order_id ? ['id' => $this->ecommerce_order_id, 'number' => $this->ecommerceOrder?->number] : null,
             'created_at'    => $this->created_at?->toIso8601String(),
         ];
     }

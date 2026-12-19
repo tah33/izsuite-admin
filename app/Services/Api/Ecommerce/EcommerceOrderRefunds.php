@@ -80,6 +80,7 @@ class EcommerceOrderRefunds
         protected EcommerceRefundPayback $payback,
         protected EcommerceOrderDeliveries $deliveries,
         protected WorkspaceSequence $sequence,
+        protected StorefrontGiftCards $giftCards,
     ) {}
 
     /**
@@ -114,6 +115,8 @@ class EcommerceOrderRefunds
                 'asked'      => Decimal::min($asked[$left['line']->id] ?? '0.000', $left['remaining_quantity']),
             ], $this->creditNoteLines->remaining($invoice))),
             'cash'    => $this->cashOf($invoice),
+            // Doc 21 Phase H2e: what of its gift cards' payments stands, to go back to them first.
+            'gift_cards' => $this->giftCards->standing($invoice),
             'payment' => $this->refunds->firstPaymentOf($invoice),
             'methods' => $this->payback->others($workspace, $order),
         ];
@@ -130,7 +133,10 @@ class EcommerceOrderRefunds
         [$totals] = $this->creditNoteLines->build($invoice, $this->rows($lines));
         $over     = Decimal::max(bcsub((string) $totals['grand_total'], (string) $invoice->balance_due, 2), '0.00');
 
-        return ['total' => $totals['grand_total'], 'tax_total' => $totals['tax_total'], 'back' => Decimal::min($over, $this->cashOf($invoice))];
+        // Doc 21 Phase H2e: to its gift cards first, what stands of their payments - then money, never more than it was paid.
+        $cards    = Decimal::min($over, $this->giftCards->standing($invoice));
+
+        return ['total' => $totals['grand_total'], 'tax_total' => $totals['tax_total'], 'gift_cards' => $cards, 'back' => Decimal::min(bcsub($over, $cards, 2), $this->cashOf($invoice))];
     }
 
     /**
@@ -162,8 +168,18 @@ class EcommerceOrderRefunds
             // Issued, as its settlement left it, with its invoice.
             $note = $this->creditNotes->issue($workspace, $note->id, $user);
 
-            // Paid back: never more than the order was paid and has not had back - the rest stays as credit, or takes off what it owes.
-            $out  = $payback ? $this->rules->refundable($note) : '0.00';
+            // Doc 21 Phase H2e: paid back, what its gift cards paid goes back to them first - the latest first - up to what the note
+            // credits; the note read again, as giving back settled it.
+            $cards = in_array($data['back'], [self::METHOD, self::OTHER], true)
+                ? $this->giftCards->giveBack($workspace, $user, $order, $invoice, (string) $note->grand_total, $today, $note->number)
+                : ['amount' => '0.00', 'cards' => []];
+            $note  = $cards['cards'] !== [] ? ($this->salesDocuments->findFor($workspace, DocumentType::CreditNote, $note->id) ?? $note) : $note;
+
+            // Paid back: never more than the order was paid and has not had back - (Doc 21 Phase H2e) nor than the refund leaves once
+            // its gift cards had theirs, as the credit of a refund kept before takes off first what giving back left owing - the rest
+            // stays as credit, or takes off what it owes.
+            $left = bcsub((string) $note->grand_total, $cards['amount'], 2);
+            $out  = $payback ? Decimal::min($this->rules->refundable($note), $left) : '0.00';
             $paid = bccomp($out, '0', 2) > 0 ? $this->creditNoteRefunds->refund($workspace, $note->id, $user, [
                 'payment_account_id' => $payback['account_id'], 'payment_date' => $today, 'amount' => $out, 'method' => $payback['method'],
             ]) : null;
@@ -179,7 +195,10 @@ class EcommerceOrderRefunds
                 'payment_account_id'  => $paid ? $payback['account_id'] : null,
                 'total'               => (string) $note->grand_total,
                 'refunded'            => $paid ? $out : '0.00',
-                'kept'                => (string) $note->balance_due,
+                'gift_card_refunded'  => $cards['amount'],
+                'gift_cards'          => $cards['cards'] ?: null,
+                // Doc 21 Phase H2e: never more than it leaves - another refund's credit may stand on its note.
+                'kept'                => Decimal::min((string) $note->balance_due, bcsub($left, $paid ? $out : '0.00', 2)),
                 'method_name'         => $paid ? $payback['name'] : null,
                 'method_type'         => $paid ? $payback['type'] : null,
                 'method_reason'       => $paid ? $payback['reason'] : null,
@@ -313,10 +332,14 @@ class EcommerceOrderRefunds
             ? "{$currency} {$refund->refunded} paid back by {$refund->method_name}".($refund->method_reason ? " (another method: {$refund->method_reason})" : '')
             : 'nothing paid back';
         $kept     = bccomp((string) $refund->kept, '0', 2) > 0 ? ", {$currency} {$refund->kept} kept as the customer's credit" : '';
+        // Doc 21 Phase H2e: what went back to the gift cards that paid it.
+        $cards    = bccomp((string) $refund->gift_card_refunded, '0', 2) > 0
+            ? "{$currency} {$refund->gift_card_refunded} given back to gift card ".implode(', ', array_column($refund->gift_cards ?? [], 'number')).', '
+            : '';
         // Phase I2b: the digital products refunded in full, their access revoked.
         $access   = $revoked !== [] ? ', access to '.implode(', ', $revoked).' revoked' : '';
 
-        return "Refunded {$what}: {$currency} {$refund->total} credited by {$note->number}, {$back}{$kept}{$access} - {$refund->reason}";
+        return "Refunded {$what}: {$currency} {$refund->total} credited by {$note->number}, {$cards}{$back}{$kept}{$access} - {$refund->reason}";
     }
 
     /** Phase J2c: the next number of the business's refund receipts, RF-00001 on - one taken already skipped. */

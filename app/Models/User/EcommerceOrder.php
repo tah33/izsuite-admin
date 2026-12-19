@@ -62,6 +62,9 @@ class EcommerceOrder extends Model
 
     public const REFUNDED = 'refunded';
 
+    /** Doc 21 Phase H2e: how an order its gift cards paid in full was paid - by no payment method. */
+    public const GIFT_CARD_PAYMENT = ['name' => 'Gift card', 'type' => 'gift_card', 'instructions' => null, 'payment_account_id' => null];
+
     public const PAYMENT_STATUSES = ['unpaid', 'pending', 'authorised', 'partially_paid', 'paid', 'failed', 'partially_refunded', 'refunded'];
 
     public const NOT_REQUIRED = 'not_required';
@@ -124,6 +127,8 @@ class EcommerceOrder extends Model
         // Doc 21 Phase G3e: the loyalty points it spent, and what they took off - a part of its discount.
         'points_redeemed',
         'points_discount',
+        // Doc 21 Phase H2e: what its gift cards paid as it was placed.
+        'gift_card_amount',
         'tax_total',
         'grand_total',
         'net_total',
@@ -205,6 +210,7 @@ class EcommerceOrder extends Model
         'discount_total'              => 'decimal:2',
         'points_redeemed'             => 'integer',
         'points_discount'             => 'decimal:2',
+        'gift_card_amount'            => 'decimal:2',
         'tax_total'                   => 'decimal:2',
         'grand_total'                 => 'decimal:2',
         'net_total'                   => 'decimal:2',
@@ -317,6 +323,21 @@ class EcommerceOrder extends Model
     }
 
     /** Phases H1 and H2a: the discounts it took at checkout - a code's, automatic ones - in the order they were taken. */
+    /**
+     * Doc 21 Phase H2e: the gift cards taken as it was placed - each card's
+     * entry in its history, the first first - with their givings back.
+     */
+    public function giftCardPayments(): HasMany
+    {
+        return $this->hasMany(LoyaltyGiftCardEntry::class, 'ecommerce_order_id')->where('type', LoyaltyGiftCardEntry::REDEEMED)->orderBy('id');
+    }
+
+    /** Doc 21 Phase H2e: what it leaves to pay before its invoice - its total, less what its gift cards paid. */
+    public function leftToPay(): string
+    {
+        return Decimal::max(bcsub((string) $this->grand_total, (string) $this->gift_card_amount, 2), '0.00');
+    }
+
     public function promotions(): HasMany
     {
         return $this->hasMany(EcommerceOrderPromotion::class)->orderBy('id');

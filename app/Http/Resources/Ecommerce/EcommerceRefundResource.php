@@ -29,6 +29,9 @@ class EcommerceRefundResource extends JsonResource
             'credit_note' => $refund->creditNote ? ['id' => $refund->creditNote->id, 'number' => $refund->creditNote->number] : null,
             'total'       => (string) $refund->total,
             'refunded'    => (string) $refund->refunded,
+            // Doc 21 Phase H2e: what went back to the gift cards that paid the order - each by its number and last four, and how much.
+            'gift_cards_back' => (string) $refund->gift_card_refunded,
+            'gift_cards'  => array_map(fn (array $card) => ['number' => $card['number'], 'last4' => $card['last4'], 'amount' => $card['amount']], $refund->gift_cards ?? []),
             'kept'        => (string) $refund->kept,
             'method'      => $refund->method_name,
             // Phase I2b: why it went back by another of the store's methods.

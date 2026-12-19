@@ -165,6 +165,8 @@ class StoreOrderMailer
                 ...$this->discountRows($order, $money),
                 ($order->prices_include_tax ? 'Of which tax' : 'Tax')         => $order->prices_include_tax === null ? null : $money($order->tax_total),
                 'Total'                                                       => $money($order->grand_total),
+                // Doc 21 Phase H2e: what its gift cards paid as it was placed.
+                'Paid by Gift Card'                                           => bccomp((string) $order->gift_card_amount, '0', 2) > 0 ? '−'.$money($order->gift_card_amount) : null,
             ]),
             'delivery_title' => match ($order->delivery) {
                 EcommerceOrder::SHIPPING => 'Delivery: '.($delivery['name'] ?? ''),
@@ -184,12 +186,14 @@ class StoreOrderMailer
                 EcommerceOrderEmail::PAYMENT_LINK     => "Pay {$money($details['amount'])} by {$until}, with your order number, {$order->number}, as the payment's reference: the link below shows how.",
                 EcommerceOrderEmail::PAYMENT_RECEIVED => $settled ? 'Nothing is left to pay.' : "{$money($details['balance'])} is still to pay.",
                 // Failed: what is owed, to pay again - not the reference that did not match.
-                EcommerceOrderEmail::PAYMENT_FAILED   => $this->howToPay($order, $money($details['balance'] ?? $order->grand_total), null),
+                EcommerceOrderEmail::PAYMENT_FAILED   => $this->howToPay($order, $money($details['balance'] ?? $order->leftToPay()), null),
                 // Cancelled: nothing to pay - and, the customer saying they paid, the business is in touch.
-                EcommerceOrderEmail::ORDER_CANCELLED  => in_array($order->payment_status, [EcommerceOrder::PAYMENT_PENDING, EcommerceOrder::PAYMENT_FAILED], true)
+                // Doc 21 Phase H2e: what its gift cards paid back on them.
+                EcommerceOrderEmail::ORDER_CANCELLED  => (in_array($order->payment_status, [EcommerceOrder::PAYMENT_PENDING, EcommerceOrder::PAYMENT_FAILED], true)
                     ? 'If you have paid for it, we will be in touch about your money.'
-                    : 'There is nothing to pay for it.',
-                default                               => $this->howToPay($order, $money($order->grand_total), $order->payment_reference),
+                    : 'There is nothing to pay for it.').(bccomp((string) $order->gift_card_amount, '0', 2) > 0 ? ' What your gift cards paid is back on them.' : ''),
+                // Doc 21 Phase H2e: what is left once its gift cards paid.
+                default                               => $this->howToPay($order, $money($order->leftToPay()), $order->payment_reference),
             },
             'instructions'   => $settled || $cancelled || $linked ? null : ($payment['instructions'] ?? null),
             'link'           => $link,
@@ -315,6 +319,8 @@ class StoreOrderMailer
         $type = $order->payment_snapshot['type'] ?? null;
 
         return match (true) {
+            // Doc 21 Phase H2e: paid by its gift cards in full.
+            $type === EcommerceOrder::GIFT_CARD_PAYMENT['type']                             => 'Your gift cards pay for it: nothing is left to pay.',
             in_array($type, ['bank_transfer', 'mobile_money'], true) && $reference !== null => "We will match your payment, reference {$reference}, and confirm it.",
             in_array($type, ['bank_transfer', 'mobile_money'], true)                       => "Pay {$owed}, with your order number, {$order->number}, as the payment's reference.",
             $type === 'pay_on_pickup'                                                       => "You pay {$owed} when you collect it.",

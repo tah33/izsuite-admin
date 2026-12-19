@@ -19,7 +19,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * and, from Phase E2, whether its customer is signed in, from Phase E3
  * whether they take marketing by e-mail already; and the store's terms and
  * privacy policy, when published. From Phase H1, the discount code given;
- * from Phase H2a, each discount taken.
+ * from Phase H2a, each discount taken; from Doc 21 Phase H2e, the gift cards
+ * given and what is left to pay.
  */
 class StoreCheckoutResource extends JsonResource
 {
@@ -77,6 +78,10 @@ class StoreCheckoutResource extends JsonResource
             'points'           => isset($quote['spent']['amount']) ? ['points' => $quote['spent']['points'], 'off' => $quote['points_off']] : null,
             'points_refused'   => $quote['spent']['refused'] ?? null,
             'points_available' => $quote['points_available'],
+            // Doc 21 Phase H2e: each gift card given, in the order given - its last four, what it pays and has left after, or why it
+            // cannot pay - and what is left to pay once they have.
+            'gift_cards'       => array_map(fn (array $row) => ['last4' => $row['last4'], 'amount' => $row['amount'], 'left' => $row['left'], 'problem' => $row['problem']], $quote['gift_cards']),
+            'to_pay'           => $quote['to_pay'],
             'checkout'         => [
                 'guests' => (bool) $settings->guest_checkout, 'signed_in' => $this->resource['signed_in'] ?? false, 'phone' => $settings->checkout_phone, 'notes' => (bool) $settings->checkout_notes, 'open' => $this->resource['open'],
                 'marketing' => $this->resource['marketing'] ?? null,

@@ -44,6 +44,9 @@ class LoyaltyGiftCardEntry extends Model
 
     public const SOURCE_API = 'api';
 
+    /** Doc 21 Phase H2e: taken, or given back, at the online store's checkout. */
+    public const SOURCE_STOREFRONT = 'storefront';
+
     protected $table = 'loyalty_gift_card_entries';
 
     protected $fillable = [
@@ -56,6 +59,8 @@ class LoyaltyGiftCardEntry extends Model
         // Doc 21 Phase H2a: the invoice it was taken for or given back from, and the entry it gives back.
         'sales_document_id',
         'restores_entry_id',
+        // Doc 21 Phase H2e: the online order it was taken for, or given back from.
+        'ecommerce_order_id',
         'source',
         'occurred_on',
         'created_by',
@@ -81,6 +86,12 @@ class LoyaltyGiftCardEntry extends Model
     public function salesDocument(): BelongsTo
     {
         return $this->belongsTo(SalesDocument::class, 'sales_document_id');
+    }
+
+    /** Doc 21 Phase H2e: the online order its value was taken for at checkout, or given back from. */
+    public function ecommerceOrder(): BelongsTo
+    {
+        return $this->belongsTo(EcommerceOrder::class, 'ecommerce_order_id');
     }
 
     /** Doc 21 Phase H2a: a payment's givings back - all of it by hand, or a share at a time by the Point of Sale's returns (Phase H2c). */

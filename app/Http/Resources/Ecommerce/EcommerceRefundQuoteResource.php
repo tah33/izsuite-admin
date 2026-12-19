@@ -19,6 +19,8 @@ class EcommerceRefundQuoteResource extends JsonResource
         return [
             'total'     => (string) $this->resource['total'],
             'tax_total' => (string) $this->resource['tax_total'],
+            // Doc 21 Phase H2e: what goes back to the gift cards that paid it, before any money.
+            'gift_cards' => (string) $this->resource['gift_cards'],
             'back'      => (string) $this->resource['back'],
         ];
     }

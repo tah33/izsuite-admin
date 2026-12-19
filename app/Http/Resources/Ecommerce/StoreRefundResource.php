@@ -24,6 +24,8 @@ class StoreRefundResource extends JsonResource
             'at'       => $refund->created_at?->toIso8601String(),
             'total'    => (string) $refund->total,
             'refunded' => (string) $refund->refunded,
+            // Doc 21 Phase H2e: what went back to the gift cards that paid it.
+            'gift_cards_back' => (string) $refund->gift_card_refunded,
             'kept'     => (string) $refund->kept,
             'method'   => $refund->method_name,
         ];

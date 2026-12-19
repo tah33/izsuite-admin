@@ -33,6 +33,9 @@ class EcommerceRefund extends Model
         'currency',
         'total',
         'refunded',
+        // Doc 21 Phase H2e: what went back to the gift cards that paid the order, and to which.
+        'gift_card_refunded',
+        'gift_cards',
         'kept',
         'method_name',
         'method_type',
@@ -51,6 +54,8 @@ class EcommerceRefund extends Model
         'payment_account_id'  => 'integer',
         'total'               => 'decimal:2',
         'refunded'            => 'decimal:2',
+        'gift_card_refunded'  => 'decimal:2',
+        'gift_cards'          => 'array',
         'kept'                => 'decimal:2',
         'created_by'          => 'integer',
     ];

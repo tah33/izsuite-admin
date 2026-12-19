@@ -87,7 +87,8 @@ class StorefrontPaymentLinkPage
     /** What $order owes: its invoice's balance - or, before it has one, its total. */
     public function owed(EcommerceOrder $order): string
     {
-        return (string) ($order->invoice ? $order->invoice->balance_due : $order->grand_total);
+        // Doc 21 Phase H2e: before it has one, less what its gift cards paid.
+        return (string) ($order->invoice ? $order->invoice->balance_due : $order->leftToPay());
     }
 
     /** The methods $link offers that its store still takes, in its currency. */

@@ -51,6 +51,7 @@ class StorefrontCheckout
         protected SalesCalculator $calculator,
         protected StorefrontDiscounts $discounts,
         protected StorefrontPoints $loyaltyPoints,
+        protected StorefrontGiftCards $giftCards,
     ) {}
 
     /**
@@ -59,7 +60,9 @@ class StorefrontCheckout
      * shipping_method_id, pickup_point_id and payment_method_id; for the
      * discounts (Phases H1 to H2b) discount_code, email, account - the
      * StorefrontCustomer signed in, if any - and lock_discount; (Doc 21
-     * Phase G3e) loyalty_points, the points the member signed in spends.
+     * Phase G3e) loyalty_points, the points the member signed in spends; (Doc
+     * 21 Phase H2e) gift_cards, the codes of the gift cards paying it, and
+     * shopper, the address of the shopper giving them.
      */
     public function quote(Storefront $storefront, EcommerceCart $cart, array $choices, string $today): array
     {
@@ -95,8 +98,12 @@ class StorefrontCheckout
         // Doc 21 Phase G3e: the loyalty points of the member signed in, on what it comes to with its discounts - a part of its discount too.
         $spent  = $this->loyaltyPoints->take($storefront, $before, $terms, $today, $choices['account'] ?? null, $choices['loyalty_points'] ?? null, (bool) ($choices['lock_discount'] ?? false));
         $totals = isset($spent['amount']) ? $this->totals($workspace, $rows, $terms, bcadd($off ?? '0.00', $spent['amount'], 2)) : $before;
+        // Doc 21 Phase H2e: the gift cards given - each paying all it can, in the order given, until it is paid - and what they leave to pay:
+        // the payment methods are offered by what the order comes to, as before, and none is needed once they pay it all.
+        $cards   = $this->giftCards->take($storefront, (array) ($choices['gift_cards'] ?? []), $terms['currency'], $totals['totals']['grand_total'], $today, $choices['shopper'] ?? null);
+        $toPay   = bcsub($totals['totals']['grand_total'], $cards['amount'], 2);
         $billing = strtoupper(trim((string) ($choices['billing_country'] ?? '')));
-        $paying  = $this->paymentOptions->for($workspace, $terms['currency'], $delivery === EcommerceOrder::SHIPPING ? $country : ($billing ?: $country), $totals['totals']['grand_total'], match ($delivery) {
+        $paying  = bccomp($toPay, '0', 2) <= 0 ? collect() : $this->paymentOptions->for($workspace, $terms['currency'], $delivery === EcommerceOrder::SHIPPING ? $country : ($billing ?: $country), $totals['totals']['grand_total'], match ($delivery) {
             EcommerceOrder::SHIPPING => 'shipped',
             EcommerceOrder::PICKUP   => 'pickup',
             default                  => EcommercePaymentOptions::NOTHING,
@@ -128,6 +135,10 @@ class StorefrontCheckout
             'spent'            => $spent,
             'points_off'       => isset($spent['amount']) ? bcsub($totals['shown']['discount'], $before['shown']['discount'], 2) : null,
             'points_available' => ($choices['lock_discount'] ?? false) ? null : $this->loyaltyPoints->available($storefront, $choices['account'] ?? null),
+            // Doc 21 Phase H2e: each gift card given - what it pays and has left after, or why not - what they pay, and what is left to pay.
+            'gift_cards'       => $cards['cards'],
+            'gift_card_amount' => $cards['amount'],
+            'to_pay'           => $toPay,
         ];
     }
 

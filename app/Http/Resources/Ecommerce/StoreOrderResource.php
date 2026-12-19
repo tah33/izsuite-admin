@@ -9,6 +9,7 @@ use App\Models\User\EcommerceFulfilmentLine;
 use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceOrderDelivery;
 use App\Models\User\EcommerceOrderLine;
+use App\Models\User\LoyaltyGiftCardEntry;
 use App\Models\User\WorkspaceFile;
 use App\Services\Api\Subscriptions\CustomerSubscriptionOrders;
 use App\Services\Documents\DocumentLinks;
@@ -74,6 +75,8 @@ class StoreOrderResource extends JsonResource
             // Phases H1 and H2a: the discounts it took - each by its name, a code's with its code, and its share of the
             // discount - while its discount is theirs.
             'discounts'          => $order->promotionsShown(),
+            // Doc 21 Phase H2e: the gift cards that paid it as it was placed - each by its last four, and what it paid.
+            'gift_cards'         => $order->giftCardPayments->map(fn (LoyaltyGiftCardEntry $payment) => ['last4' => $payment->giftCard?->last4, 'amount' => bcmul((string) $payment->amount, '-1', 2)])->values(),
             'totals'             => [
                 'subtotal'    => $order->subtotal,
                 'shipping'    => $order->shipping_total,
@@ -81,6 +84,7 @@ class StoreOrderResource extends JsonResource
                 'discount'    => $order->discount_total,
                 'tax_total'   => $order->tax_total,
                 'grand_total' => $order->grand_total,
+                'gift_cards'  => (string) $order->gift_card_amount,
             ],
             // Phase G1: its shipments, or its pickup, as they stand - never one cancelled, nor the business's notes.
             'fulfilments'        => $order->fulfilments->where('status', '!=', EcommerceFulfilment::CANCELLED)->map(fn (EcommerceFulfilment $fulfilment) => [
