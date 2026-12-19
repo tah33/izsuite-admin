@@ -49,7 +49,9 @@ use Illuminate\Validation\ValidationException;
  * The customer's own credit - their advances and credit notes with credit
  * left - can pay part of it (Phase D3b), up to what they hold. An exchange's
  * return pays it first (Phase E3, PosExchanges), the difference paid by the
- * payments - or paid back in cash.
+ * payments - or paid back in cash. Then its gift cards (Doc 21 Phase H2c,
+ * PosGiftCards), while Loyalty is on: up to five, paying no more than each
+ * has left nor than the sale leaves - the register's methods pay the rest.
  *
  * PosSale records the sale - its invoice, payments and order, which keeps
  * the return policy and footer its receipt ends with (Phase C4). Each is
@@ -71,6 +73,7 @@ class PosOrderService
         protected PosCustomerCredit $posCredit,
         protected PosExchanges $exchanges,
         protected PosCoupons $coupons,
+        protected PosGiftCards $giftCards,
     ) {}
 
     /**
@@ -78,8 +81,9 @@ class PosOrderService
      * lines - each an item, its quantity, a note, a price typed over and a
      * discount - the order's discount and why it goes beyond the limit, its
      * coupon's code (Doc 21 Phase G2c), the order's note, the total the
-     * payment was taken for, and the payments, each its method, amount, what
-     * was handed over and its reference. The order, completed.
+     * payment was taken for, its gift cards - each its code and amount (Phase
+     * H2c) - and the payments, each its method, amount, what was handed over
+     * and its reference. The order, completed.
      */
     public function complete(Workspace $workspace, array $data): PosOrder
     {
@@ -143,10 +147,13 @@ class PosOrderService
         // Phase E3: an exchange's return pays first.
         $exchange  = isset($data['exchange_return_id']) ? $this->exchanges->usable($workspace, $session, $contact, (int) $data['exchange_return_id'], bcsub($total, $creditUse, 2)) : null;
         $due       = bcsub(bcsub($total, $creditUse, 2), $exchange['applied'] ?? '0.00', 2);
+        // Doc 21 Phase H2c: then its gift cards - the register's methods pay the rest.
+        $user      = $this->access->user();
+        $cards     = $this->giftCards->taken($workspace, $user, $register, $data['gift_cards'] ?? [], $due);
+        $due       = bcsub($due, array_reduce($cards, fn (string $sum, array $use) => bcadd($sum, $use['amount'], 2), '0.00'), 2);
         $payments  = $this->payments($methods, $register, $rows, $due, $onAccount);
         $left      = array_reduce($payments, fn (string $left, array $payment) => bcsub($left, $payment['amount'], 2), $due);
         $credit    = $onAccount && bccomp($left, '0', 2) > 0 ? $this->credit($workspace, $contact, $left, $rate, $data['credit_reason'] ?? null) : null;
-        $user     = $this->access->user();
         $order    = $this->sale->record($workspace, $user, $session, $contact, [
             'lines'           => $lines,
             'priced'          => $priced,
@@ -170,11 +177,13 @@ class PosOrderService
             'terms'           => $credit['terms'] ?? 0,
             'credit'          => $creditUse,
             'exchange'        => $exchange,
+            // Doc 21 Phase H2c: its gift cards, each locked and checked again as the sale is made.
+            'gift_cards'      => $cards,
         ]);
         $order = $this->orders->loadShown($order);
         $paid  = implode(', ', array_map(fn (array $payment) => "{$payment['method']->name} {$payment['amount']}".($payment['method']->confirms_later ? ' (pending)' : ''), $payments));
 
-        $paid  = implode(', ', array_filter([$exchange ? "Exchange {$exchange['return']->number} {$exchange['applied']}" : '', bccomp($creditUse, '0', 2) > 0 ? "Customer credit {$creditUse}" : '', $paid, $credit ? "on account {$credit['amount']}" : '']));
+        $paid  = implode(', ', array_filter([$exchange ? "Exchange {$exchange['return']->number} {$exchange['applied']}" : '', bccomp($creditUse, '0', 2) > 0 ? "Customer credit {$creditUse}" : '', implode(', ', array_map(fn (array $use) => "Gift card {$use['card']->number} {$use['amount']}", $cards)), $paid, $credit ? "on account {$credit['amount']}" : '']));
 
         $paid = $exchange && bccomp($exchange['payback'], '0', 2) > 0 ? "{$paid}, {$exchange['cash']['name']} {$exchange['payback']} paid back" : $paid;
 

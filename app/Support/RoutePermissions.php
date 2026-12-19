@@ -857,6 +857,8 @@ final class RoutePermissions
             'api.pos.sell.quote' => 'pos.selling.open',
             // Phase D3b: what credit the customer holds, to pay a sale with.
             'api.pos.sell.credit' => 'pos.selling.sell',
+            // Doc 21 Phase H2c: a gift card's balance, checked to take it.
+            'api.pos.sell.gift-card' => 'pos.selling.sell',
             // Phase C2: a sale paid and completed.
             'api.pos.orders.store' => 'pos.selling.sell',
             // Phase G1: POS's pages of records; G2, its Overview.

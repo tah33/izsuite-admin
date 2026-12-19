@@ -2,6 +2,7 @@
 
 namespace App\Services\Documents;
 
+use App\Models\User\LoyaltyGiftCardEntry;
 use App\Models\User\PosOrder;
 use App\Models\User\PosOrderLine;
 use App\Models\User\PosOrderPayment;
@@ -17,8 +18,8 @@ use App\Support\Decimal;
  * business's time, at which register and by whom, and the customer - none for
  * the walk-in one; each item with its quantity, price, discount and amount;
  * the totals - the items' subtotal, the sale's discount, each tax, the cash
- * rounding and the total; and each payment, with what was handed over, and
- * the change. Expects the order loaded for its receipt
+ * rounding and the total; each gift card that paid it (Doc 21 Phase H2c);
+ * and each payment, with what was handed over, and the change. Expects the order loaded for its receipt
  * (PosOrderRepository::loadForReceipt()).
  */
 class PosReceiptSheet
@@ -91,6 +92,10 @@ class PosReceiptSheet
             'onAccount' => Decimal::isZero((string) $order->on_account) ? null : $money($order->on_account),
             // Phase D3b: what the customer's own credit paid.
             'credit'    => Decimal::isZero((string) $order->credit_applied) ? null : $money($order->credit_applied),
+            // Doc 21 Phase H2c: each gift card that paid it, by its last four, and what it has left.
+            'giftCards' => $order->giftCardPayments->map(fn (LoyaltyGiftCardEntry $entry) => [
+                'label' => 'Gift card', 'last4' => $entry->giftCard?->last4, 'amount' => $money(bcmul((string) $entry->amount, '-1', 2)), 'left' => $money($entry->balance_after),
+            ])->all(),
             // Phase E3: what the exchange's return paid, and the difference paid back in cash.
             'exchange'  => $order->exchange_return_id === null ? null : ['number' => $order->exchangeReturn?->number, 'amount' => $money($order->exchange_credit)],
             'paidBack'  => Decimal::isZero((string) $order->exchange_refunded) ? null : $money($order->exchange_refunded),
@@ -112,7 +117,7 @@ class PosReceiptSheet
         $when   = $return->created_at->setTimezone($this->calendar->timezone($workspace));
         $walkIn = $this->posSettings->forWorkspace($workspace)->walk_in_contact_id;
         $out    = bccomp((string) $return->refunded, '0', 2) > 0 ? $return->refunded : $return->refund_due;
-        $kept   = bcsub(bcsub((string) $return->total, (string) $return->refunded, 2), (string) $return->refund_due, 2);
+        $kept   = bcsub(bcsub(bcsub((string) $return->total, (string) $return->refunded, 2), (string) $return->refund_due, 2), (string) $return->gift_card_refunded, 2);
 
         return [
             'when'      => $format->date($when->toDateString()).' '.$when->format('H:i'),
@@ -133,6 +138,8 @@ class PosReceiptSheet
             'onAccount' => null,
             'due'       => null,
             'credit'    => null,
+            // Doc 21 Phase H2c: what went back to each of the sale's gift cards.
+            'giftCards' => array_map(fn (array $card) => ['label' => 'Back to gift card', 'last4' => $card['last4'], 'amount' => $money($card['amount']), 'left' => null], $return->gift_cards ?? []),
             'exchange'  => null,
             'paidBack'  => null,
             'payments'  => Decimal::isZero((string) $out) ? [] : [[

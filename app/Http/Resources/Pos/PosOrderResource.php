@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Pos;
 
+use App\Models\User\LoyaltyGiftCardEntry;
 use App\Models\User\PosOrderPayment;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -28,6 +29,10 @@ class PosOrderResource extends JsonResource
             'credit_warning' => $this->resource->creditWarning,
             // Phase D3b: how much of the customer's own credit paid it.
             'credit'         => (string) $this->credit_applied,
+            // Doc 21 Phase H2c: each gift card that paid it, by its last four - what it paid, and what it has left.
+            'gift_cards'     => $this->giftCardPayments->map(fn (LoyaltyGiftCardEntry $entry) => [
+                'number' => $entry->giftCard?->number, 'last4' => $entry->giftCard?->last4, 'amount' => bcmul((string) $entry->amount, '-1', 2), 'left' => (string) $entry->balance_after,
+            ])->all(),
             // Phase D4: its customer - a formal invoice is for a named one.
             'contact_id'     => $this->contact_id,
             // Phase E3: the exchange's return that paid it, how much, and the difference paid back in cash.

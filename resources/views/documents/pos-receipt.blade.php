@@ -92,6 +92,12 @@
         @if ($credit)
             <tr><td>{{ __('Customer credit', [], $lang) }}</td><td class="num">{{ $credit }}</td></tr>
         @endif
+        @foreach ($giftCards ?? [] as $card)
+            <tr><td>{{ __($card['label'], [], $lang) }} ••••{{ $card['last4'] }}</td><td class="num">{{ $card['amount'] }}</td></tr>
+            @if ($card['left'])
+                <tr><td class="muted small" colspan="2">{{ __('Left on it', [], $lang) }} {{ $card['left'] }}</td></tr>
+            @endif
+        @endforeach
         @foreach ($payments as $payment)
             <tr><td>{{ $payment['method'] }}{{ $payment['reference'] ? ' · '.$payment['reference'] : '' }}{{ $payment['status'] ? ' ('.__($payment['status'], [], $lang).')' : '' }}</td><td class="num">{{ $payment['amount'] }}</td></tr>
             @if ($payment['tendered'])

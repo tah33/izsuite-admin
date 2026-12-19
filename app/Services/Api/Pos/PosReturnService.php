@@ -52,6 +52,11 @@ use Illuminate\Validation\ValidationException;
  * Phase E3: made as an exchange, nothing is paid out: its credit pays the
  * sale of the replacement, which follows (PosExchanges) - for any customer,
  * the walk-in one too.
+ *
+ * Doc 21 Phase H2c: paid back, what the sale's gift cards paid goes back to
+ * them first (PosGiftCards), up to what the return credits - only the rest is
+ * paid out; a sale paid by gift cards alone goes back to them by its own
+ * method. Left as credit or made as an exchange, nothing goes back to them.
  */
 class PosReturnService
 {
@@ -71,6 +76,7 @@ class PosReturnService
         protected WorkspaceAccess $access,
         protected DocumentPdf $documentPdf,
         protected PosApprovals $approvals,
+        protected PosGiftCards $giftCards,
     ) {}
 
     /**
@@ -129,16 +135,19 @@ class PosReturnService
                 'document_date' => $today, 'reason' => trim($data['reason']), 'notes' => trim((string) ($data['notes'] ?? '')) ?: null, 'lines' => $lines,
             ]);
             $note = $this->creditNotes->issue($workspace, $note->id, $user);
+            $number = 'RT-'.sprintf('%05d', $this->sequence->next($workspace->id, 'pos_return'));
+            // Doc 21 Phase H2c: paid back, what the sale's gift cards paid goes back to them first, up to what it credits.
+            $cards  = $refund === null ? ['amount' => '0.00', 'cards' => []] : $this->giftCards->giveBack($workspace, $user, $invoice, (string) $note->refresh()->balance_due, $today, $number);
 
-            // Paid out: never more than the sale was paid in money - the rest stays credit, or takes off what the invoice owes.
-            $out     = $refund === null ? '0.00' : $this->rules->refundable($note->refresh());
+            // Paid out: never more than the sale was paid in money - the rest stays credit, or takes off what the invoice owes. Not by gift cards.
+            $out     = $refund === null || $refund['account_id'] === null ? '0.00' : $this->rules->refundable($note->refresh());
             $waits   = ($refund['waits'] ?? false) && bccomp($out, '0', 2) > 0;
             $payment = bccomp($out, '0', 2) > 0 && ! $waits ? $this->refunds->refund($workspace, $note->id, $user, [
                 'payment_account_id' => $refund['account_id'], 'payment_date' => $today, 'amount' => $out, 'method' => $refund['type'],
             ]) : null;
 
             $return = $this->returns->create($workspace, [
-                'number'             => 'RT-'.sprintf('%05d', $this->sequence->next($workspace->id, 'pos_return')),
+                'number'             => $number,
                 'pos_order_id'       => $order->id,
                 'pos_session_id'     => $session->id,
                 'pos_register_id'    => $session->pos_register_id,
@@ -155,6 +164,8 @@ class PosReturnService
                 'refund_method_type' => $refund['type'] ?? null,
                 'refund_payment_id'  => $payment?->id,
                 'refunded'           => $payment ? $out : '0.00',
+                'gift_card_refunded' => $cards['amount'],
+                'gift_cards'         => $cards['cards'] === [] ? null : $cards['cards'],
                 // Phase E2: why another method paid it back; one that waits, what it will pay out, and from where.
                 'refund_status'      => $waits ? PosReturn::PENDING : PosReturn::COMPLETED,
                 'refund_reason'      => $refund['reason'] ?? null,
@@ -173,14 +184,19 @@ class PosReturnService
             return $return;
         });
 
-        $kept = bcsub(bcsub((string) $return->total, (string) $return->refunded, 2), (string) $return->refund_due, 2);
-
-        ActivityLogService::record('created', "Took back {$return->number} from {$order->number} at the register \"{$session->register->name}\" ({$session->register->code}), for {$order->currency} {$return->total}: "
-            .match (true) {
+        $kept = bcsub(bcsub(bcsub((string) $return->total, (string) $return->refunded, 2), (string) $return->refund_due, 2), (string) $return->gift_card_refunded, 2);
+        $back = array_filter([
+            match (true) {
                 bccomp((string) $return->refunded, '0', 2) > 0  => "{$return->refund_method_name} {$return->refunded}",
                 bccomp((string) $return->refund_due, '0', 2) > 0 => "{$return->refund_method_name} {$return->refund_due} (pending)",
-                default                                        => 'nothing paid back',
-            }
+                default                                        => '',
+            },
+            // Doc 21 Phase H2c: what went back to each of the sale's gift cards.
+            ...array_map(fn (array $card) => "gift card {$card['number']} {$card['amount']}", $return->gift_cards ?? []),
+        ]);
+
+        ActivityLogService::record('created', "Took back {$return->number} from {$order->number} at the register \"{$session->register->name}\" ({$session->register->code}), for {$order->currency} {$return->total}: "
+            .($back === [] ? 'nothing paid back' : implode(', ', $back))
             .($return->refund_reason ? " - by it because {$return->refund_reason}" : '')
             .(bccomp($kept, '0', 2) > 0 ? ", {$order->currency} {$kept} ".($method === PosReturn::EXCHANGE ? 'kept for the exchange' : 'credited') : '')." - {$return->reason}", $return->creditNote, ['source' => 'api']);
 
@@ -228,7 +244,8 @@ class PosReturnService
     /**
      * Where the refund is paid out of: the register's cash - its own cash
      * account, else its cash method's - or the sale's own first method that
-     * paid it, into the account it went into.
+     * paid it, into the account it went into; for a sale paid by gift cards
+     * alone, its gift cards (Doc 21 Phase H2c).
      *
      * @return array{account_id: int, name: string, type: string}
      */
@@ -242,6 +259,11 @@ class PosReturnService
         }
 
         $paid = $order->payments->first(fn (PosOrderPayment $payment) => $payment->status === PosOrderPayment::COMPLETED && $payment->payment_account_id !== null);
+
+        // Doc 21 Phase H2c: paid by gift cards alone, it goes back to them - nothing is paid out in money.
+        if (! $paid && bccomp((string) $order->gift_card_amount, '0', 2) > 0) {
+            return ['account_id' => null, 'name' => 'Gift card', 'type' => 'gift_card', 'waits' => false];
+        }
 
         // Phase E2: by a method that waits to be confirmed, it waits too.
         return $paid ? ['account_id' => $paid->payment_account_id, 'name' => $paid->method_name, 'type' => $paid->method_type, 'waits' => (bool) $paid->method?->confirms_later]

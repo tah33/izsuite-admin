@@ -32,14 +32,6 @@ use Illuminate\Validation\ValidationException;
  */
 class LoyaltyGiftCardPayments
 {
-    /** What a card that is not active is refused, by where it stands. */
-    private const NOT_ACTIVE = [
-        LoyaltyGiftCard::INACTIVE => 'It is not active yet: make it active first.',
-        LoyaltyGiftCard::USED     => 'Nothing is left on it.',
-        LoyaltyGiftCard::EXPIRED  => 'Its last day has passed.',
-        LoyaltyGiftCard::DISABLED => 'It is disabled.',
-    ];
-
     public function __construct(
         protected SalesDocumentService $salesDocumentService,
         protected SalesDocumentRules $salesDocumentRules,
@@ -79,7 +71,7 @@ class LoyaltyGiftCardPayments
             $state   = $card->stateOn($today);
 
             if ($state !== LoyaltyGiftCard::ACTIVE) {
-                throw ValidationException::withMessages(['code' => self::NOT_ACTIVE[$state] ?? 'It cannot be used.']);
+                throw ValidationException::withMessages(['code' => LoyaltyGiftCard::NOT_USABLE[$state] ?? 'It cannot be used.']);
             }
 
             if ($card->currency !== $invoice->currency) {
@@ -106,7 +98,7 @@ class LoyaltyGiftCardPayments
         return $this->shown($invoice, $payment->id);
     }
 
-    /** One of $invoiceId's gift card payments given back to its card: the invoice owes it again. */
+    /** What stands of one of $invoiceId's gift card payments given back to its card: the invoice owes it again. */
     public function giveBack(Workspace $workspace, User $user, int $invoiceId, int $paymentId): LoyaltyGiftCardEntry
     {
         $invoice = $this->salesDocumentService->find($workspace, DocumentType::Invoice, $invoiceId);
@@ -116,12 +108,14 @@ class LoyaltyGiftCardPayments
             $invoice = $this->rows->lock($invoice);
             $payment = $this->entries->findPayment($invoice, $paymentId) ?? abort(404, 'Gift card payment not found.');
 
-            if ($payment->restoring !== null) {
+            // What still stands of it: a Point of Sale return may have given back a share already (Phase H2c).
+            $amount = $payment->standing();
+
+            if (bccomp($amount, '0', 2) <= 0) {
                 throw ValidationException::withMessages(['payment' => 'It has been given back already.']);
             }
 
-            $card   = $this->cards->findLocked($workspace, $payment->gift_card_id);
-            $amount = bcmul((string) $payment->amount, '-1', 2);
+            $card = $this->cards->findLocked($workspace, $payment->gift_card_id);
 
             $this->ledger->post($workspace, $card, LoyaltyGiftCardEntry::RESTORED, $amount, $today, $user, ['sales_document_id' => $invoice->id, 'restores_entry_id' => $payment->id], 'payment');
 

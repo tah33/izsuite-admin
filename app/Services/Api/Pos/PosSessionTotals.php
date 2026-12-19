@@ -38,7 +38,7 @@ class PosSessionTotals
     ) {}
 
     /**
-     * @return array{sales_count: int, sales_total: string, tax_total: string, payments: list<array{method: string, amount: string}>, pending: string,
+     * @return array{sales_count: int, sales_total: string, tax_total: string, payments: list<array{method: string, amount: string}>, pending: string, gift_cards: string,
      *     cash_sales: string, cash_refunds: string, cash_in: string, cash_out: string, expected_cash: string}
      */
     public function of(PosSession $session): array
@@ -71,6 +71,8 @@ class PosSessionTotals
             'tax_total'    => $orders->reduce(fn (string $sum, PosOrder $order) => bcadd($sum, (string) ($order->invoice?->tax_total ?? '0'), 2), self::NIL),
             'payments'     => array_map(fn ($method, string $amount) => ['method' => (string) $method, 'amount' => $amount], array_keys($byMethod), array_values($byMethod)),
             'pending'      => $pending,
+            // Doc 21 Phase H2c: what gift cards paid of its sales - no money in the drawer.
+            'gift_cards'   => $this->orders->giftCardsIn($session),
             'cash_sales'   => $cash,
             // Phase E1: what its returns paid back in cash - and Phase E3: its exchanges.
             'cash_refunds' => bcadd($this->returns->cashRefundedIn($session), $this->orders->exchangeRefundedIn($session), 2),

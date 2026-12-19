@@ -56,6 +56,14 @@ class LoyaltyGiftCard extends Model
 
     public const STATES = [self::ACTIVE, self::INACTIVE, self::USED, self::EXPIRED, self::DISABLED];
 
+    // Doc 21 Phase H2: why a card that is not active pays nothing, by where it stands.
+    public const NOT_USABLE = [
+        self::INACTIVE => 'It is not active yet: make it active first.',
+        self::USED     => 'Nothing is left on it.',
+        self::EXPIRED  => 'Its last day has passed.',
+        self::DISABLED => 'It is disabled.',
+    ];
+
     public const MAX_VALUE = 10000000;
 
     public const MAX_NOTES = 1000;

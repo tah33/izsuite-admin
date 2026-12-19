@@ -8,9 +8,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Doc 21 Phase H2a: a gift card taken as a payment of an invoice - the card,
- * by its number and last four alone, what it paid, when and by whom, and
- * whether, when and by whom it was given back. What it paid is hidden from
- * whoever does not see Sales values, as a payment's is.
+ * by its number and last four alone, what it paid, when and by whom, what of
+ * it was given back (Phase H2c: a Point of Sale return gives back a share),
+ * and, once all of it was, when and by whom. What it paid and what was given
+ * back are hidden from whoever does not see Sales values, as a payment's are.
  *
  * @mixin \App\Models\User\LoyaltyGiftCardEntry
  */
@@ -20,7 +21,7 @@ class LoyaltyGiftCardPaymentResource extends JsonResource
 
     public function toArray(Request $request): array
     {
-        $back = $this->restoring;
+        $back = bccomp($this->resource->standing(), '0', 2) <= 0 ? $this->restorings->last() : null;
 
         return $this->hideValues('sales', [
             'id'            => $this->id,
@@ -28,8 +29,9 @@ class LoyaltyGiftCardPaymentResource extends JsonResource
             'amount'        => bcmul((string) $this->amount, '-1', 2),
             'paid_on'       => $this->occurred_on?->toDateString(),
             'by'            => $this->creator?->name,
+            'given_back'    => $this->resource->givenBack(),
             'given_back_on' => $back?->occurred_on?->toDateString(),
             'given_back_by' => $back?->creator?->name,
-        ], ['amount']);
+        ], ['amount', 'given_back']);
     }
 }

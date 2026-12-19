@@ -46,6 +46,8 @@ class PosOrder extends Model
         'credit_reason',
         // Phase D3b: how much of the customer's own credit paid it.
         'credit_applied',
+        // Doc 21 Phase H2c: how much gift cards paid of it.
+        'gift_card_amount',
         // Phase D4: when its invoice was given the business's invoice number.
         'invoiced_at',
         // Phase E3: the exchange's return that paid it, how much, and the difference paid back.
@@ -72,6 +74,7 @@ class PosOrder extends Model
         'receipt_texts'     => 'array',
         'on_account'        => 'decimal:2',
         'credit_applied'    => 'decimal:2',
+        'gift_card_amount'  => 'decimal:2',
         'invoiced_at'       => 'datetime',
         'exchange_return_id' => 'integer',
         'exchange_credit'   => 'decimal:2',
@@ -137,6 +140,12 @@ class PosOrder extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(PosOrderPayment::class)->orderBy('id');
+    }
+
+    /** Doc 21 Phase H2c: the gift cards that paid it - their entries taken for its invoice - the first first. */
+    public function giftCardPayments(): HasMany
+    {
+        return $this->hasMany(LoyaltyGiftCardEntry::class, 'sales_document_id', 'sales_document_id')->where('type', LoyaltyGiftCardEntry::REDEEMED)->orderBy('id');
     }
 
     /** Where each of its invoice's lines' prices came from. */

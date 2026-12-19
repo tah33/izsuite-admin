@@ -55,7 +55,8 @@ class PosOrderRepository
 
     public function loadShown(PosOrder $order): PosOrder
     {
-        return $order->load(['payments', 'invoice:id,number', 'contact:id,email', 'exchangeReturn:id,number']);
+        // Doc 21 Phase H2c: and the gift cards that paid it.
+        return $order->load(['payments', 'invoice:id,number', 'contact:id,email', 'exchangeReturn:id,number', 'giftCardPayments.giftCard:id,number,last4']);
     }
 
     /** One of the business's orders, at one of $locationIds - any, when null - or null. */
@@ -86,6 +87,8 @@ class PosOrderRepository
             'payments', 'lines.invoiceLine',
             // Doc 21 Phase G2c: its coupon's code.
             'invoice.couponRedemption:id,sales_document_id,code',
+            // Doc 21 Phase H2c: the gift cards that paid it.
+            'giftCardPayments.giftCard:id,number,last4',
         ]);
     }
 
@@ -115,6 +118,12 @@ class PosOrderRepository
             ->with('invoice:id,tax_total')
             ->orderBy('id')
             ->get(['id', 'sales_document_id', 'grand_total']);
+    }
+
+    /** Doc 21 Phase H2c: what gift cards paid of the session's completed sales. */
+    public function giftCardsIn(PosSession $session): string
+    {
+        return Decimal::round((string) PosOrder::query()->where('pos_session_id', $session->id)->where('status', PosOrder::COMPLETED)->sum('gift_card_amount'));
     }
 
     /** What the session's exchanges paid back in cash - the difference a replacement left of its return's credit (Phase E3). */

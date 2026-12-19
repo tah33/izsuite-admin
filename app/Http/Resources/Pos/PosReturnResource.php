@@ -17,6 +17,8 @@ class PosReturnResource extends JsonResource
             'total'       => (string) $this->total,
             'refunded'    => (string) $this->refunded,
             'refunded_by' => $this->refund_method_name,
+            // Doc 21 Phase H2c: what went back to the sale's gift cards.
+            'gift_cards_back' => (string) $this->gift_card_refunded,
             // Phase E2: what waits to be paid out.
             'pending'     => (string) $this->refund_due,
             'credit_note' => $this->creditNote?->number,

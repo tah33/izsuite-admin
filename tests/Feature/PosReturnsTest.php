@@ -165,7 +165,7 @@ class PosReturnsTest extends TestCase
 
         $this->takeBack($sale['id'], [['line_id' => $lines['Black Tea'], 'quantity' => '1', 'condition' => 'resellable']], 'cash')->assertCreated()
             ->assertJsonPath('message', 'Return RT-00001 recorded.')
-            ->assertJsonPath('data', ['id' => PosReturn::sole()->id, 'number' => 'RT-00001', 'total' => '3.50', 'refunded' => '3.50', 'refunded_by' => 'Cash', 'pending' => '0.00', 'credit_note' => 'CN-00001', 'exchange' => null]);
+            ->assertJsonPath('data', ['id' => PosReturn::sole()->id, 'number' => 'RT-00001', 'total' => '3.50', 'refunded' => '3.50', 'refunded_by' => 'Cash', 'gift_cards_back' => '0.00', 'pending' => '0.00', 'credit_note' => 'CN-00001', 'exchange' => null]);
 
         // Underneath: an issued credit note of the sale's invoice, and its refund out of the till.
         $note = SalesDocument::where('number', 'CN-00001')->sole();

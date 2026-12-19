@@ -42,6 +42,9 @@
         @if ($pending)
             <tr><td class="muted">{{ __('Waiting to be confirmed', [], $lang) }}</td><td class="num">{{ $pending }}</td></tr>
         @endif
+        @if ($giftCards ?? null)
+            <tr><td class="muted">{{ __('Gift cards', [], $lang) }}</td><td class="num">{{ $giftCards }}</td></tr>
+        @endif
     </table>
 
     <div class="rule"></div>

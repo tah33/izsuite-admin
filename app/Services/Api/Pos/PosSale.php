@@ -52,7 +52,9 @@ use Illuminate\Support\Facades\DB;
  *   (Phase D2) - and the invoice settled: paid, but for what is pending;
  * - an exchange's return paying it first (Phase E3): its credit note's
  *   credit applied to the invoice, the two linked, and what the credit
- *   leaves over paid back in cash.
+ *   leaves over paid back in cash;
+ * - its gift cards paying it next (Doc 21 Phase H2c, PosGiftCards): each
+ *   locked and checked again, and its value taken for the invoice.
  */
 class PosSale
 {
@@ -77,6 +79,7 @@ class PosSale
         protected PosReturnRepository $returns,
         protected LoyaltySales $loyaltySales,
         protected PosCoupons $coupons,
+        protected PosGiftCards $giftCards,
     ) {}
 
     /**
@@ -84,8 +87,8 @@ class PosSale
      * payments - checked, each its method, account_id, amount, tendered,
      * change and reference - the order's discount, why the discounts go
      * beyond the limit (Phase C3), its note, the rate and today - and what
-     * its receipt ends with (Phase C4) - and its coupon, taken (Doc 21 Phase
-     * G2c). The order, completed.
+     * its receipt ends with (Phase C4) - its coupon, taken (Doc 21 Phase
+     * G2c) - and its gift cards, taken (Phase H2c). The order, completed.
      */
     public function record(Workspace $workspace, User $user, PosSession $session, Contact $contact, array $sale): PosOrder
     {
@@ -168,6 +171,7 @@ class PosSale
                 'on_account'        => $sale['on_account'] ?? '0.00',
                 'credit_reason'     => $sale['credit_reason'] ?? null,
                 'credit_applied'    => $sale['credit'] ?? '0.00',
+                'gift_card_amount'  => array_reduce($sale['gift_cards'] ?? [], fn (string $sum, array $use) => bcadd($sum, $use['amount'], 2), '0.00'),
                 'completed_at'      => now(),
             ]);
 
@@ -195,6 +199,11 @@ class PosSale
             if ($exchange = $sale['exchange'] ?? null) {
                 $this->exchange($workspace, $user, $order, $invoice, $exchange, $today);
                 $balance = bcsub($balance, $exchange['applied'], 2);
+            }
+
+            // Doc 21 Phase H2c: its gift cards - no payment, nothing into an account.
+            if (($sale['gift_cards'] ?? []) !== []) {
+                $balance = bcsub($balance, $this->giftCards->redeem($workspace, $user, $invoice, $sale['gift_cards'], $today), 2);
             }
 
             foreach ($payments as $payment) {

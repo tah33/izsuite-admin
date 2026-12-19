@@ -33,7 +33,8 @@ class PosReturnSaleResource extends JsonResource
                 'returnable' => $left['remaining_quantity'],
                 'unit_price' => (string) $left['line']->unit_price,
             ], $lines),
-            'paid_by'   => $order->payments->where('status', PosOrderPayment::COMPLETED)->pluck('method_name')->unique()->values()->all(),
+            // Doc 21 Phase H2c: gift cards first - a refund goes back to them first.
+            'paid_by'   => [...(bccomp((string) $order->gift_card_amount, '0', 2) > 0 ? ['Gift card'] : []), ...$order->payments->where('status', PosOrderPayment::COMPLETED)->pluck('method_name')->unique()->values()->all()],
         ];
     }
 }

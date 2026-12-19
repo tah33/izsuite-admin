@@ -48,6 +48,8 @@ class PosSessionReportSheet
             'taxTotal'       => $money($totals['tax_total'] ?? null),
             'payments'       => array_map(fn (array $row) => ['method' => $row['method'], 'amount' => $money($row['amount'])], $totals['payments'] ?? []),
             'pending'        => Decimal::isZero((string) ($totals['pending'] ?? '0')) ? null : $money($totals['pending']),
+            // Doc 21 Phase H2c: what gift cards paid of its sales.
+            'giftCards'      => Decimal::isZero((string) ($totals['gift_cards'] ?? '0')) ? null : $money($totals['gift_cards']),
             'openingCash'    => $money($closing ? $closing->opening_float : $session->opening_float),
             'cashSales'      => $money($totals['cash_sales'] ?? null),
             'cashRefunds'    => $less($totals['cash_refunds'] ?? null),

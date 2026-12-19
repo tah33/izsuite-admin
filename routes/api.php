@@ -1248,6 +1248,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/quote', [PosSellController::class, 'quote'])->name('api.pos.sell.quote');
         // Phase D3b: what credit the customer holds.
         Route::get('/credit', [PosSellController::class, 'credit'])->name('api.pos.sell.credit');
+        // Doc 21 Phase H2c: a gift card's balance, by its code - counted with Check a Code's 30 tries a minute.
+        Route::post('/gift-card', [PosSellController::class, 'giftCard'])->middleware('throttle:30,1,gift-card-check')->name('api.pos.sell.gift-card');
     });
 
     /* --------------------------------------------------------

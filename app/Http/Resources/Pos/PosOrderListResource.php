@@ -26,7 +26,8 @@ class PosOrderListResource extends JsonResource
             'customer'     => $this->contact?->name,
             'total'        => (string) $this->grand_total,
             'currency'     => $this->currency,
-            'paid_by'      => $this->payments->map(fn (PosOrderPayment $payment) => $payment->method_name.($payment->isPending() ? ' (pending)' : ''))->unique()->values()->all(),
+            // Doc 21 Phase H2c: gift cards first, which paid before the register's methods.
+            'paid_by'      => [...(bccomp((string) $this->gift_card_amount, '0', 2) > 0 ? ['Gift card'] : []), ...$this->payments->map(fn (PosOrderPayment $payment) => $payment->method_name.($payment->isPending() ? ' (pending)' : ''))->unique()->values()->all()],
             'returned'     => \App\Support\Decimal::round((string) ($this->returns_sum_total ?? '0')),
             'invoice'      => $this->invoice ? ['id' => $this->invoice->id, 'number' => $this->invoice->number] : null,
         ];

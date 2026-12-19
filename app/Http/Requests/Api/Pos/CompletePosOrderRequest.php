@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\Pos;
 
+use App\Services\Api\Pos\PosGiftCards;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -41,6 +42,10 @@ class CompletePosOrderRequest extends FormRequest
             'credit'               => ['nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:9999999999999.99'],
             // Phase E3: the exchange's return whose credit pays it first.
             'exchange_return_id'   => ['nullable', 'integer'],
+            // Doc 21 Phase H2c: the gift cards that pay it next, each its code and how much it pays.
+            'gift_cards'           => ['nullable', 'array', 'max:'.PosGiftCards::MAX_CARDS],
+            'gift_cards.*.code'    => ['required', 'string', 'max:40'],
+            'gift_cards.*.amount'  => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:9999999999999.99'],
         ];
     }
 
@@ -51,6 +56,12 @@ class CompletePosOrderRequest extends FormRequest
             'contact_id.required'  => 'Choose the customer: a sale is made to one. Settings → Point of Sale can name a walk-in customer.',
             'payments.max'         => 'A sale takes up to 10 payments.',
             'payments.*.amount.gt' => 'A payment pays more than 0.',
+            'gift_cards.max'               => 'A sale takes up to '.PosGiftCards::MAX_CARDS.' gift cards.',
+            'gift_cards.*.code.required'   => "Enter the gift card's code.",
+            'gift_cards.*.amount.required' => 'Say how much it pays.',
+            'gift_cards.*.amount.numeric'  => 'Give the amount as a number.',
+            'gift_cards.*.amount.decimal'  => 'The amount has at most two decimal places.',
+            'gift_cards.*.amount.gt'       => 'It pays more than nothing.',
         ];
     }
 }

@@ -59,6 +59,9 @@ class PosReturn extends Model
         'refund_method_type',
         'refund_payment_id',
         'refunded',
+        // Doc 21 Phase H2c: what went back to the sale's gift cards, and to which.
+        'gift_card_refunded',
+        'gift_cards',
         // Phase E2: a refund by another method, why; one waiting to be confirmed, what and from where - or declined, why.
         'refund_status',
         'refund_reason',
@@ -84,6 +87,8 @@ class PosReturn extends Model
         'refund_payment_id' => 'integer',
         'total'             => 'decimal:2',
         'refunded'          => 'decimal:2',
+        'gift_card_refunded' => 'decimal:2',
+        'gift_cards'        => 'array',
         'refund_account_id' => 'integer',
         'refund_due'        => 'decimal:2',
         'refund_closed_by'  => 'integer',

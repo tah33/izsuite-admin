@@ -2,9 +2,10 @@
 
 namespace App\Models\User;
 
+use App\Support\Decimal;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Doc 21 Phase H1a: a line of a gift card's history (21.27) - its value
@@ -82,9 +83,21 @@ class LoyaltyGiftCardEntry extends Model
         return $this->belongsTo(SalesDocument::class, 'sales_document_id');
     }
 
-    /** Doc 21 Phase H2a: a payment's giving back, once it is given back. */
-    public function restoring(): HasOne
+    /** Doc 21 Phase H2a: a payment's givings back - all of it by hand, or a share at a time by the Point of Sale's returns (Phase H2c). */
+    public function restorings(): HasMany
     {
-        return $this->hasOne(self::class, 'restores_entry_id');
+        return $this->hasMany(self::class, 'restores_entry_id')->orderBy('id');
+    }
+
+    /** Doc 21 Phase H2c: what of a payment was given back. Expects its givings back loaded. */
+    public function givenBack(): string
+    {
+        return Decimal::sum($this->restorings->map(fn (self $entry) => (string) $entry->amount)->all());
+    }
+
+    /** Doc 21 Phase H2c: what of a payment still stands - what it paid, less what was given back. Expects its givings back loaded. */
+    public function standing(): string
+    {
+        return bcsub(bcmul((string) $this->amount, '-1', 2), $this->givenBack(), 2);
     }
 }

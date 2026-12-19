@@ -37,24 +37,35 @@ class LoyaltyGiftCardEntryRepository
         return bcmul($moved, '-1', 2);
     }
 
-    /** Doc 21 Phase H2a: the gift cards taken as payments of $invoice, the first first - each with its giving back, once given back. */
+    /** Doc 21 Phase H2a: the gift cards taken as payments of $invoice, the first first - each with its givings back. */
     public function paymentsOf(SalesDocument $invoice): Collection
     {
         return LoyaltyGiftCardEntry::query()
             ->where('sales_document_id', $invoice->id)
             ->where('type', LoyaltyGiftCardEntry::REDEEMED)
-            ->with(['giftCard:id,number,last4', 'creator:id,first_name,last_name', 'restoring.creator:id,first_name,last_name'])
+            ->with(['giftCard:id,number,last4', 'creator:id,first_name,last_name', 'restorings.creator:id,first_name,last_name'])
             ->orderBy('id')
             ->get();
     }
 
-    /** Doc 21 Phase H2a: one of $invoice's gift card payments, with its giving back, if any. */
+    /** Doc 21 Phase H2a: one of $invoice's gift card payments, with its givings back. */
     public function findPayment(SalesDocument $invoice, int $id): ?LoyaltyGiftCardEntry
     {
         return LoyaltyGiftCardEntry::query()
             ->where('sales_document_id', $invoice->id)
             ->where('type', LoyaltyGiftCardEntry::REDEEMED)
-            ->with('restoring')
+            ->with('restorings')
             ->find($id);
+    }
+
+    /** Doc 21 Phase H2c: $invoice's gift card payments, the latest first, each with its card and givings back - for a return to give back what stands of them. */
+    public function paymentsToGiveBack(SalesDocument $invoice): Collection
+    {
+        return LoyaltyGiftCardEntry::query()
+            ->where('sales_document_id', $invoice->id)
+            ->where('type', LoyaltyGiftCardEntry::REDEEMED)
+            ->with(['giftCard:id,number,last4', 'restorings:id,restores_entry_id,amount'])
+            ->orderByDesc('id')
+            ->get();
     }
 }
