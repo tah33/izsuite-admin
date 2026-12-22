@@ -57,8 +57,11 @@ use App\Services\Reports\Marketing\CampaignDeliveryReport;
 use App\Services\Reports\Marketing\CampaignSummaryReport;
 use App\Services\Reports\Marketing\CommunicationCostReport;
 use App\Services\Reports\Marketing\ContactStatusReport;
+use App\Services\Reports\Marketing\CustomerSatisfactionReport;
 use App\Services\Reports\Marketing\EmailEngagementReport;
+use App\Services\Reports\Marketing\FeedbackSummaryReport;
 use App\Services\Reports\Marketing\LinkClicksReport;
+use App\Services\Reports\Marketing\NetPromoterScoreReport;
 use App\Services\Reports\Marketing\UnsubscribeReport;
 use App\Services\Reports\Pos\PosAverageOrderReport;
 use App\Services\Reports\Pos\PosCashMovementsReport;
@@ -196,6 +199,7 @@ class ReportCatalog
         'subscription-new' => 'source', 'subscription-churn' => 'month', 'subscription-trials' => 'month', 'subscription-unpaid' => 'customer', 'subscription-credits' => 'month', 'subscription-usage' => 'metric',
         'marketing-campaign-delivery' => 'campaign', 'marketing-email-engagement' => 'campaign', 'marketing-campaign-conversion' => 'campaign', 'marketing-attributed-sales' => 'campaign',
         'marketing-unsubscribes' => 'campaign', 'marketing-bounces-complaints' => 'reason', 'marketing-audience-growth' => 'month', 'marketing-communication-cost' => 'month',
+        'marketing-feedback-summary' => 'about', 'marketing-net-promoter-score' => 'month', 'marketing-customer-satisfaction' => 'month',
         'loyalty-membership' => 'programme', 'loyalty-points-earned' => 'source', 'loyalty-points-redeemed' => 'source', 'loyalty-points-expired' => 'month', 'loyalty-outstanding-points' => 'programme',
         'loyalty-coupon-usage' => 'coupon', 'loyalty-reward-redemption' => 'reward', 'loyalty-gift-card-balances' => 'card_status', 'loyalty-referral-performance' => 'programme',
     ];
@@ -244,11 +248,13 @@ class ReportCatalog
     /**
      * What Marketing's reports need (Doc 21 section 21.35 - Phase J1): View
      * Marketing Reports and View Marketing - and Sales' values besides, for
-     * the one that is all amounts.
+     * the one that is all amounts, or (Phase J4) View Feedback, for those on
+     * feedback.
      */
     private const MARKETING = [
-        'marketing'       => ['marketing.marketing.view'],
-        'marketing_sales' => ['marketing.marketing.view', 'sales.values.view'],
+        'marketing'          => ['marketing.marketing.view'],
+        'marketing_sales'    => ['marketing.marketing.view', 'sales.values.view'],
+        'marketing_feedback' => ['marketing.marketing.view', 'marketing.feedback.view'],
     ];
 
     /**
@@ -438,6 +444,10 @@ class ReportCatalog
         'marketing-audience-growth'     => ['Audience Growth', 'marketing', AudienceGrowthReport::class, ['period', 'group_by'], 'How many contacts you may send marketing to: who joined and left in a period, by month, week or day, or by how they agreed.', 'marketing'],
         'marketing-contact-status'      => ['Marketing Contact Status', 'marketing', ContactStatusReport::class, [], 'How your active contacts stand on each channel today: subscribed, waiting to confirm it, unsubscribed, suppressed, invalid or not set.', 'marketing'],
         'marketing-communication-cost'  => ['Communication Cost', 'marketing', CommunicationCostReport::class, ['period', 'group_by', 'location', 'campaign'], 'The campaign e-mails a period took, by month or campaign, against your plan\'s number a month - and what a provider charged for them.', 'marketing'],
+        // Phase J4: the feedback customers gave, and its scores.
+        'marketing-feedback-summary'      => ['Feedback Summary', 'marketing', FeedbackSummaryReport::class, ['period', 'group_by', 'location'], 'The feedback given in a period - how many answers, whether they were good or bad, their average rating, Satisfaction Score and Net Promoter Score - by what it is about, template, location, day, week or month.', 'marketing_feedback'],
+        'marketing-net-promoter-score'    => ['Net Promoter Score', 'marketing', NetPromoterScoreReport::class, ['period', 'group_by', 'location'], 'How likely customers said they are to recommend you, from 0 to 10: your Promoters, Passives and Detractors, and the score they come to - by month, week, day, what the feedback is about, template, location or answer.', 'marketing_feedback'],
+        'marketing-customer-satisfaction' => ['Customer Satisfaction Score', 'marketing', CustomerSatisfactionReport::class, ['period', 'group_by', 'location'], 'How satisfied customers said they were, and the share who were satisfied - by month, week, day, what the feedback is about, template, location or answer.', 'marketing_feedback'],
         // Doc 21 Phase J3a: Loyalty's members and points (21.35).
         'loyalty-membership'         => ['Loyalty Membership', 'loyalty', LoyaltyMembershipReport::class, ['period', 'group_by', 'location', 'programme'], 'Who joined your loyalty programmes in a period and whose membership was closed - by programme or tier with the members of each today, or by day, week or month.', 'loyalty'],
         'loyalty-points-earned'      => ['Points Earned', 'loyalty', PointsEarnedReport::class, ['period', 'group_by', 'location', 'programme'], 'The points members earned in a period, and those taken back - by how: on sales, for joining, birthdays or a referral, or added by your team - or by programme, day, week or month.', 'loyalty'],
@@ -620,7 +630,7 @@ class ReportCatalog
             'pos_sales', 'pos_returns', 'pos_taxes', 'pos_costs', 'pos_sessions', 'pos_cash' => $this->access->can('pos.reports.view') && collect(self::POS[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'ecommerce_sales', 'ecommerce_costs', 'ecommerce_reviews' => $this->access->can('ecommerce.reports.view') && collect(self::ECOMMERCE[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'subscriptions' => $this->access->can('subscriptions.reports.view') && collect(self::SUBSCRIPTIONS[$needs])->every(fn (string $permission) => $this->access->can($permission)),
-            'marketing', 'marketing_sales' => $this->access->can('marketing.reports.view') && collect(self::MARKETING[$needs])->every(fn (string $permission) => $this->access->can($permission)),
+            'marketing', 'marketing_sales', 'marketing_feedback' => $this->access->can('marketing.reports.view') && collect(self::MARKETING[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'loyalty'    => $this->access->can('loyalty.reports.view') && collect(self::LOYALTY[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'payables'   => $this->sees(['supplier_payments' => $purchases, 'expense_payments' => $expenses]),
             'taxes'      => $this->access->can('taxes.view') && $this->sees(['sales' => $sales, 'purchases' => $purchases, 'expenses' => $expenses]),

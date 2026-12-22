@@ -7,6 +7,8 @@ use App\Models\User\FeedbackAnswer;
 use App\Models\User\Workspace;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Collection;
 
 /** Doc 21 Phase I1a: the queries on the feedback customers gave (21.29), and its scores. */
 class FeedbackAnswerRepository
@@ -70,21 +72,58 @@ class FeedbackAnswerRepository
      */
     public function figures(Workspace $workspace, array $filters): array
     {
-        $count = fn (string $when) => "SUM(CASE WHEN {$when} THEN 1 ELSE 0 END)";
-        $row   = $this->filtered($workspace, $filters)->toBase()
-            ->selectRaw('COUNT(*) AS answers')
-            ->selectRaw($count('is_anonymous = 1').' AS anonymous')
-            ->selectRaw($count("mood = 'positive'").' AS positive')
-            ->selectRaw($count("mood = 'neutral'").' AS neutral')
-            ->selectRaw($count("mood = 'negative'").' AS negative')
-            ->selectRaw('COUNT(rating) AS rated, SUM(rating) AS rating_sum')
-            ->selectRaw(collect(range(1, FeedbackAnswer::TOP['rating']))->map(fn (int $stars) => $count("rating = {$stars}")." AS stars_{$stars}")->implode(', '))
-            ->selectRaw('COUNT(csat) AS csat_count, '.$count('csat >= '.FeedbackAnswer::GOOD['csat']).' AS satisfied')
-            ->selectRaw('COUNT(nps) AS nps_count, '.$count('nps >= '.FeedbackAnswer::GOOD['nps']).' AS promoters, '.$count('nps <= '.FeedbackAnswer::BAD['nps']).' AS detractors')
-            ->selectRaw($count("(contact_id IS NOT NULL OR given_contact IS NOT NULL) AND followed_up_at IS NULL AND (may_contact = 1 OR (mood = 'negative' AND may_contact IS NULL))").' AS to_follow_up')
+        $row = $this->scored($this->filtered($workspace, $filters))
+            ->selectRaw($this->those('is_anonymous = 1').' AS anonymous')
+            ->selectRaw(collect(range(1, FeedbackAnswer::TOP['rating']))->map(fn (int $stars) => $this->those("rating = {$stars}")." AS stars_{$stars}")->implode(', '))
+            ->selectRaw($this->those("(contact_id IS NOT NULL OR given_contact IS NOT NULL) AND followed_up_at IS NULL AND (may_contact = 1 OR (mood = 'negative' AND may_contact IS NULL))").' AS to_follow_up')
             ->first();
 
         return array_map('intval', (array) $row);
+    }
+
+    /**
+     * Phase J4: what $workspace's answers come to by part, as $filters narrow
+     * them - by the day they were given, what they are about, their template
+     * or their location - with those who were unsatisfied (1 or 2) besides.
+     */
+    public function figuresBy(Workspace $workspace, array $filters, string $by): Collection
+    {
+        $part = ['day' => 'DATE(answered_on)', 'about' => 'about', 'template' => 'template_id', 'location' => 'location_id'][$by];
+
+        return $this->scored($this->filtered($workspace, $filters))
+            ->selectRaw("{$part} AS part")
+            ->selectRaw($this->those('csat <= '.FeedbackAnswer::BAD['csat']).' AS unsatisfied')
+            ->groupBy('part')
+            ->get();
+    }
+
+    /** Phase J4: how many of $workspace's answers, as $filters narrow them, gave each mark of $score - csat or nps - by the mark. */
+    public function marks(Workspace $workspace, array $filters, string $score): Collection
+    {
+        return $this->filtered($workspace, $filters)->toBase()
+            ->whereNotNull($score)
+            ->selectRaw("{$score} AS mark, COUNT(*) AS answers")
+            ->groupBy('mark')
+            ->pluck('answers', 'mark');
+    }
+
+    /** The answers of $query counted, with their moods, and what each score is worked out from. */
+    private function scored(Builder $query): QueryBuilder
+    {
+        return $query->toBase()
+            ->selectRaw('COUNT(*) AS answers')
+            ->selectRaw($this->those("mood = 'positive'").' AS positive')
+            ->selectRaw($this->those("mood = 'neutral'").' AS neutral')
+            ->selectRaw($this->those("mood = 'negative'").' AS negative')
+            ->selectRaw('COUNT(rating) AS rated, SUM(rating) AS rating_sum')
+            ->selectRaw('COUNT(csat) AS csat_count, '.$this->those('csat >= '.FeedbackAnswer::GOOD['csat']).' AS satisfied')
+            ->selectRaw('COUNT(nps) AS nps_count, '.$this->those('nps >= '.FeedbackAnswer::GOOD['nps']).' AS promoters, '.$this->those('nps <= '.FeedbackAnswer::BAD['nps']).' AS detractors');
+    }
+
+    /** How many are such that $when. */
+    private function those(string $when): string
+    {
+        return "SUM(CASE WHEN {$when} THEN 1 ELSE 0 END)";
     }
 
     /**

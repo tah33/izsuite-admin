@@ -59,6 +59,12 @@ class FeedbackTemplateRepository
             ->exists();
     }
 
+    /** What $workspace's templates $ids are called, by id. */
+    public function namesFor(Workspace $workspace, array $ids): array
+    {
+        return $ids ? FeedbackTemplate::query()->where('workspace_id', $workspace->id)->whereIn('id', $ids)->pluck('name', 'id')->all() : [];
+    }
+
     public function create(array $data): FeedbackTemplate
     {
         return FeedbackTemplate::query()->create($data);

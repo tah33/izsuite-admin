@@ -29,7 +29,10 @@ use App\Services\Reports\Marketing\BounceComplaintReport;
 use App\Services\Reports\Marketing\CampaignConversionReport;
 use App\Services\Reports\Marketing\CampaignDeliveryReport;
 use App\Services\Reports\Marketing\CommunicationCostReport;
+use App\Services\Reports\Marketing\CustomerSatisfactionReport;
 use App\Services\Reports\Marketing\EmailEngagementReport;
+use App\Services\Reports\Marketing\FeedbackSummaryReport;
+use App\Services\Reports\Marketing\NetPromoterScoreReport;
 use App\Services\Reports\Marketing\UnsubscribeReport;
 use App\Services\Reports\Pos\PosAverageOrderReport;
 use App\Services\Reports\Pos\PosSalesByReport;
@@ -90,6 +93,7 @@ class RunReportRequest extends FormRequest
                 ...SubscriptionActivationsReport::GROUPS, ...SubscriptionChurnReport::GROUPS, ...SubscriptionTrialsReport::GROUPS, ...SubscriptionUnpaidReport::GROUPS, ...SubscriptionCreditsReport::GROUPS, ...SubscriptionUsageReport::GROUPS,
                 ...CampaignDeliveryReport::GROUPS, ...EmailEngagementReport::GROUPS, ...CampaignConversionReport::GROUPS, ...AttributedSalesReport::GROUPS,
                 ...UnsubscribeReport::GROUPS, ...BounceComplaintReport::GROUPS, ...AudienceGrowthReport::GROUPS, ...CommunicationCostReport::GROUPS,
+                ...FeedbackSummaryReport::GROUPS, ...NetPromoterScoreReport::GROUPS, ...CustomerSatisfactionReport::GROUPS,
                 ...LoyaltyMembershipReport::GROUPS, ...PointsEarnedReport::GROUPS, ...PointsRedeemedReport::GROUPS, ...PointsExpiredReport::GROUPS, ...OutstandingPointsReport::GROUPS,
                 ...CouponUsageReport::GROUPS, ...RewardRedemptionReport::GROUPS, ...GiftCardBalancesReport::GROUPS, ...ReferralPerformanceReport::GROUPS,
             ]))],

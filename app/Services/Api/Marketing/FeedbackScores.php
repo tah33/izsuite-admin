@@ -41,20 +41,32 @@ class FeedbackScores
             'answered'      => $rates['answered'],
             'response_rate' => self::share($rates['answered'], $rates['sent']),
             'rating'        => [
-                'average' => $figures['rated'] ? number_format($figures['rating_sum'] / $figures['rated'], 1, '.', '') : null,
+                'average' => self::average($figures['rating_sum'], $figures['rated']),
                 'count'   => $figures['rated'],
                 // Each star's own count, from one to five.
                 'stars' => array_map(fn (int $stars) => $figures["stars_{$stars}"], range(1, FeedbackAnswer::TOP['rating'])),
             ],
             'csat' => ['score' => self::share($figures['satisfied'], $figures['csat_count']), 'count' => $figures['csat_count']],
             'nps'  => [
-                'score'      => $figures['nps_count'] ? (int) round(($figures['promoters'] - $figures['detractors']) * 100 / $figures['nps_count']) : null,
+                'score'      => self::netPromoter($figures['promoters'], $figures['detractors'], $figures['nps_count']),
                 'count'      => $figures['nps_count'],
                 'promoters'  => $figures['promoters'],
                 'passives'   => $passive,
                 'detractors' => $figures['detractors'],
             ],
         ];
+    }
+
+    /** The average of $count ratings that add up to $sum, to a tenth of a star - null of none. Phase J4's reports work it out the same. */
+    public static function average(int $sum, int $count): ?string
+    {
+        return $count === 0 ? null : number_format($sum / $count, 1, '.', '');
+    }
+
+    /** The Net Promoter Score of $count answers: the share of $promoters less that of $detractors - null of none. */
+    public static function netPromoter(int $promoters, int $detractors, int $count): ?int
+    {
+        return $count === 0 ? null : (int) round(($promoters - $detractors) * 100 / $count);
     }
 
     /** $part of $whole, in whole percent - null of nothing. */
