@@ -303,7 +303,7 @@ class MarketingJourneyTriggersTest extends TestCase
     public function test_another_apps_trigger_is_offered_saved_made_active_and_run_only_while_that_app_is_on(): void
     {
         // eCommerce on, Subscriptions off: Abandoned Cart is offered, a subscription's triggers are not - nor saved.
-        $this->assertSame(['new_contact', 'first_purchase', 'completed_purchase', 'birthday', 'no_purchase', 'abandoned_cart'], $this->getJson(self::JOURNEYS.'/options')->assertOk()->json('data.triggers'));
+        $this->assertSame(['new_contact', 'first_purchase', 'completed_purchase', 'birthday', 'no_purchase', 'abandoned_cart', 'feedback_request'], $this->getJson(self::JOURNEYS.'/options')->assertOk()->json('data.triggers'));
         $this->postJson(self::JOURNEYS, ['name' => 'Trial Reminder', 'trigger' => 'trial_ending', 'trigger_days' => 3, 'steps' => [$this->email()]])
             ->assertJsonValidationErrors(['trigger' => 'Subscription Trial Ending needs the Subscriptions app: turn it on in the Apps Center first.']);
 

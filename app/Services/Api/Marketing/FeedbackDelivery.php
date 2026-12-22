@@ -94,7 +94,7 @@ class FeedbackDelivery
         // Its link works as its e-mail arrives, not once it is marked as sent.
         $this->requests->update($request, ['token_hash' => hash('sha256', $token), 'address' => MarketingSuppression::normalize('email', $request->contact->email), 'expires_at' => $expires->utc()]);
 
-        Mail::to(trim((string) $request->contact->email))->send($this->mail($workspace, $request, $token, $expires->toDateString()));
+        Mail::to(trim((string) $request->contact->email))->send($this->mail($workspace, $request, $expires->toDateString()));
 
         $this->requests->markSent($request);
     }
@@ -141,7 +141,7 @@ class FeedbackDelivery
     }
 
     /** $request's e-mail: the template's words, what it is about, the button to its page and until when it works. */
-    private function mail(Workspace $workspace, FeedbackRequest $request, string $token, string $lastDay): MarketingCampaignMail
+    private function mail(Workspace $workspace, FeedbackRequest $request, string $lastDay): MarketingCampaignMail
     {
         ['name' => $sender, 'reply_to' => $replyTo] = $this->settings->senderOf($workspace);
 
@@ -156,7 +156,7 @@ class FeedbackDelivery
         $body = view('emails.feedback-request', [
             'paragraphs' => preg_split('/\R{2,}/', trim($this->renderer->plain($template->message, $values))) ?: [],
             'about'      => $request->subject_label,
-            'link'       => rtrim((string) config('app.url'), '/').route('feedback.show', $token, false),
+            'link'       => $this->link($request),
             'last_day'   => $format->date($lastDay),
         ])->render();
 
@@ -168,6 +168,12 @@ class FeedbackDelivery
             $replyTo,
             $unsubscribe,
         );
+    }
+
+    /** The address of $request's page: its link. */
+    public function link(FeedbackRequest $request): string
+    {
+        return rtrim((string) config('app.url'), '/').route('feedback.show', $this->token($request), false);
     }
 
     /** $request's link's token: the same each time it is sent, so its first e-mail's link goes on working - kept only hashed. */

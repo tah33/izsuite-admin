@@ -28,8 +28,10 @@
     .stars label:has(~ label input:checked) .star { color: #f59e0b; }
     .ends { display: flex; justify-content: space-between; gap: 12px; margin: 6px 0 0; color: #6b7280; font-size: 12px; }
     .field { margin: 0 0 20px; }
-    textarea { width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 6px; box-sizing: border-box; color: inherit; font: inherit; font-size: 15px; resize: vertical; }
-    textarea:focus { border-color: #2563eb; outline: 2px solid #bfdbfe; }
+    .field small { font-weight: 400; }
+    .unseen { position: absolute; left: -9999px; }
+    textarea, .field input { width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 6px; box-sizing: border-box; color: inherit; font: inherit; font-size: 15px; resize: vertical; }
+    textarea:focus, .field input:focus { border-color: #2563eb; outline: 2px solid #bfdbfe; }
     .anonymous { display: flex; gap: 10px; margin: 0 0 20px; padding: 12px 14px; border: 1px solid #e5e7eb; border-radius: 6px; cursor: pointer; font-size: 14px; }
     .anonymous input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; }
     .anonymous small { display: block; margin-top: 2px; line-height: 1.5; }

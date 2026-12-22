@@ -143,4 +143,51 @@ class MarketingFeedbackSubjectsTest extends TestCase
         $this->assertSame(['delivery'], array_keys($this->offered($salma)));
         $this->ask($this->template, $salma, ['about' => 'subscription', 'subject_type' => 'subscription', 'subject_id' => $made])->assertUnprocessable()->assertJsonValidationErrors(['subject_id' => 'Choose which subscription it is about.']);
     }
+
+    /** Phase I2a: whatever its location, and with no one signed in. */
+    public function test_a_journey_asks_about_an_online_order_and_about_a_subscription(): void
+    {
+        $this->turnOn('subscriptions', 'subscriptions');
+        $journeys = '/api/v1/marketing/journeys';
+        $journey  = function (string $name, string $trigger, array $more = []) use ($journeys) {
+            $id = $this->postJson($journeys, ['name' => $name, 'trigger' => $trigger, 'steps' => [['kind' => 'feedback', 'feedback_template_id' => $this->template]], ...$more])->assertCreated()->json('data.id');
+            $this->postJson("{$journeys}/{$id}/activate")->assertOk();
+        };
+        $run = function (string $at) {
+            $this->travelTo($at);
+            $this->app['auth']->forgetGuards();
+            $this->artisan('marketing:run-journeys')->assertSuccessful();
+            Sanctum::actingAs($this->user);
+        };
+        $journey('After a Purchase', 'completed_purchase');
+        $journey('Before a Renewal', 'subscription_renewal', ['trigger_days' => 3]);
+        $this->travel(1)->minutes();
+
+        // An online order's invoice enters its customer, who is asked about the order.
+        $this->place($this->cartWith(['ceramic-mug' => 2]), $this->order('21.00', ['payment_method_id' => $this->ids['Cash on Delivery']]))->assertCreated();
+        Sanctum::actingAs($this->user);
+        $order = EcommerceOrder::query()->sole();
+        $this->postJson(self::ORDERS."/{$order->id}/confirm")->assertOk();
+        $run('2026-12-21 19:45:00');
+        $request = FeedbackRequest::query()->sole();
+        $this->assertSame(['sale', 'online_order', $order->id, "Order {$order->number} of 22 Dec 2026", $order->location_id, $order->contact_id, 'journey'], [
+            $request->about, $request->subject_type, $request->subject_id, $request->subject_label, $request->location_id, $request->contact_id, $request->source,
+        ]);
+
+        // A subscription, three days before it renews.
+        $rina = $this->person('Rina Akter');
+        $plan = $this->postJson('/api/v1/subscriptions/plans', [
+            'code' => 'MUGS', 'name' => 'Mug Club', 'currency' => 'USD', 'interval_count' => 1, 'interval_unit' => 'month', 'timing' => 'advance', 'status' => 'active', 'term_periods' => 1, 'renewal' => 'automatic',
+            'lines' => [['item_id' => $this->items['Ceramic Mug']->id, 'billing_model' => 'fixed', 'quantity' => '1', 'unit_price' => '8']],
+        ])->assertCreated()->json('data');
+        $subscription = $this->postJson('/api/v1/subscriptions/subscriptions', [
+            'contact_id' => $rina, 'customer_plan_id' => $plan['id'], 'plan_version' => 1, 'location_id' => $order->location_id, 'start_date' => '2026-12-22', 'anchor_date' => '2026-12-22', 'lines' => [['quantity' => null]], 'addons' => [],
+            'invoice_method' => 'draft', 'status' => 'active', 'agreed' => true,
+        ])->assertCreated()->json('data');
+        CustomerSubscription::query()->whereKey($subscription['id'])->update(['status' => CustomerSubscription::ACTIVE, 'renews_on' => '2026-12-31']);
+        $run('2026-12-28 03:00:00');
+        $asked = FeedbackRequest::query()->where('contact_id', $rina)->sole();
+        $this->assertSame(['subscription', 'subscription', $subscription['id'], "Subscription {$subscription['number']} (Mug Club)"], [$asked->about, $asked->subject_type, $asked->subject_id, $asked->subject_label]);
+        $this->assertSame(['Before a Renewal'], array_column(array_column($this->getJson(self::REQUESTS."?contact_id={$rina}")->assertOk()->json('data'), 'journey'), 'name'));
+    }
 }

@@ -121,6 +121,7 @@ class MarketingJourneyRunner
             MarketingJourney::TRIAL_ENDING         => $this->daily($journey, $from, $until, fn (CarbonImmutable $day, CarbonImmutable $at) => $this->enrolments->trialsEnding($journey, $day->addDays($days), $at)),
             MarketingJourney::SUBSCRIPTION_RENEWAL => $this->daily($journey, $from, $until, fn (CarbonImmutable $day, CarbonImmutable $at) => $this->enrolments->renewals($journey, $day->addDays($days), $at)),
             MarketingJourney::LOYALTY_TIER_CHANGE  => $this->enrolments->tierChanges($journey, $from, $until),
+            MarketingJourney::FEEDBACK_REQUEST     => $this->enrolments->feedbackRequests($journey, $from, $until),
             default                                => [],
         };
 

@@ -19,7 +19,8 @@ use Illuminate\Support\Facades\DB;
  * E3a, their cart or subscription gone - and at a condition they do not
  * meet. An e-mail goes on once dealt with, a wait holds them, and after
  * the last step they have finished it. Phase G4c: a coupon or reward is
- * given and the step left at once - never twice.
+ * given and the step left at once - never twice. Phase I2a: feedback asked
+ * for, or reminded of, and gone on from; they may leave once they give it.
  */
 class MarketingJourneyProgress
 {
@@ -29,6 +30,7 @@ class MarketingJourneyProgress
         protected MarketingJourneyEmails $emails,
         protected MarketingJourneySubjects $subjects,
         protected MarketingJourneyRewards $rewards,
+        protected MarketingJourneyFeedback $feedback,
     ) {}
 
     /** $due - enrolments of $journey whose step is due - each moved on as far as it goes now. */
@@ -64,7 +66,13 @@ class MarketingJourneyProgress
                 return;
             }
 
-            if ($step->kind === MarketingJourneyStep::EMAIL && ($until = $this->emails->send($journey, $step, $enrolment, $context))) {
+            $until = match ($step->kind) {
+                MarketingJourneyStep::EMAIL    => $this->emails->send($journey, $step, $enrolment, $context),
+                MarketingJourneyStep::FEEDBACK => $this->feedback->take($journey, $step, $enrolment, $context),
+                default                        => null,
+            };
+
+            if ($until !== null) {
                 $this->enrolments->update($enrolment, ['next_run_at' => $until]);
 
                 return;
@@ -120,6 +128,10 @@ class MarketingJourneyProgress
             return MarketingJourneyEnrolment::EXIT_CONDITION;
         }
 
+        if ($journey->exit_condition === MarketingJourney::EXIT_FEEDBACK && $this->feedback->answered($journey, $enrolment)) {
+            return MarketingJourneyEnrolment::EXIT_CONDITION;
+        }
+
         return null;
     }
 
@@ -133,6 +145,7 @@ class MarketingJourneyProgress
             MarketingJourneyStep::PURCHASED => $this->enrolments->purchasedSince($journey->workspace_id, $enrolment->contact_id, $enrolment->entered_at),
             MarketingJourneyStep::IN_GROUP  => $step->customer_group_id !== null && $this->enrolments->inGroup($step->customer_group_id, $enrolment->contact_id),
             MarketingJourneyStep::HAS_TAG   => collect($enrolment->contact->tags ?? [])->contains(fn ($tag) => mb_strtolower(trim((string) $tag)) === mb_strtolower((string) $step->tag)),
+            MarketingJourneyStep::ANSWERED  => $this->feedback->answered($journey, $enrolment),
             default                         => false,
         };
     }

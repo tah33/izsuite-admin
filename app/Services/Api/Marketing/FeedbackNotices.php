@@ -25,9 +25,9 @@ class FeedbackNotices
 
     public function negative(Workspace $workspace, FeedbackAnswer $answer): void
     {
-        $from  = $answer->is_anonymous ? 'someone who left out their name' : ($answer->contact?->name ?? 'a customer');
-        // Without a name, not which sale - only that it was one.
-        $about = $answer->subject_label ?? ($answer->about === FeedbackRequest::BUSINESS ? 'the business' : 'a '.mb_strtolower(FeedbackRequest::ABOUT[$answer->about]));
+        $from  = $answer->is_anonymous ? 'someone who left out their name' : ($answer->contact?->name ?? $answer->given_name ?? $answer->given_contact ?? 'a customer');
+        // Without a name, not which sale - only that it was one. Phase I2a: through a template's own link, which.
+        $about = $answer->link ? "Through {$answer->link->name}" : $answer->subject_label ?? ($answer->about === FeedbackRequest::BUSINESS ? 'the business' : 'a '.mb_strtolower(FeedbackRequest::ABOUT[$answer->about]));
 
         $this->notifier->send($workspace, $this->audience->withPermission($workspace, 'marketing.feedback.view', $answer->location_id), new Notice(
             trigger: 'feedback.negative',

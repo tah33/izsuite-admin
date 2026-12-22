@@ -26,6 +26,8 @@ class FeedbackRequestResource extends JsonResource
             'sends'          => $this->sends,
             'asked_at'       => $this->created_at?->toIso8601String(),
             'asked_by'       => $this->creator?->name,
+            // Doc 21 Phase I2a: asked by a journey's step.
+            'journey'        => $this->enrolment?->journey ? ['id' => $this->enrolment->journey->id, 'name' => $this->enrolment->journey->name] : null,
             'sent_at'        => $this->sent_at?->toIso8601String(),
             'expires_at'     => $this->expires_at?->toIso8601String(),
             'can_send_again' => $this->canSendAgain(),

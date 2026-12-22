@@ -15,6 +15,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * Phase G4c: the code a coupon step gave them last (coupon_id), which the
  * journey's later e-mails show.
+ *
+ * Doc 21 Phase I2a: for Customer Feedback Request, subject_id is the request
+ * that entered them; one a step of the journey asks names the enrolment.
  */
 class MarketingJourneyEnrolment extends Model
 {
@@ -49,6 +52,9 @@ class MarketingJourneyEnrolment extends Model
     /** Phase E3a: their subscription ended, or its cancellation is scheduled. */
     public const SUBSCRIPTION_ENDED = 'subscription_ended';
 
+    /** Doc 21 Phase I2a: the request for feedback that entered them was cancelled, or its days were over unanswered. */
+    public const FEEDBACK_CLOSED = 'feedback_closed';
+
     /** Why they left it. */
     public const EXIT_REASONS = [
         self::UNSUBSCRIBED       => 'Unsubscribed',
@@ -60,6 +66,7 @@ class MarketingJourneyEnrolment extends Model
         self::CART_ORDERED       => 'Ordered their cart',
         self::CART_EXPIRED       => 'Their cart expired',
         self::SUBSCRIPTION_ENDED => 'Their subscription ended',
+        self::FEEDBACK_CLOSED    => 'The request for feedback was cancelled, or its days were over',
     ];
 
     /** How many due enrolments one run of a journey takes on. */

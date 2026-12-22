@@ -6,6 +6,7 @@ use App\Jobs\SendFeedbackRequest;
 use App\Models\User\Contact;
 use App\Models\User\FeedbackRequest;
 use App\Models\User\FeedbackTemplate;
+use App\Models\User\MarketingJourneyEnrolment;
 use App\Models\User\MarketingSuppression;
 use App\Models\User\User;
 use App\Models\User\Workspace;
@@ -28,6 +29,9 @@ use Illuminate\Validation\ValidationException;
  * thing while a request on it is open, nor again about a sale or a delivery
  * they answered on; one is sent again a day later at the soonest, and three
  * times at most. Cancelled, its link stops working.
+ *
+ * Phase I2a: a journey's step asks and reminds by itself, under the same
+ * rules - one who is not to be asked is passed by, not refused.
  */
 class FeedbackRequestService
 {
@@ -97,25 +101,52 @@ class FeedbackRequestService
         return DB::transaction(function () use ($workspace, $user, $template, $contact, $about, $subject) {
             $this->askedOnce($workspace, $contact, $about, $subject['type'], $subject['id']);
 
-            $request = $this->requests->create([
-                'workspace_id'  => $workspace->id,
-                'template_id'   => $template->id,
-                'contact_id'    => $contact->id,
-                'address'       => MarketingSuppression::normalize('email', $contact->email),
-                'about'         => $about,
-                'subject_type'  => $subject['type'],
-                'subject_id'    => $subject['id'],
-                'subject_label' => $subject['label'],
-                // Asked by someone of some locations only, one at no location is at theirs, so they see it.
-                'location_id'   => $subject['location_id'] ?? ($this->access->locations() === null ? null : $this->locationAccess->defaultFor($workspace)),
-                'status'        => FeedbackRequest::QUEUED,
-                'created_by'    => $user->id,
-            ]);
+            // Asked by someone of some locations only, one at no location is at theirs, so they see it.
+            $subject['location_id'] ??= $this->access->locations() === null ? null : $this->locationAccess->defaultFor($workspace);
+            $request = $this->make($workspace, $template, $contact, $about, $subject, ['created_by' => $user->id]);
 
             ActivityLogService::record('created', "Asked {$contact->name} for feedback on {$request->subjectInWords()}", $request, ['source' => 'api', 'template' => $template->name]);
-            SendFeedbackRequest::dispatch($request->id)->afterCommit();
 
             return $this->find($workspace, $request->id);
+        });
+    }
+
+    /**
+     * Phase I2a: $enrolment's contact asked by a step of its journey with
+     * $template, about $subject (see FeedbackSubjects::forJourney) - null for
+     * one who is not to be asked, or was asked about it already.
+     */
+    public function askFrom(Workspace $workspace, MarketingJourneyEnrolment $enrolment, FeedbackTemplate $template, array $subject): ?FeedbackRequest
+    {
+        $contact = $enrolment->contact;
+
+        if ($this->delivery->obstacle($workspace, $template, $contact) !== null) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($workspace, $enrolment, $template, $contact, $subject) {
+            $standing = $this->standing($workspace, $contact, $subject['about'], $subject['type'], $subject['id']);
+
+            return $standing === null
+                ? $this->make($workspace, $template, $contact, $subject['about'], $subject, ['source' => FeedbackRequest::SOURCE_JOURNEY, 'journey_enrolment_id' => $enrolment->id])
+                : null;
+        });
+    }
+
+    /** Phase I2a: $request sent again by a journey, while it may be - its template on, and its contact still to be asked. */
+    public function remind(FeedbackRequest $request): void
+    {
+        if (! $request->template->is_active || $this->delivery->obstacle($request->workspace, $request->template, $request->contact) !== null) {
+            return;
+        }
+
+        DB::transaction(function () use ($request) {
+            $locked = $this->requests->locked($request);
+
+            if ($locked->takesAnswer() && $locked->canSendAgain() && ! $locked->againFrom()?->isFuture()) {
+                $this->requests->update($locked, ['status' => FeedbackRequest::QUEUED, 'reason' => null]);
+                SendFeedbackRequest::dispatch($locked->id)->afterCommit();
+            }
         });
     }
 
@@ -136,7 +167,7 @@ class FeedbackRequestService
                 });
             }
 
-            if ($request->status === FeedbackRequest::SENT && $request->sent_at->gt(now()->subHours(FeedbackRequest::AGAIN_AFTER))) {
+            if ($request->againFrom()?->isFuture()) {
                 $this->refuse('It went less than a day ago: send it again tomorrow.');
             }
 
@@ -194,14 +225,43 @@ class FeedbackRequestService
      */
     private function askedOnce(Workspace $workspace, Contact $contact, string $about, ?string $type, ?int $id, ?int $except = null): void
     {
-        $this->requests->holdContact($contact);
-        $standing = $this->requests->standing($workspace, $contact->id, $about, $type, $id, in_array($about, self::ONCE, true), $except);
+        $standing = $this->standing($workspace, $contact, $about, $type, $id, $except);
 
         if ($standing !== null) {
             $this->refuse($standing->status === FeedbackRequest::ANSWERED
                 ? "{$contact->name} answered about it already."
                 : "{$contact->name} was asked about it already, and can still answer. Send that request again, or cancel it first.");
         }
+    }
+
+    /** The request that stands in the way of asking $contact about it (see askedOnce) - none when they may be asked. */
+    private function standing(Workspace $workspace, Contact $contact, string $about, ?string $type, ?int $id, ?int $except = null): ?FeedbackRequest
+    {
+        $this->requests->holdContact($contact);
+
+        return $this->requests->standing($workspace, $contact->id, $about, $type, $id, in_array($about, self::ONCE, true), $except);
+    }
+
+    /** A request made to $contact with $template about $subject, its e-mail queued. */
+    private function make(Workspace $workspace, FeedbackTemplate $template, Contact $contact, string $about, array $subject, array $by): FeedbackRequest
+    {
+        $request = $this->requests->create([
+            'workspace_id'  => $workspace->id,
+            'template_id'   => $template->id,
+            'contact_id'    => $contact->id,
+            'address'       => MarketingSuppression::normalize('email', $contact->email),
+            'about'         => $about,
+            'subject_type'  => $subject['type'],
+            'subject_id'    => $subject['id'],
+            'subject_label' => $subject['label'],
+            'location_id'   => $subject['location_id'],
+            'status'        => FeedbackRequest::QUEUED,
+            ...$by,
+        ]);
+
+        SendFeedbackRequest::dispatch($request->id)->afterCommit();
+
+        return $request;
     }
 
     private function find(Workspace $workspace, int $id): FeedbackRequest

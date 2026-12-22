@@ -10,7 +10,6 @@ use App\Repositories\User\FeedbackRequestRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Doc 21 Phase I1a: the page a request's link opens, without signing in
@@ -22,6 +21,8 @@ use Illuminate\Validation\ValidationException;
  */
 class FeedbackPages
 {
+    use ReadsFeedbackAnswers;
+
     public function __construct(
         protected FeedbackRequestRepository $requests,
         protected FeedbackAnswerRepository $answers,
@@ -64,7 +65,11 @@ class FeedbackPages
                 return null;
             }
 
-            $answer = $this->keep($request, $this->given($request->template, $token, $data), $request->template->allow_anonymous && ($data['anonymous'] ?? false));
+            $given = [
+                ...$this->given($request->template, $data, route('feedback.show', $token)),
+                'may_contact' => $request->template->asks(FeedbackTemplate::FOLLOW_UP) && isset($data['may_contact']) ? (bool) $data['may_contact'] : null,
+            ];
+            $answer = $this->keep($request, $given, $request->template->allow_anonymous && ($data['anonymous'] ?? false));
             $this->requests->markAnswered($request, $answer->is_anonymous);
 
             if ($answer->mood === FeedbackAnswer::NEGATIVE) {
@@ -73,27 +78,6 @@ class FeedbackPages
 
             return $this->shown($request, $token, false);
         });
-    }
-
-    /** Of $data, what $template asks - at least one of its questions answered. */
-    private function given(FeedbackTemplate $template, string $token, array $data): array
-    {
-        $given = [];
-
-        foreach (FeedbackTemplate::ANSWERS as $question) {
-            $value            = $template->asks($question) ? ($data[$question] ?? null) : null;
-            $given[$question] = match (true) {
-                $value === null || $value === ''      => null,
-                $question === FeedbackTemplate::COMMENT => trim((string) $value) ?: null,
-                default                               => (int) $value,
-            };
-        }
-
-        if (array_filter($given, fn ($value) => $value !== null) === []) {
-            throw ValidationException::withMessages(['answers' => 'Answer at least one question.'])->redirectTo(route('feedback.show', $token));
-        }
-
-        return [...$given, 'may_contact' => $template->asks(FeedbackTemplate::FOLLOW_UP) && isset($data['may_contact']) ? (bool) $data['may_contact'] : null];
     }
 
     /** $given kept as $request's answer, with its mood; without a name, only what it is about, an item, the location and the day. */
@@ -135,7 +119,8 @@ class FeedbackPages
         $template = $request->template;
 
         return [
-            'token'     => $token,
+            'action'    => route('feedback.store', $token, false),
+            'open'      => false,
             'sender'    => $this->settings->senderOf($request->workspace)['name'],
             'about'     => $request->subject_label,
             'questions' => $template->questions,

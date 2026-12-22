@@ -48,7 +48,7 @@ class MarketingJourneyRepository
             ->with([
                 'location:id,name', 'creator:'.self::PEOPLE, 'updater:'.self::PEOPLE,
                 'steps.template:id,name,status', 'steps.purpose:id,name,is_active', 'steps.customerGroup:id,name',
-                'steps.coupon:id,name,code,status', 'steps.programme:id,name,points_name,status',
+                'steps.coupon:id,name,code,status', 'steps.programme:id,name,points_name,status', 'steps.feedbackTemplate:id,name,is_active',
             ])
             ->find($id);
     }
@@ -105,10 +105,21 @@ class MarketingJourneyRepository
             ->pluck('id');
     }
 
+    /** Doc 21 Phase I2a: the name of a journey of $workspace's, not archived, that asks with feedback template $templateId - none when none does. */
+    public function askingWith(Workspace $workspace, int $templateId): ?string
+    {
+        return MarketingJourney::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('status', '!=', MarketingJourney::ARCHIVED)
+            ->whereHas('steps', fn (Builder $query) => $query->where('feedback_template_id', $templateId))
+            ->orderBy('name')
+            ->value('name');
+    }
+
     /** Journey $id, as a run takes it: its business, and its steps with what they send. */
     public function forRun(int $id): ?MarketingJourney
     {
-        return MarketingJourney::query()->with(['workspace', 'steps.campaign.template', 'steps.campaign.purpose', 'steps.purpose', 'steps.coupon.items', 'steps.programme'])->find($id);
+        return MarketingJourney::query()->with(['workspace', 'steps.campaign.template', 'steps.campaign.purpose', 'steps.purpose', 'steps.coupon.items', 'steps.programme', 'steps.feedbackTemplate.purpose'])->find($id);
     }
 
     /** The name of $workspace's first journey not archived with a step sending template $templateId: one that keeps it so. */

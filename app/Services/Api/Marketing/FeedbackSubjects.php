@@ -26,6 +26,9 @@ use Illuminate\Validation\ValidationException;
  * general. Each is offered while its app is on, to those who may see such
  * records, at the locations they may use. A request keeps its name as it is
  * then: "Invoice INV-00012 of 3 Dec 2026".
+ *
+ * Phase I2a: a journey asks about what entered its contact, with no one
+ * signed in - whatever its location.
  */
 class FeedbackSubjects
 {
@@ -57,7 +60,7 @@ class FeedbackSubjects
         return array_filter(array_map(
             fn (string $about) => collect(FeedbackRequest::SUBJECTS[$about])
                 ->filter(fn (string $type) => $this->seen($apps, $type))
-                ->flatMap(fn (string $type) => $this->named($workspace, $about, $type, $contactIds))
+                ->flatMap(fn (string $type) => $this->named($workspace, $about, $type, $contactIds, $this->access->locations()))
                 ->sortByDesc('date')
                 ->take(FeedbackSubjectRepository::LATEST)
                 ->values()
@@ -82,19 +85,44 @@ class FeedbackSubjects
         $apps  = WorkspaceApps::for($workspace);
         $known = $type !== null && $id !== null && in_array($type, FeedbackRequest::SUBJECTS[$about], true) && $this->seen($apps, $type);
         $ids   = $known ? $this->records->contactIds($contact) : [];
-        $found = $known ? $this->named($workspace, $about, $type, $ids, $id)->first() : null;
+        $found = $known ? $this->named($workspace, $about, $type, $ids, $this->access->locations(), $id)->first() : null;
 
         if ($found === null) {
             throw ValidationException::withMessages(['subject_id' => 'Choose which '.mb_strtolower(FeedbackRequest::ABOUT[$about]).' it is about.']);
         }
 
-        if ($type === 'invoice' && $apps->has('ecommerce')) {
-            $order = $this->records->invoices($workspace, $ids, $this->access->locations(), $id)->first()?->ecommerceOrder;
+        return $this->asOrder($workspace, $about, $found, $ids, $this->access->locations());
+    }
 
-            return $order ? ($this->named($workspace, $about, 'online_order', $ids, $order->id)->first() ?? $found) : $found;
+    /**
+     * Phase I2a: what a journey asks $contact about - their $type numbered
+     * $id, or the business in general: null for a record that can no longer
+     * be asked about, such as an invoice cancelled since.
+     *
+     * @return array{about: string, type: ?string, id: ?int, label: ?string, date: ?string, location_id: ?int}|null
+     */
+    public function forJourney(Workspace $workspace, Contact $contact, string $about, ?string $type, ?int $id): ?array
+    {
+        if ($about === FeedbackRequest::BUSINESS) {
+            return ['about' => $about, ...self::NONE];
         }
 
-        return $found;
+        $ids   = $this->records->contactIds($contact);
+        $found = $id ? $this->named($workspace, $about, $type, $ids, null, $id)->first() : null;
+
+        return $found ? ['about' => $about, ...$this->asOrder($workspace, $about, $found, $ids, null)] : null;
+    }
+
+    /** $found - an online order's invoice as that order, so one sale is asked about once. */
+    private function asOrder(Workspace $workspace, string $about, array $found, array $contactIds, ?array $locations): array
+    {
+        if ($found['type'] !== 'invoice' || ! WorkspaceApps::for($workspace)->has('ecommerce')) {
+            return $found;
+        }
+
+        $order = $this->records->invoices($workspace, $contactIds, $locations, $found['id'])->first()?->ecommerceOrder;
+
+        return $order ? ($this->named($workspace, $about, 'online_order', $contactIds, $locations, $order->id)->first() ?? $found) : $found;
     }
 
     /** Whether the signed-in user is offered records of $type: its app on, and their role allowing it. */
@@ -106,15 +134,14 @@ class FeedbackSubjects
     }
 
     /**
-     * $contactIds' records of $type - or the one numbered $id - each named.
+     * $contactIds' records of $type at $locations (null: every one) - or the one numbered $id - each named.
      *
      * @return Collection<int, array{type: string, id: int, label: string, date: ?string, location_id: ?int}>
      */
-    private function named(Workspace $workspace, string $about, string $type, array $contactIds, ?int $id = null): Collection
+    private function named(Workspace $workspace, string $about, string $type, array $contactIds, ?array $locations, ?int $id = null): Collection
     {
-        $locations = $this->access->locations();
-        $format    = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
-        $entry     = fn (int $id, string $label, ?string $date, ?int $locationId, bool $dated = true) => [
+        $format = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
+        $entry  = fn (int $id, string $label, ?string $date, ?int $locationId, bool $dated = true) => [
             'type'        => $type,
             'id'          => $id,
             'label'       => Str::limit($label, FeedbackRequest::MAX_LABEL - 40).($dated && $date !== null ? ' of '.$format->date($date) : ''),

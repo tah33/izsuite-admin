@@ -7,6 +7,8 @@ use App\Models\User\MarketingJourneyEnrolment;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\CustomerGroupRepository;
+use App\Repositories\User\FeedbackRequestRepository;
+use App\Repositories\User\FeedbackTemplateRepository;
 use App\Repositories\User\LocationRepository;
 use App\Repositories\User\MarketingJourneyEnrolmentRepository;
 use App\Repositories\User\MarketingJourneyRepository;
@@ -42,6 +44,8 @@ class MarketingJourneyService
         protected WorkspaceAccess $access,
         protected LocationAccess $locationAccess,
         protected MarketingJourneySubjects $subjects,
+        protected FeedbackTemplateRepository $feedbackTemplates,
+        protected FeedbackRequestRepository $requests,
     ) {}
 
     /** A page of the journeys at the locations the user may use; $filters are validated (see ListMarketingJourneysRequest). */
@@ -64,10 +68,11 @@ class MarketingJourneyService
             'whole_business' => $every,
             'triggers'       => $this->triggers($workspace),
             ...$this->steps->loyaltyChoices($workspace),
+            'feedback_templates' => $this->feedbackTemplates->activeFor($workspace),
         ];
     }
 
-    /** Journey $id, with what its e-mails did - and, for another app's trigger, whether that app is off. */
+    /** Journey $id, with what its e-mails and its requests for feedback did - and, for another app's trigger, whether that app is off. */
     public function find(Workspace $workspace, int $id): MarketingJourney
     {
         $journey = $this->journeys->findFor($workspace, $id) ?? abort(404, 'Journey not found.');
@@ -75,6 +80,7 @@ class MarketingJourneyService
 
         return $journey
             ->setRelation('emailCounts', $this->journeys->emailCounts($journey->steps->pluck('campaign_id')->filter()->values()->all()))
+            ->setRelation('feedbackCounts', $journey->steps->whereNotNull('feedback_template_id')->isEmpty() ? [] : $this->requests->countsIn($journey))
             ->setRelation('triggerAppOff', $app !== null && ! WorkspaceApps::for($workspace)->has($app));
     }
 
@@ -97,7 +103,7 @@ class MarketingJourneyService
         }
 
         $fields = $this->fields($workspace, $data, null);
-        $steps  = $this->steps->rows($workspace, $data['steps'] ?? []);
+        $steps  = $this->steps->rows($workspace, $data['steps'] ?? [], $data['trigger']);
 
         return DB::transaction(function () use ($workspace, $user, $fields, $steps) {
             $journey = $this->journeys->create([...$fields, 'workspace_id' => $workspace->id, 'status' => MarketingJourney::DRAFT, 'created_by' => $user->id, 'updated_by' => $user->id]);
@@ -119,7 +125,7 @@ class MarketingJourneyService
         }
 
         $fields = $this->fields($workspace, $data, $journey);
-        $steps  = array_key_exists('steps', $data) && $journey->isDraft() ? $this->steps->rows($workspace, $data['steps']) : null;
+        $steps  = array_key_exists('steps', $data) && $journey->isDraft() ? $this->steps->rows($workspace, $data['steps'], $data['trigger'] ?? $journey->trigger) : null;
 
         if (array_key_exists('steps', $data) && ! $journey->isDraft()) {
             throw ValidationException::withMessages(['steps' => 'It is '.MarketingJourney::STATUS_NAMES[$journey->status].': its steps no longer change.']);

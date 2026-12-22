@@ -14,6 +14,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * business's own: never a product review. One given without a name is marked
  * anonymous and keeps no contact, request or sale - what it is about, the
  * item if it is one, the location and the day only.
+ *
+ * Phase I2a: given through a template's own link (source link), by whoever
+ * opened it: it keeps the link, and the name and the e-mail or phone they
+ * chose to give - as they typed them, no contact of the business's.
  */
 class FeedbackAnswer extends Model
 {
@@ -39,6 +43,13 @@ class FeedbackAnswer extends Model
     /** Each satisfaction score's words. */
     public const SATISFACTION = [1 => 'Very Unsatisfied', 2 => 'Unsatisfied', 3 => 'Neither', 4 => 'Satisfied', 5 => 'Very Satisfied'];
 
+    /** Phase I2a: what it came through - a request to a customer, or a template's own link. */
+    public const REQUEST = 'request';
+
+    public const LINK = 'link';
+
+    public const SOURCES = [self::REQUEST, self::LINK];
+
     public const MAX_COMMENT = 2000;
 
     public const MAX_NOTE = 1000;
@@ -47,8 +58,12 @@ class FeedbackAnswer extends Model
         'workspace_id',
         'template_id',
         'request_id',
+        'link_id',
+        'source',
         'contact_id',
         'is_anonymous',
+        'given_name',
+        'given_contact',
         'about',
         'subject_type',
         'subject_id',
@@ -70,6 +85,7 @@ class FeedbackAnswer extends Model
         'workspace_id'   => 'integer',
         'template_id'    => 'integer',
         'request_id'     => 'integer',
+        'link_id'        => 'integer',
         'contact_id'     => 'integer',
         'is_anonymous'   => 'boolean',
         'subject_id'     => 'integer',
@@ -103,6 +119,11 @@ class FeedbackAnswer extends Model
         return $this->belongsTo(Location::class);
     }
 
+    public function link(): BelongsTo
+    {
+        return $this->belongsTo(FeedbackLink::class, 'link_id');
+    }
+
     public function follower(): BelongsTo
     {
         return $this->belongsTo(User::class, 'followed_up_by');
@@ -131,10 +152,10 @@ class FeedbackAnswer extends Model
         };
     }
 
-    /** Whether someone should get back to its customer: they said they may be contacted, or it is negative and they did not say no - not once followed up, nor when it is anonymous. */
+    /** Whether someone should get back to its customer: they said they may be contacted, or it is negative and they did not say no - not once followed up, nor when there is no one to reach. */
     public function wantsFollowUp(): bool
     {
-        return $this->contact_id !== null && $this->followed_up_at === null
+        return ($this->contact_id !== null || $this->given_contact !== null) && $this->followed_up_at === null
             && ($this->may_contact === true || ($this->mood === self::NEGATIVE && $this->may_contact === null));
     }
 

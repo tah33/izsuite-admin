@@ -55,6 +55,7 @@ class SaveMarketingJourneyRequest extends FormRequest
             'steps.*.valid_days'         => ['nullable', 'required_if:steps.*.offer,'.MarketingJourneyStep::OFFER_COUPON, 'integer', 'min:1', 'max:'.MarketingJourneyStep::MAX_VALID_DAYS],
             'steps.*.programme_id'       => ['nullable', 'required_if:steps.*.offer,'.MarketingJourneyStep::OFFER_POINTS, 'integer'],
             'steps.*.points'             => ['nullable', 'required_if:steps.*.offer,'.MarketingJourneyStep::OFFER_POINTS, 'integer', 'min:1', 'max:'.LoyaltyPointEntry::MAX_ADJUSTMENT],
+            'steps.*.feedback_template_id' => ['nullable', 'integer'],
         ];
     }
 

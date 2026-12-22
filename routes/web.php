@@ -5,6 +5,7 @@ use App\Http\Controllers\Frontend\PublicCampaignTrackingController;
 use App\Http\Controllers\Frontend\PublicPortalController;
 use App\Http\Controllers\Frontend\PublicDocumentController;
 use App\Http\Controllers\Frontend\PublicFeedbackController;
+use App\Http\Controllers\Frontend\PublicFeedbackLinkController;
 use App\Http\Controllers\Frontend\PublicOptInConfirmationController;
 use App\Http\Controllers\Frontend\PublicUnsubscribeController;
 use Illuminate\Support\Facades\Route;
@@ -108,6 +109,10 @@ Route::middleware('throttle:public-documents')->prefix('email/confirm')->group(f
 Route::middleware('throttle:public-documents')->prefix('feedback')->group(function () {
     Route::get('/{token}', [PublicFeedbackController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->name('feedback.show');
     Route::post('/{token}', [PublicFeedbackController::class, 'store'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:customer-responses')->name('feedback.store');
+
+    // Phase I2a: a feedback template's own link, for whoever opens it.
+    Route::get('/l/{code}', [PublicFeedbackLinkController::class, 'show'])->where('code', '[A-Za-z0-9]{16}')->name('feedback.link.show');
+    Route::post('/l/{code}', [PublicFeedbackLinkController::class, 'store'])->where('code', '[A-Za-z0-9]{16}')->middleware('throttle:feedback-links')->name('feedback.link.store');
 });
 
 Route::get('/', function () {

@@ -72,6 +72,7 @@ class BusinessDataExport
         'marketing-journey-enrolments'  => 'marketing_journey_enrolments',
         // Doc 21 Phase I1a: feedback - what is asked, who was asked, and what they answered.
         'feedback-templates'            => 'feedback_templates',
+        'feedback-links'                => 'feedback_links',
         'feedback-requests'             => 'feedback_requests',
         'feedback-answers'              => 'feedback_answers',
         // Phase I4: the custom fields leads' and opportunities' custom_fields name by id.

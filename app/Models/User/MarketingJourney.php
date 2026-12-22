@@ -18,6 +18,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Phase E3a: triggers from other apps - eCommerce's Abandoned Cart,
  * Subscriptions' Trial Ending and Renewal - each kept on what its event was
  * about (an enrolment's subject_id), and waiting while its app is off.
+ *
+ * Phase I2a: the trigger Customer Feedback Request - a request for feedback
+ * that reached its customer, whom the journey reminds or thanks - and the
+ * exit condition of giving the feedback asked for.
  */
 class MarketingJourney extends Model
 {
@@ -81,7 +85,10 @@ class MarketingJourney extends Model
     /** Doc 21 Phase F3a: a loyalty member moved to a tier, up or down - Loyalty's. */
     public const LOYALTY_TIER_CHANGE = 'loyalty_tier_change';
 
-    /** Its triggers, as 21.19 names them. Customer Feedback Request comes with Feedback. */
+    /** Doc 21 Phase I2a: a request for feedback that reached a customer - asked by hand, or by another journey. */
+    public const FEEDBACK_REQUEST = 'feedback_request';
+
+    /** Its triggers, as 21.19 names them. */
     public const TRIGGERS = [
         self::NEW_CONTACT          => 'New Contact',
         self::FIRST_PURCHASE       => 'First Purchase',
@@ -92,6 +99,7 @@ class MarketingJourney extends Model
         self::TRIAL_ENDING         => 'Subscription Trial Ending',
         self::SUBSCRIPTION_RENEWAL => 'Subscription Renewal',
         self::LOYALTY_TIER_CHANGE  => 'Loyalty Tier Change',
+        self::FEEDBACK_REQUEST     => 'Customer Feedback Request',
     ];
 
     /** The app each trigger of another app's needs on: without it, no one enters, and those in it wait. */
@@ -111,7 +119,10 @@ class MarketingJourney extends Model
     /** Its exit condition: they leave once they buy. */
     public const EXIT_PURCHASE = 'purchase';
 
-    public const EXIT_CONDITIONS = [self::EXIT_PURCHASE => 'Makes a Purchase'];
+    /** Phase I2a: or once they give the feedback asked for. */
+    public const EXIT_FEEDBACK = 'feedback';
+
+    public const EXIT_CONDITIONS = [self::EXIT_PURCHASE => 'Makes a Purchase', self::EXIT_FEEDBACK => 'Gives the Feedback Asked For'];
 
     protected $fillable = [
         'workspace_id',
@@ -177,6 +188,12 @@ class MarketingJourney extends Model
     public static function countsDays(?string $trigger): bool
     {
         return $trigger === self::NO_PURCHASE || in_array($trigger, self::DAYS_BEFORE, true);
+    }
+
+    /** Phase I2a: whether its Ask for Feedback steps send the request that entered a contact again, rather than ask anew. */
+    public function reminds(): bool
+    {
+        return $this->trigger === self::FEEDBACK_REQUEST;
     }
 
     public function isDraft(): bool

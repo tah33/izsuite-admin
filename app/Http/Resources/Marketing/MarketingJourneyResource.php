@@ -45,6 +45,8 @@ class MarketingJourneyResource extends JsonResource
         }
 
         $counts = $this->relationLoaded('emailCounts') ? $this->getRelation('emailCounts') : [];
+        // Doc 21 Phase I2a: by feedback template, how many of its requests went and were answered.
+        $asked = $this->relationLoaded('feedbackCounts') ? $this->getRelation('feedbackCounts') : [];
 
         return [
             ...$list,
@@ -83,6 +85,9 @@ class MarketingJourneyResource extends JsonResource
                 'programme'          => $step->programme ? ['name' => $step->programme->name, 'points_name' => $step->programme->points_name, 'status' => $step->programme->status] : null,
                 'points'             => $step->points,
                 'emails'             => $step->campaign_id ? ($counts[$step->campaign_id] ?? null) : null,
+                'feedback_template_id' => $step->feedback_template_id,
+                'feedback_template'    => $step->feedbackTemplate ? ['name' => $step->feedbackTemplate->name, 'is_active' => $step->feedbackTemplate->is_active] : null,
+                'feedback'             => $asked[$step->feedback_template_id] ?? null,
             ])->values(),
             'created'         => $this->act($this->creator, $this->created_at),
         ];

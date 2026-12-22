@@ -4,9 +4,12 @@ namespace App\Repositories\User;
 
 use App\Models\User\Contact;
 use App\Models\User\FeedbackRequest;
+use App\Models\User\MarketingJourney;
+use App\Models\User\MarketingJourneyEnrolment;
 use App\Models\User\Workspace;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /** Doc 21 Phase I1a: the queries on requests for feedback (21.29). */
@@ -14,7 +17,7 @@ class FeedbackRequestRepository
 {
     public const PER_PAGE = 25;
 
-    private const SHOWN_WITH = ['contact:id,name', 'template:id,name,is_active', 'creator:id,first_name,last_name'];
+    private const SHOWN_WITH = ['contact:id,name', 'template:id,name,is_active', 'creator:id,first_name,last_name', 'enrolment:id,journey_id', 'enrolment.journey:id,name'];
 
     /**
      * A page of $workspace's requests, the latest first: at the locations of
@@ -120,6 +123,38 @@ class FeedbackRequestRepository
         $request->timestamps = ! $anonymous;
         $request->update(['status' => FeedbackRequest::ANSWERED, 'answered_at' => $anonymous ? null : now()]);
         $request->timestamps = true;
+    }
+
+    /** Phase I2a: whether any request a step of $enrolment's journey made of its contact is answered. */
+    public function answeredIn(MarketingJourneyEnrolment $enrolment): bool
+    {
+        return FeedbackRequest::query()->where('journey_enrolment_id', $enrolment->id)->where('status', FeedbackRequest::ANSWERED)->exists();
+    }
+
+    /** Phase I2a: $workspace's requests numbered $ids, by id, with what a list of them says. */
+    public function listed(int $workspaceId, array $ids): Collection
+    {
+        return FeedbackRequest::query()->where('workspace_id', $workspaceId)->whereKey($ids)->get(['id', 'subject_label'])->keyBy('id');
+    }
+
+    /**
+     * Phase I2a: how many requests $journey's steps made with each feedback
+     * template that went, and how many of those were answered.
+     *
+     * @return array<int, array{asked: int, answered: int}> by template
+     */
+    public function countsIn(MarketingJourney $journey): array
+    {
+        return FeedbackRequest::query()
+            ->where('workspace_id', $journey->workspace_id)
+            ->whereIn('journey_enrolment_id', MarketingJourneyEnrolment::query()->where('journey_id', $journey->id)->select('id'))
+            ->whereNotNull('sent_at')
+            ->groupBy('template_id')
+            ->toBase()
+            ->selectRaw('template_id, COUNT(*) AS asked, SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS answered', [FeedbackRequest::ANSWERED])
+            ->get()
+            ->mapWithKeys(fn (object $row) => [(int) $row->template_id => ['asked' => (int) $row->asked, 'answered' => (int) $row->answered]])
+            ->all();
     }
 
     /** $contact's row held until the transaction ends, so two asking them at once ask once. */

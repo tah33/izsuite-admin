@@ -67,8 +67,9 @@ class MarketingEmailRenderer
      * written) for $contact - or, with none, sample values - from $template's
      * sender: its subject, its HTML and the variables left without a value.
      * $purpose names what they agreed to; $unsubscribe is their link. $after
-     * - a journey's cart or subscription (Phase E3a) - follows the message,
-     * its links tracked as the message's are.
+     * - a journey's cart or subscription (Phase E3a), or its request for
+     * feedback (Phase I2a) - follows the message, its links tracked as the
+     * message's are, but for that request's own.
      *
      * @return array{subject: string, html: string, missing: list<string>, sender_name: string, reply_to: ?string}
      */
@@ -141,15 +142,24 @@ class MarketingEmailRenderer
     /**
      * $body with each web link going through izSuite's address - the n-th to
      * the n-th of the links returned, which only those are sent on to. An
-     * e-mail address link is left as it is.
+     * e-mail address link is left as it is - and so is a request for
+     * feedback's (Phase I2a): whoever has it answers as its customer, and
+     * the links returned are kept and shown.
      *
      * @return array{0: string, 1: list<string>}
      */
     private function tracked(string $body, string $token): array
     {
-        $links = [];
-        $body  = preg_replace_callback('/(<a\\b[^>]*?\\bhref=")(https?:\\/\\/[^"]+)(")/i', function (array $match) use (&$links, $token) {
-            $links[] = html_entity_decode($match[2], ENT_QUOTES | ENT_HTML5);
+        $links   = [];
+        $request = '#^'.preg_quote(rtrim((string) config('app.url'), '/'), '#').'/feedback/[A-Za-z0-9]{48}$#';
+        $body    = preg_replace_callback('/(<a\\b[^>]*?\\bhref=")(https?:\\/\\/[^"]+)(")/i', function (array $match) use (&$links, $token, $request) {
+            $url = html_entity_decode($match[2], ENT_QUOTES | ENT_HTML5);
+
+            if (preg_match($request, $url)) {
+                return $match[0];
+            }
+
+            $links[] = $url;
 
             return $match[1].e($this->trackUrl(route('marketing.track.click', [$token, count($links) - 1], false))).$match[3];
         }, $body);

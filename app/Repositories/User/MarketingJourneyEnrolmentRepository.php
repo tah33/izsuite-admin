@@ -7,6 +7,7 @@ use App\Enums\SalesDocumentStatus;
 use App\Models\User\CustomerPlan;
 use App\Models\User\CustomerSubscription;
 use App\Models\User\EcommerceCart;
+use App\Models\User\FeedbackRequest;
 use App\Models\User\MarketingCampaignMessage;
 use App\Models\User\MarketingJourney;
 use App\Models\User\MarketingJourneyEnrolment;
@@ -99,6 +100,28 @@ class MarketingJourneyEnrolmentRepository
             ->limit(self::EVENTS_PER_RUN)
             ->get(['id', 'contact_id', 'created_at'])
             ->map(fn ($change) => ['contact_id' => (int) $change->contact_id, 'key' => "tier_change:{$change->id}", 'at' => CarbonImmutable::parse($change->created_at)])
+            ->all();
+    }
+
+    /**
+     * Doc 21 Phase I2a: the requests for feedback that reached contacts of
+     * $journey's business - by hand, or from another journey - from $from to
+     * $until, their contact reachable: each once, though it goes again.
+     *
+     * @return list<array{contact_id: int, key: string, subject_id: int, at: CarbonImmutable}>
+     */
+    public function feedbackRequests(MarketingJourney $journey, CarbonInterface $from, CarbonInterface $until): array
+    {
+        return DB::table('feedback_requests')
+            ->where('workspace_id', $journey->workspace_id)
+            ->whereIn('status', [FeedbackRequest::SENT, FeedbackRequest::ANSWERED])
+            ->whereBetween('sent_at', [$from, $until])
+            ->whereIn('contact_id', $this->reachable($journey)->select('contacts.id'))
+            ->orderBy('sent_at')
+            ->orderBy('id')
+            ->limit(self::EVENTS_PER_RUN)
+            ->get(['id', 'contact_id', 'sent_at'])
+            ->map(fn ($request) => ['contact_id' => (int) $request->contact_id, 'key' => "feedback_request:{$request->id}", 'subject_id' => (int) $request->id, 'at' => CarbonImmutable::parse($request->sent_at)])
             ->all();
     }
 
@@ -345,6 +368,12 @@ class MarketingJourneyEnrolmentRepository
     public function purchasedSince(int $workspaceId, int $contactId, CarbonInterface $since): bool
     {
         return $this->issued($workspaceId)->where('contact_id', $contactId)->where('issued_at', '>', $since)->exists();
+    }
+
+    /** Doc 21 Phase I2a: contact $contactId's first purchase - the first invoice issued to them. */
+    public function firstInvoice(int $workspaceId, int $contactId): ?int
+    {
+        return $this->issued($workspaceId)->where('contact_id', $contactId)->orderBy('issued_at')->orderBy('id')->value('id');
     }
 
     /** Whether contact $contactId is in customer group $groupId. */

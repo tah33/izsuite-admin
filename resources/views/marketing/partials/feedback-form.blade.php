@@ -1,7 +1,8 @@
 {{-- The questions of a request for feedback (Doc 21 Phase I1a), as its
-     template asks them: each may be left out, but not all of them. --}}
+     template asks them: each may be left out, but not all of them. On a
+     template's own link's page ($open, Phase I2a) they may say who they are. --}}
 @php($satisfaction = \App\Models\User\FeedbackAnswer::SATISFACTION)
-<form method="post" action="{{ route('feedback.store', $token, false) }}">
+<form method="post" action="{{ $action }}">
     @csrf
 
     @if ($errors->any())
@@ -62,7 +63,9 @@
         </div>
     @endif
 
-    @if (in_array('follow_up', $questions, true))
+    @if ($open)
+        @include('marketing.partials.feedback-giver')
+    @elseif (in_array('follow_up', $questions, true))
         <fieldset>
             <legend>May we contact you about it?</legend>
             <div class="choices yes-no">
@@ -87,5 +90,5 @@
     @endif
 
     <button type="submit">Send Feedback</button>
-    <p class="small">You can leave a question out. Your feedback goes to {{ $sender }} and is not published.</p>
+    <p class="small">You can leave a question out. Your feedback goes to {{ $sender }}{{ $open ? ', without your name unless you give it,' : '' }} and is not published.</p>
 </form>

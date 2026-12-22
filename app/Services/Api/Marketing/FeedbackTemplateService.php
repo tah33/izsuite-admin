@@ -6,7 +6,9 @@ use App\Models\User\FeedbackTemplate;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\CrmOptionRepository;
+use App\Repositories\User\FeedbackLinkRepository;
 use App\Repositories\User\FeedbackTemplateRepository;
+use App\Repositories\User\MarketingJourneyRepository;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Shared\ActivityLogService;
 use App\Support\SettingChanges;
@@ -17,7 +19,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Doc 21 Phase I1a: Settings' Feedback Templates (21.31), under Marketing
  * Settings: added, changed, turned off and - never used - deleted. Changed,
- * a template's page changes for the requests still open too.
+ * a template's page changes for the requests still open too. Phase I2a: one
+ * a link or a journey asks with is not deleted either.
  */
 class FeedbackTemplateService
 {
@@ -27,6 +30,8 @@ class FeedbackTemplateService
         protected FeedbackTemplateRepository $templates,
         protected CrmOptionRepository $options,
         protected MarketingEmailRenderer $renderer,
+        protected FeedbackLinkRepository $links,
+        protected MarketingJourneyRepository $journeys,
     ) {}
 
     public function index(Workspace $workspace): Collection
@@ -76,6 +81,14 @@ class FeedbackTemplateService
 
         if ($this->templates->isUsed($template)) {
             $this->refuse('Customers were asked with it, so it stays. Turn it off instead.');
+        }
+
+        if ($link = $this->links->askingWith($template)) {
+            $this->refuse("Its link \"{$link}\" asks with it. Delete that link first, or turn the template off instead.");
+        }
+
+        if ($journey = $this->journeys->askingWith($workspace, $template->id)) {
+            $this->refuse("The journey \"{$journey}\" asks with it. Take it out of there first, or turn the template off instead.");
         }
 
         DB::transaction(function () use ($template) {

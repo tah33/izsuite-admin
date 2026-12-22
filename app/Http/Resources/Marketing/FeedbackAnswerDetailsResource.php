@@ -18,6 +18,10 @@ class FeedbackAnswerDetailsResource extends JsonResource
             'id'              => $this->id,
             'contact'         => $this->contact ? ['id' => $this->contact->id, 'name' => $this->contact->name, 'email' => $this->contact->email, 'phone' => $this->contact->phone] : null,
             'is_anonymous'    => $this->is_anonymous,
+            // Phase I2a: who they say they are and how to reach them, through a template's own link, and which.
+            'given'           => $this->given_name || $this->given_contact ? ['name' => $this->given_name, 'contact' => $this->given_contact] : null,
+            'link'            => $this->link?->name,
+            'source'          => $this->source,
             'template'        => $this->template?->name,
             'about'           => $this->about,
             'subject'         => $this->subject_type ? ['type' => $this->subject_type, 'id' => $this->subject_id, 'label' => $this->subject_label] : null,

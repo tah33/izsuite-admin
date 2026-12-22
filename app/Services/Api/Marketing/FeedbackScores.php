@@ -25,11 +25,11 @@ class FeedbackScores
         protected BusinessCalendar $calendar,
     ) {}
 
-    /** $workspace's, as $filters narrow it: location_ids, and from, to, template_id, about, contact_id and location_id. */
+    /** $workspace's, as $filters narrow it: location_ids, and from, to, template_id, about, contact_id, location_id and source - a template's own links ask no one, so they have no response rate. */
     public function of(Workspace $workspace, array $filters): array
     {
         $figures = $this->answers->figures($workspace, $filters);
-        $rates   = $this->requests->rates($workspace, $filters, $this->moment($workspace, $filters['from'] ?? null), $this->moment($workspace, $filters['to'] ?? null, 1));
+        $rates   = ($filters['source'] ?? null) === FeedbackAnswer::LINK ? ['sent' => 0, 'answered' => 0] : $this->requests->rates($workspace, $filters, $this->moment($workspace, $filters['from'] ?? null), $this->moment($workspace, $filters['to'] ?? null, 1));
         $passive = $figures['nps_count'] - $figures['promoters'] - $figures['detractors'];
 
         return [

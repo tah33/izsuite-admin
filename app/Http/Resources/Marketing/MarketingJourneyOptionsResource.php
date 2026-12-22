@@ -23,6 +23,8 @@ class MarketingJourneyOptionsResource extends JsonResource
             // Doc 21 Phase G4c: what a coupon or reward step may give - none while Loyalty is off.
             'coupons'        => $options['coupons']->map(fn ($coupon) => ['id' => $coupon->id, 'name' => $coupon->name, 'code' => $coupon->code])->values(),
             'programmes'     => $options['programmes']->map(fn ($programme) => ['id' => $programme->id, 'name' => $programme->name, 'points_name' => $programme->points_name])->values(),
+            // Doc 21 Phase I2a: what a step may ask for feedback with.
+            'feedback_templates' => $options['feedback_templates']->map(fn ($template) => ['id' => $template->id, 'name' => $template->name])->values(),
         ];
     }
 }

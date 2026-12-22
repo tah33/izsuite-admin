@@ -13,6 +13,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Doc 21 Phase G4c: a coupon or reward given - a code of the contact's own
  * on the terms of one of the business's coupons, lasting so many days, or
  * bonus points in a loyalty programme - while Loyalty is on.
+ *
+ * Doc 21 Phase I2a: feedback asked for, with one of the business's feedback
+ * templates, about what entered the contact - or, in a journey a request for
+ * feedback enters them into, that request sent again; and the condition that
+ * they answered it.
  */
 class MarketingJourneyStep extends Model
 {
@@ -24,7 +29,15 @@ class MarketingJourneyStep extends Model
 
     public const REWARD = 'reward';
 
-    public const KINDS = [self::EMAIL => 'Send an E-mail', self::WAIT => 'Wait', self::CONDITION => 'Check a Condition', self::REWARD => 'Give a Coupon or Reward'];
+    public const FEEDBACK = 'feedback';
+
+    public const KINDS = [
+        self::EMAIL     => 'Send an E-mail',
+        self::WAIT      => 'Wait',
+        self::CONDITION => 'Check a Condition',
+        self::REWARD    => 'Give a Coupon or Reward',
+        self::FEEDBACK  => 'Ask for Feedback',
+    ];
 
     public const HOURS = 'hours';
 
@@ -45,12 +58,16 @@ class MarketingJourneyStep extends Model
 
     public const HAS_TAG = 'has_tag';
 
+    /** Phase I2a: with a name or without one. */
+    public const ANSWERED = 'answered';
+
     public const CONDITIONS = [
         self::OPENED    => 'Opened the e-mail before it',
         self::CLICKED   => 'Clicked a link in the e-mail before it',
         self::PURCHASED => 'Made a purchase since entering',
         self::IN_GROUP  => 'Is in a customer group',
         self::HAS_TAG   => 'Has a tag',
+        self::ANSWERED  => 'Answered the request for feedback',
     ];
 
     public const MAX_TAG = 30;
@@ -81,20 +98,22 @@ class MarketingJourneyStep extends Model
         'valid_days',
         'programme_id',
         'points',
+        'feedback_template_id',
     ];
 
     protected $casts = [
-        'journey_id'         => 'integer',
-        'position'           => 'integer',
-        'template_id'        => 'integer',
-        'consent_purpose_id' => 'integer',
-        'campaign_id'        => 'integer',
-        'wait_amount'        => 'integer',
-        'customer_group_id'  => 'integer',
-        'coupon_id'          => 'integer',
-        'valid_days'         => 'integer',
-        'programme_id'       => 'integer',
-        'points'             => 'integer',
+        'journey_id'           => 'integer',
+        'position'             => 'integer',
+        'template_id'          => 'integer',
+        'consent_purpose_id'   => 'integer',
+        'campaign_id'          => 'integer',
+        'wait_amount'          => 'integer',
+        'customer_group_id'    => 'integer',
+        'coupon_id'            => 'integer',
+        'valid_days'           => 'integer',
+        'programme_id'         => 'integer',
+        'points'               => 'integer',
+        'feedback_template_id' => 'integer',
     ];
 
     public function journey(): BelongsTo
@@ -132,6 +151,12 @@ class MarketingJourneyStep extends Model
     public function programme(): BelongsTo
     {
         return $this->belongsTo(LoyaltyProgramme::class, 'programme_id');
+    }
+
+    /** Doc 21 Phase I2a: what it asks for feedback with. */
+    public function feedbackTemplate(): BelongsTo
+    {
+        return $this->belongsTo(FeedbackTemplate::class, 'feedback_template_id');
     }
 
     /** How long a wait step waits, in hours. */

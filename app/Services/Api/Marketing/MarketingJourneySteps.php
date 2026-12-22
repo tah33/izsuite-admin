@@ -11,6 +11,7 @@ use App\Models\User\MarketingTemplate;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\CustomerGroupRepository;
+use App\Repositories\User\FeedbackTemplateRepository;
 use App\Repositories\User\LoyaltyCouponRepository;
 use App\Repositories\User\LoyaltyProgrammeRepository;
 use App\Repositories\User\MarketingCampaignRepository;
@@ -29,6 +30,10 @@ use Illuminate\Validation\ValidationException;
  *
  * Phase G4c: a coupon or reward step gives the business's own coupon's
  * terms or bonus points in its own programme, and needs Loyalty on.
+ *
+ * Phase I2a: an Ask for Feedback step names one of the business's feedback
+ * templates - but not in a journey on Customer Feedback Request, where it
+ * sends the request that entered them again.
  */
 class MarketingJourneySteps
 {
@@ -40,15 +45,19 @@ class MarketingJourneySteps
         protected CustomerGroupRepository $groups,
         protected LoyaltyCouponRepository $coupons,
         protected LoyaltyProgrammeRepository $programmes,
+        protected FeedbackTemplateRepository $feedbackTemplates,
     ) {}
 
     /**
-     * $steps - validated, see SaveMarketingJourneyRequest - as rows: what
-     * each uses the business's own; a draft's e-mail may wait for its
-     * template and consent purpose until it is made active.
+     * $steps - validated, see SaveMarketingJourneyRequest - of a journey on
+     * $trigger as rows: what each uses the business's own; a draft's e-mail
+     * may wait for its template and consent purpose, and a request for
+     * feedback for its template, until it is made active.
      */
-    public function rows(Workspace $workspace, array $steps): array
+    public function rows(Workspace $workspace, array $steps, string $trigger): array
     {
+        $reminds   = $trigger === MarketingJourney::FEEDBACK_REQUEST;
+        $asking    = $this->feedbackTemplates->activeFor($workspace)->pluck('id')->all();
         $templates = $this->templates->choices($workspace)->pluck('id')->all();
         $purposes  = $this->purposes->list($workspace)->where('is_active', true)->pluck('id')->all();
         $groups    = $this->groups->list($workspace, null)->pluck('id')->all();
@@ -56,11 +65,14 @@ class MarketingJourneySteps
         $rows      = [];
         $email     = null;
         $waited    = false;
+        // Phase I2a: whether feedback was asked for before the step - and a wait since.
+        $asked     = $reminds;
+        $given     = false;
         $loyalty   = null;
 
         foreach (array_values($steps) as $index => $step) {
             $key = "steps.{$index}";
-            $row = ['kind' => $step['kind'], 'template_id' => null, 'consent_purpose_id' => null, 'wait_amount' => null, 'wait_unit' => null, 'condition' => null, 'customer_group_id' => null, 'tag' => null, 'offer' => null, 'coupon_id' => null, 'valid_days' => null, 'programme_id' => null, 'points' => null];
+            $row = ['kind' => $step['kind'], 'template_id' => null, 'consent_purpose_id' => null, 'wait_amount' => null, 'wait_unit' => null, 'condition' => null, 'customer_group_id' => null, 'tag' => null, 'offer' => null, 'coupon_id' => null, 'valid_days' => null, 'programme_id' => null, 'points' => null, 'feedback_template_id' => null];
 
             if ($step['kind'] === MarketingJourneyStep::EMAIL) {
                 $row['template_id']        = $this->own($step['template_id'] ?? null, $templates, "{$key}.template_id", 'Choose one of your templates that is not inactive.', $errors);
@@ -70,12 +82,16 @@ class MarketingJourneySteps
                 $row['wait_amount'] = (int) $step['wait_amount'];
                 $row['wait_unit']   = $step['wait_unit'];
                 $waited             = true;
+                $given              = $asked;
 
                 if ($row['wait_amount'] * ($row['wait_unit'] === MarketingJourneyStep::DAYS ? 1 : 1 / 24) > MarketingJourneyStep::MAX_WAIT_DAYS) {
                     $errors["{$key}.wait_amount"] = 'Wait '.MarketingJourneyStep::MAX_WAIT_DAYS.' days at most.';
                 }
             } elseif ($step['kind'] === MarketingJourneyStep::REWARD) {
                 $this->reward($workspace, $step, $key, $row, $errors, $loyalty);
+            } elseif ($step['kind'] === MarketingJourneyStep::FEEDBACK) {
+                $row['feedback_template_id'] = $reminds ? null : $this->own($step['feedback_template_id'] ?? null, $asking, "{$key}.feedback_template_id", 'Choose one of your feedback templates that is on.', $errors);
+                [$asked, $given] = [true, $given && $reminds];
             } else {
                 $row['condition'] = $step['condition'];
 
@@ -83,6 +99,12 @@ class MarketingJourneySteps
                     $errors["{$key}.condition"] = $email === null
                         ? 'Put an e-mail before it: it looks at the e-mail before it.'
                         : 'Put a wait between it and the e-mail before it, for the e-mail to be opened first.';
+                }
+
+                if ($row['condition'] === MarketingJourneyStep::ANSWERED && ! $given) {
+                    $errors["{$key}.condition"] = $asked
+                        ? 'Put a wait between it and the request for feedback, for them to answer first.'
+                        : 'Put an Ask for Feedback step before it, or choose the trigger Customer Feedback Request.';
                 }
 
                 if ($row['condition'] === MarketingJourneyStep::IN_GROUP) {
@@ -107,7 +129,8 @@ class MarketingJourneySteps
     /**
      * $journey refused, unless it can be made active: an e-mail among its
      * steps, each sending an active template under a consent purpose
-     * switched on - and its trigger's app on, for another app's trigger.
+     * switched on, or a request for feedback - and its trigger's app on, for
+     * another app's trigger.
      */
     public function ready(MarketingJourney $journey): void
     {
@@ -117,8 +140,12 @@ class MarketingJourneySteps
             $errors['trigger'] = 'Its trigger, '.MarketingJourney::TRIGGERS[$journey->trigger].', needs the '.MarketingJourney::APP_NAMES[$app].' app: turn it on first.';
         }
 
-        if (! $journey->steps->contains('kind', MarketingJourneyStep::EMAIL)) {
+        if (! $journey->steps->contains(fn (MarketingJourneyStep $step) => in_array($step->kind, [MarketingJourneyStep::EMAIL, MarketingJourneyStep::FEEDBACK], true))) {
             $errors['steps'] = 'Add an e-mail to send first.';
+        }
+
+        if ($journey->exit_condition === MarketingJourney::EXIT_FEEDBACK && ! $journey->reminds() && ! $journey->steps->contains('kind', MarketingJourneyStep::FEEDBACK)) {
+            $errors['exit_condition'] = 'Nothing in it asks for feedback: add an Ask for Feedback step, or choose another way to leave.';
         }
 
         foreach ($journey->steps->values() as $index => $step) {
@@ -139,6 +166,12 @@ class MarketingJourneySteps
 
             if ($step->kind === MarketingJourneyStep::REWARD) {
                 $this->rewardReady($journey, $step, $index, $errors);
+            }
+
+            if ($step->kind === MarketingJourneyStep::FEEDBACK && ! $journey->reminds() && ! $step->feedbackTemplate?->is_active) {
+                $errors["steps.{$index}.feedback_template_id"] = $step->feedbackTemplate === null
+                    ? 'Choose its feedback template first.'
+                    : "Its feedback template, {$step->feedbackTemplate->name}, is turned off: turn it on, or choose another.";
             }
 
             if ($step->condition === MarketingJourneyStep::IN_GROUP && $step->customer_group_id === null) {

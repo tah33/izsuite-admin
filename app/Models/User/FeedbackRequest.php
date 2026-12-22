@@ -3,6 +3,7 @@
 namespace App\Models\User;
 
 use App\Models\Concerns\AtLocation;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -14,6 +15,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * saying why; or cancelled. Expired is never stored: a sent one whose days
  * are over reads so. Its link's token is kept only hashed. One answered
  * without a name says only that it was answered, not when.
+ *
+ * Phase I2a: one a journey's step asked names the contact's time in it, and
+ * no one as its asker.
  */
 class FeedbackRequest extends Model
 {
@@ -67,6 +71,9 @@ class FeedbackRequest extends Model
         self::BUSINESS     => [],
     ];
 
+    /** Phase I2a: asked by a journey's step. */
+    public const SOURCE_JOURNEY = 'journey';
+
     /** The most times a request goes. */
     public const MAX_SENDS = 3;
 
@@ -97,21 +104,23 @@ class FeedbackRequest extends Model
         'answered_at',
         'cancelled_at',
         'source',
+        'journey_enrolment_id',
         'created_by',
     ];
 
     protected $casts = [
-        'workspace_id' => 'integer',
-        'template_id'  => 'integer',
-        'contact_id'   => 'integer',
-        'subject_id'   => 'integer',
-        'location_id'  => 'integer',
-        'sends'        => 'integer',
-        'sent_at'      => 'datetime',
-        'expires_at'   => 'datetime',
-        'answered_at'  => 'datetime',
-        'cancelled_at' => 'datetime',
-        'created_by'   => 'integer',
+        'workspace_id'         => 'integer',
+        'template_id'          => 'integer',
+        'contact_id'           => 'integer',
+        'subject_id'           => 'integer',
+        'location_id'          => 'integer',
+        'sends'                => 'integer',
+        'sent_at'              => 'datetime',
+        'expires_at'           => 'datetime',
+        'answered_at'          => 'datetime',
+        'cancelled_at'         => 'datetime',
+        'journey_enrolment_id' => 'integer',
+        'created_by'           => 'integer',
     ];
 
     /** Its link's token, kept only as a hash, is never shown. */
@@ -137,6 +146,12 @@ class FeedbackRequest extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** Phase I2a: the contact's time in the journey whose step asked them. */
+    public function enrolment(): BelongsTo
+    {
+        return $this->belongsTo(MarketingJourneyEnrolment::class, 'journey_enrolment_id');
+    }
+
     /** Its status as it reads now: a sent one whose days are over, Expired. */
     public function shownStatus(): string
     {
@@ -153,6 +168,12 @@ class FeedbackRequest extends Model
     public function canSendAgain(): bool
     {
         return in_array($this->status, [self::SENT, self::NOT_SENT], true) && $this->sends < self::MAX_SENDS;
+    }
+
+    /** When a sent one may go again at the soonest. */
+    public function againFrom(): ?CarbonInterface
+    {
+        return $this->status === self::SENT ? $this->sent_at?->copy()->addHours(self::AGAIN_AFTER) : null;
     }
 
     /** Whether it may be cancelled: not answered, nor out of reach already. */

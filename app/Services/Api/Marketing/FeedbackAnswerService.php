@@ -6,6 +6,7 @@ use App\Models\User\FeedbackAnswer;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\FeedbackAnswerRepository;
+use App\Repositories\User\FeedbackLinkRepository;
 use App\Repositories\User\FeedbackTemplateRepository;
 use App\Repositories\User\LocationRepository;
 use App\Services\Shared\ActivityLogService;
@@ -26,6 +27,7 @@ class FeedbackAnswerService
         protected LocationRepository $locations,
         protected FeedbackScores $scores,
         protected WorkspaceAccess $access,
+        protected FeedbackLinkRepository $links,
     ) {}
 
     public function page(Workspace $workspace, array $filters): LengthAwarePaginator
@@ -44,11 +46,12 @@ class FeedbackAnswerService
         return $this->scores->of($workspace, $this->here($filters));
     }
 
-    /** What the lists may be narrowed by: every template, those turned off too, and the locations the user may use. */
+    /** What the lists may be narrowed by: every template, those turned off too, the locations the user may use, and - with links of their own - what the feedback came through. */
     public function options(Workspace $workspace): array
     {
         return [
             'templates' => $this->templates->getFor($workspace),
+            'links'     => $this->links->count($workspace) > 0,
             'locations' => $this->locations->activeFor($workspace)->filter(fn ($location) => $this->access->usesLocation($location->id)),
         ];
     }

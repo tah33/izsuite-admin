@@ -17,7 +17,7 @@ class FeedbackAnswerRepository
     public function list(Workspace $workspace, array $filters, int $page): LengthAwarePaginator
     {
         return $this->filtered($workspace, $filters)
-            ->with(['contact:id,name', 'template:id,name', 'location:id,name'])
+            ->with(['contact:id,name', 'template:id,name', 'location:id,name', 'link:id,name'])
             ->orderByDesc('answered_on')
             ->orderByDesc('id')
             ->paginate(self::PER_PAGE, ['*'], 'page', $page);
@@ -27,7 +27,7 @@ class FeedbackAnswerRepository
     {
         return FeedbackAnswer::query()
             ->where('workspace_id', $workspace->id)
-            ->with(['contact:id,name,email,phone', 'template:id,name', 'location:id,name', 'follower:id,first_name,last_name'])
+            ->with(['contact:id,name,email,phone', 'template:id,name', 'location:id,name', 'follower:id,first_name,last_name', 'link:id,name'])
             ->find($id);
     }
 
@@ -81,7 +81,7 @@ class FeedbackAnswerRepository
             ->selectRaw(collect(range(1, FeedbackAnswer::TOP['rating']))->map(fn (int $stars) => $count("rating = {$stars}")." AS stars_{$stars}")->implode(', '))
             ->selectRaw('COUNT(csat) AS csat_count, '.$count('csat >= '.FeedbackAnswer::GOOD['csat']).' AS satisfied')
             ->selectRaw('COUNT(nps) AS nps_count, '.$count('nps >= '.FeedbackAnswer::GOOD['nps']).' AS promoters, '.$count('nps <= '.FeedbackAnswer::BAD['nps']).' AS detractors')
-            ->selectRaw($count("contact_id IS NOT NULL AND followed_up_at IS NULL AND (may_contact = 1 OR (mood = 'negative' AND may_contact IS NULL))").' AS to_follow_up')
+            ->selectRaw($count("(contact_id IS NOT NULL OR given_contact IS NOT NULL) AND followed_up_at IS NULL AND (may_contact = 1 OR (mood = 'negative' AND may_contact IS NULL))").' AS to_follow_up')
             ->first();
 
         return array_map('intval', (array) $row);
@@ -90,8 +90,9 @@ class FeedbackAnswerRepository
     /**
      * $workspace's answers at the locations of $filters['location_ids'] -
      * and location_id's alone, with it - by template, what they are about,
-     * contact and mood, from and to a day, those a follow-up waits on or was
-     * done for, and by their words, contact's name or what they name.
+     * contact, mood and what they came through, from and to a day, those a
+     * follow-up waits on or was done for, and by their words, the name of
+     * the contact or of who gave them, or what they name.
      */
     private function filtered(Workspace $workspace, array $filters): Builder
     {
@@ -104,6 +105,7 @@ class FeedbackAnswerRepository
             ->when($filters['template_id'] ?? null, fn (Builder $query, $id) => $query->where('template_id', (int) $id))
             ->when($filters['about'] ?? null, fn (Builder $query, string $about) => $query->where('about', $about))
             ->when($filters['contact_id'] ?? null, fn (Builder $query, $id) => $query->where('contact_id', (int) $id))
+            ->when($filters['source'] ?? null, fn (Builder $query, string $source) => $query->where('source', $source))
             ->when($filters['mood'] ?? null, fn (Builder $query, string $mood) => $query->where('mood', $mood))
             ->when($filters['from'] ?? null, fn (Builder $query, string $day) => $query->whereDate('answered_on', '>=', $day))
             ->when($filters['to'] ?? null, fn (Builder $query, string $day) => $query->whereDate('answered_on', '<=', $day))
@@ -113,6 +115,8 @@ class FeedbackAnswerRepository
 
                 $query->where(fn (Builder $query) => $query->where('comment', 'like', $like)
                     ->orWhere('subject_label', 'like', $like)
+                    ->orWhere('given_name', 'like', $like)
+                    ->orWhere('given_contact', 'like', $like)
                     ->orWhereHas('contact', fn (Builder $query) => $query->where('name', 'like', $like)));
             });
     }
@@ -120,7 +124,7 @@ class FeedbackAnswerRepository
     /** Those someone should get back to, as FeedbackAnswer::wantsFollowUp() says it for one. */
     private function waiting(Builder $query): Builder
     {
-        return $query->whereNotNull('contact_id')
+        return $query->where(fn (Builder $query) => $query->whereNotNull('contact_id')->orWhereNotNull('given_contact'))
             ->whereNull('followed_up_at')
             ->where(fn (Builder $query) => $query->where('may_contact', true)
                 ->orWhere(fn (Builder $query) => $query->where('mood', FeedbackAnswer::NEGATIVE)->whereNull('may_contact')));

@@ -233,6 +233,11 @@ final class RoutePermissions
             'api.business-settings.marketing.feedback-templates.show'    => 'marketing.settings.manage',
             'api.business-settings.marketing.feedback-templates.update'  => 'marketing.settings.manage',
             'api.business-settings.marketing.feedback-templates.destroy' => 'marketing.settings.manage',
+            // Phase I2a: their own links.
+            'api.business-settings.marketing.feedback-links.index'   => 'marketing.settings.manage',
+            'api.business-settings.marketing.feedback-links.store'   => 'marketing.settings.manage',
+            'api.business-settings.marketing.feedback-links.update'  => 'marketing.settings.manage',
+            'api.business-settings.marketing.feedback-links.destroy' => 'marketing.settings.manage',
             // Doc 19 Phase I5: the customer e-mails, with the rest of Settings → eCommerce.
             'api.business-settings.ecommerce.customer-emails.show'   => 'ecommerce.settings.manage',
             'api.business-settings.ecommerce.customer-emails.update' => 'ecommerce.settings.manage',

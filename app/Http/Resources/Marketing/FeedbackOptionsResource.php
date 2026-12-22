@@ -12,6 +12,7 @@ class FeedbackOptionsResource extends JsonResource
     {
         return [
             'templates' => $this->resource['templates']->map(fn ($template) => ['id' => $template->id, 'name' => $template->name])->values(),
+            'links'     => $this->resource['links'],
             'locations' => $this->resource['locations']->map(fn ($location) => ['id' => $location->id, 'name' => $location->name])->values(),
         ];
     }

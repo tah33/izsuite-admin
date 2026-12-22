@@ -90,6 +90,7 @@ use App\Http\Controllers\Api\MarketingContactSuppressionController;
 use App\Http\Controllers\Api\MarketingCustomerGroupController;
 use App\Http\Controllers\Api\MarketingCustomerGroupMemberController;
 use App\Http\Controllers\Api\MarketingFeedbackController;
+use App\Http\Controllers\Api\MarketingFeedbackLinkController;
 use App\Http\Controllers\Api\MarketingFeedbackRequestController;
 use App\Http\Controllers\Api\MarketingFeedbackTemplateController;
 use App\Http\Controllers\Api\LoyaltyMemberController;
@@ -588,6 +589,12 @@ Route::prefix('v1')->group(function () {
             Route::get('/feedback-templates/{id}', [MarketingFeedbackTemplateController::class, 'show'])->whereNumber('id')->name('api.business-settings.marketing.feedback-templates.show');
             Route::put('/feedback-templates/{id}', [MarketingFeedbackTemplateController::class, 'update'])->whereNumber('id')->name('api.business-settings.marketing.feedback-templates.update');
             Route::delete('/feedback-templates/{id}', [MarketingFeedbackTemplateController::class, 'destroy'])->whereNumber('id')->name('api.business-settings.marketing.feedback-templates.destroy');
+
+            // Phase I2a: their own links - for a receipt, or a QR code at the counter.
+            Route::get('/feedback-links', [MarketingFeedbackLinkController::class, 'index'])->name('api.business-settings.marketing.feedback-links.index');
+            Route::post('/feedback-links', [MarketingFeedbackLinkController::class, 'store'])->middleware('idempotent')->name('api.business-settings.marketing.feedback-links.store');
+            Route::put('/feedback-links/{id}', [MarketingFeedbackLinkController::class, 'update'])->whereNumber('id')->name('api.business-settings.marketing.feedback-links.update');
+            Route::delete('/feedback-links/{id}', [MarketingFeedbackLinkController::class, 'destroy'])->whereNumber('id')->name('api.business-settings.marketing.feedback-links.destroy');
         });
 
         // Settings > CRM (Doc 17 Phase A1): the mode, and the lead sources,
