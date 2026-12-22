@@ -29,7 +29,7 @@ class CatalogProductRepository
 
     /** What a listing's page shows - from Phase B3, its variants' items too. */
     private const PRODUCT_WITH = [
-        'storefronts:storefronts.id,storefronts.name', 'pictures.uploader:id,first_name,last_name',
+        'storefronts:storefronts.id,storefronts.name', 'groups:id', 'pictures.uploader:id,first_name,last_name',
         'variants.item:id,name,item_number,sku,barcode,sale_price,is_active', 'variants.item.image',
     ];
 
@@ -38,12 +38,17 @@ class CatalogProductRepository
      * searched by name, number, SKU or barcode, narrowed to a category and
      * to an online status: "offline" for those not in the catalog, else the
      * listings' status. $today, the business's day, tells a scheduled
-     * listing from a published one.
+     * listing from a published one. Each listing with the customer groups it
+     * is for (Doc 21 Phase K2), by name.
      */
     public function paginateFor(Workspace $workspace, array $filters, int $perPage, string $today): LengthAwarePaginator
     {
         return $this->forSale($workspace)
-            ->with(['catalogProduct' => fn ($listing) => $listing->select(self::ROW_LISTING)->withCount('variants'), ...self::ROW_WITH])
+            ->with([
+                'catalogProduct'        => fn ($listing) => $listing->select(self::ROW_LISTING)->withCount('variants'),
+                'catalogProduct.groups' => fn ($groups) => $groups->select('customer_groups.id', 'customer_groups.name')->orderBy('customer_groups.name'),
+                ...self::ROW_WITH,
+            ])
             ->when($filters['search'] ?? null, function (Builder $query, string $search) {
                 $like = "%{$search}%";
                 $query->where(fn (Builder $query) => $query->where('name', 'like', $like)->orWhere('item_number', 'like', $like)->orWhere('sku', 'like', $like)->orWhere('barcode', 'like', $like));
@@ -61,7 +66,7 @@ class CatalogProductRepository
         return $this->forSale($workspace)->with(['category:id,name', 'brand:id,name', 'image', 'catalogVariant.product:id,item_id,title'])->find($itemId);
     }
 
-    /** The item's listing, with its storefronts and pictures - or null. */
+    /** The item's listing, with its storefronts, customer groups and pictures - or null. */
     public function forItem(Item $item): ?CatalogProduct
     {
         return CatalogProduct::query()->where('item_id', $item->id)->with(self::PRODUCT_WITH)->first();
@@ -73,27 +78,42 @@ class CatalogProductRepository
         return CatalogProduct::query()->where('workspace_id', $workspace->id)->where('slug', $slug)->when($exceptId, fn (Builder $query, int $id) => $query->whereKeyNot($id))->exists();
     }
 
-    /** Made for the business and item, so neither is read from $data; on $storefrontIds when not every storefront. */
-    public function create(Workspace $workspace, Item $item, array $data, array $storefrontIds): CatalogProduct
+    /** Made for the business and item, so neither is read from $data; on $storefrontIds when not every storefront; for $groupIds when only for chosen customer groups (Doc 21 Phase K2). */
+    public function create(Workspace $workspace, Item $item, array $data, array $storefrontIds, array $groupIds): CatalogProduct
     {
         $product = new CatalogProduct($data);
         $product->workspace_id = $workspace->id;
         $product->item_id      = $item->id;
         $product->save();
 
-        $product->storefronts()->sync($product->all_storefronts ? [] : $storefrontIds);
+        $this->keep($product, $storefrontIds, $groupIds);
 
         return $product->load(self::PRODUCT_WITH);
     }
 
     /** Whether anything changed. */
-    public function update(CatalogProduct $product, array $data, array $storefrontIds): bool
+    public function update(CatalogProduct $product, array $data, array $storefrontIds, array $groupIds): bool
     {
         $product->update($data);
-        $synced = $product->storefronts()->sync($product->all_storefronts ? [] : $storefrontIds);
+        $moved = $this->keep($product, $storefrontIds, $groupIds);
         $product->load(self::PRODUCT_WITH);
 
-        return $product->wasChanged() || array_filter($synced) !== [];
+        return $product->wasChanged() || $moved;
+    }
+
+    /** Doc 19 Phase D4: no longer sold, and kept for the orders it is on - its storefronts and customer groups with it. */
+    public function archive(CatalogProduct $product): void
+    {
+        $product->update(['status' => CatalogProduct::ARCHIVED]);
+    }
+
+    /** $product on $storefrontIds, unless on every one, and for $groupIds, when for chosen customer groups: whether either changed. */
+    private function keep(CatalogProduct $product, array $storefrontIds, array $groupIds): bool
+    {
+        $storefronts = $product->storefronts()->sync($product->all_storefronts ? [] : $storefrontIds);
+        $groups      = $product->groups()->sync($product->visibility === CatalogProduct::VISIBLE_GROUPS ? $groupIds : []);
+
+        return array_filter($storefronts) !== [] || array_filter($groups) !== [];
     }
 
     public function delete(CatalogProduct $product): void

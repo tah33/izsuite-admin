@@ -168,9 +168,11 @@ final class BusinessExportTables
         'pos-order-lines'              => ['pos_order_lines', 'pos_order_id', 'pos_orders'],
         'pos-order-payments'           => ['pos_order_payments', 'pos_order_id', 'pos_orders'],
         'pos-return-lines'             => ['pos_return_lines', 'pos_return_id', 'pos_returns'],
-        // eCommerce's: where each product is sold, what a discount is for, and the lines of its carts, orders and the rest.
+        // eCommerce's: where each product is sold and the customer groups it is for, what a discount is for, and the lines of its carts, orders and the rest.
         'catalog-product-storefronts'   => ['catalog_product_storefronts', 'catalog_product_id', 'catalog_products', ['catalog_product_id', 'storefront_id']],
+        'catalog-product-groups'        => ['catalog_product_groups', 'catalog_product_id', 'catalog_products', ['catalog_product_id', 'customer_group_id']],
         'catalog-collection-products'   => ['catalog_collection_products', 'catalog_collection_id', 'catalog_collections', ['catalog_collection_id', 'catalog_product_id']],
+        'catalog-collection-groups'     => ['catalog_collection_groups', 'catalog_collection_id', 'catalog_collections', ['catalog_collection_id', 'customer_group_id']],
         'storefront-customer-addresses' => ['storefront_customer_addresses', 'storefront_customer_id', 'storefront_customers'],
         'ecommerce-discount-products'   => ['ecommerce_discount_products', 'ecommerce_discount_id', 'ecommerce_discounts', ['ecommerce_discount_id', 'catalog_product_id']],
         'ecommerce-discount-categories' => ['ecommerce_discount_categories', 'ecommerce_discount_id', 'ecommerce_discounts', ['ecommerce_discount_id', 'item_category_id']],

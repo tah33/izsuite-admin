@@ -6,6 +6,7 @@ use App\Enums\FileCollection;
 use App\Models\User\CatalogCollection;
 use App\Models\User\Workspace;
 use App\Repositories\User\CatalogCollectionRepository;
+use App\Repositories\User\CustomerGroupRepository;
 use App\Services\Api\Files\RecordFileService;
 use App\Services\Shared\ActivityLogService;
 use App\Support\RichText;
@@ -23,15 +24,17 @@ use Illuminate\Validation\ValidationException;
  * A collection's name and link are its own in the business - the link given,
  * or made from its name. A brand's collection is every listed product of one
  * of the business's brands, while its brands are on; any other holds the
- * products chosen, in their order. It ends no earlier than it starts. Its
- * words keep the editor's formatting. Each change is logged; deleting one
- * leaves its products as they are.
+ * products chosen, in their order - one for customer groups (Doc 21 Phase
+ * K2) for the groups chosen. It ends no earlier than it starts. Its words
+ * keep the editor's formatting. Each change is logged; deleting one leaves
+ * its products as they are.
  */
 class CatalogCollectionService
 {
     public function __construct(
         protected CatalogCollectionRepository $collections,
         protected RecordFileService $recordFiles,
+        protected CustomerGroupRepository $groups,
     ) {}
 
     /** @return array{collections: Collection, brand_listings: array<int, int>} */
@@ -42,10 +45,14 @@ class CatalogCollectionService
         return ['collections' => $collections, 'brand_listings' => $this->collections->listingsByBrand($workspace, $collections->pluck('item_brand_id')->filter()->unique()->values()->all())];
     }
 
-    /** What a collection's form chooses from: the listings, and the brands while the business keeps them. */
+    /** What a collection's form chooses from: the listings, the brands while the business keeps them, and (Doc 21 Phase K2) its customer groups. */
     public function options(Workspace $workspace): array
     {
-        return ['products' => $this->collections->listingsOf($workspace), 'brands' => $workspace->brands_enabled ? $this->collections->brandsOf($workspace) : new Collection];
+        return [
+            'products' => $this->collections->listingsOf($workspace),
+            'brands'   => $workspace->brands_enabled ? $this->collections->brandsOf($workspace) : new Collection,
+            'groups'   => $this->groups->choices($workspace),
+        ];
     }
 
     /** $data is validated (see SaveCatalogCollectionRequest). */
@@ -53,7 +60,7 @@ class CatalogCollectionService
     {
         [$fields, $productIds] = $this->checked($workspace, $data);
 
-        $collection = DB::transaction(fn () => $this->collections->create($workspace, $fields, $productIds));
+        $collection = DB::transaction(fn () => $this->collections->create($workspace, $fields, $productIds, array_map('intval', $data['group_ids'] ?? [])));
 
         ActivityLogService::record('created', "Added the collection {$this->quoted($collection)}", $collection, ['source' => 'api']);
 
@@ -65,7 +72,7 @@ class CatalogCollectionService
         $collection = $this->find($workspace, $id);
         [$fields, $productIds] = $this->checked($workspace, $data, $collection);
 
-        if (DB::transaction(fn () => $this->collections->update($collection, $fields, $productIds))) {
+        if (DB::transaction(fn () => $this->collections->update($collection, $fields, $productIds, array_map('intval', $data['group_ids'] ?? [])))) {
             ActivityLogService::record('updated', "Updated the collection {$this->quoted($collection)}", $collection, ['source' => 'api', 'changes' => SettingChanges::of($collection)]);
         }
 

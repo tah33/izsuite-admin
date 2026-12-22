@@ -68,7 +68,7 @@ class StoreProductResource extends JsonResource
             ])->values(),
             'seo'               => ['title' => $this->seo_title ?? $this->title, 'description' => $this->seo_description ?? $this->short_description],
             // Phase C6a: in its lists and search for anyone - else kept for its link, or (Phase E3) for signed-in
-            // customers, and for no search engine.
+            // customers, or (Doc 21 Phase K2) for customer groups, and for no search engine.
             'listed'            => $this->visibility === CatalogProduct::VISIBLE_PUBLIC,
             // Phase I4a: none while the store takes no reviews; else the signed-in customer's own review of it, if any - and
             // (Phase I4b) its rating: the average of the reviews it shows, to one place (null with none), and their count.

@@ -6,6 +6,8 @@ use App\Models\Billing\Package;
 use App\Models\Frontend\Application;
 use App\Models\Shared\ActivityLog;
 use App\Models\User\Audience;
+use App\Models\User\CatalogCollection;
+use App\Models\User\CatalogProduct;
 use App\Models\User\Contact;
 use App\Models\User\LoyaltyCoupon;
 use App\Models\User\LoyaltyProgramme;
@@ -173,13 +175,18 @@ class MarketingCustomerGroupsTest extends TestCase
     {
         $trade = $this->group('Trade');
         $other = $this->group('Other');
-        $none  = ['price_lists' => 0, 'programmes' => 0, 'coupons' => 0, 'audiences' => 0, 'journeys' => 0];
+        $none  = ['price_lists' => 0, 'products' => 0, 'collections' => 0, 'programmes' => 0, 'coupons' => 0, 'audiences' => 0, 'journeys' => 0];
         $this->getJson(self::GROUPS."/{$trade}/uses")->assertOk()->assertExactJson(['data' => $none]);
 
         $made = fn (string $model, array $fields) => $model::query()->forceCreate(['workspace_id' => $this->business->id, 'name' => 'For Trade', ...$fields]);
         $made(PriceList::class, ['currency' => 'USD', 'all_customers' => false])->groups()->attach([$trade, $other]);
         $made(PriceList::class, ['name' => 'Off', 'currency' => 'USD', 'is_active' => false, 'all_customers' => false])->groups()->attach($trade);
         $made(PriceList::class, ['name' => 'Not theirs', 'currency' => 'USD', 'all_customers' => false])->groups()->attach($other);
+        foreach (['published', 'archived'] as $status) {
+            $item = $this->business->items()->create(['type' => 'physical', 'unit' => 'Piece', 'usage' => 'sales', 'name' => "Mug {$status}"]);
+            CatalogProduct::query()->forceCreate(['workspace_id' => $this->business->id, 'item_id' => $item->id, 'title' => $item->name, 'slug' => "mug-{$status}", 'status' => $status, 'visibility' => 'groups'])->groups()->attach($trade);
+        }
+        $made(CatalogCollection::class, ['slug' => 'for-trade', 'kind' => 'customer_group'])->groups()->attach([$trade, $other]);
         $made(LoyaltyProgramme::class, ['points_name' => 'Points', 'status' => 'active', 'all_customers' => false, 'channels' => ['sales']])->groups()->attach($trade);
         $made(LoyaltyProgramme::class, ['points_name' => 'Points', 'status' => 'ended', 'all_customers' => false, 'channels' => ['sales']])->groups()->attach($trade);
         $made(LoyaltyCoupon::class, ['code' => 'TRADE-10', 'discount_type' => 'percentage', 'discount_value' => 10, 'all_customers' => false, 'channels' => ['sales']])->groups()->attach($trade);
@@ -188,7 +195,7 @@ class MarketingCustomerGroupsTest extends TestCase
         $made(MarketingJourney::class, ['trigger' => 'new_contact', 'status' => 'active'])->steps()->create(['position' => 1, 'kind' => 'condition', 'condition' => 'in_group', 'customer_group_id' => $trade]);
         $made(MarketingJourney::class, ['trigger' => 'new_contact', 'status' => 'archived'])->steps()->create(['position' => 1, 'kind' => 'condition', 'condition' => 'in_group', 'customer_group_id' => $trade]);
 
-        $this->getJson(self::GROUPS."/{$trade}/uses")->assertOk()->assertExactJson(['data' => ['price_lists' => 2, 'programmes' => 1, 'coupons' => 1, 'audiences' => 1, 'journeys' => 1]]);
+        $this->getJson(self::GROUPS."/{$trade}/uses")->assertOk()->assertExactJson(['data' => ['price_lists' => 2, 'products' => 1, 'collections' => 1, 'programmes' => 1, 'coupons' => 1, 'audiences' => 1, 'journeys' => 1]]);
 
         // For those who may delete it, of their own business.
         Sanctum::actingAs($this->member(['marketing.marketing.view', 'contacts.view']));

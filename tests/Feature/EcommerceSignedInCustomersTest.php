@@ -6,6 +6,8 @@ use App\Models\Admin\Language;
 use App\Models\Billing\Package;
 use App\Models\Frontend\Application;
 use App\Models\Shared\ActivityLog;
+use App\Models\User\CatalogCollection;
+use App\Models\User\CatalogProduct;
 use App\Models\User\Contact;
 use App\Models\User\CustomerGroup;
 use App\Models\User\EcommerceOrderLine;
@@ -26,7 +28,8 @@ use Tests\TestCase;
  * Doc 19 Phase E3: what a signed-in customer is offered (sections 19.8, 19.13
  * and 19.16) - the listings kept for signed-in customers, their own price
  * lists before the store's, and on their account their marketing by e-mail
- * and their language.
+ * and their language. From Doc 21 Phase K, what is for their customer groups:
+ * price lists, listings and collections.
  */
 class EcommerceSignedInCustomersTest extends TestCase
 {
@@ -42,7 +45,9 @@ class EcommerceSignedInCustomersTest extends TestCase
         parent::setUp();
 
         Mail::fake();
-        $this->openStorefront(['Ceramic Mug' => ['sale_price' => '8.00'], 'Gold Mug' => ['sale_price' => '30.00']]);
+        $this->openStorefront([
+            'Ceramic Mug' => ['sale_price' => '8.00'], 'Gold Mug' => ['sale_price' => '30.00'], 'Trade Mug' => ['sale_price' => '45.00', 'by_rahman' => true], 'No One Mug' => ['sale_price' => '50.00'],
+        ]);
         $this->listed('Ceramic Mug');
         $this->listed('Gold Mug', ['visibility' => 'customers']);
         $this->setUpCheckout();
@@ -77,6 +82,84 @@ class EcommerceSignedInCustomersTest extends TestCase
         $token = $this->verifiedCustomer();
         $this->asCustomer($token)->getJson(self::STORE.'/facets')->assertOk()->assertJsonPath('data.price', ['min' => '8.00', 'max' => '30.00']);
         $this->asCustomer($token)->getJson(self::STORE.'/products?price_min=20')->assertOk()->assertJsonPath('data.0.title', 'Gold Mug');
+    }
+
+    /** Doc 21 Phase K2: a listing for chosen customer groups is there for a customer in one of them now, and for no one else - wherever the store looks. */
+    public function test_listings_for_chosen_customer_groups_show_to_their_customers_alone(): void
+    {
+        [$trade, $vip] = [$this->group('Trade'), $this->group('VIP')];
+        $this->listed('Trade Mug', ['visibility' => 'groups'], [], [$trade->id, $vip->id]);
+        $this->listed('No One Mug', ['visibility' => 'groups']);
+        $token   = $this->verifiedCustomer();
+        $contact = StorefrontCustomer::sole()->contact_id;
+        $hidden  = function (?string $token): void {
+            $this->assertNotContains('Trade Mug', $this->asCustomer($token)->shown());
+            $this->assertNotContains('Trade Mug', $this->shown('?search=trade'));
+            $this->getJson(self::STORE.'/suggestions?search=trade')->assertOk()->assertJsonPath('data.products', []);
+            $this->getJson(self::STORE)->assertOk()->assertJsonPath('data.brands', []);
+            $this->getJson(self::STORE.'/facets')->assertOk()->assertJsonMissing(['max' => '45.00']);
+            $this->getJson(self::STORE.'/products/trade-mug')->assertNotFound();
+            $this->postJson(self::STORE.'/cart/lines', ['product' => 'trade-mug', 'quantity' => 1])->assertJsonValidationErrors(['product' => 'This product is not sold in this store.']);
+        };
+
+        $hidden(null);
+        $hidden($token);
+        $this->group('Retail')->contacts()->attach($contact, ['added_at' => now()]);
+        $hidden($token);
+
+        // In one of its groups: listed, found, opened - for no search engine - and bought.
+        $vip->contacts()->attach($contact, ['added_at' => now()]);
+        $this->assertEqualsCanonicalizing(['Ceramic Mug', 'Gold Mug', 'Trade Mug'], $this->asCustomer($token)->shown());
+        $this->assertSame(['Trade Mug'], $this->shown('?search=trade'));
+        $this->getJson(self::STORE)->assertJsonPath('data.brands.*.name', ['Rahman']);
+        $this->getJson(self::STORE.'/facets')->assertJsonPath('data.price.max', '45.00');
+        $this->getJson(self::STORE.'/products/trade-mug')->assertOk()->assertJsonPath('data.price', '45.00')->assertJsonPath('data.listed', false);
+        $this->getJson(self::STORE.'/products/no-one-mug')->assertNotFound();
+        $this->asCustomer($token)->place($this->asCustomer($token)->cartWith(['trade-mug' => 1]), $this->order('50.00'))->assertCreated();
+        $hidden(null);
+
+        // Taken out of it, what waits in their cart is no longer sold to them.
+        $later = $this->asCustomer($token)->cartWith(['trade-mug' => 1]);
+        $vip->contacts()->detach();
+        $this->asCustomer($token)->withHeaders(['X-Cart-Token' => $later])->getJson(self::STORE.'/cart')->assertOk()->assertJsonPath('data.lines.0.problem', 'unavailable');
+        $hidden($token);
+        $this->asCustomer(null)->getJson(self::STORE.'/sitemap')->assertOk()->assertJsonMissing(['path' => '/products/trade-mug']);
+    }
+
+    /** Doc 21 Phase K2: a collection for customer groups is there for their customers alone, its products by their own visibility. */
+    public function test_a_collection_for_customer_groups_shows_to_their_customers_alone(): void
+    {
+        $trade   = $this->group('Trade');
+        $token   = $this->verifiedCustomer();
+        $contact = StorefrontCustomer::sole()->contact_id;
+        $this->listed('Trade Mug', ['visibility' => 'groups'], [], [$this->group('VIP')->id]);
+        $collection = CatalogCollection::query()->forceCreate(['workspace_id' => $this->business->id, 'name' => 'For the Trade', 'slug' => 'for-the-trade', 'kind' => 'customer_group', 'status' => 'active']);
+        $collection->groups()->attach($trade->id);
+        $collection->products()->attach(CatalogProduct::whereIn('title', ['Ceramic Mug', 'Trade Mug'])->pluck('id')->mapWithKeys(fn (int $id, int $at) => [$id => ['position' => $at + 1]])->all());
+        CatalogCollection::query()->forceCreate(['workspace_id' => $this->business->id, 'name' => 'Gifts', 'slug' => 'gifts', 'kind' => 'theme', 'status' => 'active']);
+        $collections = fn (?string $token) => $this->asCustomer($token)->getJson(self::STORE.'/collections')->assertOk()->json('data.*.name');
+        $home        = fn (?string $token) => collect($this->asCustomer($token)->getJson(self::STORE.'/home')->assertOk()->json('data.sections'))->firstWhere('type', 'collections')['collections'];
+
+        foreach ([null, $token] as $other) {
+            $this->assertSame(['Gifts'], $collections($other));
+            $this->assertSame(['Gifts'], array_column($home($other), 'name'));
+            $this->getJson(self::STORE.'/collections/for-the-trade')->assertNotFound();
+            $this->getJson(self::STORE.'/products?collection=for-the-trade')->assertNotFound();
+            $this->getJson(self::STORE.'/facets?collection=for-the-trade')->assertNotFound();
+            $this->getJson(self::STORE.'/suggestions?search=trade')->assertJsonPath('data.collections', []);
+        }
+
+        $trade->contacts()->attach($contact, ['added_at' => now()]);
+        $this->assertSame(['For the Trade', 'Gifts'], $collections($token));
+        $this->assertSame(['For the Trade', 'Gifts'], array_column($home($token), 'name'));
+        $this->getJson(self::STORE.'/collections/for-the-trade')->assertOk()->assertJsonPath('data.name', 'For the Trade');
+        $this->getJson(self::STORE.'/suggestions?search=trade')->assertJsonPath('data.collections.*.name', ['For the Trade']);
+        $this->assertSame(['Ceramic Mug'], $this->shown('?collection=for-the-trade'));
+
+        // The sitemap is for anyone: never one of these, whoever asks.
+        $paths = array_column($this->asCustomer($token)->getJson(self::STORE.'/sitemap')->assertOk()->json('data.urls'), 'path');
+        $this->assertContains('/collections/gifts', $paths);
+        $this->assertNotContains('/collections/for-the-trade', $paths);
     }
 
     public function test_checkout_says_whether_a_signed_in_customer_takes_marketing_already_and_records_it_once(): void
@@ -132,7 +215,7 @@ class EcommerceSignedInCustomersTest extends TestCase
         $this->sellWithPriceLists();
 
         $mug    = $this->items['Ceramic Mug']->id;
-        $trade  = CustomerGroup::query()->create(['workspace_id' => $this->business->id, 'name' => 'Trade']);
+        $trade  = $this->group('Trade');
         $prices = $this->priceList('Trade Prices', false, [[$mug, 1, '6.00'], [$mug, 3, '5.50']]);
         $prices->groups()->attach($trade->id);
         $price  = fn (?string $token) => $this->asCustomer($token)->getJson(self::STORE.'/products/ceramic-mug')->assertOk()->json('data.price');
@@ -253,6 +336,12 @@ class EcommerceSignedInCustomersTest extends TestCase
         $this->assertSame([$karim->id, 'bn'], [StorefrontCustomer::where('email', 'karim@example.test')->sole()->contact_id, $karim->fresh()->preferred_language]);
         $made = Contact::find(StorefrontCustomer::where('email', 'nadia@example.test')->sole()->contact_id);
         $this->assertSame(['nadia@example.test', 'bn'], [$made->email, $made->preferred_language]);
+    }
+
+    /** A customer group of the business's, with no one in it. */
+    private function group(string $name): CustomerGroup
+    {
+        return CustomerGroup::query()->create(['workspace_id' => $this->business->id, 'name' => $name]);
     }
 
     /** The full Sales app on: price lists are its. */

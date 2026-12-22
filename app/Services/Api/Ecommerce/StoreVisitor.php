@@ -15,6 +15,9 @@ use App\Models\User\StorefrontCustomer;
  *   kept for signed-in customers to a customer signed in; a listing kept for
  *   its link opens at its link, as one for signed-in customers does for
  *   them (StorefrontCatalogRepository);
+ * - (Doc 21 Phase K2) the listings and collections for chosen customer
+ *   groups show to a customer whose contact is in one of them now, and are
+ *   not there for anyone else (StorefrontTaxonomyRepository too);
  * - with full Sales, a customer's own price lists come before the store's
  *   (StorefrontPricing).
  */
@@ -32,10 +35,18 @@ class StoreVisitor
         return $this->customer;
     }
 
-    /** The listings' visibilities shown in the store's lists. */
+    /** Doc 21 Phase K2: the contact whose customer groups count - none for a visitor, nor for an account not verified yet. */
+    public function contactId(): ?int
+    {
+        return $this->customer?->contact_id;
+    }
+
+    /** The listings' visibilities shown in the store's lists - of those for chosen customer groups, their own groups' alone. */
     public function listed(): array
     {
-        return $this->customer ? [CatalogProduct::VISIBLE_PUBLIC, CatalogProduct::VISIBLE_CUSTOMERS] : [CatalogProduct::VISIBLE_PUBLIC];
+        return $this->customer
+            ? [CatalogProduct::VISIBLE_PUBLIC, CatalogProduct::VISIBLE_CUSTOMERS, CatalogProduct::VISIBLE_GROUPS]
+            : [CatalogProduct::VISIBLE_PUBLIC];
     }
 
     /** The visibilities a listing opens at its link with: those listed, and those kept for their link. */

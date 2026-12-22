@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\StoreOrderMail;
 use App\Models\User\CatalogProduct;
+use App\Models\User\CustomerGroup;
 use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceOrderLine;
 use App\Models\User\EcommercePaymentMethod;
@@ -20,6 +21,7 @@ use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\ChecksOutAStore;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\RunsAStorefront;
+use Tests\Concerns\SignsInStoreCustomers;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
 
@@ -38,6 +40,7 @@ class EcommerceOrderProductEditsTest extends TestCase
     use OffersSalesLite;
     use RefreshDatabase;
     use RunsAStorefront;
+    use SignsInStoreCustomers;
     use SignsIntoBusinesses;
 
     private const ORDERS = '/api/v1/ecommerce/orders';
@@ -362,6 +365,28 @@ class EcommerceOrderProductEditsTest extends TestCase
             ->assertJsonPath('data.products.0.ships', false)
             ->assertJsonPath('data.products.2', ['id' => $this->listings['mug']->id, 'title' => 'Ceramic Mug', 'ships' => true, 'price' => '9.00', 'out_of_stock' => false, 'left' => '10', 'variants' => []]);
         $this->getJson(self::ORDERS."/{$order->id}/products/offered?search=towel")->assertJsonPath('data.products.*.title', ['Tea Towel']);
+    }
+
+    /** Doc 21 Phase K2: what is for chosen customer groups is offered, and added, on an order of a customer in one of them. */
+    public function test_what_is_for_the_customer_s_groups_is_offered_on_their_order_alone(): void
+    {
+        $trade = CustomerGroup::query()->create(['workspace_id' => $this->business->id, 'name' => 'Trade']);
+        $this->listings['gold']->update(['visibility' => CatalogProduct::VISIBLE_GROUPS]);
+        $this->listings['gold']->groups()->attach($trade->id);
+        $token = $this->verifiedCustomer();
+        $mine  = $this->asCustomer($token)->cartWith(['ceramic-mug' => 2]);
+        $this->asCustomer($token)->place($mine, $this->order('21.00'))->assertCreated();
+        Sanctum::actingAs($this->user);
+        $order   = EcommerceOrder::sole();
+        $offered = fn () => $this->asCustomer(null)->getJson(self::ORDERS."/{$order->id}/products/offered?search=gold")->assertOk()->json('data.products.*.title');
+        $add     = fn () => $this->products($order, [['id' => $this->lineOf($order)->id, 'quantity' => 2], $this->adding('gold')]);
+
+        $this->assertSame([], $offered());
+        $add()->assertUnprocessable()->assertJsonPath('errors', ['lines.1.catalog_product_id' => ['Rahman Shop does not sell this product now.']]);
+
+        $trade->contacts()->attach($order->contact_id, ['added_at' => now()]);
+        $this->assertSame(['Gold Mug'], $offered());
+        $add()->assertOk();
     }
 
     public function test_products_and_discounts_need_edit_orders(): void

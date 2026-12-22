@@ -6,6 +6,8 @@ use App\Models\Admin\Language;
 use App\Models\Billing\Package;
 use App\Models\Frontend\Application;
 use App\Models\Shared\ActivityLog;
+use App\Models\User\CatalogProduct;
+use App\Models\User\CustomerGroup;
 use App\Models\User\Item;
 use App\Models\User\User;
 use App\Models\User\Workspace;
@@ -165,6 +167,43 @@ class EcommerceCatalogTest extends TestCase
         $this->deleteJson(self::CATALOG.'/'.$this->items['Ceramic Mug']->id)->assertOk()->assertJsonPath('message', '"Ceramic Mug" taken out of the catalog.');
         $this->getJson(self::CATALOG.'/'.$this->items['Ceramic Mug']->id)->assertOk()->assertJsonPath('data.product', null)->assertJsonPath('data.item.name', 'Ceramic Mug');
         $this->assertTrue(Item::whereKey($this->items['Ceramic Mug']->id)->exists());
+    }
+
+    /** Doc 21 Phase K2: a listing for chosen customer groups names some of the business's; for anyone else, none stay. */
+    public function test_a_listing_is_shown_to_the_customer_groups_chosen(): void
+    {
+        $group  = fn (string $name, ?int $business = null) => CustomerGroup::query()->create(['workspace_id' => $business ?? $this->business->id, 'name' => $name])->id;
+        $vip    = $group('VIP');
+        $trade  = $group('Trade');
+        $theirs = $group('Theirs', $this->businessOf(User::factory()->create())->id);
+        $names  = [['id' => $trade, 'name' => 'Trade'], ['id' => $vip, 'name' => 'VIP']];
+
+        $this->getJson(self::CATALOG.'/'.$this->items['Ceramic Mug']->id)->assertOk()->assertJsonPath('data.groups', $names);
+        $this->list('Ceramic Mug', ['visibility' => 'groups'])->assertUnprocessable()->assertJsonValidationErrors(['group_ids' => 'Choose the customer groups it is shown to.']);
+        $this->list('Ceramic Mug', ['visibility' => 'groups', 'group_ids' => [$trade, $theirs]])->assertUnprocessable()->assertJsonValidationErrors(['group_ids.1' => 'Choose among your customer groups.']);
+        $this->assertSame(0, CatalogProduct::count());
+
+        $saved = $this->list('Ceramic Mug', ['visibility' => 'groups', 'group_ids' => [$trade, $vip]])->assertOk()->assertJsonPath('data.product.visibility', 'groups');
+        $this->assertEqualsCanonicalizing([$trade, $vip], $saved->json('data.product.group_ids'));
+        $row = fn () => $this->getJson(self::CATALOG.'?search=MUG-1')->json('data.0.product');
+        $this->assertSame(['groups', ['Trade', 'VIP']], [$row()['visibility'], $row()['groups']]);
+
+        // Its groups alone changed, it is an update like any other; the same again is none.
+        $updates = fn () => ActivityLog::query()->where('description', 'Updated the online product "Ceramic Mug"')->count();
+        $this->list('Ceramic Mug', ['visibility' => 'groups', 'group_ids' => [$trade]])->assertOk()->assertJsonPath('data.product.group_ids', [$trade]);
+        $this->list('Ceramic Mug', ['visibility' => 'groups', 'group_ids' => [$trade]])->assertOk();
+        $this->assertSame(1, $updates());
+
+        // Its group deleted, it is for no one until another is chosen - never for everyone.
+        CustomerGroup::find($trade)->delete();
+        $this->getJson(self::CATALOG.'/'.$this->items['Ceramic Mug']->id)->assertJsonPath('data.product.visibility', 'groups')->assertJsonPath('data.product.group_ids', []);
+        $this->assertSame(['groups', []], [$row()['visibility'], $row()['groups']]);
+        $this->list('Ceramic Mug', ['visibility' => 'groups', 'group_ids' => []])->assertUnprocessable()->assertJsonValidationErrors('group_ids');
+        $this->list('Ceramic Mug', ['visibility' => 'groups', 'group_ids' => [$vip]])->assertOk();
+
+        // For everyone, the groups sent with it are not looked at, and none stay.
+        $this->list('Ceramic Mug', ['group_ids' => [$theirs]])->assertOk()->assertJsonPath('data.product.group_ids', []);
+        $this->assertDatabaseEmpty('catalog_product_groups');
     }
 
     public function test_a_listing_keeps_its_pictures(): void

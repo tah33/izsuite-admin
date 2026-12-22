@@ -9,9 +9,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * A collection (Doc 19 Phase B2) as the Catalog page's Collections show and
- * edit it: its link, kind, brand, words, status, days, SEO and place, its
- * picture, and its products - those chosen, in their order, or how many of
- * its brand's are listed, as $brandListings counts them.
+ * edit it: its link, kind, brand, customer groups (Doc 21 Phase K2), words,
+ * status, days, SEO and place, its picture, and its products - those chosen,
+ * in their order, or how many of its brand's are listed, as $brandListings
+ * counts them.
  *
  * @property CatalogCollection $resource
  */
@@ -33,6 +34,7 @@ class CatalogCollectionResource extends JsonResource
             'slug'            => $this->slug,
             'kind'            => $this->kind,
             'brand'           => $this->brand ? ['id' => $this->brand->id, 'name' => $this->brand->name] : null,
+            'groups'          => $this->groups->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->map(fn ($group) => ['id' => $group->id, 'name' => $group->name])->values(),
             'description'     => $this->description,
             'status'          => $this->status,
             'available_from'  => $this->available_from?->toDateString(),

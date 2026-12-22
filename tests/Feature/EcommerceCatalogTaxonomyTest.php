@@ -8,6 +8,7 @@ use App\Models\Frontend\Application;
 use App\Models\Shared\ActivityLog;
 use App\Models\User\CatalogCategory;
 use App\Models\User\CatalogProduct;
+use App\Models\User\CustomerGroup;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Models\User\WorkspaceFile;
@@ -161,6 +162,32 @@ class EcommerceCatalogTaxonomyTest extends TestCase
 
         $this->deleteJson("/api/v1/ecommerce/collections/{$id}")->assertOk()->assertJsonPath('message', 'Collection "Summer Sale" deleted.');
         $this->assertSame(3, CatalogProduct::count());
+    }
+
+    /** Doc 21 Phase K2: a collection for customer groups names some of the business's, and holds the products chosen. */
+    public function test_a_collection_is_made_for_customer_groups(): void
+    {
+        $group  = fn (string $name, ?int $business = null) => CustomerGroup::query()->create(['workspace_id' => $business ?? $this->business->id, 'name' => $name])->id;
+        $vip    = $group('VIP');
+        $trade  = $group('Trade');
+        $theirs = $group('Theirs', $this->businessOf(User::factory()->create())->id);
+        $names  = [['id' => $trade, 'name' => 'Trade'], ['id' => $vip, 'name' => 'VIP']];
+        $kind   = ['name' => 'For the Trade', 'kind' => 'customer_group'];
+
+        $this->getJson('/api/v1/ecommerce/collections/options')->assertOk()->assertJsonPath('data.groups', $names);
+        $this->collection($kind)->assertUnprocessable()->assertJsonValidationErrors(['group_ids' => 'Choose the customer groups it is for.']);
+        $this->collection([...$kind, 'group_ids' => [$theirs]])->assertUnprocessable()->assertJsonValidationErrors(['group_ids.0' => 'Choose among your customer groups.']);
+
+        $id = $this->collection([...$kind, 'group_ids' => [$vip, $trade]])->assertCreated()
+            ->assertJsonPath('data.kind', 'customer_group')->assertJsonPath('data.groups', $names)->assertJsonPath('data.product_count', 2)->json('data.id');
+        $this->getJson('/api/v1/ecommerce/collections')->assertJsonPath('data.0.groups', $names);
+
+        // Its groups alone changed, it is an update; made another kind, it is for no group.
+        $save = fn (array $fields) => $this->putJson("/api/v1/ecommerce/collections/{$id}", [...$kind, 'status' => 'active', 'product_ids' => [$this->listings['Black Tea'], $this->listings['Ceramic Mug']], ...$fields]);
+        $save(['group_ids' => [$trade]])->assertOk()->assertJsonPath('data.groups', [$names[0]]);
+        $this->assertSame(1, ActivityLog::query()->where('description', 'Updated the collection "For the Trade"')->count());
+        $save(['kind' => 'theme', 'group_ids' => [$trade]])->assertOk()->assertJsonPath('data.groups', []);
+        $this->assertDatabaseEmpty('catalog_collection_groups');
     }
 
     public function test_a_listing_keeps_its_custom_attributes(): void

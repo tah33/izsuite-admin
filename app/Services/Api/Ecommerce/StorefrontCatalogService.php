@@ -306,8 +306,9 @@ class StorefrontCatalogService
      * Phase C6a: what its sitemap lists for search engines - while it is open
      * to its customers and its published theme lets them list it: its home
      * and shop, its categories' and collections' pages, the products it lists
-     * for anyone (not those kept for their link), and its published pages -
-     * each with the day it last changed, where it has one.
+     * for anyone (not those kept for their link, nor - Doc 21 Phase K2 - what
+     * is for customer groups), and its published pages - each with the day it
+     * last changed, where it has one.
      *
      * @return array{index: bool, urls: list<array{path: string, updated_at: ?string}>}
      */
@@ -326,7 +327,7 @@ class StorefrontCatalogService
             ['path' => '', 'updated_at' => $storefront->theme_published_at?->toDateString()],
             ['path' => '/shop', 'updated_at' => null],
             ...$this->taxonomy->sitemapCategories($storefront)->map(fn (CatalogCategory $online) => $at("/categories/{$online->slug}", $online))->all(),
-            ...$this->taxonomy->collections($storefront, $today)->map(fn (CatalogCollection $collection) => $at("/collections/{$collection->slug}", $collection))->all(),
+            ...$this->taxonomy->sitemapCollections($storefront, $today)->map(fn (CatalogCollection $collection) => $at("/collections/{$collection->slug}", $collection))->all(),
             ...$this->catalog->sitemapProducts($storefront, $today, self::SITEMAP_PRODUCTS)->map(fn (CatalogProduct $product) => $at("/products/{$product->slug}", $product))->all(),
             ...$this->pages->publishedOf($storefront)->map(fn (StorefrontPage $page) => $at("/pages/{$page->slug}", $page))->all(),
         ]];

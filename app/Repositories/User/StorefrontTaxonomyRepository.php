@@ -5,6 +5,7 @@ namespace App\Repositories\User;
 use App\Models\User\CatalogCategory;
 use App\Models\User\CatalogCollection;
 use App\Models\User\Storefront;
+use App\Services\Api\Ecommerce\StoreVisitor;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
@@ -12,11 +13,16 @@ use Illuminate\Support\Str;
 /**
  * A storefront's categories and collections as its customers see them (Doc
  * 19 Phase C2): a category's online side by its link, the collections it
- * shows - active and within their days - and those whose names match what a
- * customer types.
+ * shows its visitor (StoreVisitor) - active and within their days, those for
+ * customer groups (Doc 21 Phase K2) to a customer in one of them alone - and
+ * those whose names match what a customer types.
  */
 class StorefrontTaxonomyRepository
 {
+    public function __construct(
+        protected StoreVisitor $visitor,
+    ) {}
+
     /** The business's online category at $slug, with its name and picture. */
     public function category(Storefront $storefront, string $slug): ?CatalogCategory
     {
@@ -37,6 +43,12 @@ class StorefrontTaxonomyRepository
     public function categorySlug(Storefront $storefront, int $id): ?string
     {
         return CatalogCategory::query()->where('workspace_id', $storefront->workspace_id)->whereKey($id)->value('slug');
+    }
+
+    /** Doc 21 Phase K2: the links of the collections the storefront shows anyone on $today, for its sitemap, with when each last changed. */
+    public function sitemapCollections(Storefront $storefront, string $today): Collection
+    {
+        return $this->active($storefront, $today)->where('kind', '!=', CatalogCollection::CUSTOMER_GROUP)->orderBy('position')->orderBy('name')->get(['slug', 'updated_at']);
     }
 
     /** The collections the storefront shows on $today, in their places, with their pictures. */
@@ -68,8 +80,16 @@ class StorefrontTaxonomyRepository
         return $this->shown($storefront, $today)->where('name', 'like', $this->like($search))->orderBy('name')->limit($limit)->get(['id', 'name', 'slug']);
     }
 
-    /** The business's collections that are active and within their days on $today. */
+    /** The collections it shows its visitor on $today: one for customer groups only to a customer in one of them now. */
     private function shown(Storefront $storefront, string $today): Builder
+    {
+        return $this->active($storefront, $today)->where(fn (Builder $query) => $query
+            ->where('kind', '!=', CatalogCollection::CUSTOMER_GROUP)
+            ->orWhereHas('groups', fn (Builder $groups) => $groups->whereIn('customer_groups.id', CustomerGroupRepository::groupsWith($this->visitor->contactId() ?? 0))));
+    }
+
+    /** The business's collections that are active and within their days on $today, whoever they are for. */
+    private function active(Storefront $storefront, string $today): Builder
     {
         return CatalogCollection::query()
             ->where('workspace_id', $storefront->workspace_id)

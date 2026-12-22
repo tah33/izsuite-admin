@@ -12,11 +12,11 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 /**
  * A collection of the business's products (Doc 19 section 19.11 - Phase B2),
- * for a promotion, a season, a brand or a theme of its own: its products -
- * those chosen, in their order, or, for a brand, every listed product of it -
- * its link, words, picture, first and last days (the business's) and SEO.
- * Active, or hidden from the storefronts. Customer groups' collections wait
- * for Doc 21.
+ * for a promotion, a season, a brand, customer groups or a theme of its own:
+ * its products - those chosen, in their order, or, for a brand, every listed
+ * product of it - its link, words, picture, first and last days (the
+ * business's) and SEO. Active, or hidden from the storefronts. One for
+ * customer groups (Doc 21 Phase K2) shows to customers in one of them alone.
  */
 class CatalogCollection extends Model
 {
@@ -25,7 +25,9 @@ class CatalogCollection extends Model
 
     public const BRAND = 'brand';
 
-    public const KINDS = ['promotion', 'season', self::BRAND, 'theme'];
+    public const CUSTOMER_GROUP = 'customer_group';
+
+    public const KINDS = ['promotion', 'season', self::BRAND, self::CUSTOMER_GROUP, 'theme'];
 
     public const ACTIVE = 'active';
 
@@ -63,6 +65,12 @@ class CatalogCollection extends Model
     public function brand(): BelongsTo
     {
         return $this->belongsTo(ItemBrand::class, 'item_brand_id');
+    }
+
+    /** Doc 21 Phase K2: the customer groups it is for, when it is made for some - each of whoever is in it now. */
+    public function groups(): BelongsToMany
+    {
+        return $this->belongsToMany(CustomerGroup::class, 'catalog_collection_groups');
     }
 
     /** Its products chosen by hand, in their order. */

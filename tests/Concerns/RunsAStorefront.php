@@ -74,11 +74,11 @@ trait RunsAStorefront
     }
 
     /** $name's item listed straight through the repository - published unless $fields say otherwise - so any state can be made. */
-    protected function listed(string $name, array $fields = [], array $storefrontIds = []): CatalogProduct
+    protected function listed(string $name, array $fields = [], array $storefrontIds = [], array $groupIds = []): CatalogProduct
     {
         return app(CatalogProductRepository::class)->create($this->business, $this->items[$name], [
             'title' => $name, 'slug' => Str::slug($name), 'status' => 'published', ...$fields,
-        ], $storefrontIds);
+        ], $storefrontIds, $groupIds);
     }
 
     /** The titles of the store's products for $query. */

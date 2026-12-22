@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Collection;
 /** The business's collections of products (Doc 19 Phase B2), in their order, then by name. */
 class CatalogCollectionRepository
 {
-    private const WITH = ['brand:id,name', 'image', 'products:catalog_products.id,catalog_products.title'];
+    private const WITH = ['brand:id,name', 'image', 'groups:id,name', 'products:catalog_products.id,catalog_products.title'];
 
     public function listFor(Workspace $workspace): Collection
     {
@@ -30,26 +30,28 @@ class CatalogCollectionRepository
         return CatalogCollection::query()->where('workspace_id', $workspace->id)->where($column, $value)->when($exceptId, fn (Builder $query, int $id) => $query->whereKeyNot($id))->exists();
     }
 
-    /** Made for the business, so its workspace is never read from $data; holding $productIds in their order. */
-    public function create(Workspace $workspace, array $data, array $productIds): CatalogCollection
+    /** Made for the business, so its workspace is never read from $data; holding $productIds in their order, for $groupIds (Doc 21 Phase K2) when for customer groups. */
+    public function create(Workspace $workspace, array $data, array $productIds, array $groupIds): CatalogCollection
     {
         $collection = new CatalogCollection($data);
         $collection->workspace_id = $workspace->id;
         $collection->save();
 
         $collection->products()->sync($this->ordered($productIds));
+        $collection->groups()->sync($groupIds);
 
         return $collection->load(self::WITH);
     }
 
     /** Whether anything changed. */
-    public function update(CatalogCollection $collection, array $data, array $productIds): bool
+    public function update(CatalogCollection $collection, array $data, array $productIds, array $groupIds): bool
     {
         $collection->update($data);
-        $synced = $collection->products()->sync($this->ordered($productIds));
+        $products = $collection->products()->sync($this->ordered($productIds));
+        $groups   = $collection->groups()->sync($groupIds);
         $collection->load(self::WITH);
 
-        return $collection->wasChanged() || array_filter($synced) !== [];
+        return $collection->wasChanged() || array_filter($products) !== [] || array_filter($groups) !== [];
     }
 
     public function delete(CatalogCollection $collection): void

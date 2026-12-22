@@ -9,8 +9,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 /**
  * A customer group (Doc 21 Phase B1): a named group of the business's
  * contacts - Wholesale, VIP - a contact in any number of them, which
- * audiences filter by (21.8). Kept with Marketing's audiences; its contacts
- * in customer_group_contacts, with who added each and when.
+ * audiences filter by (21.8). From Phase K, price lists, and the online
+ * store's products and collections, may be for some of them. Kept with
+ * Marketing's audiences; its contacts in customer_group_contacts, with who
+ * added each and when.
  *
  * @property int $id
  * @property int $workspace_id

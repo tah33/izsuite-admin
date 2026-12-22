@@ -15,8 +15,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * An item's page in the catalog (Doc 19 Phase B1): the item as its listing
  * starts from - name, number, SKU, type, category, brand, sales price and
  * description, its image - its online listing whole, or null while it is not
- * in the catalog, the business's storefronts it may be put on, and today,
- * the business's day.
+ * in the catalog, the business's storefronts it may be put on and (Doc 21
+ * Phase K2) customer groups it may be shown to, and today, the business's day.
  */
 class CatalogEntryResource extends JsonResource
 {
@@ -45,6 +45,7 @@ class CatalogEntryResource extends JsonResource
             // Phase B3: the listing the item is a variant of - its page is then that listing's.
             'variant_of'  => ($listing = $this->resource['variant_of'] ?? null) ? ['item_id' => $listing->item_id, 'title' => $listing->title] : null,
             'storefronts' => $this->resource['storefronts']->map(fn ($storefront) => ['id' => $storefront->id, 'name' => $storefront->name, 'code' => $storefront->code, 'status' => $storefront->status])->values(),
+            'groups'      => $this->resource['groups']->map(fn ($group) => ['id' => $group->id, 'name' => $group->name])->values(),
             // Doc 20 Phase I4a: the plans it may sell (CatalogPlans::options) - none while Subscriptions is off - with what
             // each comes to, and why one is not sold online now (null: it is).
             'plans'       => ($plans = $this->resource['plans'] ?? null) === null ? null : $plans->map(fn (CustomerPlan $plan) => [
@@ -75,6 +76,7 @@ class CatalogEntryResource extends JsonResource
             'status'            => $product->status,
             'status_now'        => $product->statusOn($today),
             'visibility'        => $product->visibility,
+            'group_ids'         => $product->groups->pluck('id')->values(),
             'available_from'    => $product->available_from?->toDateString(),
             'available_until'   => $product->available_until?->toDateString(),
             'sales_method'      => $product->sales_method,

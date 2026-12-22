@@ -41,14 +41,16 @@ class CatalogProduct extends Model
 
     public const STATUSES = [self::DRAFT, self::SCHEDULED, self::PUBLISHED, self::HIDDEN, self::ARCHIVED];
 
-    /** Anyone; signed-in customers (Phase E3 shows them theirs); only those given its link. Chosen customer groups wait for Doc 21. */
+    /** Anyone; signed-in customers (Phase E3 shows them theirs); (Doc 21 Phase K2) those of them in the customer groups chosen; only those given its link. */
     public const VISIBLE_PUBLIC = 'public';
 
     public const VISIBLE_CUSTOMERS = 'customers';
 
+    public const VISIBLE_GROUPS = 'groups';
+
     public const VISIBLE_LINK = 'link';
 
-    public const VISIBILITIES = [self::VISIBLE_PUBLIC, self::VISIBLE_CUSTOMERS, self::VISIBLE_LINK];
+    public const VISIBILITIES = [self::VISIBLE_PUBLIC, self::VISIBLE_CUSTOMERS, self::VISIBLE_GROUPS, self::VISIBLE_LINK];
 
     public const FIXED_PRICE = 'fixed_price';
 
@@ -160,6 +162,12 @@ class CatalogProduct extends Model
     public function storefronts(): BelongsToMany
     {
         return $this->belongsToMany(Storefront::class, 'catalog_product_storefronts')->orderBy('storefronts.name');
+    }
+
+    /** Doc 21 Phase K2: the customer groups it is shown to, when to chosen ones alone - each to whoever is in it now. */
+    public function groups(): BelongsToMany
+    {
+        return $this->belongsToMany(CustomerGroup::class, 'catalog_product_groups');
     }
 
     /** Its pictures, oldest first, beside its item's image. */

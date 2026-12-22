@@ -23,8 +23,9 @@ use Illuminate\Support\Str;
  * code, the listings it shows - searched, narrowed and sorted - one listing
  * by its link, and its menu's categories and the brands of what it shows.
  * From Phase E3, as the request's visitor sees it: listings kept for
- * signed-in customers show to a customer signed in (StoreVisitor). Its
- * sitemap lists those for everyone alone.
+ * signed-in customers show to a customer signed in (StoreVisitor), and those
+ * for chosen customer groups (Doc 21 Phase K2) to one in a group of theirs.
+ * Its sitemap lists those for everyone alone.
  */
 class StorefrontCatalogRepository
 {
@@ -214,13 +215,17 @@ class StorefrontCatalogRepository
      * $query narrowed to what $storefront shows on $today: the business's
      * listings published - or scheduled, from their first day - not over,
      * for $visibilities, on every storefront or on this one, of an active
-     * item it sells.
+     * item it sells. Among $visibilities, those for chosen customer groups
+     * (Doc 21 Phase K2) are the visitor's: of the groups they are in now.
      */
     private function showing(Builder $query, Storefront $storefront, string $today, array $visibilities): Builder
     {
         return $query
             ->where('catalog_products.workspace_id', $storefront->workspace_id)
             ->whereIn('catalog_products.visibility', $visibilities)
+            ->when(in_array(CatalogProduct::VISIBLE_GROUPS, $visibilities, true), fn (Builder $query) => $query->where(fn (Builder $query) => $query
+                ->where('catalog_products.visibility', '!=', CatalogProduct::VISIBLE_GROUPS)
+                ->orWhereHas('groups', fn (Builder $groups) => $groups->whereIn('customer_groups.id', CustomerGroupRepository::groupsWith($this->visitor->contactId() ?? 0)))))
             ->whereIn('catalog_products.status', [CatalogProduct::PUBLISHED, CatalogProduct::SCHEDULED])
             ->where(fn (Builder $query) => $query->whereNull('catalog_products.available_from')->orWhereDate('catalog_products.available_from', '<=', $today))
             ->where(fn (Builder $query) => $query->whereNull('catalog_products.available_until')->orWhereDate('catalog_products.available_until', '>=', $today))

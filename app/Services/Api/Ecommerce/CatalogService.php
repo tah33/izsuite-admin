@@ -8,6 +8,7 @@ use App\Models\User\CatalogProductVariant;
 use App\Models\User\Item;
 use App\Models\User\Workspace;
 use App\Repositories\User\CatalogProductRepository;
+use App\Repositories\User\CustomerGroupRepository;
 use App\Services\Api\Files\RecordFileService;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
@@ -29,9 +30,11 @@ use Illuminate\Validation\ValidationException;
  * title. Published or scheduled, its item is active and - sold at a fixed
  * price - priced; scheduled, it starts after today, the business's day, and
  * ends no earlier than it starts. A limited availability says how many are
- * left. It is on every storefront of the business, or on those chosen. Its
- * full description keeps the editor's formatting, nothing else. Each change
- * is logged. One on an online order (Phase D4) is archived rather than taken out.
+ * left. It is on every storefront of the business, or on those chosen, and
+ * shown to anyone, to signed-in customers, to those with its link, or (Doc 21
+ * Phase K2) to the customer groups chosen. Its full description keeps the
+ * editor's formatting, nothing else. Each change is logged. One on an online
+ * order (Phase D4) is archived rather than taken out.
  */
 class CatalogService
 {
@@ -41,6 +44,7 @@ class CatalogService
         protected BusinessCalendar $calendar,
         protected \App\Repositories\User\EcommerceOrderRepository $orders,
         protected CatalogPlans $catalogPlans,
+        protected CustomerGroupRepository $groups,
     ) {}
 
     /**
@@ -60,9 +64,10 @@ class CatalogService
      * The item, its listing, and - from Phase B3 - the listing it is a
      * variant of, when that is another item's.
      *
-     * Doc 20 Phase I4a: with the plans it may sell (CatalogPlans::options).
+     * Doc 20 Phase I4a: with the plans it may sell (CatalogPlans::options) -
+     * and (Doc 21 Phase K2) the customer groups it may be shown to.
      *
-     * @return array{item: Item, product: ?CatalogProduct, variant_of: ?CatalogProduct, storefronts: Collection, plans: ?Collection, today: string}
+     * @return array{item: Item, product: ?CatalogProduct, variant_of: ?CatalogProduct, storefronts: Collection, groups: Collection, plans: ?Collection, today: string}
      */
     public function show(Workspace $workspace, int $itemId): array
     {
@@ -75,6 +80,7 @@ class CatalogService
             'plans'       => $this->catalogPlans->options($workspace, $product),
             'variant_of'  => $this->variantOf($item),
             'storefronts' => $this->catalog->storefrontsOf($workspace),
+            'groups'      => $this->groups->choices($workspace),
             'today'       => $this->today($workspace),
         ];
     }
@@ -90,30 +96,30 @@ class CatalogService
 
         $product = $this->catalog->forItem($item);
         [$fields, $storefrontIds] = $this->checked($workspace, $item, $product, $data);
+        $groupIds = array_map('intval', $data['group_ids'] ?? []);
 
         if ($product === null) {
-            $product = DB::transaction(fn () => $this->catalog->create($workspace, $item, $fields, $storefrontIds));
+            $product = DB::transaction(fn () => $this->catalog->create($workspace, $item, $fields, $storefrontIds, $groupIds));
 
             ActivityLogService::record('created', "Put the item {$this->quoted($item->name)} in the catalog as {$this->quoted($product->title)}", $product, ['source' => 'api']);
-        } elseif (DB::transaction(fn () => $this->catalog->update($product, $fields, $storefrontIds))) {
+        } elseif (DB::transaction(fn () => $this->catalog->update($product, $fields, $storefrontIds, $groupIds))) {
             ActivityLogService::record('updated', "Updated the online product {$this->quoted($product->title)}", $product, ['source' => 'api', 'changes' => SettingChanges::of($product)]);
         }
 
         return $this->show($workspace, $itemId);
     }
 
-    /** Taken out of the catalog, with its pictures; its item stays as it is. */
     /**
-     * Its listing taken out of the catalog, with its pictures - or, once it
-     * is on an online order (Phase D4), archived instead, kept for the order:
-     * whether it was archived.
+     * Its listing taken out of the catalog, with its pictures, its item as it
+     * is - or, once it is on an online order (Phase D4), archived instead,
+     * kept for the order: whether it was archived.
      */
     public function remove(Workspace $workspace, int $itemId): array
     {
         $product = $this->product($workspace, $itemId);
 
         if ($this->orders->usesListing($product->id)) {
-            $this->catalog->update($product, ['status' => CatalogProduct::ARCHIVED], $product->storefronts->pluck('id')->all());
+            $this->catalog->archive($product);
 
             ActivityLogService::record('updated', "Archived {$this->quoted($product->title)}, as it is on online orders", $product, ['source' => 'api']);
 

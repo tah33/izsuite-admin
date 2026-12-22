@@ -3,6 +3,8 @@
 namespace App\Repositories\User;
 
 use App\Models\User\Audience;
+use App\Models\User\CatalogCollection;
+use App\Models\User\CatalogProduct;
 use App\Models\User\Contact;
 use App\Models\User\CustomerGroup;
 use App\Models\User\LoyaltyCoupon;
@@ -67,10 +69,11 @@ class CustomerGroupRepository
 
     /**
      * Doc 21 Phase K1: how many of the business's records choose their
-     * customers by $group - those done with left out: a programme ended, a
-     * journey completed, either archived.
+     * customers by $group - (Phase K2) the online store's products and
+     * collections among them - those done with left out: a programme ended, a
+     * journey completed, either archived, or a product.
      *
-     * @return array{price_lists: int, programmes: int, coupons: int, audiences: int, journeys: int}
+     * @return array{price_lists: int, products: int, collections: int, programmes: int, coupons: int, audiences: int, journeys: int}
      */
     public function uses(CustomerGroup $group): array
     {
@@ -78,6 +81,8 @@ class CustomerGroupRepository
 
         return [
             'price_lists' => $for(PriceList::class)->count(),
+            'products'    => $for(CatalogProduct::class)->where('status', '!=', CatalogProduct::ARCHIVED)->count(),
+            'collections' => $for(CatalogCollection::class)->count(),
             'programmes'  => $for(LoyaltyProgramme::class)->whereNotIn('status', [LoyaltyProgramme::ENDED, LoyaltyProgramme::ARCHIVED])->count(),
             'coupons'     => $for(LoyaltyCoupon::class)->count(),
             'audiences'   => Audience::query()->where('workspace_id', $group->workspace_id)->where('type', Audience::DYNAMIC)->whereJsonContains('filters->customer_group_ids', $group->id)->count(),

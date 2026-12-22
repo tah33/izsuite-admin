@@ -47,6 +47,8 @@ class CatalogItemResource extends JsonResource
                 'slug'            => $product->slug,
                 'status'          => $product->statusOn($this->today),
                 'visibility'      => $product->visibility,
+                // Doc 21 Phase K2: the customer groups it is shown to, by name, when to chosen ones alone.
+                'groups'          => $product->groups->pluck('name')->all(),
                 'sales_method'    => $product->sales_method,
                 'availability'    => $product->availability,
                 'stock_quantity'  => $product->stock_quantity,
