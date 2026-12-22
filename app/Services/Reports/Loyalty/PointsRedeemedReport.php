@@ -56,6 +56,7 @@ class PointsRedeemedReport extends LoyaltyReport
             ],
             notes: [
                 'Points count on the day they were spent. Given Back are those returned as a sale was credited or voided, an order or a reward cancelled, on the day of that.',
+                'What each reward took is in Reward Redemption.',
                 ...($sees ? ['Taken Off Sales is the discount the points gave as they were spent, in your base currency: it is in your sales\' discounts already, and is no expense of its own.'] : []),
             ],
             chart: in_array($by, self::PERIODS, true) ? ['label' => 'group', 'value' => 'redeemed'] : null,

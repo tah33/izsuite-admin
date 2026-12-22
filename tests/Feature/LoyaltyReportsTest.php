@@ -386,7 +386,7 @@ class LoyaltyReportsTest extends TestCase
         $this->report('membership', ['group_by' => 'day', 'date_from' => '2025-01-01', 'date_to' => '2026-11-30'])->assertUnprocessable()->assertJsonValidationErrors('group_by');
         $this->getJson('/api/v1/reports/loyalty/choices')->assertOk()->assertExactJson(['data' => ['programmes' => [['id' => $this->northern, 'name' => 'North Club'], ['id' => $this->club, 'name' => 'Rewards Club']]]]);
         $offered = fn () => collect($this->getJson('/api/v1/reports')->assertOk()->json('data'))->where('category', 'Loyalty')->pluck('name')->all();
-        $all     = ['Loyalty Membership', 'Points Earned', 'Points Redeemed', 'Points Expired', 'Outstanding Loyalty Points', 'Loyalty Tier Performance'];
+        $all     = ['Loyalty Membership', 'Points Earned', 'Points Redeemed', 'Points Expired', 'Outstanding Loyalty Points', 'Loyalty Tier Performance', 'Coupon Usage', 'Reward Redemption', 'Gift Card Balances', 'Referral Performance'];
         $this->assertSame($all, $offered());
 
         // Loyalty turned off: its reports stay.

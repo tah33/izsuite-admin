@@ -39,11 +39,15 @@ use App\Services\Reports\Ecommerce\EcommerceSalesByReport;
 use App\Services\Reports\Ecommerce\EcommerceShippingMethodsReport;
 use App\Services\Reports\Expenses\ExpensesByCategoryReport;
 use App\Services\Reports\Expenses\ExpenseSummaryReport;
+use App\Services\Reports\Loyalty\CouponUsageReport;
+use App\Services\Reports\Loyalty\GiftCardBalancesReport;
 use App\Services\Reports\Loyalty\LoyaltyMembershipReport;
 use App\Services\Reports\Loyalty\OutstandingPointsReport;
 use App\Services\Reports\Loyalty\PointsEarnedReport;
 use App\Services\Reports\Loyalty\PointsExpiredReport;
 use App\Services\Reports\Loyalty\PointsRedeemedReport;
+use App\Services\Reports\Loyalty\ReferralPerformanceReport;
+use App\Services\Reports\Loyalty\RewardRedemptionReport;
 use App\Services\Reports\Loyalty\TierPerformanceReport;
 use App\Services\Reports\Marketing\AttributedSalesReport;
 use App\Services\Reports\Marketing\AudienceGrowthReport;
@@ -193,6 +197,7 @@ class ReportCatalog
         'marketing-campaign-delivery' => 'campaign', 'marketing-email-engagement' => 'campaign', 'marketing-campaign-conversion' => 'campaign', 'marketing-attributed-sales' => 'campaign',
         'marketing-unsubscribes' => 'campaign', 'marketing-bounces-complaints' => 'reason', 'marketing-audience-growth' => 'month', 'marketing-communication-cost' => 'month',
         'loyalty-membership' => 'programme', 'loyalty-points-earned' => 'source', 'loyalty-points-redeemed' => 'source', 'loyalty-points-expired' => 'month', 'loyalty-outstanding-points' => 'programme',
+        'loyalty-coupon-usage' => 'coupon', 'loyalty-reward-redemption' => 'reward', 'loyalty-gift-card-balances' => 'card_status', 'loyalty-referral-performance' => 'programme',
     ];
 
     /**
@@ -440,6 +445,11 @@ class ReportCatalog
         'loyalty-points-expired'     => ['Points Expired', 'loyalty', PointsExpiredReport::class, ['period', 'group_by', 'location', 'programme'], 'The points lost unspent in a period, past their day or as a membership was closed - by month, week, day or programme - and those about to expire.', 'loyalty'],
         'loyalty-outstanding-points' => ['Outstanding Loyalty Points', 'loyalty', OutstandingPointsReport::class, ['group_by', 'location', 'programme'], 'The points members hold today and what they would take off sales - by programme, by tier or by when they expire.', 'loyalty'],
         'loyalty-tier-performance'   => ['Loyalty Tier Performance', 'loyalty', TierPerformanceReport::class, ['period', 'location', 'programme'], "Each tier's members today, what they bought in a period, the points they earned and redeemed, and who moved into it and out of it.", 'loyalty'],
+        // Phase J3b: what it gives customers - coupons, rewards, gift cards and referrals.
+        'loyalty-coupon-usage'         => ['Coupon Usage', 'loyalty', CouponUsageReport::class, ['period', 'group_by', 'location'], 'The sales of a period that took a coupon, what the coupons took off and what the sales came to - by coupon, by where the sale was made, or by day, week or month.', 'loyalty'],
+        'loyalty-reward-redemption'    => ['Reward Redemption', 'loyalty', RewardRedemptionReport::class, ['period', 'group_by', 'location', 'programme'], 'The rewards members redeemed in a period, the points they took, and whether their codes were used - by reward, programme, day, week or month.', 'loyalty'],
+        'loyalty-gift-card-balances'   => ['Gift Card Balances', 'loyalty', GiftCardBalancesReport::class, ['as_of', 'group_by'], 'What is left on your gift cards on a day - by status, with what they were issued for and what was spent, card by card, or by when they expire.', 'loyalty'],
+        'loyalty-referral-performance' => ['Referral Performance', 'loyalty', ReferralPerformanceReport::class, ['period', 'group_by', 'location'], 'The new customers referred in a period, where their referrals stand, what they bought and what was given for them - by referral programme, referrer, where they bought, or day, week or month.', 'loyalty'],
     ];
 
     /**

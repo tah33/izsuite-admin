@@ -14,11 +14,15 @@ use App\Services\Reports\Ecommerce\EcommerceReturnsRefundsReport;
 use App\Services\Reports\Ecommerce\EcommerceOrdersByStatusReport;
 use App\Services\Reports\Ecommerce\EcommerceSalesByReport;
 use App\Services\Reports\Expenses\ExpensesByCategoryReport;
+use App\Services\Reports\Loyalty\CouponUsageReport;
+use App\Services\Reports\Loyalty\GiftCardBalancesReport;
 use App\Services\Reports\Loyalty\LoyaltyMembershipReport;
 use App\Services\Reports\Loyalty\OutstandingPointsReport;
 use App\Services\Reports\Loyalty\PointsEarnedReport;
 use App\Services\Reports\Loyalty\PointsExpiredReport;
 use App\Services\Reports\Loyalty\PointsRedeemedReport;
+use App\Services\Reports\Loyalty\ReferralPerformanceReport;
+use App\Services\Reports\Loyalty\RewardRedemptionReport;
 use App\Services\Reports\Marketing\AttributedSalesReport;
 use App\Services\Reports\Marketing\AudienceGrowthReport;
 use App\Services\Reports\Marketing\BounceComplaintReport;
@@ -87,6 +91,7 @@ class RunReportRequest extends FormRequest
                 ...CampaignDeliveryReport::GROUPS, ...EmailEngagementReport::GROUPS, ...CampaignConversionReport::GROUPS, ...AttributedSalesReport::GROUPS,
                 ...UnsubscribeReport::GROUPS, ...BounceComplaintReport::GROUPS, ...AudienceGrowthReport::GROUPS, ...CommunicationCostReport::GROUPS,
                 ...LoyaltyMembershipReport::GROUPS, ...PointsEarnedReport::GROUPS, ...PointsRedeemedReport::GROUPS, ...PointsExpiredReport::GROUPS, ...OutstandingPointsReport::GROUPS,
+                ...CouponUsageReport::GROUPS, ...RewardRedemptionReport::GROUPS, ...GiftCardBalancesReport::GROUPS, ...ReferralPerformanceReport::GROUPS,
             ]))],
             'location_id'         => ['nullable', 'integer'],
             'contact_id'          => ['nullable', 'integer'],
