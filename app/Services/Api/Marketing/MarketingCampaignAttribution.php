@@ -9,8 +9,8 @@ use App\Models\User\Workspace;
 use App\Repositories\User\MarketingAttributionRepository;
 use App\Repositories\User\MarketingCampaignRepository;
 use App\Repositories\User\MarketingEngagementRepository;
+use App\Services\Api\Marketing\Concerns\CountsNewCustomers;
 use Carbon\CarbonInterface;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -31,6 +31,8 @@ use Illuminate\Support\Str;
  */
 class MarketingCampaignAttribution
 {
+    use CountsNewCustomers;
+
     public function __construct(
         protected MarketingCampaignRepository $campaigns,
         protected MarketingAttributionRepository $attribution,
@@ -82,7 +84,7 @@ class MarketingCampaignAttribution
             'invoices'      => $invoiced->count(),
             'sales'         => round($invoiced->sum('value'), 2),
             'currency'      => (string) $workspace->base_currency,
-            'new_customers' => $this->newCustomers($workspace, $invoiced),
+            'new_customers' => $this->countNewCustomers($workspace, $invoiced),
             'converted'     => $converted,
             'rate'          => $sent->isEmpty() ? null : round($converted * 100 / $sent->count(), 1),
             'latest'        => $this->latest($purchases),
@@ -141,24 +143,6 @@ class MarketingCampaignAttribution
             'kind' => 'order', 'id' => $order->id, 'number' => $order->number, 'contact_id' => $order->contact_id, 'person' => $person,
             'at'   => $order->placed_at ?? $order->created_at, 'method' => $method, 'message_id' => $messageId, 'invoice_id' => $order->sales_document_id,
         ];
-    }
-
-    /**
-     * How many of the people invoiced ($invoiced) had their first sale from
-     * the campaign: no invoice issued before to them - the recipient's contact
-     * or the one their order made.
-     */
-    private function newCustomers(Workspace $workspace, Collection $invoiced): int
-    {
-        $contacts = fn (Collection $purchases) => $purchases->flatMap(fn (array $purchase) => [$purchase['person'], $purchase['invoice']->contact_id])->filter()->map(fn ($id) => (int) $id)->unique();
-        $first    = $this->attribution->firstSales($workspace->id, $contacts($invoiced)->values()->all());
-
-        return $invoiced->groupBy(fn (array $purchase) => (int) ($purchase['person'] ?? $purchase['invoice']->contact_id))
-            ->filter(function (Collection $purchases) use ($contacts, $first) {
-                $earliest = $contacts($purchases)->map(fn (int $id) => isset($first[$id]) ? Carbon::parse($first[$id]) : null)->filter()->min();
-
-                return $earliest && $earliest->gte($purchases->min(fn (array $purchase) => $purchase['invoice']->issued_at));
-            })->count();
     }
 
     /** The ten latest purchases, with their customers' names. */

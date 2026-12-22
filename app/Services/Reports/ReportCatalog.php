@@ -39,6 +39,12 @@ use App\Services\Reports\Ecommerce\EcommerceSalesByReport;
 use App\Services\Reports\Ecommerce\EcommerceShippingMethodsReport;
 use App\Services\Reports\Expenses\ExpensesByCategoryReport;
 use App\Services\Reports\Expenses\ExpenseSummaryReport;
+use App\Services\Reports\Marketing\AttributedSalesReport;
+use App\Services\Reports\Marketing\CampaignConversionReport;
+use App\Services\Reports\Marketing\CampaignDeliveryReport;
+use App\Services\Reports\Marketing\CampaignSummaryReport;
+use App\Services\Reports\Marketing\EmailEngagementReport;
+use App\Services\Reports\Marketing\LinkClicksReport;
 use App\Services\Reports\Pos\PosAverageOrderReport;
 use App\Services\Reports\Pos\PosCashMovementsReport;
 use App\Services\Reports\Pos\PosCashVariancesReport;
@@ -115,16 +121,18 @@ use App\Services\User\Apps\WorkspaceApps;
  * the lead reports while the business uses leads; POS's while the business
  * has its records (Doc 18 section 18.36); eCommerce's while the business has
  * its records (Doc 19 section 19.41); Subscriptions' while the business has
- * its records (Doc 20 section 20.35). Each only for a
+ * its records (Doc 20 section 20.35); Marketing's while the business has its
+ * records (Doc 21 section 21.35). Each only for a
  * role that may see what it shows, values included (PARTS) - the tax reports
  * with Tax Information too, the account's with its balances, CRM's with View
  * CRM Reports and the view of what each counts (CRM), POS's with View POS
  * Reports and the view of what each counts (POS), eCommerce's with View
  * eCommerce Reports and the view of what each counts (ECOMMERCE),
  * Subscriptions' with View Subscription Reports and View Subscriptions
- * (SUBSCRIPTIONS) - and eCommerce's exported only with Export eCommerce Data,
- * Subscriptions' with Export Subscription Data (exportable()); another is not
- * found.
+ * (SUBSCRIPTIONS), Marketing's with View Marketing Reports and the view of
+ * what each counts (MARKETING) - and eCommerce's exported only with Export
+ * eCommerce Data, Subscriptions' with Export Subscription Data, Marketing's
+ * with Export Marketing Data (exportable()); another is not found.
  */
 class ReportCatalog
 {
@@ -139,6 +147,7 @@ class ReportCatalog
         'pos'       => 'Point of Sale',
         'ecommerce' => 'eCommerce',
         'subscriptions' => 'Subscriptions',
+        'marketing' => 'Marketing',
     ];
 
     /** Keys a report was known by before, and the report each is now. */
@@ -167,6 +176,7 @@ class ReportCatalog
         'ecommerce-fulfilment' => 'month', 'ecommerce-digital-delivery' => 'product',
         'subscription-mrr' => 'plan', 'subscription-mrr-movement' => 'month', 'subscription-revenue-summary' => 'month', 'subscription-billing-forecast' => 'month',
         'subscription-new' => 'source', 'subscription-churn' => 'month', 'subscription-trials' => 'month', 'subscription-unpaid' => 'customer', 'subscription-credits' => 'month', 'subscription-usage' => 'metric',
+        'marketing-campaign-delivery' => 'campaign', 'marketing-email-engagement' => 'campaign', 'marketing-campaign-conversion' => 'campaign', 'marketing-attributed-sales' => 'campaign',
     ];
 
     /**
@@ -209,6 +219,16 @@ class ReportCatalog
      * subscriptions and the invoices they make.
      */
     private const SUBSCRIPTIONS = ['subscriptions' => ['subscriptions.subscriptions.view']];
+
+    /**
+     * What Marketing's reports need (Doc 21 section 21.35 - Phase J1): View
+     * Marketing Reports and View Marketing - and Sales' values besides, for
+     * the one that is all amounts.
+     */
+    private const MARKETING = [
+        'marketing'       => ['marketing.marketing.view'],
+        'marketing_sales' => ['marketing.marketing.view', 'sales.values.view'],
+    ];
 
     /**
      * What the full Sales app's reports need (Doc 16 section 16.26): the app
@@ -377,6 +397,13 @@ class ReportCatalog
         'subscription-credits'              => ['Credits and Refunds', 'subscriptions', SubscriptionCreditsReport::class, ['period', 'group_by', 'location', 'plan'], "The credit notes of Subscriptions' invoices - for cancellations, pauses and changes, or made in Sales - and what became of them: applied, refunded or left as credit.", 'subscriptions'],
         'subscription-pauses'               => ['Paused Subscriptions', 'subscriptions', SubscriptionPausesReport::class, ['period', 'location', 'plan'], 'The pauses begun in a period and those in force today - for how long, billing and access meanwhile, why, and the MRR paused.', 'subscriptions'],
         'subscription-usage'                => ['Usage Summary', 'subscriptions', SubscriptionUsageReport::class, ['period', 'group_by', 'location', 'plan'], 'The usage recorded in a period by metric, customer or subscription - pending, approved, invoiced, rejected and reversed - and the usage charged.', 'subscriptions'],
+        // Doc 21 Phase J1: Marketing's campaigns and journeys (21.35) - what they sent, what was done with it, and what it brought.
+        'marketing-campaign-summary'    => ['Campaign Summary', 'marketing', CampaignSummaryReport::class, ['period', 'location', 'campaign'], 'The campaigns and journeys whose e-mails went in a period - whom to, how many, the share opened and clicked, and the purchases they led to.', 'marketing'],
+        'marketing-campaign-delivery'   => ['Campaign Delivery', 'marketing', CampaignDeliveryReport::class, ['period', 'group_by', 'location', 'campaign'], 'What became of the campaign e-mails of a period - sent, failed, skipped, cancelled or queued - by campaign, day, week or month, or by why they did not go.', 'marketing'],
+        'marketing-email-engagement'    => ['Email Engagement', 'marketing', EmailEngagementReport::class, ['period', 'group_by', 'location', 'campaign'], 'How many of the e-mails that went in a period were opened, clicked, led to your store or ended in an unsubscribe - by campaign, day, week or month.', 'marketing'],
+        'marketing-link-clicks'         => ['Link Clicks', 'marketing', LinkClicksReport::class, ['period', 'location', 'campaign'], 'The links of campaign e-mails clicked in a period - how many times, in how many e-mails, and in which campaign.', 'marketing'],
+        'marketing-campaign-conversion' => ['Campaign Conversion', 'marketing', CampaignConversionReport::class, ['period', 'group_by', 'location', 'campaign'], 'How the e-mails that went in a period have turned into orders, sales and new customers - by campaign, day, week or month.', 'marketing'],
+        'marketing-attributed-sales'    => ['Attributed Sales', 'marketing', AttributedSalesReport::class, ['period', 'group_by', 'location', 'campaign'], 'The orders and sales of a period that campaign e-mails brought, before tax and less credit notes - by campaign, day, week, month or location.', 'marketing_sales'],
     ];
 
     /**
@@ -437,6 +464,8 @@ class ReportCatalog
             ...array_fill_keys(array_keys(self::ECOMMERCE), $apps->hasHistory('ecommerce')),
             // Subscriptions' (Doc 20 section 20.35): while the business has its records.
             ...array_fill_keys(array_keys(self::SUBSCRIPTIONS), $apps->hasHistory('subscriptions')),
+            // Marketing's (Doc 21 section 21.35): while the business has its records.
+            ...array_fill_keys(array_keys(self::MARKETING), $apps->hasHistory('marketing')),
         ];
         $entries = [];
 
@@ -467,7 +496,7 @@ class ReportCatalog
 
         foreach (self::REPORTS as [$name, , , , , $needs]) {
             // The full Sales app's own count as Sales', marked as the full edition's (Doc 16 Phase H2a); CRM's as CRM's (Doc 17 Phase H1), POS's as POS's (Doc 18 Phase H1),
-            // eCommerce's as eCommerce's (Doc 19 Phase J3).
+            // eCommerce's as eCommerce's (Doc 19 Phase J3), Marketing's as Marketing's (Doc 21 Phase J1).
             $edition = array_key_exists($needs ?? '', self::FULL_SALES) ? 'full' : null;
             $needs   = match (true) {
                 $edition !== null                             => 'sales',
@@ -475,6 +504,7 @@ class ReportCatalog
                 array_key_exists($needs ?? '', self::POS)       => 'pos',
                 array_key_exists($needs ?? '', self::ECOMMERCE) => 'ecommerce',
                 array_key_exists($needs ?? '', self::SUBSCRIPTIONS) => 'subscriptions',
+                array_key_exists($needs ?? '', self::MARKETING) => 'marketing',
                 default                                       => $needs,
             };
 
@@ -501,13 +531,15 @@ class ReportCatalog
      * Whether the signed-in user may take report $key's data away as CSV or
      * Excel, besides Reports' Export: eCommerce's only with Export eCommerce
      * Data (Doc 19 section 19.42 - Phase J3), Subscriptions' only with Export
-     * Subscription Data (Doc 20 Phase J1). Its PDF is printing it.
+     * Subscription Data (Doc 20 Phase J1), Marketing's only with Export
+     * Marketing Data (Doc 21 section 21.36 - Phase J1). Its PDF is printing it.
      */
     public function exportable(string $key): bool
     {
         return match (self::REPORTS[self::ALIASES[$key] ?? $key][1] ?? null) {
             'ecommerce'     => $this->access->can('ecommerce.reports.export'),
             'subscriptions' => $this->access->can('subscriptions.reports.export'),
+            'marketing'     => $this->access->can('marketing.reports.export'),
             default         => true,
         };
     }
@@ -537,6 +569,7 @@ class ReportCatalog
             'pos_sales', 'pos_returns', 'pos_taxes', 'pos_costs', 'pos_sessions', 'pos_cash' => $this->access->can('pos.reports.view') && collect(self::POS[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'ecommerce_sales', 'ecommerce_costs', 'ecommerce_reviews' => $this->access->can('ecommerce.reports.view') && collect(self::ECOMMERCE[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'subscriptions' => $this->access->can('subscriptions.reports.view') && collect(self::SUBSCRIPTIONS[$needs])->every(fn (string $permission) => $this->access->can($permission)),
+            'marketing', 'marketing_sales' => $this->access->can('marketing.reports.view') && collect(self::MARKETING[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'payables'   => $this->sees(['supplier_payments' => $purchases, 'expense_payments' => $expenses]),
             'taxes'      => $this->access->can('taxes.view') && $this->sees(['sales' => $sales, 'purchases' => $purchases, 'expenses' => $expenses]),
             // A statement for either side: a customer's, or a supplier's.

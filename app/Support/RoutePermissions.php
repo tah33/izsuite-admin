@@ -159,6 +159,7 @@ final class RoutePermissions
             // Doc 19 Phase J3.
             'api.reports.ecommerce-choices' => 'ecommerce.reports.view',
             'api.reports.subscription-choices' => 'subscriptions.reports.view',
+            'api.reports.marketing-choices' => 'marketing.reports.view',
 
             // Settings (Doc 11): what forms pick from is open to every member.
             'api.business-settings.show'                       => self::MEMBER,

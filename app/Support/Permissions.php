@@ -210,6 +210,8 @@ final class Permissions
         // Doc 21 Phase B4a: importing marketing contacts with their consent.
         'marketing.consent'   => ['Consent', 'marketing', ['manage' => 'Manage Consent', 'import' => 'Import Marketing Contacts']],
         'marketing.suppression' => ['Suppression List', 'marketing', ['remove' => 'Remove Suppression']],
+        // Doc 21 Phase J1: Marketing's reports (21.35), and taking their data away.
+        'marketing.reports'   => ['Marketing Reports', 'marketing', ['view' => 'View Marketing Reports', 'export' => 'Export Marketing Data']],
         'marketing.settings'  => ['Marketing Settings', 'marketing', self::APP_SETTINGS],
 
         // Loyalty (Doc 21 section 21.36): Phase F1a viewing the app, and its programmes. Adjust Loyalty
@@ -385,6 +387,9 @@ final class Permissions
         // Doc 21 Phase I1a: a customer is asked by their name, about what they bought.
         'marketing.feedback.view'    => ['marketing.marketing.view'],
         'marketing.feedback.ask'     => ['contacts.view'],
+        // Doc 21 Phase J1: its reports are on the Reports page - and their data leaves with Reports' Export too.
+        'marketing.reports.view'     => ['reports.view', 'marketing.marketing.view'],
+        'marketing.reports.export'   => ['reports.export'],
         'marketing.campaigns.create'   => ['marketing.marketing.view'],
         'marketing.campaigns.schedule' => ['marketing.marketing.view'],
         'marketing.campaigns.approve'  => ['marketing.marketing.view'],

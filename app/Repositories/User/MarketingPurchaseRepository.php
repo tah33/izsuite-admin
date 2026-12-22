@@ -25,7 +25,7 @@ class MarketingPurchaseRepository
 {
     private const CHUNK = 500;
 
-    private const ORDER = ['id', 'number', 'contact_id', 'customer_email', 'sales_document_id', 'marketing_message_id', 'placed_at'];
+    private const ORDER = ['id', 'location_id', 'contact_id', 'customer_email', 'sales_document_id', 'marketing_message_id', 'placed_at'];
 
     private const TOUCH = ['id', 'campaign_id', 'contact_id', 'address', 'sent_at'];
 
@@ -65,7 +65,7 @@ class MarketingPurchaseRepository
             ->whereIn('contact_id', $this->sent($workspace, $since, $to)->select('contact_id'))
             ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('ecommerce_orders')->whereColumn('ecommerce_orders.sales_document_id', 'sales_documents.id'))
             ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('customer_subscription_periods')->whereColumn('customer_subscription_periods.sales_document_id', 'sales_documents.id'))
-            ->get(['id', 'number', 'contact_id', 'issued_at']);
+            ->get(['id', 'location_id', 'contact_id', 'issued_at']);
     }
 
     /** The campaign e-mails that went $since to $to to contacts $contactIds. */
@@ -100,10 +100,10 @@ class MarketingPurchaseRepository
 
     /**
      * What invoices $ids came to, net of tax, by id: in their own currency
-     * and the base one, less their issued credit notes. Those not issued are
-     * left out.
+     * and the base one, less their issued credit notes - with whose each is
+     * and when it was issued. Those not issued are left out.
      *
-     * @return array<int, array{currency: string, net: string, base: string}>
+     * @return array<int, array{contact_id: ?int, issued_at: ?CarbonInterface, currency: string, net: string, base: string}>
      */
     public function values(Workspace $workspace, array $ids): array
     {
@@ -118,11 +118,13 @@ class MarketingPurchaseRepository
                 ->get()
                 ->keyBy('source_id');
 
-            foreach ($this->issued($workspace, DocumentType::Invoice)->whereKey($chunk)->toBase()->get(['id', 'currency', 'net_total', 'base_net_total']) as $invoice) {
-                $values[(int) $invoice->id] = [
-                    'currency' => $invoice->currency,
-                    'net'      => $this->less($invoice->net_total, $credited[$invoice->id]->net ?? 0),
-                    'base'     => $this->less($invoice->base_net_total, $credited[$invoice->id]->base ?? 0),
+            foreach ($this->issued($workspace, DocumentType::Invoice)->whereKey($chunk)->get(['id', 'contact_id', 'issued_at', 'currency', 'net_total', 'base_net_total']) as $invoice) {
+                $values[$invoice->id] = [
+                    'contact_id' => $invoice->contact_id,
+                    'issued_at'  => $invoice->issued_at,
+                    'currency'   => $invoice->currency,
+                    'net'        => $this->less($invoice->net_total, $credited[$invoice->id]->net ?? 0),
+                    'base'       => $this->less($invoice->base_net_total, $credited[$invoice->id]->base ?? 0),
                 ];
             }
         }

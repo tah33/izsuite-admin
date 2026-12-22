@@ -7,11 +7,11 @@ use App\Models\User\MarketingCampaignMessage;
 use App\Models\User\MarketingEngagement;
 use App\Models\User\MarketingJourney;
 use App\Models\User\Workspace;
+use App\Repositories\User\Concerns\ReadsCampaignEmails;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Doc 21 Phase I3a: what went out in a period, for Marketing's Overview and
@@ -22,6 +22,8 @@ use Illuminate\Support\Facades\DB;
  */
 class MarketingOverviewRepository
 {
+    use ReadsCampaignEmails;
+
     /**
      * What the e-mails handed to the mail service from $from to $to did, as
      * $filters narrow them - by location, campaign_id, journey_id,
@@ -34,7 +36,7 @@ class MarketingOverviewRepository
      */
     public function emails(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): array
     {
-        $sent = fn () => $this->messages($workspace, $filters)->where('m.status', MarketingCampaignMessage::SENT)->whereBetween('m.sent_at', [$from, $to]);
+        $sent = fn () => $this->campaignEmails($workspace, $filters)->where('m.status', MarketingCampaignMessage::SENT)->whereBetween('m.sent_at', [$from, $to]);
         $row  = $sent()
             ->selectRaw('COUNT(*) AS emails, COUNT(c.journey_id) AS journey_emails, COUNT(DISTINCT CASE WHEN c.journey_id IS NULL THEN c.id END) AS campaigns')
             ->first();
@@ -44,7 +46,7 @@ class MarketingOverviewRepository
             'emails'         => (int) $row->emails,
             'journey_emails' => (int) $row->journey_emails,
             // One refused for good keeps the time it was last tried.
-            'failed'         => $this->messages($workspace, $filters)->where('m.status', MarketingCampaignMessage::FAILED)->whereBetween('m.updated_at', [$from, $to])->count(),
+            'failed'         => $this->campaignEmails($workspace, $filters)->where('m.status', MarketingCampaignMessage::FAILED)->whereBetween('m.updated_at', [$from, $to])->count(),
             'engaged'        => $sent()->whereExists(fn (Builder $query) => $query->selectRaw('1')->from('marketing_engagements as e')
                 ->whereColumn('e.message_id', 'm.id')
                 ->whereIn('e.type', [MarketingEngagement::OPEN, MarketingEngagement::CLICK, MarketingEngagement::VISIT]))->count(),
@@ -96,20 +98,5 @@ class MarketingOverviewRepository
             ->orderBy('name')
             ->orderBy('id')
             ->get(['id', 'name']);
-    }
-
-    /** $workspace's campaign e-mails (m) with their campaigns (c), as $filters narrow them. */
-    private function messages(Workspace $workspace, array $filters): Builder
-    {
-        return DB::table('marketing_campaign_messages as m')
-            ->join('marketing_campaigns as c', 'c.id', '=', 'm.campaign_id')
-            ->where('m.workspace_id', $workspace->id)
-            ->when($filters['location_ids'] !== null, fn (Builder $query) => $query->whereIn('c.location_id', $filters['location_ids']))
-            ->when($filters['location_id'] ?? null, fn (Builder $query, $id) => $query->where(fn (Builder $query) => $query->where('c.location_id', (int) $id)->orWhereNull('c.location_id')))
-            ->when($filters['campaign_id'] ?? null, fn (Builder $query, $id) => $query->where('c.id', (int) $id))
-            ->when($filters['journey_id'] ?? null, fn (Builder $query, $id) => $query->where('c.journey_id', (int) $id))
-            ->when($filters['audience_id'] ?? null, fn (Builder $query, $id) => $query->where('c.audience_id', (int) $id))
-            ->when($filters['channel'] ?? null, fn (Builder $query, string $channel) => $query->where('c.channel', $channel))
-            ->when($filters['group_id'] ?? null, fn (Builder $query, $id) => $query->whereIn('m.contact_id', DB::table('customer_group_contacts')->select('contact_id')->where('customer_group_id', (int) $id)));
     }
 }
