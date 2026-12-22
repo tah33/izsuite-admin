@@ -17,7 +17,9 @@ use Illuminate\Http\Request;
  * them off the page.
  *
  * Each action needs one permission, or - a list - all of them: an invoice's
- * refund is a credit note and a refund at once.
+ * refund is a credit note and a refund at once. An app turned off offers
+ * none: its old records are only read (Doc 01 section 8, Doc 06 section 20),
+ * as are the full Sales app's on Sales Lite (Doc 16 section 16.2).
  */
 class AllowedActions
 {
@@ -32,10 +34,14 @@ class AllowedActions
      */
     public function sales(DocumentType $type, array $actions): array
     {
+        if (! $this->isOn('sales', $type->edition())) {
+            return [];
+        }
+
         $kind = $type->permissionGroup();
 
-        if (! $this->fullSales()) {
-            $actions = $type->edition() === Edition::Full ? [] : array_values(array_diff($actions, ['convert_to_sales_order', 'apply_credit']));
+        if (! $this->isOn('sales', Edition::Full)) {
+            $actions = array_values(array_diff($actions, ['convert_to_sales_order', 'apply_credit']));
         }
 
         // Advances are taken only where Settings > Sales has them on (Doc 16 section 16.15).
@@ -44,12 +50,12 @@ class AllowedActions
         }
 
         // A subscription is made from a quotation or order only while Subscriptions is on (Doc 20 Phase I2b).
-        if (in_array('create_subscription', $actions, true) && ! $this->subscriptionsOn()) {
+        if (in_array('create_subscription', $actions, true) && ! $this->isOn('subscriptions')) {
             $actions = array_values(array_diff($actions, ['create_subscription']));
         }
 
         // A gift card pays an invoice that takes a payment while Loyalty is on (Doc 21 Phase H2b): offered after Record Payment.
-        if (in_array('record_payment', $actions, true) && $this->loyaltyOn()) {
+        if (in_array('record_payment', $actions, true) && $this->isOn('loyalty')) {
             array_splice($actions, array_search('record_payment', $actions, true) + 1, 0, ['pay_by_gift_card']);
         }
 
@@ -89,18 +95,13 @@ class AllowedActions
     /** How a sales document reaches its customer - e-mail, reminder, a link: its kind's Send or Share - none for an order on Sales Lite. */
     public function delivery(DocumentType $type, array $ways): array
     {
-        if ($type->edition() === Edition::Full && ! $this->fullSales()) {
-            return [];
-        }
-
-        return $this->access->can("{$type->permissionGroup()}.send") ? $ways : [];
+        return $this->isOn('sales', $type->edition()) && $this->access->can("{$type->permissionGroup()}.send") ? $ways : [];
     }
 
-    /** A delivery note's actions (Doc 16 Phase C): Ready and Delivered come under Mark Ready or Delivered. */
     /** A customer return's (Doc 16 Phase E). */
     public function salesReturn(array $actions): array
     {
-        return $this->keep($actions, [
+        return $this->keep($this->isOn('sales', Edition::Full) ? $actions : [], [
             'edit'      => 'sales.returns.edit',
             'submit'    => 'sales.returns.edit',
             'authorise' => 'sales.returns.authorise',
@@ -115,12 +116,13 @@ class AllowedActions
     /** A customer advance's (Doc 16 Phase D1). */
     public function advance(array $actions): array
     {
-        return $this->keep($actions, ['apply' => 'sales.advances.apply', 'reverse' => 'sales.advances.reverse']);
+        return $this->keep($this->isOn('sales', Edition::Full) ? $actions : [], ['apply' => 'sales.advances.apply', 'reverse' => 'sales.advances.reverse']);
     }
 
+    /** A delivery note's (Doc 16 Phase C): Ready and Delivered come under Mark Ready or Delivered. */
     public function deliveryNote(array $actions): array
     {
-        return $this->keep($actions, [
+        return $this->keep($this->isOn('sales', Edition::Full) ? $actions : [], [
             'edit'    => 'sales.deliveries.edit',
             'ready'   => 'sales.deliveries.deliver',
             'deliver' => 'sales.deliveries.deliver',
@@ -155,7 +157,7 @@ class AllowedActions
     public function opportunity(array $actions): array
     {
         // A won one makes a subscription only while Subscriptions is on (Doc 20 Phase I3).
-        if (in_array('create_subscription', $actions, true) && ! $this->subscriptionsOn()) {
+        if (in_array('create_subscription', $actions, true) && ! $this->isOn('subscriptions')) {
             $actions = array_values(array_diff($actions, ['create_subscription']));
         }
 
@@ -187,40 +189,17 @@ class AllowedActions
         return (bool) $request->attributes->get('sales.advances_on');
     }
 
-    /** Whether the business the request is for has the full Sales app on. */
-    private function fullSales(): bool
-    {
-        $workspace = app(Request::class)->attributes->get('workspace');
-
-        return $workspace instanceof Workspace && WorkspaceApps::for($workspace)->has('sales', Edition::Full);
-    }
-
-    /** Whether the business the request is for has Subscriptions on (Doc 20 Phase I2b), read once a request - a list asks for each row. */
-    private function subscriptionsOn(): bool
+    /** Whether the business the request is for has $family on at $min or above, read once a request - a list asks for each row. */
+    private function isOn(string $family, Edition $min = Edition::Lite): bool
     {
         $request = app(Request::class);
+        $key     = "apps.on.{$family}.{$min->value}";
 
-        if (! $request->attributes->has('subscriptions.on')) {
-            $workspace = $request->attributes->get('workspace');
-
-            $request->attributes->set('subscriptions.on', $workspace instanceof Workspace && WorkspaceApps::for($workspace)->has('subscriptions'));
+        if (! $request->attributes->has($key)) {
+            $request->attributes->set($key, WorkspaceApps::requestHas($family, $min));
         }
 
-        return (bool) $request->attributes->get('subscriptions.on');
-    }
-
-    /** Whether the business the request is for has Loyalty on (Doc 21 Phase H2b), read once a request. */
-    private function loyaltyOn(): bool
-    {
-        $request = app(Request::class);
-
-        if (! $request->attributes->has('loyalty.on')) {
-            $workspace = $request->attributes->get('workspace');
-
-            $request->attributes->set('loyalty.on', $workspace instanceof Workspace && WorkspaceApps::for($workspace)->has('loyalty'));
-        }
-
-        return (bool) $request->attributes->get('loyalty.on');
+        return (bool) $request->attributes->get($key);
     }
 
     /** A purchase's or an expense's actions - $group "purchases.purchases" or "expenses.expenses". */
@@ -228,7 +207,7 @@ class AllowedActions
     {
         $family = strtok($group, '.');
 
-        return $this->keep($actions, [
+        return $this->keep($this->isOn($family) ? $actions : [], [
             'edit'           => "{$group}.edit",
             'record'         => "{$group}.record",
             'void'           => "{$group}.void",
@@ -240,7 +219,7 @@ class AllowedActions
     /** A payment's reversal, and a receipt's e-mail - $family "sales", "purchases" or "expenses". */
     public function payment(string $family, array $actions): array
     {
-        return $this->keep($actions, ['reverse' => "{$family}.payments.reverse", 'fail' => "{$family}.payments.reverse", 'email' => "{$family}.payments.record"]);
+        return $this->keep($this->isOn($family) ? $actions : [], ['reverse' => "{$family}.payments.reverse", 'fail' => "{$family}.payments.reverse", 'email' => "{$family}.payments.record"]);
     }
 
     /** A transfer between accounts: Transfer Money. */

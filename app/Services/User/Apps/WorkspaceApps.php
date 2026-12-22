@@ -21,6 +21,9 @@ class WorkspaceApps
     /** @var Collection<string, WorkspaceApp> keyed by family_key */
     private Collection $rows;
 
+    /** @var list<string>|null families once on their full edition, read when first asked for */
+    private ?array $onceFull = null;
+
     public function __construct(
         public readonly Workspace $workspace,
     ) {
@@ -55,6 +58,14 @@ class WorkspaceApps
     public function hasHistory(string $family): bool
     {
         return $this->rows->has($family);
+    }
+
+    /** On its full edition, now or before - so what only that one makes exists and stays readable. */
+    public function hadFull(string $family): bool
+    {
+        $this->onceFull ??= app(WorkspaceAppRepository::class)->familiesOnceFull($this->workspace);
+
+        return in_array($family, $this->onceFull, true);
     }
 
     public function row(string $family): ?WorkspaceApp

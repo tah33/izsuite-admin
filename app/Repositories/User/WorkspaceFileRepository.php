@@ -3,6 +3,12 @@
 namespace App\Repositories\User;
 
 use App\Enums\FileCollection;
+use App\Models\User\Expense;
+use App\Models\User\ExpensePayment;
+use App\Models\User\Purchase;
+use App\Models\User\SalesDocument;
+use App\Models\User\SalesPayment;
+use App\Models\User\SupplierPayment;
 use App\Models\User\Workspace;
 use App\Models\User\WorkspaceFile;
 use Illuminate\Database\Eloquent\Collection;
@@ -15,10 +21,34 @@ use Illuminate\Support\LazyCollection;
  */
 class WorkspaceFileRepository
 {
+    /** The issued records that keep the business as it was, its logo with it. */
+    private const KEEP_THE_LOGO = [SalesDocument::class, Purchase::class, Expense::class];
+
+    /** Those that keep their template, its signature with it: receipts and vouchers too. */
+    private const KEEP_THE_SIGNATURE = [...self::KEEP_THE_LOGO, SalesPayment::class, SupplierPayment::class, ExpensePayment::class];
+
     /** One of the business's files; another business's is not found. */
     public function findFor(Workspace $workspace, int $id): ?WorkspaceFile
     {
         return WorkspaceFile::where('workspace_id', $workspace->id)->find($id);
+    }
+
+    /** Whether a document already issued shows $file as its logo or its signature (Doc 06 sections 15 and 21). */
+    public function isOnIssuedDocument(WorkspaceFile $file): bool
+    {
+        [$kept, $models] = match ($file->collection) {
+            FileCollection::Logo      => ['business_snapshot->logo_file_id', self::KEEP_THE_LOGO],
+            FileCollection::Signature => ['template_snapshot->signature_file_id', self::KEEP_THE_SIGNATURE],
+            default                   => [null, []],
+        };
+
+        foreach ($models as $model) {
+            if ($model::query()->where('workspace_id', $file->workspace_id)->where($kept, $file->id)->exists()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** The record $file is attached to - null once it is gone. */

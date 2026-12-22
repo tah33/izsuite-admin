@@ -4,6 +4,7 @@ namespace App\Http\Resources\PaymentAccounts;
 
 use App\Http\Resources\Concerns\HidesValues;
 use App\Models\User\AccountTransfer;
+use App\Models\User\CustomerAdvance;
 use App\Models\User\ExpensePayment;
 use App\Models\User\SupplierPayment;
 use Illuminate\Http\Request;
@@ -15,8 +16,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * purchase or expense a payment paid - the amount in or out, its status and
  * location, and the running balance PaymentAccountHistory worked out.
  * `source` says what to open for it: a payment or refund's receipt, a
- * supplier or expense payment's voucher, or a transfer. Amounts go out as strings, in
- * the account's currency.
+ * customer's advance, a supplier or expense payment's voucher, or a transfer.
+ * Amounts go out as strings, in the account's currency.
  */
 class AccountTransactionResource extends JsonResource
 {
@@ -42,6 +43,7 @@ class AccountTransactionResource extends JsonResource
             'location'         => $this->location?->name,
             'source'           => ['type' => match ($this->source_type) {
                 (new AccountTransfer)->getMorphClass() => 'transfer',
+                (new CustomerAdvance)->getMorphClass() => 'advance',
                 (new SupplierPayment)->getMorphClass() => 'supplier_payment',
                 (new ExpensePayment)->getMorphClass()  => 'expense_payment',
                 default                                => 'payment',

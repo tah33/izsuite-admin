@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Enums\FileCollection;
 use App\Models\User\User;
+use App\Models\User\WorkspaceFile;
+use App\Services\Files\FileStorage;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -198,6 +201,45 @@ class SalesDocumentPdfTest extends TestCase
         $this->assertStringContainsString('28/10/2026', $html);
         $this->assertStringContainsString('Sample Customer Ltd.', $html);
         $this->getJson('/api/v1/business-settings/templates')->assertJsonPath('data.4.color', '#1d4ed8');
+    }
+
+    /** Doc 06 sections 15 and 21: an issued document keeps the logo and signature it was issued with; the next one takes the new ones. */
+    public function test_an_issued_document_keeps_its_logo_and_signature(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+
+        $business = $this->businessOf($this->user);
+        $picture  = fn (int $size) => UploadedFile::fake()->image("{$size}.png", $size, $size);
+        $logo     = fn (int $size) => app(FileStorage::class)->store($business, $business, FileCollection::Logo, [$picture($size)], 'logo');
+        $sign     = fn (int $size) => $this->post('/api/v1/business-settings/templates/invoice/signature', ['signature' => $picture($size)], ['Accept' => 'application/json'])->assertOk();
+        $drawn    = function (int $invoice) {
+            $this->get("/api/v1/sales/invoices/{$invoice}/pdf", ['Accept' => 'application/json'])->assertOk();
+            preg_match_all('#data:image/png;base64,([A-Za-z0-9+/=]+)#', $this->sentHtml(), $images);
+
+            return array_map(fn (string $image) => getimagesizefromstring(base64_decode($image))[0], $images[1]);
+        };
+
+        $logo(20);
+        $sign(30);
+        $first = $this->issuedInvoice();
+        $this->assertSame([20, 30], $drawn($first));
+
+        // Both replaced: what was issued stays as it was.
+        $logo(40);
+        $sign(50);
+        $second = $this->issuedInvoice();
+        $this->assertSame([[20, 30], [40, 50]], [$drawn($first), $drawn($second)]);
+
+        // A signature taken away stays on what was signed with it. A replaced one that nothing shows is deleted.
+        $this->deleteJson('/api/v1/business-settings/templates/invoice/signature')->assertOk()->assertJsonPath('data.signature', null);
+        $logo(60);
+        $unused = $business->logo()->first();
+        $logo(70);
+        $this->assertSame([[20, 30], [40, 50]], [$drawn($first), $drawn($second)]);
+        $this->assertNull(WorkspaceFile::find($unused->id));
+        Storage::disk($unused->disk)->assertMissing($unused->path);
+        $this->assertSame(['former' => 4, 'logo' => 1], WorkspaceFile::pluck('collection')->map->value->countBy()->sortKeys()->all());
     }
 
     public function test_a_template_takes_a_signature_image_and_gives_it_up(): void

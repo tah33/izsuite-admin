@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\DocumentMail;
 use App\Models\Admin\Currency;
 use App\Models\Billing\Package;
 use App\Models\Frontend\Application;
@@ -12,6 +13,7 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\MakesSalesDocuments;
 use Tests\Concerns\OffersSalesLite;
@@ -59,6 +61,34 @@ class SalesOrdersTest extends TestCase
     private function full(): void
     {
         $this->postJson('/api/v1/apps/sales/activate')->assertOk();
+    }
+
+    /** Doc 16 section 16.23: a confirmed order goes out by email, in words of its own that Settings > Email changes. */
+    public function test_a_confirmed_order_is_emailed_with_its_pdf(): void
+    {
+        Mail::fake();
+        $this->full();
+        $this->customer->update(['email' => 'accounts@uddin.test']);
+        $id = $this->confirmedOrder();
+
+        $draft = $this->getJson("/api/v1/sales/orders/{$id}/email-draft")
+            ->assertOk()
+            ->assertJsonPath('data.to', 'accounts@uddin.test')
+            ->assertJsonPath('data.subject', 'Sales order SO-00001 from Main Business')
+            ->json('data');
+        $this->assertStringContainsString('Please find sales order SO-00001 for', $draft['body']);
+
+        $this->postJson("/api/v1/sales/orders/{$id}/email", $draft)
+            ->assertOk()
+            ->assertJsonPath('data.emails.0.to', 'accounts@uddin.test')
+            ->assertJsonPath('data.emails.0.status', 'sent');
+        Mail::assertSent(DocumentMail::class, fn (DocumentMail $mail) => $mail->hasTo('accounts@uddin.test')
+            && $mail->hasSubject('Sales order SO-00001 from Main Business') && str_ends_with($mail->filename, 'SO-00001.pdf'));
+
+        $templates = $this->getJson('/api/v1/business-settings/email')->json('data.templates');
+        $templates['sales_order']['subject'] = 'We have your order {document_number}';
+        $this->putJson('/api/v1/business-settings/email', ['sender_name' => null, 'reply_to' => null, 'language' => 'en', 'templates' => $templates])->assertOk();
+        $this->getJson("/api/v1/sales/orders/{$id}/email-draft")->assertJsonPath('data.subject', 'We have your order SO-00001');
     }
 
     /** A confirmed sales order of the base lines - its id. */

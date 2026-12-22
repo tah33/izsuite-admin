@@ -79,8 +79,9 @@ class AccountTransactionsReport extends Report
                 'balance'   => $balance,
                 'status'    => Str::headline($row->status),
                 'location'  => $row->location?->name,
-                // A payment or refund opens its receipt, a supplier or expense payment its voucher; a transfer, the account's page, where its dialog is.
+                // A payment or refund opens its receipt, an advance its page, a supplier or expense payment its voucher; a transfer, the account's page, where its dialog is.
                 'link'      => match (true) {
+                    $row->type === 'customer_advance'        => "/sales/advances/{$row->source_id}",
                     str_starts_with($row->type, 'customer_') => "/sales/payments/{$row->source_id}",
                     $row->type === 'supplier_payment'        => "/purchases/payments/{$row->source_id}",
                     $row->type === 'expense_payment'         => "/expenses/payments/{$row->source_id}",

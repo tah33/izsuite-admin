@@ -8,6 +8,7 @@ use App\Models\User\Workspace;
 use App\Repositories\Shared\RecordAuthorRepository;
 use App\Repositories\User\ContactRepository;
 use App\Repositories\User\CrmOpportunityRepository;
+use App\Repositories\User\CustomerAdvanceRepository;
 use App\Repositories\User\ExpenseRepository;
 use App\Repositories\User\PurchaseRepository;
 use App\Repositories\User\SalesDocumentRepository;
@@ -29,6 +30,7 @@ class ContactService
         protected WorkspaceAccess $access,
         protected RecordAuthorRepository $recordAuthorRepository,
         protected CrmOpportunityRepository $crmOpportunityRepository,
+        protected CustomerAdvanceRepository $customerAdvanceRepository,
         protected \App\Repositories\User\CrmActivityRepository $crmActivityRepository,
         protected \App\Repositories\User\CrmEmailRepository $crmEmailRepository,
         protected \App\Repositories\User\MarketingConsentRepository $marketingConsentRepository,
@@ -175,6 +177,13 @@ class ContactService
         if ($this->expenseRepository->usesContact($contact)) {
             throw new HttpResponseException(response()->json([
                 'message' => 'This contact was paid on expenses, so it cannot be deleted. Deactivate it instead.',
+            ], 409));
+        }
+
+        // Doc 16 Phase D1: money it paid ahead stays its own, reversed or not.
+        if ($this->customerAdvanceRepository->usesContact($contact)) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'This contact has customer advances, so it cannot be deleted. Deactivate it instead.',
             ], 409));
         }
 

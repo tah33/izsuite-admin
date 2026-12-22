@@ -198,7 +198,7 @@ class AppSystemTest extends TestCase
             'sales'           => null,
         ], $nav['workspace']);
         $this->assertSame(
-            ['name' => 'Sales Lite', 'edition' => 'lite', 'status' => 'active', 'has_history' => true],
+            ['name' => 'Sales Lite', 'edition' => 'lite', 'status' => 'active', 'has_history' => true, 'had_full' => false],
             $nav['apps']['sales'],
         );
     }

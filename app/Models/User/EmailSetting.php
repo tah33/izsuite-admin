@@ -30,6 +30,11 @@ class EmailSetting extends Model
             'subject' => 'Proforma invoice {document_number} from {business_name}',
             'body'    => "Dear {contact_name},\n\nPlease find proforma invoice {document_number} for {amount}. It becomes an invoice once paid.\n\n{business_name}",
         ],
+        // Doc 16 section 16.23: a sales order the customer placed, once it is confirmed.
+        'sales_order' => [
+            'subject' => 'Sales order {document_number} from {business_name}',
+            'body'    => "Dear {contact_name},\n\nThank you for your order. Please find sales order {document_number} for {amount}.\n\n{business_name}",
+        ],
         'invoice' => [
             'subject' => 'Invoice {document_number} from {business_name}',
             'body'    => "Dear {contact_name},\n\nPlease find invoice {document_number} for {amount}, due on {due_date}.\n\nThank you for your business.\n\n{business_name}",

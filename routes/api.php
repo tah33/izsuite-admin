@@ -980,8 +980,8 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:sales', 'access'])->prefix('sales')->group(function () {
         Route::post('/calculate', [SalesFormController::class, 'calculate'])->name('api.sales.calculate');
 
-        // Deliveries (Doc 16 Phase C): a sales order's delivery notes, the full Sales app's.
-        Route::middleware('app:sales,full')->group(function () {
+        // Deliveries (Doc 16 Phase C): a sales order's delivery notes, the full Sales app's - read on Sales Lite once made, as all here (16.2).
+        Route::middleware('app:sales,full,records')->group(function () {
             Route::post('/orders/{id}/deliveries', [SalesDeliveryController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.sales.deliveries.store');
 
             Route::prefix('deliveries')->group(function () {

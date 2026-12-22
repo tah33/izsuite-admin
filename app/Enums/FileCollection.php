@@ -20,6 +20,8 @@ enum FileCollection: string
     case Gallery = 'gallery';
     // Doc 19 Phase C4a: a storefront's own pictures - its logo and favicon - that its theme shows.
     case Branding = 'branding';
+    // A logo or signature since replaced or removed, kept for the documents issued with it (Doc 06 sections 15 and 21). Never uploaded to.
+    case Former = 'former';
 
     /**
      * Shown on pages and documents, so anyone with the address may see it.
@@ -50,7 +52,8 @@ enum FileCollection: string
             self::Attachments  => 10 * 1024,
             self::Image        => 2 * 1024,
             self::DigitalFiles => 100 * 1024,
-            self::Logo         => 2 * 1024,
+            self::Logo,
+            self::Former       => 2 * 1024,
             self::Signature    => 1024,
             self::Gallery      => 5 * 1024,
             self::Branding     => 2 * 1024,
@@ -64,7 +67,8 @@ enum FileCollection: string
             self::Attachments  => ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'csv', 'txt', 'zip'],
             self::Image        => ['jpg', 'jpeg', 'png', 'webp'],
             self::DigitalFiles => null,
-            self::Logo         => ['jpg', 'jpeg', 'png', 'webp'],
+            self::Logo,
+            self::Former       => ['jpg', 'jpeg', 'png', 'webp'],
             self::Signature    => ['jpg', 'jpeg', 'png', 'webp'],
             self::Gallery      => ['jpg', 'jpeg', 'png', 'webp'],
             self::Branding     => ['jpg', 'jpeg', 'png', 'webp'],
@@ -81,7 +85,8 @@ enum FileCollection: string
             self::Logo         => 'logo',
             self::Signature    => 'signature',
             self::Gallery      => 'picture',
-            self::Branding     => 'picture',
+            self::Branding,
+            self::Former       => 'picture',
         };
     }
 }

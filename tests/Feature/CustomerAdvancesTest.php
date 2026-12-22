@@ -6,6 +6,7 @@ use App\Models\Admin\Currency;
 use App\Models\Billing\Package;
 use App\Models\Frontend\Application;
 use App\Models\User\AccountTransaction;
+use App\Models\User\CustomerAdvance;
 use App\Models\User\PaymentAccount;
 use App\Models\User\User;
 use App\Models\User\Workspace;
@@ -71,6 +72,27 @@ class CustomerAdvancesTest extends TestCase
             'method'             => 'cash',
             ...$fields,
         ]);
+    }
+
+    /** Doc 03 section 13 and Doc 05 section 11: an advance, even a reversed one, keeps its customer; its account's history and report open it. */
+    public function test_an_advance_keeps_its_customer_and_opens_from_its_account(): void
+    {
+        $this->full();
+        $contact = $this->business->contacts()->create(['name' => 'Only An Advance', 'contact_type' => 'individual', 'role' => 'customer', 'contact_number' => 'C-90001']);
+        $advance = $this->advance(['contact_id' => $contact->id])->assertCreated()->json('data.id');
+
+        $refused = 'This contact has customer advances, so it cannot be deleted. Deactivate it instead.';
+        $this->deleteJson("/api/v1/contacts/{$contact->id}")->assertConflict()->assertJsonPath('message', $refused);
+
+        $row = $this->getJson("/api/v1/payment-accounts/{$this->cash->id}/transactions")->assertOk()->json('data.0');
+        $this->assertSame(['customer_advance', ['type' => 'advance', 'id' => $advance]], [$row['type'], $row['source']]);
+
+        $rows = $this->getJson("/api/v1/reports/account-transactions?payment_account_id={$this->cash->id}&date_from=2026-10-01&date_to=2026-10-31")->assertOk()->json('data.rows');
+        $this->assertSame(['Customer Advance', "/sales/advances/{$advance}"], [end($rows)['type'], end($rows)['link']]);
+
+        $this->postJson("/api/v1/sales/advances/{$advance}/reverse", ['reason' => 'Paid by mistake'])->assertOk();
+        $this->deleteJson("/api/v1/contacts/{$contact->id}")->assertConflict()->assertJsonPath('message', $refused);
+        $this->assertSame($contact->id, CustomerAdvance::findOrFail($advance)->contact_id);
     }
 
     public function test_an_advance_is_applied_to_an_invoice_and_taken_off_again(): void

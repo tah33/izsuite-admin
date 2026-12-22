@@ -2,6 +2,7 @@
 
 namespace App\Repositories\User;
 
+use App\Enums\Edition;
 use App\Models\Frontend\Application;
 use App\Models\User\Workspace;
 use App\Models\User\WorkspaceApp;
@@ -25,6 +26,25 @@ class WorkspaceAppRepository
     public function families(Workspace $workspace): SupportCollection
     {
         return $workspace->workspaceApps()->pluck('family_key');
+    }
+
+    /**
+     * The families the business has had on their full edition, by the log of
+     * its apps: what that edition made stays to read (Doc 16 section 16.2).
+     *
+     * @return list<string>
+     */
+    public function familiesOnceFull(Workspace $workspace): array
+    {
+        return Application::query()
+            ->where('edition', Edition::Full)
+            ->where(fn ($query) => $query
+                ->whereIn('id', $workspace->appLogs()->select('app_id'))
+                ->orWhereIn('id', $workspace->appLogs()->whereNotNull('from_app_id')->select('from_app_id'))
+                ->orWhereIn('id', $workspace->workspaceApps()->select('app_id')))
+            ->distinct()
+            ->pluck('family_key')
+            ->all();
     }
 
     /** @return list<string> the families the business has on now */

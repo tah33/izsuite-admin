@@ -45,6 +45,8 @@ class NavigationResource extends JsonResource
                 'edition'     => $app['edition'],
                 'status'      => $app['status'],
                 'has_history' => $app['has_history'],
+                // Missing from a sidebar cached before it was added.
+                'had_full'    => $app['had_full'] ?? false,
             ], (array) $this->resource['apps']),
 
             // What the user may do in the business (Doc 12): "*" alone for full access.

@@ -166,6 +166,7 @@ class NavigationBuilder
                 'edition'     => $row->app->edition->value,
                 'status'      => $row->status,
                 'has_history' => true,
+                'had_full'    => $apps->hadFull($row->family_key),
             ])->all() ?? []),
 
             // What the user may do here (Doc 12): "*" alone for the owner and

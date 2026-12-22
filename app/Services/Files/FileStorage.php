@@ -63,7 +63,7 @@ class FileStorage
         $this->usage->ensureRoomFor(
             $workspace,
             array_sum(array_map(fn (UploadedFile $upload) => (int) $upload->getSize(), $uploads)),
-            (int) $replaced->sum('size'),
+            (int) $replaced->reject(fn (WorkspaceFile $file) => $this->files->isOnIssuedDocument($file))->sum('size'),
             $field,
         );
 
@@ -94,7 +94,9 @@ class FileStorage
 
     /**
      * Deletes $files: their rows now, their stored copies once that is
-     * committed - so a deletion that is rolled back keeps them.
+     * committed - so a deletion that is rolled back keeps them. A logo or
+     * signature that documents issued with it still show is only taken off
+     * its record, and kept for them (Doc 06 sections 15 and 21).
      *
      * @param  iterable<WorkspaceFile>  $files
      */
@@ -103,6 +105,12 @@ class FileStorage
         $objects = [];
 
         foreach ($files as $file) {
+            if ($this->files->isOnIssuedDocument($file)) {
+                $this->files->update($file, ['collection' => FileCollection::Former]);
+
+                continue;
+            }
+
             $objects = [...$objects, ...$this->objectsOf($file)];
             $this->files->delete($file);
         }

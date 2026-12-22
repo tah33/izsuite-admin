@@ -2,6 +2,7 @@
 
 namespace App\Repositories\User;
 
+use App\Models\User\Contact;
 use App\Models\User\CustomerAdvance;
 use App\Models\User\SalesDocument;
 use App\Models\User\Workspace;
@@ -51,6 +52,12 @@ class CustomerAdvanceRepository
             ->orderByDesc('payment_date')
             ->orderByDesc('id')
             ->paginate($perPage);
+    }
+
+    /** Doc 03 section 13: whether $contact ever paid ahead, a reversed advance among them. */
+    public function usesContact(Contact $contact): bool
+    {
+        return CustomerAdvance::query()->where('contact_id', $contact->id)->exists();
     }
 
     public function findFor(Workspace $workspace, int $id): ?CustomerAdvance
