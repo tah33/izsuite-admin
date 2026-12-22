@@ -29,7 +29,7 @@ class MarketingSuppression extends Model
     public const PHONE_CHANNELS = ['sms', 'messaging', 'phone'];
 
     protected $fillable = [
-        'workspace_id', 'channel', 'address', 'contact_id', 'reason', 'note', 'added_by', 'removed_at', 'removed_by', 'removal_reason',
+        'workspace_id', 'channel', 'address', 'contact_id', 'reason', 'note', 'added_by', 'unsubscribe_link_id', 'removed_at', 'removed_by', 'removal_reason',
     ];
 
     protected function casts(): array

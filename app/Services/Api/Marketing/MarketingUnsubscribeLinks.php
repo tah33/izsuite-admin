@@ -99,6 +99,8 @@ class MarketingUnsubscribeLinks
                     'reason'       => 'unsubscribed',
                     'note'         => 'Unsubscribed through '.$how,
                     'added_by'     => null,
+                    // Phase J2: what the Unsubscribe Report puts it down to.
+                    'unsubscribe_link_id' => $link->id,
                 ]);
 
                 ActivityLogService::recordCustomer($workspace, 'created', "{$link->address} unsubscribed from marketing by e-mail through {$how}: added to the suppression list", $entry);

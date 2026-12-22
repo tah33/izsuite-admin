@@ -15,9 +15,13 @@ use App\Services\Reports\Ecommerce\EcommerceOrdersByStatusReport;
 use App\Services\Reports\Ecommerce\EcommerceSalesByReport;
 use App\Services\Reports\Expenses\ExpensesByCategoryReport;
 use App\Services\Reports\Marketing\AttributedSalesReport;
+use App\Services\Reports\Marketing\AudienceGrowthReport;
+use App\Services\Reports\Marketing\BounceComplaintReport;
 use App\Services\Reports\Marketing\CampaignConversionReport;
 use App\Services\Reports\Marketing\CampaignDeliveryReport;
+use App\Services\Reports\Marketing\CommunicationCostReport;
 use App\Services\Reports\Marketing\EmailEngagementReport;
+use App\Services\Reports\Marketing\UnsubscribeReport;
 use App\Services\Reports\Pos\PosAverageOrderReport;
 use App\Services\Reports\Pos\PosSalesByReport;
 use App\Services\Reports\Purchases\PurchaseSummaryReport;
@@ -76,6 +80,7 @@ class RunReportRequest extends FormRequest
                 ...SubscriptionMrrReport::GROUPS, ...SubscriptionMrrMovementReport::GROUPS, ...SubscriptionRevenueReport::GROUPS, ...SubscriptionForecastReport::GROUPS,
                 ...SubscriptionActivationsReport::GROUPS, ...SubscriptionChurnReport::GROUPS, ...SubscriptionTrialsReport::GROUPS, ...SubscriptionUnpaidReport::GROUPS, ...SubscriptionCreditsReport::GROUPS, ...SubscriptionUsageReport::GROUPS,
                 ...CampaignDeliveryReport::GROUPS, ...EmailEngagementReport::GROUPS, ...CampaignConversionReport::GROUPS, ...AttributedSalesReport::GROUPS,
+                ...UnsubscribeReport::GROUPS, ...BounceComplaintReport::GROUPS, ...AudienceGrowthReport::GROUPS, ...CommunicationCostReport::GROUPS,
             ]))],
             'location_id'         => ['nullable', 'integer'],
             'contact_id'          => ['nullable', 'integer'],

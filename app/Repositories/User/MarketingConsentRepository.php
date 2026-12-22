@@ -232,6 +232,24 @@ class MarketingConsentRepository
             ->select('c.contact_id');
     }
 
+    /** Doc 21 Phase J2: the ids of the contacts channelStatuses() counts as reached, as a subquery. */
+    public function reachedIds(Workspace $workspace, string $today): Builder
+    {
+        return DB::query()->fromSub($this->perContact($workspace, $today, null), 'c')->where('c.blocked', 0)->where('c.subscribed', 1)->select('c.contact_id')->distinct();
+    }
+
+    /**
+     * Doc 21 Phase J2: since when each entry standing on the suppression list
+     * has reached an active contact - contact_id and moment - in the queries
+     * suppressed() has, to union.
+     *
+     * @return list<Builder>
+     */
+    public function blockedSince(Workspace $workspace): array
+    {
+        return array_map(fn (Builder $entries) => $entries->select('k.id as contact_id')->selectRaw('s.created_at AS moment'), $this->suppressed($workspace, null));
+    }
+
     /**
      * Per channel and active contact - only those $among selects, with it -
      * what stands: subscribed on it, whether an answer declines, whether one

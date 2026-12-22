@@ -7,10 +7,12 @@ use App\Models\User\Workspace;
 use App\Repositories\User\ExpenseReportRepository;
 use App\Repositories\User\LocationRepository;
 use App\Repositories\User\MarketingAttributionRepository;
+use App\Repositories\User\MarketingContactReportRepository;
 use App\Repositories\User\MarketingReportRepository;
 use App\Repositories\User\PurchaseReportRepository;
 use App\Repositories\User\SalesReportRepository;
 use App\Services\Api\Marketing\MarketingPurchases;
+use App\Services\Api\Marketing\MarketingSendingControls;
 use App\Services\Reports\Concerns\GroupsByPeriod;
 use App\Services\Reports\Report;
 use App\Services\Reports\ReportPeriod;
@@ -23,12 +25,14 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 /**
- * One of Marketing's reports on its campaigns (Doc 21 section 21.35 - Phase
+ * One of Marketing's reports (Doc 21 section 21.35). On its campaigns (Phase
  * J1): the campaign e-mails of a period, by the business's days - a journey's
  * e-mails together as the journey's - what was done with them since, and what
  * they brought, as Marketing's Overview counts it (MarketingPurchases). By
  * location a campaign's own, a sale's its own; narrowed to one campaign or
- * journey. Nothing here is a sale of its own.
+ * journey. Nothing here is a sale of its own. On its contacts and what
+ * reaching them costs (Phase J2): counted for the whole business, as a
+ * contact has no location, and none of them named.
  */
 abstract class MarketingReport extends Report
 {
@@ -45,11 +49,13 @@ abstract class MarketingReport extends Report
         PurchaseReportRepository $purchases,
         ExpenseReportRepository $expenses,
         protected MarketingReportRepository $marketing,
+        protected MarketingContactReportRepository $contacts,
         protected MarketingAttributionRepository $attribution,
         protected MarketingPurchases $brought,
         protected LocationRepository $locations,
         protected BusinessCalendar $calendar,
         protected WorkspaceAccess $access,
+        protected MarketingSendingControls $controls,
     ) {
         parent::__construct($sales, $figures, $period, $purchases, $expenses);
     }

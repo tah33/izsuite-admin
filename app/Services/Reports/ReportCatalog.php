@@ -40,11 +40,16 @@ use App\Services\Reports\Ecommerce\EcommerceShippingMethodsReport;
 use App\Services\Reports\Expenses\ExpensesByCategoryReport;
 use App\Services\Reports\Expenses\ExpenseSummaryReport;
 use App\Services\Reports\Marketing\AttributedSalesReport;
+use App\Services\Reports\Marketing\AudienceGrowthReport;
+use App\Services\Reports\Marketing\BounceComplaintReport;
 use App\Services\Reports\Marketing\CampaignConversionReport;
 use App\Services\Reports\Marketing\CampaignDeliveryReport;
 use App\Services\Reports\Marketing\CampaignSummaryReport;
+use App\Services\Reports\Marketing\CommunicationCostReport;
+use App\Services\Reports\Marketing\ContactStatusReport;
 use App\Services\Reports\Marketing\EmailEngagementReport;
 use App\Services\Reports\Marketing\LinkClicksReport;
+use App\Services\Reports\Marketing\UnsubscribeReport;
 use App\Services\Reports\Pos\PosAverageOrderReport;
 use App\Services\Reports\Pos\PosCashMovementsReport;
 use App\Services\Reports\Pos\PosCashVariancesReport;
@@ -177,6 +182,7 @@ class ReportCatalog
         'subscription-mrr' => 'plan', 'subscription-mrr-movement' => 'month', 'subscription-revenue-summary' => 'month', 'subscription-billing-forecast' => 'month',
         'subscription-new' => 'source', 'subscription-churn' => 'month', 'subscription-trials' => 'month', 'subscription-unpaid' => 'customer', 'subscription-credits' => 'month', 'subscription-usage' => 'metric',
         'marketing-campaign-delivery' => 'campaign', 'marketing-email-engagement' => 'campaign', 'marketing-campaign-conversion' => 'campaign', 'marketing-attributed-sales' => 'campaign',
+        'marketing-unsubscribes' => 'campaign', 'marketing-bounces-complaints' => 'reason', 'marketing-audience-growth' => 'month', 'marketing-communication-cost' => 'month',
     ];
 
     /**
@@ -404,6 +410,12 @@ class ReportCatalog
         'marketing-link-clicks'         => ['Link Clicks', 'marketing', LinkClicksReport::class, ['period', 'location', 'campaign'], 'The links of campaign e-mails clicked in a period - how many times, in how many e-mails, and in which campaign.', 'marketing'],
         'marketing-campaign-conversion' => ['Campaign Conversion', 'marketing', CampaignConversionReport::class, ['period', 'group_by', 'location', 'campaign'], 'How the e-mails that went in a period have turned into orders, sales and new customers - by campaign, day, week or month.', 'marketing'],
         'marketing-attributed-sales'    => ['Attributed Sales', 'marketing', AttributedSalesReport::class, ['period', 'group_by', 'location', 'campaign'], 'The orders and sales of a period that campaign e-mails brought, before tax and less credit notes - by campaign, day, week, month or location.', 'marketing_sales'],
+        // Doc 21 Phase J2: its contacts, and what reaching them costs.
+        'marketing-unsubscribes'        => ['Unsubscribe Report', 'marketing', UnsubscribeReport::class, ['period', 'group_by', 'campaign'], 'The addresses unsubscribed in a period - by the campaign or journey they came through, by how, day, week or month - and how many have been allowed again since.', 'marketing'],
+        'marketing-bounces-complaints'  => ['Bounce and Complaint Report', 'marketing', BounceComplaintReport::class, ['period', 'group_by'], 'The e-mails the mail service refused in a period, and the addresses put on the suppression list as a hard bounce, invalid or a complaint - by reason, channel, day, week or month.', 'marketing'],
+        'marketing-audience-growth'     => ['Audience Growth', 'marketing', AudienceGrowthReport::class, ['period', 'group_by'], 'How many contacts you may send marketing to: who joined and left in a period, by month, week or day, or by how they agreed.', 'marketing'],
+        'marketing-contact-status'      => ['Marketing Contact Status', 'marketing', ContactStatusReport::class, [], 'How your active contacts stand on each channel today: subscribed, waiting to confirm it, unsubscribed, suppressed, invalid or not set.', 'marketing'],
+        'marketing-communication-cost'  => ['Communication Cost', 'marketing', CommunicationCostReport::class, ['period', 'group_by', 'location', 'campaign'], 'The campaign e-mails a period took, by month or campaign, against your plan\'s number a month - and what a provider charged for them.', 'marketing'],
     ];
 
     /**
