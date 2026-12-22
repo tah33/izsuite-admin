@@ -29,9 +29,9 @@ use Illuminate\Validation\ValidationException;
  * While other active apps need it, it is refused - unless they are to be
  * turned off with it, each altogether, the furthest first.
  *
- * impact() says beforehand what goes: the pages, the reports, the apps that
- * need it, what it stops doing until it is on again, and what is still open
- * in its records.
+ * impact() says beforehand what goes: the pages, the reports that leave with
+ * them, the apps that need it, what it stops doing until it is on again, and
+ * what is still open in its records.
  */
 class DeactivateApp
 {
@@ -95,9 +95,10 @@ class DeactivateApp
      * the Lite edition that comes back, the apps that need it - turned off
      * with it, if asked - the pages and reports that go, what it stops doing
      * until it is on again (Doc 20 Phase J4a), and what is still open in its
-     * records, which only it can finish.
+     * records, which only it can finish - with the families that go off
+     * altogether, its dependents' among them (Doc 21 Phase J5a).
      *
-     * @return array{falls_back_to: ?string, dependents: list<string>, pages: list<string>, reports: list<string>, open_items: list<array{label: string, count: int}>, stops: list<string>}
+     * @return array{falls_back_to: ?string, dependents: list<string>, pages: list<string>, reports: list<string>, open_items: list<array{label: string, count: int}>, stops: list<string>, goes: list<string>}
      */
     public function impact(Workspace $workspace, Application $app): array
     {
@@ -113,13 +114,15 @@ class DeactivateApp
                 ->filter(fn ($item) => $app->edition->covers($item->min_edition ?? Edition::Lite)
                     && ($fallback === null || ! $fallback->edition->covers($item->min_edition ?? Edition::Lite)))
                 ->pluck('label')->values()->all(),
-            'reports'       => $fallback ? [] : array_values(array_column(array_filter(ReportCatalog::namesFor($app->family_key), fn (array $report) => ! $report['shared']), 'name')),
+            // Doc 21 Phase J5a: the few that need it on; the others stay on the Reports page, with its records.
+            'reports'       => ReportCatalog::leavingWith($app),
             'open_items'    => $fallback ? [] : $this->openItems->for($workspace, $app->family_key),
             // Doc 20 Phase J5: with what the apps that can only go with it stop, by name - Subscriptions with Sales Lite.
             'stops'         => [
                 ...($fallback ? [] : $this->stops->for($workspace, $app->family_key)),
                 ...$dependents->flatMap(fn (WorkspaceApp $row) => array_map(fn (string $line) => "{$row->app->name} - {$line}", $this->stops->for($workspace, $row->app->family_key)))->values()->all(),
             ],
+            'goes'          => [...($fallback ? [] : [$app->family_key]), ...$dependents->pluck('family_key')->all()],
         ];
     }
 

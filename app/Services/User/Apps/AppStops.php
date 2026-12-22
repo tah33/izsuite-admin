@@ -6,6 +6,8 @@ use App\Models\User\CustomerSubscriptionSetting;
 use App\Models\User\Workspace;
 use App\Repositories\User\AppOpenItemsRepository;
 use App\Repositories\User\CustomerSubscriptionSettingRepository;
+use App\Repositories\User\LoyaltyCouponRepository;
+use App\Repositories\User\LoyaltyGiftCardRepository;
 use App\Repositories\User\LoyaltyMembershipRepository;
 use App\Repositories\User\LoyaltyProgrammeRepository;
 use App\Repositories\User\LoyaltyReferralProgrammeRepository;
@@ -23,10 +25,16 @@ use App\Services\Shared\BusinessCalendar;
  * links too. Loyalty says what it keeps, as Doc 21 section 21.37 asks
  * (Phase F2a): its active programmes issue no points, and its members keep
  * their balances, to be seen, with no point earned, adjusted or expired
- * until it is on again. The other apps do nothing unasked.
+ * until it is on again - and (Phase J5a) its coupons and gift cards, none
+ * used meanwhile. Marketing's scheduled campaigns and active journeys are
+ * paused, to be resumed by hand, and its feedback links take no answers
+ * (Phase J5a). 21.37 lists its provider connections too: a business has none
+ * of its own - izSuite's mail service sends its e-mails - so none is said
+ * until Integrations bring them. The other apps do nothing unasked.
  *
- * Turned on again, its schedule catches up: the billing periods that fell
- * due meanwhile are invoiced late, by the catch-up rule Settings set.
+ * Turned on again, Subscriptions' schedule catches up: the billing periods
+ * that fell due meanwhile are invoiced late, by the catch-up rule Settings
+ * set. AppResumes says what each does then.
  */
 class AppStops
 {
@@ -40,6 +48,8 @@ class AppStops
         private LoyaltyProgrammeRepository $loyaltyProgrammes,
         private LoyaltyMembershipRepository $loyaltyMembers,
         private LoyaltyReferralProgrammeRepository $referralProgrammes,
+        private LoyaltyCouponRepository $loyaltyCoupons,
+        private LoyaltyGiftCardRepository $giftCards,
     ) {}
 
     /** @return list<string> */
@@ -48,21 +58,45 @@ class AppStops
         return match ($family) {
             'subscriptions' => $this->subscriptions($workspace),
             'loyalty'       => $this->loyalty($workspace),
+            'marketing'     => $this->marketing($workspace),
             default         => [],
         };
     }
 
     /** @return list<string> */
+    private function marketing(Workspace $workspace): array
+    {
+        $at = $this->items->marketingAtWork($workspace);
+
+        return array_values(array_filter([
+            $at['scheduled'] > 0 ? "Scheduled campaigns: {$at['scheduled']}. They are paused: once it is on again, resume or cancel each yourself." : null,
+            $at['sending'] > 0 ? "Campaigns going out: {$at['sending']}. They are paused too, and the contacts not reached yet wait." : null,
+            $at['journeys'] > 0
+                ? "Active journeys: {$at['journeys']}".($at['on_their_way'] > 0 ? ', with '.$this->some($at['on_their_way'], 'customer').' on their way' : '').'. They are paused: once it is on again, resume each yourself. What happens meanwhile starts none.'
+                : null,
+            $at['links'] > 0 ? "Feedback links: {$at['links']}. They take no answers until it is on again; the requests already sent still do." : null,
+        ]));
+    }
+
+    /** @return list<string> */
     private function loyalty(Workspace $workspace): array
     {
+        $today      = $this->calendar->today($workspace)->toDateString();
         $programmes = $this->loyaltyProgrammes->activeCount($workspace);
         // Doc 21 Phase H3a: its active referral programmes.
         $referrals  = $this->referralProgrammes->activeCount($workspace);
         $standing   = $this->loyaltyMembers->standing($workspace);
+        // Doc 21 Phase J5a: its coupons - with the codes given to one customer each - and its gift cards.
+        $coupons    = $this->loyaltyCoupons->standingCount($workspace, $today);
+        $codes      = $this->loyaltyCoupons->givenCount($workspace, $today);
+        $cards      = $this->giftCards->spendableCount($workspace, $today);
 
         return array_values(array_filter([
             $programmes > 0 ? "Active programmes: {$programmes}. They issue no points - for sales, joining or birthdays - until it is on again." : null,
             $referrals > 0 ? "Active referral programmes: {$referrals}. They take no referrals until it is on again; those taken wait." : null,
+            $coupons > 0 ? "Active and scheduled coupons: {$coupons}. None can be used until it is on again." : null,
+            $codes > 0 ? "Codes given to one customer each, not used yet: {$codes}. None can be used until it is on again; their last days stay as they are." : null,
+            $cards > 0 ? "Gift cards with a balance: {$cards}. None can be sold or spent until it is on again; their balances are kept." : null,
             $standing['members'] > 0
                 ? 'Members: '.$standing['members'].', holding '.number_format($standing['available']).' points available and '.number_format($standing['pending']).' pending. Their balances are kept, and can still be seen; no points are earned, adjusted or redeemed, and none expire, until it is on again.'
                 : null,

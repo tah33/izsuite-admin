@@ -23,7 +23,8 @@ use Illuminate\Validation\ValidationException;
  * deleted. A code is one across the coupons and eCommerce's discount codes,
  * kept in capitals. Free shipping is for the Online Store. A channel needs
  * its app. A coupon once active is kept, with its history: disabled, not
- * made a draft again or deleted. Phase G2a applies coupons to sales.
+ * made a draft again or deleted. Phase G2a applies coupons to sales. Phase
+ * J5a: Loyalty may go off with all of them disabled (21.37).
  */
 class LoyaltyCouponService
 {
@@ -131,6 +132,32 @@ class LoyaltyCouponService
             $this->coupons->delete($coupon);
 
             ActivityLogService::record('deleted', "Deleted coupon {$coupon->name} ({$coupon->code})", $coupon, ['source' => 'api']);
+        });
+    }
+
+    /** Doc 21 Phase J5a: how many coupons disableAll() would disable. */
+    public function standing(Workspace $workspace): int
+    {
+        return $this->coupons->standingCount($workspace, $this->today($workspace));
+    }
+
+    /**
+     * Doc 21 Phase J5a (21.37): the business's active coupons, and those that
+     * start later, disabled as Loyalty is turned off - each logged. The codes
+     * given to one customer each stay theirs. How many.
+     */
+    public function disableAll(Workspace $workspace, User $user): int
+    {
+        return DB::transaction(function () use ($workspace, $user) {
+            $coupons = $this->coupons->lockStanding($workspace, $this->today($workspace));
+
+            foreach ($coupons as $coupon) {
+                $this->coupons->update($coupon, ['status' => LoyaltyCoupon::DISABLED, 'updated_by' => $user->id]);
+
+                ActivityLogService::record('updated', "Disabled coupon {$coupon->name} ({$coupon->code}): Loyalty was turned off", $coupon, ['source' => 'api'], $user);
+            }
+
+            return $coupons->count();
         });
     }
 

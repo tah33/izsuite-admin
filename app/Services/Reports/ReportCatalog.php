@@ -3,6 +3,7 @@
 namespace App\Services\Reports;
 
 use App\Enums\Edition;
+use App\Models\Frontend\Application;
 use App\Models\User\Workspace;
 use App\Repositories\User\ExpenseReportRepository;
 use App\Repositories\User\PurchaseReportRepository;
@@ -573,6 +574,25 @@ class ReportCatalog
         }
 
         return $names;
+    }
+
+    /**
+     * The reports that leave the Reports page as $app is turned off (Doc 13
+     * section 8): CRM's, and the full Sales app's own - which go as it moves
+     * back to Lite too - as available() has them only while those are on. The
+     * other apps' stay, with their records (Doc 21 section 21.37 - Phase J5a).
+     *
+     * @return list<string> their names
+     */
+    public static function leavingWith(Application $app): array
+    {
+        $needs = array_keys(match (true) {
+            $app->family_key === 'crm'                                       => self::CRM,
+            $app->family_key === 'sales' && $app->edition === Edition::Full => self::FULL_SALES,
+            default                                                          => [],
+        });
+
+        return array_values(array_map(fn (array $report) => $report[0], array_filter(self::REPORTS, fn (array $report) => in_array($report[5], $needs, true))));
     }
 
     /** @return array{key: string, name: string, class: class-string<Report>, filters: list<string>} a report the business can open, by its key or one it had before - 404 otherwise */

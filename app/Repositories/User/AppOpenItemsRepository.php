@@ -11,6 +11,9 @@ use App\Models\User\CustomerSubscription;
 use App\Models\User\CustomerSubscriptionPause;
 use App\Models\User\CustomerSubscriptionPaymentReport;
 use App\Models\User\CustomerUsageRecord;
+use App\Models\User\MarketingCampaign;
+use App\Models\User\MarketingJourney;
+use App\Models\User\MarketingJourneyEnrolment;
 use App\Models\User\Workspace;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +22,8 @@ use Illuminate\Support\Facades\DB;
  * What is still open in an app's records (Doc 13 section 8): drafts not yet
  * issued or recorded, and documents not yet paid - which turning the app off
  * would leave without their pages until it is on again - and, for
- * Subscriptions, what it does on its own, which stops meanwhile.
+ * Subscriptions and Marketing, what they do on their own, which stops
+ * meanwhile.
  */
 class AppOpenItemsRepository
 {
@@ -111,6 +115,50 @@ class AppOpenItemsRepository
             'trials'        => $subscriptions()->where('status', CustomerSubscription::TRIALING)->where('trial_end_date', '<', $today)->count(),
             'cancellations' => $subscriptions()->where('status', CustomerSubscription::CANCELLATION_SCHEDULED)->where('cancels_on', '<', $today)->count(),
         ];
+    }
+
+    /**
+     * What Marketing does on its own for $workspace, paused or refused while
+     * it is off (Doc 21 section 21.37 - Phase J5a): its scheduled campaigns,
+     * the recurring ones among them, and those going out - a journey's own
+     * e-mails aside, as the Campaigns page leaves them; its active journeys,
+     * and the customers on their way in them; and the feedback links that
+     * take answers.
+     *
+     * @return array{scheduled: int, sending: int, journeys: int, on_their_way: int, links: int}
+     */
+    public function marketingAtWork(Workspace $workspace): array
+    {
+        $journeys = fn () => DB::table('marketing_journeys')->where('workspace_id', $workspace->id)->where('status', MarketingJourney::ACTIVE);
+
+        return [
+            'scheduled'    => $this->campaigns($workspace, MarketingCampaign::SCHEDULED),
+            'sending'      => $this->campaigns($workspace, MarketingCampaign::SENDING),
+            'journeys'     => $journeys()->count(),
+            'on_their_way' => DB::table('marketing_journey_enrolments')->where('workspace_id', $workspace->id)->where('status', MarketingJourneyEnrolment::ACTIVE)
+                ->whereIn('journey_id', $journeys()->select('id'))->distinct()->count('contact_id'),
+            'links'        => DB::table('feedback_links')->join('feedback_templates', 'feedback_templates.id', '=', 'feedback_links.template_id')
+                ->where('feedback_links.workspace_id', $workspace->id)->where('feedback_links.is_active', true)->where('feedback_templates.is_active', true)->count(),
+        ];
+    }
+
+    /**
+     * $workspace's paused campaigns and journeys, which wait to be resumed by
+     * hand once Marketing is on (Doc 21 Phase J5a).
+     *
+     * @return array{campaigns: int, journeys: int}
+     */
+    public function marketingPaused(Workspace $workspace): array
+    {
+        return [
+            'campaigns' => $this->campaigns($workspace, MarketingCampaign::PAUSED),
+            'journeys'  => DB::table('marketing_journeys')->where('workspace_id', $workspace->id)->where('status', MarketingJourney::PAUSED)->count(),
+        ];
+    }
+
+    private function campaigns(Workspace $workspace, string $status): int
+    {
+        return DB::table('marketing_campaigns')->where('workspace_id', $workspace->id)->whereNull('journey_id')->where('status', $status)->count();
     }
 
     /**

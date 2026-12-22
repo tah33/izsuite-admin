@@ -112,7 +112,8 @@ class AppsCenter
                 ])
                 ->values()
                 ->all(),
-            'pages'       => $this->menu->pagesOf($family)->map(fn (MenuItem $item) => ['label' => $item->label, 'edition' => $item->min_edition?->value])->values()->all(),
+            // Doc 21 Phase J5a: with where each is, for the links to an app's records while it is off.
+            'pages'       => $this->menu->pagesOf($family)->map(fn (MenuItem $item) => ['label' => $item->label, 'edition' => $item->min_edition?->value, 'route' => $item->route])->values()->all(),
             'reports'     => ReportCatalog::namesFor($family),
             'permissions' => Permissions::groupLabelsOf($family),
             // Other apps that need this one on (catalog-wide).

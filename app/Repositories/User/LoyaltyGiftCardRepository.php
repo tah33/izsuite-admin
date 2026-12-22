@@ -37,6 +37,12 @@ class LoyaltyGiftCardRepository
             ->paginate(self::PER_PAGE, ['*'], 'page', $page);
     }
 
+    /** Doc 21 Phase J5a: how many of $workspace's gift cards can be spent on $today - those list() has Active. */
+    public function spendableCount(Workspace $workspace, string $today): int
+    {
+        return $this->inState(LoyaltyGiftCard::query()->where('workspace_id', $workspace->id), LoyaltyGiftCard::ACTIVE, $today)->count();
+    }
+
     public function findFor(Workspace $workspace, int $id): ?LoyaltyGiftCard
     {
         return LoyaltyGiftCard::query()

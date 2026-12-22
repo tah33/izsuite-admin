@@ -6,6 +6,9 @@ use App\Models\Frontend\Application;
 use App\Models\User\Workspace;
 use App\Repositories\User\AppOpenItemsRepository;
 use App\Repositories\User\CustomerSubscriptionSettingRepository;
+use App\Repositories\User\LoyaltyCouponRepository;
+use App\Repositories\User\LoyaltyPointRepository;
+use App\Repositories\User\LoyaltyProgrammeRepository;
 use App\Services\Shared\BusinessCalendar;
 use Carbon\CarbonImmutable;
 
@@ -15,8 +18,12 @@ use Carbon\CarbonImmutable;
  * within the hour: the billing periods that fell due while it was off are
  * listed first, to review - the subscriptions, from the day each fell due -
  * and invoiced late as its Turn on dialog chooses; its trials ended and its
- * cancellations due meanwhile take effect. Nothing waiting - or the app on
- * already - nothing is said; the other apps resume nothing on their own.
+ * cancellations due meanwhile take effect. Loyalty gives points again and
+ * its coupons work again, while the points whose day passed meanwhile
+ * expire; Marketing's campaigns and journeys stay paused, waiting to be
+ * resumed by hand (Doc 21 section 21.37 - Phase J5a). Nothing waiting - or
+ * the app on already - nothing is said; the other apps resume nothing on
+ * their own.
  */
 class AppResumes
 {
@@ -27,15 +34,57 @@ class AppResumes
         private AppOpenItemsRepository $items,
         private CustomerSubscriptionSettingRepository $settings,
         private BusinessCalendar $calendar,
+        private LoyaltyProgrammeRepository $loyaltyProgrammes,
+        private LoyaltyCouponRepository $loyaltyCoupons,
+        private LoyaltyPointRepository $loyaltyPoints,
     ) {}
 
-    /** @return array{resumes: list<string>, missed: list<array{subscription: string, customer: string, since: string}>, missed_count: int, catch_up: ?string} */
+    /** @return array{resumes: list<string>, waits: list<string>, missed: list<array{subscription: string, customer: string, since: string}>, missed_count: int, catch_up: ?string} */
     public function for(Workspace $workspace, Application $app): array
     {
-        if ($app->family_key !== 'subscriptions' || WorkspaceApps::for($workspace)->has('subscriptions')) {
-            return ['resumes' => [], 'missed' => [], 'missed_count' => 0, 'catch_up' => null];
+        $nothing = ['resumes' => [], 'waits' => [], 'missed' => [], 'missed_count' => 0, 'catch_up' => null];
+
+        if (WorkspaceApps::for($workspace)->has($app->family_key)) {
+            return $nothing;
         }
 
+        return [...$nothing, ...match ($app->family_key) {
+            'subscriptions' => $this->subscriptions($workspace),
+            'marketing'     => ['waits' => $this->marketing($workspace)],
+            'loyalty'       => ['resumes' => $this->loyalty($workspace)],
+            default         => [],
+        }];
+    }
+
+    /** @return list<string> */
+    private function marketing(Workspace $workspace): array
+    {
+        $paused = $this->items->marketingPaused($workspace);
+
+        return array_values(array_filter([
+            $paused['campaigns'] > 0 ? "Paused campaigns: {$paused['campaigns']}. Each stays paused until you resume or cancel it, on its page; one resumed after its time goes out at once." : null,
+            $paused['journeys'] > 0 ? "Paused journeys: {$paused['journeys']}. Each stays paused until you resume it, on its page; the customers on their way go on from where they were." : null,
+        ]));
+    }
+
+    /** @return list<string> */
+    private function loyalty(Workspace $workspace): array
+    {
+        $today      = $this->calendar->today($workspace)->toDateString();
+        $programmes = $this->loyaltyProgrammes->activeCount($workspace);
+        $coupons    = $this->loyaltyCoupons->standingCount($workspace, $today);
+        $past       = $this->loyaltyPoints->pastTheirDay($workspace->id, $today);
+
+        return array_values(array_filter([
+            $programmes > 0 ? "Active programmes: {$programmes}. Sales give points again from then on; those made while it was off give none." : null,
+            $coupons > 0 ? "Active and scheduled coupons: {$coupons}. They work again." : null,
+            $past['points'] > 0 ? 'Points whose last day passed meanwhile: '.number_format($past['points']).', of '.$this->some($past['members'], 'member').'. Within the hour they expire.' : null,
+        ]));
+    }
+
+    /** @return array{resumes: list<string>, missed: list<array{subscription: string, customer: string, since: string}>, missed_count: int, catch_up: ?string} */
+    private function subscriptions(Workspace $workspace): array
+    {
         $due = $this->items->subscriptionsFallenDue($workspace, $this->calendar->today($workspace)->toDateString(), self::LISTED);
 
         return [

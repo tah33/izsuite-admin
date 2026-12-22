@@ -6,7 +6,9 @@ use App\Models\Frontend\Application;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\Admin\AppRepository;
+use App\Services\Api\Loyalty\LoyaltyCouponService;
 use App\Services\Api\Subscriptions\CustomerSubscriptionSettingService;
+use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\ActivateApp;
 use App\Services\User\Apps\AppResumes;
 use App\Services\User\Apps\DeactivateApp;
@@ -19,7 +21,8 @@ use Illuminate\Support\Facades\DB;
  * happened and carries the new navigation, so the sidebar updates without a
  * second request. Before an app goes on or off, what it will do is said:
  * what it stops (Doc 13 section 8), and what it resumes (Doc 20 section
- * 20.38 - Phase J5b).
+ * 20.38 - Phase J5b). Loyalty may go with its active coupons disabled, when
+ * asked (Doc 21 section 21.37 - Phase J5a).
  */
 class AppActivationService
 {
@@ -30,6 +33,8 @@ class AppActivationService
         protected NavigationBuilder $navigation,
         protected AppResumes $resumes,
         protected CustomerSubscriptionSettingService $subscriptionSettings,
+        protected LoyaltyCouponService $coupons,
+        protected WorkspaceAccess $access,
     ) {}
 
     /**
@@ -60,34 +65,61 @@ class AppActivationService
     }
 
     /**
-     * Off - with the apps that need it, when $withDependents (Doc 13 section 10).
+     * Off - with the apps that need it, when $withDependents (Doc 13 section
+     * 10), and, as Loyalty goes, with its active coupons disabled when
+     * $disableCoupons (Doc 21 Phase J5a), by a role that manages them.
      *
      * @return array{message: string, navigation: array}
      */
-    public function deactivate(Workspace $workspace, string $appKey, User $user, bool $withDependents = false): array
+    public function deactivate(Workspace $workspace, string $appKey, User $user, bool $withDependents = false, bool $disableCoupons = false): array
     {
-        $app      = $this->app($appKey);
-        $others   = $withDependents ? $this->deactivateApp->impact($workspace, $app)['dependents'] : [];
-        $fallback = $this->deactivateApp->handle($workspace, $app, $user, $withDependents);
+        abort_if($disableCoupons && ! $this->managesCoupons($workspace, $user), 403, 'Your role does not allow disabling coupons.');
 
-        $message = $fallback ? "{$app->name} is off. {$fallback->name} is back." : "{$app->name} is off. Its records are kept.";
+        $app    = $this->app($appKey);
+        $others = $withDependents ? $this->deactivateApp->impact($workspace, $app)['dependents'] : [];
+
+        [$fallback, $disabled] = DB::transaction(function () use ($workspace, $app, $user, $withDependents, $disableCoupons) {
+            $on       = WorkspaceApps::for($workspace)->has('loyalty');
+            $fallback = $this->deactivateApp->handle($workspace, $app, $user, $withDependents);
+            $gone     = $on && ! WorkspaceApps::for($workspace)->has('loyalty');
+
+            return [$fallback, $disableCoupons && $gone ? $this->coupons->disableAll($workspace, $user) : 0];
+        });
 
         return [
-            'message'    => $others ? "{$message} Also off: ".implode(', ', $others).'.' : $message,
+            'message'    => implode(' ', array_filter([
+                $fallback ? "{$app->name} is off. {$fallback->name} is back." : "{$app->name} is off. Its records are kept.",
+                $others ? 'Also off: '.implode(', ', $others).'.' : null,
+                $disabled > 0 ? "Coupons disabled: {$disabled}." : null,
+            ])),
             'navigation' => $this->navigation->for($workspace, $user),
         ];
     }
 
-    /** What turning the app off would do, said before it is done (Doc 13 section 8). */
-    public function impact(Workspace $workspace, string $appKey): array
+    /**
+     * What turning the app off would do, said before it is done (Doc 13
+     * section 8) - with how many coupons can be disabled with it, as Loyalty
+     * goes, for a role that manages them (Doc 21 Phase J5a).
+     */
+    public function impact(Workspace $workspace, string $appKey, User $user): array
     {
-        return $this->deactivateApp->impact($workspace, $this->app($appKey));
+        $impact = $this->deactivateApp->impact($workspace, $this->app($appKey));
+
+        return [
+            ...$impact,
+            'coupons' => in_array('loyalty', $impact['goes'], true) && $this->managesCoupons($workspace, $user) ? $this->coupons->standing($workspace) : 0,
+        ];
     }
 
     /** What turning the app on again would resume, said before it is done (Phase J5b). */
     public function activation(Workspace $workspace, string $appKey): array
     {
         return $this->resumes->for($workspace, $this->app($appKey));
+    }
+
+    private function managesCoupons(Workspace $workspace, User $user): bool
+    {
+        return $this->access->allows($user, $workspace, 'loyalty.coupons.manage');
     }
 
     /** By its key, listed or not: an app hidden from the catalog can still be turned off. */

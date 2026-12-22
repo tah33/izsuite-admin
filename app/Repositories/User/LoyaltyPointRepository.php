@@ -141,6 +141,27 @@ class LoyaltyPointRepository
             ->get();
     }
 
+    /**
+     * Doc 21 Phase J5a: the points business $workspaceId's members have left
+     * whose day to expire is $today (Y-m-d) or before - those expiringIn()
+     * finds - and how many members hold them.
+     *
+     * @return array{points: int, members: int}
+     */
+    public function pastTheirDay(int $workspaceId, string $today): array
+    {
+        $row = LoyaltyPointLot::query()
+            ->join('loyalty_memberships', 'loyalty_memberships.id', '=', 'loyalty_point_lots.membership_id')
+            ->where('loyalty_memberships.workspace_id', $workspaceId)
+            ->where('loyalty_point_lots.remaining', '>', 0)
+            ->whereNotNull('loyalty_point_lots.expires_on')
+            ->whereDate('loyalty_point_lots.expires_on', '<=', $today)
+            ->selectRaw('coalesce(sum(loyalty_point_lots.remaining), 0) as points, count(distinct loyalty_point_lots.membership_id) as members')
+            ->first();
+
+        return ['points' => (int) $row->points, 'members' => (int) $row->members];
+    }
+
     private function left(LoyaltyMembership $membership): Builder
     {
         return LoyaltyPointLot::query()->where('membership_id', $membership->id)->where('remaining', '>', 0);

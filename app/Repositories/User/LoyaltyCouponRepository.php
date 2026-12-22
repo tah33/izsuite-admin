@@ -46,6 +46,24 @@ class LoyaltyCouponRepository
             ->count();
     }
 
+    /** Doc 21 Phase J5a: how many of $workspace's own coupons are active on $today or start later. */
+    public function standingCount(Workspace $workspace, string $today): int
+    {
+        return $this->standing($workspace, $today)->whereNull('contact_id')->count();
+    }
+
+    /** Doc 21 Phase J5a: how many codes given to one customer each - for a reward, a referral or by a journey - they may still use on $today. */
+    public function givenCount(Workspace $workspace, string $today): int
+    {
+        return $this->standing($workspace, $today)->whereNotNull('contact_id')->whereDoesntHave('redemptions', fn (Builder $redemptions) => self::used($redemptions))->count();
+    }
+
+    /** Doc 21 Phase J5a: the coupons standingCount() counts, locked until the transaction ends, the first made first. */
+    public function lockStanding(Workspace $workspace, string $today): Collection
+    {
+        return $this->standing($workspace, $today)->whereNull('contact_id')->orderBy('id')->lockForUpdate()->get();
+    }
+
     public function findFor(Workspace $workspace, int $id): ?LoyaltyCoupon
     {
         return LoyaltyCoupon::query()
@@ -174,6 +192,15 @@ class LoyaltyCouponRepository
     public static function used(Builder|HasMany $query): Builder|HasMany
     {
         return $query->whereNotNull('redeemed_at')->whereNull('released_at');
+    }
+
+    /** $workspace's active coupons whose last day is not past on $today: running, or starting later. */
+    private function standing(Workspace $workspace, string $today): Builder
+    {
+        return LoyaltyCoupon::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('status', LoyaltyCoupon::ACTIVE)
+            ->where(fn (Builder $query) => $query->whereNull('ends_on')->orWhereDate('ends_on', '>=', $today));
     }
 
     /** $query narrowed to the coupons that stand in $state on $today. */

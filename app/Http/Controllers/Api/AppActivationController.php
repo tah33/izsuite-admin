@@ -44,7 +44,7 @@ class AppActivationController extends Controller
     public function deactivate(DeactivateAppRequest $request, string $appKey): JsonResponse
     {
         try {
-            $result = $this->appActivationService->deactivate($this->workspace($request), $appKey, $request->user(), $request->boolean('with_dependents'));
+            $result = $this->appActivationService->deactivate($this->workspace($request), $appKey, $request->user(), $request->boolean('with_dependents'), $request->boolean('disable_coupons'));
 
             return response()->json([
                 'message' => $result['message'],
@@ -61,7 +61,7 @@ class AppActivationController extends Controller
     {
         try {
             return response()->json([
-                'data' => new DeactivationImpactResource($this->appActivationService->impact($this->workspace($request), $appKey)),
+                'data' => new DeactivationImpactResource($this->appActivationService->impact($this->workspace($request), $appKey, $request->user())),
             ]);
 
         } catch (\Throwable $e) {

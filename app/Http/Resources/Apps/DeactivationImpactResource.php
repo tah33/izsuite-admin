@@ -8,7 +8,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /**
  * What turning an app off will do (Doc 13 section 8), as the Apps Center's
  * confirmation says it: the Lite edition that comes back, the apps that need
- * it, the pages and reports that leave, and what is still open in it.
+ * it, the pages and reports that leave, what is still open in it, what it
+ * stops until it is on again - and how many of Loyalty's coupons can be
+ * disabled with it (Doc 21 Phase J5a).
  *
  * @property array $resource
  */
@@ -23,6 +25,7 @@ class DeactivationImpactResource extends JsonResource
             'reports'       => $this->resource['reports'],
             'open_items'    => $this->resource['open_items'],
             'stops'         => $this->resource['stops'],
+            'coupons'       => $this->resource['coupons'],
         ];
     }
 }

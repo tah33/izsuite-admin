@@ -293,6 +293,7 @@ class CustomerSubscriptionDeactivationTest extends TestCase
                 'Trials ended meanwhile: 1. Within the hour each becomes a paid subscription, or ends.',
                 'Cancellations due meanwhile: 1. Within the hour they take effect.',
             ],
+            'waits'        => [],
             'missed'       => [
                 ['subscription' => $this->number('A'), 'customer' => 'Karim Rahman', 'since' => '2026-12-01'],
                 ['subscription' => $this->number('F'), 'customer' => 'Rafiq Ahmed', 'since' => '2026-12-01'],
@@ -300,7 +301,7 @@ class CustomerSubscriptionDeactivationTest extends TestCase
             'missed_count' => 2,
             'catch_up'     => 'as_set',
         ]]);
-        $this->getJson('/api/v1/apps/sales_lite/activation')->assertOk()->assertExactJson(['data' => ['resumes' => [], 'missed' => [], 'missed_count' => 0, 'catch_up' => null]]);
+        $this->getJson('/api/v1/apps/sales_lite/activation')->assertOk()->assertExactJson(['data' => ['resumes' => [], 'waits' => [], 'missed' => [], 'missed_count' => 0, 'catch_up' => null]]);
 
         // On again, the missed periods made as drafts to review - so Settings say now, the change logged; the run catches up: A's December invoice made late, a draft; E's trial ends, paid.
         $this->postJson('/api/v1/apps/subscriptions/activate', ['missed_invoices' => 'later'])->assertUnprocessable()

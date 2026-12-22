@@ -96,7 +96,7 @@ class AppsCenterPagesTest extends TestCase
         $this->assertSame(['Sales', 'Sales & Commerce', 'https://help.example.test/sales'], [$page['name'], $page['category'], $page['support_url']]);
         $this->assertSame(['Sales Lite', 'Sales'], array_column($page['editions'], 'name'));
         $this->assertSame(['Quote, invoice and get paid.', ['Quotations', 'Invoices']], [$page['editions'][0]['long_description'], $page['editions'][0]['features']]);
-        $this->assertSame([['label' => 'Invoices', 'edition' => 'lite'], ['label' => 'Sales Orders', 'edition' => 'full']], $page['pages']);
+        $this->assertSame([['label' => 'Invoices', 'edition' => 'lite', 'route' => '/sales/invoices'], ['label' => 'Sales Orders', 'edition' => 'full', 'route' => '/sales/orders']], $page['pages']);
         $this->assertContains(['name' => 'Sales Summary', 'shared' => false, 'edition' => null], $page['reports']);
         $this->assertContains(['name' => 'Tax Summary', 'shared' => true, 'edition' => null], $page['reports']);
         // The full Sales app's own reports, marked as its (Doc 16 Phase H2a).
@@ -132,14 +132,18 @@ class AppsCenterPagesTest extends TestCase
 
         $impact = $this->getJson('/api/v1/apps/purchases_lite/deactivation')->assertOk()->json('data');
         $this->assertSame([null, ['Inventory'], ['Purchases']], [$impact['falls_back_to'], $impact['dependents'], $impact['pages']]);
-        $this->assertContains('Purchase Summary', $impact['reports']);
+        // Its reports stay on the Reports page, with its records (Doc 21 Phase J5a).
+        $this->assertSame([], $impact['reports']);
 
         // Turned off, the pages it shows go - not those of an edition it is not.
         $this->assertSame(['Invoices'], $this->getJson('/api/v1/apps/sales_lite/deactivation')->json('data.pages'));
 
-        // Back to Lite, only the full edition's pages go - and no report.
+        // Back to Lite, only the full edition's pages go - and its own reports (Doc 21 Phase J5a).
         $this->postJson('/api/v1/apps/sales/activate')->assertOk();
-        $this->assertSame(['Sales Lite', ['Sales Orders'], []], array_values(array_intersect_key($this->getJson('/api/v1/apps/sales/deactivation')->json('data'), array_flip(['falls_back_to', 'pages', 'reports']))));
+        $impact = $this->getJson('/api/v1/apps/sales/deactivation')->json('data');
+        $this->assertSame(['Sales Lite', ['Sales Orders']], [$impact['falls_back_to'], $impact['pages']]);
+        $this->assertContains('Sales by Salesperson', $impact['reports']);
+        $this->assertNotContains('Sales Summary', $impact['reports']);
 
         $this->postJson('/api/v1/apps/purchases_lite/deactivate')->assertUnprocessable()->assertJsonPath('errors.app.0', 'Turn these off first: Inventory.');
         $this->postJson('/api/v1/apps/purchases_lite/deactivate', ['with_dependents' => true])
