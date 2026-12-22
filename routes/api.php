@@ -96,6 +96,7 @@ use App\Http\Controllers\Api\MarketingFeedbackTemplateController;
 use App\Http\Controllers\Api\LoyaltyMemberController;
 use App\Http\Controllers\Api\LoyaltyMemberRewardController;
 use App\Http\Controllers\Api\LoyaltyMemberTierController;
+use App\Http\Controllers\Api\LoyaltyOverviewController;
 use App\Http\Controllers\Api\LoyaltyProgrammeController;
 use App\Http\Controllers\Api\LoyaltyRewardController;
 use App\Http\Controllers\Api\LoyaltySaleController;
@@ -1631,7 +1632,9 @@ Route::prefix('v1')->group(function () {
      | consent - the answers CRM's card shows too - while it is on.
      */
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:marketing', 'access'])->prefix('marketing')->group(function () {
-        Route::get('/overview', MarketingOverviewController::class)->name('api.marketing.overview');
+        Route::get('/overview', [MarketingOverviewController::class, 'show'])->name('api.marketing.overview');
+        // Phase I3a: what the Overview is narrowed to.
+        Route::get('/overview/options', [MarketingOverviewController::class, 'options'])->name('api.marketing.overview.options');
         Route::get('/contacts/{id}/consents', [CrmConsentController::class, 'index'])->whereNumber('id')->defaults('kind', 'contact')->name('api.marketing.contacts.consents.index');
         Route::post('/contacts/{id}/consents', [CrmConsentController::class, 'store'])->whereNumber('id')->defaults('kind', 'contact')->middleware('idempotent')->name('api.marketing.contacts.consents.store');
         Route::post('/contacts/{id}/consents/{consentId}/withdraw', [CrmConsentController::class, 'withdraw'])->whereNumber(['id', 'consentId'])->defaults('kind', 'contact')->name('api.marketing.contacts.consents.withdraw');
@@ -1739,6 +1742,9 @@ Route::prefix('v1')->group(function () {
      | Loyalty, the rest under Manage Loyalty Programmes - while it is on.
      */
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:loyalty', 'access'])->prefix('loyalty')->group(function () {
+        // Phase I3a: its Overview, and what that is narrowed to.
+        Route::get('/overview', [LoyaltyOverviewController::class, 'show'])->name('api.loyalty.overview');
+        Route::get('/overview/options', [LoyaltyOverviewController::class, 'options'])->name('api.loyalty.overview.options');
         Route::get('/programmes', [LoyaltyProgrammeController::class, 'index'])->name('api.loyalty.programmes.index');
         Route::get('/programmes/options', [LoyaltyProgrammeController::class, 'options'])->name('api.loyalty.programmes.options');
         Route::post('/programmes', [LoyaltyProgrammeController::class, 'store'])->middleware('idempotent')->name('api.loyalty.programmes.store');

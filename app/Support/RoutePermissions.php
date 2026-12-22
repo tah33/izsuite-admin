@@ -484,6 +484,7 @@ final class RoutePermissions
             'api.crm.contacts.consents.withdraw' => 'contacts.edit',
             // Doc 21 Phase A1: Marketing's Overview, and a contact's consent seen as the contact is - changed with Manage Consent.
             'api.marketing.overview'                   => 'marketing.marketing.view',
+            'api.marketing.overview.options'           => 'marketing.marketing.view',
             'api.marketing.contacts.consents.index'    => 'contacts.view',
             'api.marketing.contacts.consents.store'    => 'marketing.consent.manage',
             'api.marketing.contacts.consents.withdraw' => 'marketing.consent.manage',
@@ -575,6 +576,9 @@ final class RoutePermissions
             'api.marketing.feedback-requests.send-again'     => 'marketing.feedback.ask',
             'api.marketing.feedback-requests.cancel'         => 'marketing.feedback.ask',
             'api.marketing.contacts.feedback-options'        => 'marketing.feedback.ask',
+            // Doc 21 Phase I3a: Loyalty's Overview.
+            'api.loyalty.overview'            => 'loyalty.loyalty.view',
+            'api.loyalty.overview.options'    => 'loyalty.loyalty.view',
             // Doc 21 Phase F1a: Loyalty's programmes.
             'api.loyalty.programmes.index'    => 'loyalty.loyalty.view',
             'api.loyalty.programmes.options'  => 'loyalty.loyalty.view',

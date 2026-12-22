@@ -3,6 +3,8 @@
 namespace App\Http\Resources\Dashboard;
 
 use App\Http\Resources\Ecommerce\EcommerceOverviewResource;
+use App\Http\Resources\Loyalty\LoyaltyFiguresResource;
+use App\Http\Resources\Marketing\MarketingFiguresResource;
 use App\Http\Resources\Pos\PosOverviewResource;
 use App\Http\Resources\Subscriptions\CustomerSubscriptionOverviewResource;
 use Illuminate\Http\Request;
@@ -71,6 +73,9 @@ class DashboardResource extends JsonResource
             'ecommerce' => isset($this->resource['ecommerce']) ? (new EcommerceOverviewResource($this->resource['ecommerce']))->toArray($request) : null,
             // Doc 20 Phase I1: Subscriptions now and over the range, as its Overview counts them - its figures and top plans, without its lists.
             'subscriptions' => isset($this->resource['subscriptions']) ? (new CustomerSubscriptionOverviewResource($this->resource['subscriptions']))->toArray($request) : null,
+            // Doc 21 Phase I3a: Marketing's and Loyalty's, now and over the range, as their Overviews count them.
+            'marketing' => isset($this->resource['marketing']) ? new MarketingFiguresResource($this->resource['marketing']) : null,
+            'loyalty'   => isset($this->resource['loyalty']) ? new LoyaltyFiguresResource($this->resource['loyalty']) : null,
         ];
     }
 }

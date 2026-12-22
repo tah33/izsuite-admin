@@ -187,6 +187,7 @@ class FeedbackRequestRepository
             ->when($filters['template_id'] ?? null, fn (Builder $query, $id) => $query->where('template_id', (int) $id))
             ->when($filters['about'] ?? null, fn (Builder $query, string $about) => $query->where('about', $about))
             ->when($filters['contact_id'] ?? null, fn (Builder $query, $id) => $query->where('contact_id', (int) $id))
+            ->when($filters['group_id'] ?? null, fn (Builder $query, $id) => $query->whereIn('contact_id', CustomerGroupRepository::contactsOf((int) $id)))
             ->when($filters['location_id'] ?? null, fn (Builder $query, $id) => $query->where('location_id', (int) $id))
             ->toBase()
             ->selectRaw('COUNT(*) AS sent')

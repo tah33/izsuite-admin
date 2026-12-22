@@ -7,6 +7,7 @@ use App\Models\User\CustomerGroup;
 use App\Models\User\Workspace;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /** Customer groups and the contacts in them (Doc 21 Phase B1). */
@@ -39,6 +40,18 @@ class CustomerGroupRepository
             ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
             ->when($except !== null, fn ($query) => $query->whereKeyNot($except))
             ->exists();
+    }
+
+    /** Doc 21 Phase I3a: the business's groups, by name, to narrow figures to one. */
+    public function choices(Workspace $workspace): Collection
+    {
+        return CustomerGroup::query()->where('workspace_id', $workspace->id)->orderBy('name')->orderBy('id')->get(['id', 'name']);
+    }
+
+    /** Doc 21 Phase I3a: the ids of the contacts in group $id now, as a subquery for whereIn(). */
+    public static function contactsOf(int $id): Builder
+    {
+        return DB::table(self::MEMBERS)->select('contact_id')->where('customer_group_id', $id);
     }
 
     public function create(array $data): CustomerGroup

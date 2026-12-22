@@ -98,6 +98,17 @@ class WorkspaceAccess
         return $request->user() !== null && $workspace instanceof Workspace ? $this->locationsOf($request->user(), $workspace) : [];
     }
 
+    /**
+     * As locations(), of location $id alone when one is chosen - none, when
+     * the user may not use it.
+     *
+     * @return list<int>|null
+     */
+    public function locationsAt(?int $id): ?array
+    {
+        return $id === null ? $this->locations() : ($this->usesLocation($id) ? [$id] : []);
+    }
+
     /** The signed-in user the request is for: whom can() and locations() ask about - CRM's reports count what they see (Doc 17 Phase H1). */
     public function user(): ?User
     {

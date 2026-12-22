@@ -7,6 +7,7 @@ use App\Models\User\LoyaltyEarningRule;
 use App\Models\User\LoyaltyMembership;
 use App\Models\User\LoyaltyProgramme;
 use App\Models\User\Workspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -124,6 +125,28 @@ class LoyaltyMembershipRepository
             ->first();
 
         return ['members' => (int) $row->members, 'available' => (int) $row->available, 'pending' => (int) $row->pending];
+    }
+
+    /**
+     * Doc 21 Phase I3a: how many of $workspace's memberships are active now,
+     * and how many joined from $from to $to (Y-m-d): of programmes seen at
+     * $filters['location_ids'] (every one for null), of programme_id's alone
+     * and customer group group_id's customers, with them.
+     *
+     * @return array{active: int, joined: int}
+     */
+    public function counted(Workspace $workspace, array $filters, string $from, string $to): array
+    {
+        $row = $this->seen($filters['location_ids'])
+            ->where('workspace_id', $workspace->id)
+            ->when($filters['programme_id'] ?? null, fn (Builder $query, $id) => $query->where('programme_id', (int) $id))
+            ->when($filters['group_id'] ?? null, fn (Builder $query, $id) => $query->whereIn('contact_id', CustomerGroupRepository::contactsOf((int) $id)))
+            ->toBase()
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS active', [LoyaltyMembership::ACTIVE])
+            ->selectRaw('SUM(CASE WHEN joined_on >= ? AND joined_on < ? THEN 1 ELSE 0 END) AS joined', [$from, CarbonImmutable::parse($to)->addDay()->toDateString()])
+            ->first();
+
+        return ['active' => (int) $row->active, 'joined' => (int) $row->joined];
     }
 
     /** Memberships of programmes seen at $locationIds - every one for null. */

@@ -38,6 +38,14 @@ class LoyaltyCouponRepository
             ->paginate(self::PER_PAGE, ['*'], 'page', $page);
     }
 
+    /** Doc 21 Phase I3a: how many of $workspace's coupons run on $today - those list() has Active - and, with $groupId, that customer group's customers may use. */
+    public function runningCount(Workspace $workspace, string $today, ?int $groupId = null): int
+    {
+        return $this->inState(LoyaltyCoupon::query()->where('workspace_id', $workspace->id)->whereNull('contact_id'), LoyaltyCoupon::ACTIVE, $today)
+            ->when($groupId, fn (Builder $query) => $query->where(fn (Builder $query) => $query->where('all_customers', true)->orWhereHas('groups', fn (Builder $query) => $query->whereKey($groupId))))
+            ->count();
+    }
+
     public function findFor(Workspace $workspace, int $id): ?LoyaltyCoupon
     {
         return LoyaltyCoupon::query()

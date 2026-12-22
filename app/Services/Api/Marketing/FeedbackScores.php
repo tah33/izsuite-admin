@@ -25,7 +25,7 @@ class FeedbackScores
         protected BusinessCalendar $calendar,
     ) {}
 
-    /** $workspace's, as $filters narrow it: location_ids, and from, to, template_id, about, contact_id, location_id and source - a template's own links ask no one, so they have no response rate. */
+    /** $workspace's, as $filters narrow it: location_ids, and from, to, template_id, about, contact_id, group_id, location_id and source - a template's own links ask no one, so they have no response rate. */
     public function of(Workspace $workspace, array $filters): array
     {
         $figures = $this->answers->figures($workspace, $filters);

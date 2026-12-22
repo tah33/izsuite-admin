@@ -11,6 +11,7 @@ use App\Models\User\LoyaltyReferralProgramme;
 use App\Models\User\SalesDocument;
 use App\Models\User\SalesPayment;
 use App\Models\User\Workspace;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -189,6 +190,23 @@ class LoyaltyReferralRepository
             ->orderByDesc('id')
             ->limit(self::CODES)
             ->get();
+    }
+
+    /**
+     * Doc 21 Phase I3a: how many of $workspace's referrals qualified from
+     * $from to $to and were not ruled out since - at $locationIds, by the
+     * sale that made each (any, for null), and of customer group $groupId's
+     * customers alone, with one.
+     */
+    public function converted(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, ?array $locationIds, ?int $groupId = null): int
+    {
+        return LoyaltyReferral::query()
+            ->where('workspace_id', $workspace->id)
+            ->whereIn('status', [LoyaltyReferral::QUALIFIED, LoyaltyReferral::REWARDED])
+            ->whereBetween('qualified_at', [$from, $to])
+            ->when($locationIds !== null, fn (Builder $query) => $query->whereHas('invoice', fn (Builder $query) => $query->whereIn('location_id', $locationIds)))
+            ->when($groupId, fn (Builder $query) => $query->whereIn('referred_contact_id', CustomerGroupRepository::contactsOf($groupId)))
+            ->count();
     }
 
     /** How many referrals under programme $programmeId stand - not ruled out: by code $codeId alone, when given. */

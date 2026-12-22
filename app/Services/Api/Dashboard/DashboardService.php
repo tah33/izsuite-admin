@@ -27,6 +27,8 @@ use App\Services\Reports\SalesFigures;
 use App\Services\Sales\SalesDocumentRules;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\Api\Ecommerce\EcommerceOverviewService;
+use App\Services\Api\Loyalty\LoyaltyOverviewService;
+use App\Services\Api\Marketing\MarketingOverviewService;
 use App\Services\Api\Pos\PosOverviewService;
 use App\Services\Api\Subscriptions\CustomerSubscriptionOverviewService;
 use App\Services\User\Apps\WorkspaceApps;
@@ -52,7 +54,9 @@ use Illuminate\Support\Collection;
  * balances with Payment Accounts' View and View Balances, CRM's figures with
  * View Opportunities - null otherwise, as for an app that is off. While
  * Point of Sale, eCommerce and Subscriptions are on, theirs, as their
- * Overviews count them, with their orders' or subscriptions' View.
+ * Overviews count them, with their orders' or subscriptions' View; and
+ * Marketing's and Loyalty's (Doc 21 section 21.34) with their own - what
+ * campaigns brought is a part of the sales here, never added to them.
  */
 class DashboardService
 {
@@ -79,6 +83,8 @@ class DashboardService
         protected PosOverviewService $posOverview,
         protected EcommerceOverviewService $ecommerceOverview,
         protected CustomerSubscriptionOverviewService $subscriptionOverview,
+        protected MarketingOverviewService $marketingOverview,
+        protected LoyaltyOverviewService $loyaltyOverview,
     ) {}
 
     /** $input is validated (see DashboardRequest); $user is the one it is for, whom CRM's figures count for. */
@@ -120,6 +126,13 @@ class DashboardService
             // Doc 20 Phase I1: Subscriptions now and over the range, at the location shown, as its Overview counts them.
             'subscriptions' => $apps->has('subscriptions') && $this->access->can('subscriptions.subscriptions.view')
                 ? $this->subscriptionOverview->figures($workspace, $from, $to, isset($input['location_id']) ? (int) $input['location_id'] : null, false)
+                : null,
+            // Doc 21 Phase I3a: Marketing's and Loyalty's, now and over the range, at the location shown, as their Overviews count them.
+            'marketing' => $apps->has('marketing') && $this->access->can('marketing.marketing.view')
+                ? $this->marketingOverview->dashboard($workspace, $from, $to, isset($input['location_id']) ? (int) $input['location_id'] : null)
+                : null,
+            'loyalty'   => $apps->has('loyalty') && $this->access->can('loyalty.loyalty.view')
+                ? $this->loyaltyOverview->figures($workspace, $from, $to, ['location_id' => $input['location_id'] ?? null])
                 : null,
         ];
     }

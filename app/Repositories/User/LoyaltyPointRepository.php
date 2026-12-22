@@ -5,7 +5,9 @@ namespace App\Repositories\User;
 use App\Models\User\LoyaltyMembership;
 use App\Models\User\LoyaltyPointEntry;
 use App\Models\User\LoyaltyPointLot;
+use App\Models\User\LoyaltyProgramme;
 use App\Models\User\Workspace;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -26,6 +28,36 @@ class LoyaltyPointRepository
             ->with(['user:id,first_name,last_name', 'salesDocument:id,type,number', 'ecommerceOrder:id,number'])
             ->orderByDesc('id')
             ->paginate(self::PER_PAGE, ['*'], 'page', $page);
+    }
+
+    /**
+     * Doc 21 Phase I3a: how $workspace's points moved from $from to $to
+     * (Y-m-d) - in programmes seen at $filters['location_ids'] (every one for
+     * null), in programme_id's alone and those of customer group group_id's
+     * customers, with them. Issued: earned, at once or pending as a sale made
+     * them, and added by hand, by a journey or a referral - pending ones made
+     * usable are not issued again; taken back by credit notes and voids;
+     * redeemed on sales and for rewards; and given back of those.
+     *
+     * @return array{issued: int, taken_back: int, redeemed: int, given_back: int}
+     */
+    public function moved(Workspace $workspace, array $filters, string $from, string $to): array
+    {
+        $row = LoyaltyPointEntry::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('occurred_on', '>=', $from)
+            ->where('occurred_on', '<', CarbonImmutable::parse($to)->addDay()->toDateString())
+            ->when($filters['location_ids'] !== null, fn (Builder $query) => $query->whereIn('programme_id', LoyaltyProgramme::query()->seenAt($filters['location_ids'])->select('id')))
+            ->when($filters['programme_id'] ?? null, fn (Builder $query, $id) => $query->where('programme_id', (int) $id))
+            ->when($filters['group_id'] ?? null, fn (Builder $query, $id) => $query->whereIn('contact_id', CustomerGroupRepository::contactsOf((int) $id)))
+            ->toBase()
+            ->selectRaw('SUM(CASE WHEN type = ? THEN points WHEN type = ? THEN pending WHEN type = ? AND points > 0 THEN points ELSE 0 END) AS issued', [LoyaltyPointEntry::EARNED, LoyaltyPointEntry::PENDING, LoyaltyPointEntry::ADJUSTMENT])
+            ->selectRaw('SUM(CASE WHEN type = ? THEN -(points + pending) ELSE 0 END) AS taken_back', [LoyaltyPointEntry::REVERSED])
+            ->selectRaw('SUM(CASE WHEN type = ? AND points < 0 THEN -points ELSE 0 END) AS redeemed', [LoyaltyPointEntry::REDEEMED])
+            ->selectRaw('SUM(CASE WHEN type = ? AND points > 0 THEN points ELSE 0 END) AS given_back', [LoyaltyPointEntry::REDEEMED])
+            ->first();
+
+        return array_map('intval', (array) $row);
     }
 
     public function record(array $data): LoyaltyPointEntry

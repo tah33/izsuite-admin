@@ -2,23 +2,16 @@
 
 namespace Tests\Feature;
 
-use App\Models\Billing\Package;
-use App\Models\Frontend\Application;
-use App\Models\User\Audience;
-use App\Models\User\Contact;
 use App\Models\User\EcommerceOrder;
 use App\Models\User\MarketingCampaignMessage;
 use App\Models\User\SalesDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
-use Symfony\Component\Mailer\SentMessage;
 use Tests\Concerns\ChecksOutAStore;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\RunsAStorefront;
+use Tests\Concerns\SendsCampaigns;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
 
@@ -36,110 +29,14 @@ class MarketingAttributionTest extends TestCase
     use OffersSalesLite;
     use RefreshDatabase;
     use RunsAStorefront;
+    use SendsCampaigns;
     use SignsIntoBusinesses;
-
-    private const CAMPAIGNS = '/api/v1/marketing/campaigns';
-
-    private const LETTER = '<p>Hello {{first_name}}. <a href="https://izsuite.test/store/rahman-shop/products/ceramic-mug?size=m#reviews">The mug</a>, '
-        .'<a href="https://rahman-shop.store.izsuite.test/">the shop</a>, <a href="https://shop.rahman.test/sale">the sale</a>, '
-        .'<a href="https://izsuite.test/store/no-such-shop">a closed shop</a> or <a href="https://news.example.test/spring">the news</a>.</p>';
-
-    private int $newsletters;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        config(['app.frontend_url' => 'https://izsuite.test/', 'ecommerce.storefront_domain' => 'store.izsuite.test']);
-        $this->travelTo(Carbon::parse('2026-11-20 06:00:00', 'UTC'));
-        $this->openStorefront(['Ceramic Mug' => ['sale_price' => '8.00', 'sku' => 'MUG-1']]);
-        $this->listed('Ceramic Mug', ['weight' => '0.5']);
-        $this->setUpCheckout();
-        DB::table('storefront_domains')->insert([
-            'workspace_id' => $this->business->id, 'storefront_id' => $this->store->id, 'host' => 'shop.rahman.test', 'token' => str_repeat('a', 64),
-            'verified_at'  => now(), 'is_primary' => true, 'created_at' => now(), 'updated_at' => now(),
-        ]);
-
-        Application::create(['app_key' => 'marketing', 'name' => 'Marketing', 'family_key' => 'marketing', 'edition' => 'full', 'category_id' => Application::first()->category_id, 'sort_order' => 60, 'is_active' => true])
-            ->packages()->attach(Package::pluck('id'));
-        $this->business->businessSetting()->updateOrCreate([], [
-            'user_id' => $this->user->id, 'business_name' => 'Rahman Shop', 'language' => 'en', 'country' => 'BD', 'state' => 'Dhaka', 'email' => 'hello@rahman.test',
-            'city'    => 'Dhaka', 'zip_code' => '1207', 'address_line_1' => 'Road 1', 'timezone' => 'Asia/Dhaka', 'stock_accounting_method' => 'fifo',
-        ]);
-        $this->postJson('/api/v1/apps/marketing/activate')->assertOk();
-        $this->newsletters = collect($this->getJson(self::CAMPAIGNS.'/options')->assertOk()->json('data.purposes'))->firstWhere('name', 'Newsletters')['id'];
-    }
-
-    /** A contact who agreed to Newsletters: {First} Khan at {first}@shop.test - its id. */
-    private function contact(string $first): int
-    {
-        $id = Contact::query()->create(['workspace_id' => $this->business->id, 'contact_type' => 'individual', 'role' => 'customer', 'name' => ucfirst($first).' Khan', 'email' => "{$first}@shop.test", 'is_active' => true])->id;
-        DB::table('marketing_consents')->insert([
-            'workspace_id' => $this->business->id, 'contact_id' => $id, 'purpose_id' => $this->newsletters, 'channel' => 'email', 'status' => 'given',
-            'source'       => 'web_form', 'recorded_at' => now(), 'created_at' => now(), 'updated_at' => now(),
-        ]);
-
-        return $id;
-    }
-
-    /** Campaign $name, with the letter, sent now to $contacts: its id and its e-mails' tracking tokens by address. */
-    private function sent(string $name, array $contacts): array
-    {
-        $audience = Audience::query()->create(['workspace_id' => $this->business->id, 'name' => "{$name} List", 'type' => Audience::STATIC])->id;
-        DB::table('audience_contacts')->insert(array_map(fn (int $contact) => ['audience_id' => $audience, 'contact_id' => $contact, 'added_at' => now()], $contacts));
-        $template = $this->postJson('/api/v1/marketing/templates', ['name' => "{$name} Letter", 'default_language' => 'en', 'status' => 'active', 'subject' => 'News for {{first_name}}', 'content' => self::LETTER])
-            ->assertCreated()->json('data.id');
-        $id = $this->postJson(self::CAMPAIGNS, ['name' => $name, 'audience_id' => $audience, 'consent_purpose_id' => $this->newsletters, 'template_id' => $template])->assertCreated()->json('data.id');
-
-        Mail::mailer('array')->getSymfonyTransport()->flush();
-        $this->postJson(self::CAMPAIGNS."/{$id}/send")->assertOk()->assertJsonPath('data.status', 'sent');
-
-        return [$id, Mail::mailer('array')->getSymfonyTransport()->messages()->mapWithKeys(function (SentMessage $mail) {
-            $this->assertSame(1, preg_match('#/m/[co]/([A-Za-z0-9]{40})#', $mail->getOriginalMessage()->getHtmlBody(), $match));
-
-            return [$mail->getOriginalMessage()->getTo()[0]->getAddress() => $match[1]];
-        })->all()];
-    }
-
-    /** One mug ordered now as a guest by {First} Khan at {First}@Shop.test, with $campaign: the order's id. */
-    private function ordered(string $first, array $campaign = []): int
-    {
-        $this->place($this->cartWith(['ceramic-mug' => 1]), $this->order('13.00', [
-            'customer' => ['name' => ucfirst($first).' Khan', 'email' => ucfirst($first).'@Shop.test', 'phone' => '+8801700000009'],
-            'campaign' => $campaign,
-        ]))->assertCreated();
-
-        return EcommerceOrder::query()->latest('id')->value('id');
-    }
-
-    /** Order $id confirmed: its invoice's id. */
-    private function confirmed(int $id): int
-    {
-        $this->postJson("/api/v1/ecommerce/orders/{$id}/confirm")->assertOk();
-
-        return (int) EcommerceOrder::query()->whereKey($id)->value('sales_document_id');
-    }
-
-    /** An invoice to contact $contact for $price, issued now in Sales: its id. */
-    private function invoiced(int $contact, string $price): int
-    {
-        $id = $this->postJson('/api/v1/sales/invoices', [
-            'contact_id' => $contact, 'location_id' => $this->store->location_id, 'document_date' => now()->toDateString(), 'currency' => 'USD',
-            'lines'      => [['name' => 'Gift Box', 'quantity' => '1', 'unit_price' => $price]],
-        ])->assertCreated()->json('data.id');
-        $this->postJson("/api/v1/sales/invoices/{$id}/issue")->assertOk();
-
-        return $id;
-    }
-
-    /** Invoice $id as a customer subscription's billing period - billed without the customer acting. */
-    private function billedBySubscription(int $id): void
-    {
-        DB::statement('PRAGMA defer_foreign_keys = ON'); // no subscription itself: the test's transaction never commits
-        DB::table('customer_subscription_periods')->insert([
-            'workspace_id' => $this->business->id, 'customer_subscription_id' => 1, 'sequence' => 0, 'starts_on' => now()->toDateString(), 'ends_on' => now()->addMonth()->toDateString(),
-            'bill_on'      => now()->toDateString(), 'status' => 'invoiced', 'sales_document_id' => $id, 'invoiced_on' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        $this->openCampaigns();
     }
 
     private function results(int $id): array
