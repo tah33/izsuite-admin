@@ -82,7 +82,8 @@ class LoyaltyReportRepository
 
     /**
      * How the points moved from $from to $to (Y-m-d) - points made usable are
-     * no movement, as they were issued before - by what each was, `kind`; by
+     * no movement, as they were issued before, nor those of two memberships
+     * merged into one (Phase J5b) - by what each was, `kind`; by
      * the channel of its sale; and by $by, a programme, the tier its member
      * holds now, or a day: the points added, those taken negative; how many
      * movements; and what those spent took off, in the base currency.
@@ -96,7 +97,7 @@ class LoyaltyReportRepository
             ->join('loyalty_memberships as m', 'm.id', '=', 'e.membership_id')
             ->leftJoin('sales_documents as d', 'd.id', '=', 'e.sales_document_id')
             ->leftJoin('apps as a', 'a.id', '=', 'd.source_app_id')
-            ->where('e.type', '!=', LoyaltyPointEntry::ACTIVATED)
+            ->whereNotIn('e.type', [LoyaltyPointEntry::ACTIVATED, LoyaltyPointEntry::MOVED])
             ->where('e.occurred_on', '>=', $from)
             ->where('e.occurred_on', '<', $this->after($to))
             ->groupByRaw(implode(', ', $parts).', '.self::KIND.', '.self::CHANNEL)
@@ -167,16 +168,18 @@ class LoyaltyReportRepository
      * by the tier their member holds now: how many still hold any of their
      * points, and what was spent on them - each at what it was worth times
      * the share of its points still held, as the tiers measure spending
-     * (LoyaltyTierRepository::salesOf()).
+     * (LoyaltyTierRepository::salesOf()) - one of a membership merged into
+     * another, the other's (Phase J5b).
      */
     public function sales(Workspace $workspace, array $filters, string $from, string $to): Collection
     {
         $first = "MIN(CASE WHEN e.type = 'pending' THEN e.occurred_on END)";
         $sales = $this->entries($workspace, $filters)
+            ->join('loyalty_memberships as own', 'own.id', '=', 'e.membership_id')
             ->whereNotNull('e.sales_document_id')
             ->where('e.type', '!=', LoyaltyPointEntry::REDEEMED)
-            ->groupBy('e.membership_id', 'e.sales_document_id')
-            ->select('e.membership_id')
+            ->groupByRaw('COALESCE(own.merged_into_id, own.id), e.sales_document_id')
+            ->selectRaw('COALESCE(own.merged_into_id, own.id) AS membership_id')
             ->selectRaw("SUM(CASE WHEN e.type = 'pending' THEN COALESCE(e.value, 0) ELSE 0 END) AS worth")
             ->selectRaw("SUM(CASE WHEN e.type = 'pending' THEN e.pending ELSE 0 END) AS given")
             ->selectRaw('SUM(e.points + e.pending) AS held')

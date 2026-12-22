@@ -7,6 +7,7 @@ use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\ContactMergeRepository;
 use App\Repositories\User\ContactRepository;
+use App\Services\Api\Loyalty\LoyaltyMerge;
 use App\Services\Shared\ActivityLogService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -18,7 +19,9 @@ use Illuminate\Validation\ValidationException;
  *
  * - fills only what the kept one lacks (see ContactMergeFields);
  * - gives it its leads, opportunities, attachments, places on price lists
- *   and the decisions about it as a lead's possible duplicate;
+ *   and the decisions about it as a lead's possible duplicate - and its
+ *   loyalty memberships, coupons, gift cards and referrals (Doc 21 Phase
+ *   J5b, LoyaltyMerge);
  * - keeps its financial records - sales documents and payments, advances,
  *   purchases, expenses and their payments - where they were made: nothing
  *   financial moves;
@@ -35,6 +38,7 @@ class ContactMergeService
         protected ContactMergeRepository $mergeRepository,
         protected ContactDuplicates $contactDuplicates,
         protected ContactService $contactService,
+        protected LoyaltyMerge $loyaltyMerge,
     ) {}
 
     /** The contacts $id may be another copy of (Doc 03 section 12): offered first to merge with it. */
@@ -60,7 +64,7 @@ class ContactMergeService
             'kept'    => $kept,
             'merged'  => $merged,
             ...ContactMergeFields::of($kept, $merged),
-            'moving'  => $this->mergeRepository->moving($merged, $kept),
+            'moving'  => $this->moving($merged, $kept),
             'staying' => $this->mergeRepository->staying($merged),
         ];
     }
@@ -75,10 +79,11 @@ class ContactMergeService
             $locked          = $this->mergeRepository->lockPair($workspace, $keptId, $mergedId);
             [$kept, $merged] = $this->bothMergeable($locked->get($keptId), $locked->get($mergedId));
             $fields          = ContactMergeFields::of($kept, $merged);
-            $moving          = array_filter($this->mergeRepository->moving($merged, $kept));
+            $moving          = array_filter($this->moving($merged, $kept));
 
             $this->contactRepository->update($kept, $fields['changes']);
             $this->mergeRepository->move($merged, $kept);
+            $this->loyaltyMerge->move($workspace, $user, $merged, $kept);
             $this->mergeRepository->markMerged($merged, $kept, $user);
 
             $description = 'Merged contact '.$this->named($merged).' into '.$this->named($kept);
@@ -96,6 +101,12 @@ class ContactMergeService
         });
 
         return $this->contactService->find($workspace, $keptId);
+    }
+
+    /** @return array<string, int> How many of each of $merged's records would move to $kept. */
+    private function moving(Contact $merged, Contact $kept): array
+    {
+        return [...$this->mergeRepository->moving($merged, $kept), ...$this->loyaltyMerge->moving($merged)];
     }
 
     /** @return array{0: Contact, 1: Contact} The business's two contacts, when they may merge. */

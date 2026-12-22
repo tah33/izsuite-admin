@@ -249,6 +249,21 @@ class LoyaltySalesTest extends TestCase
         $this->postJson('/api/v1/apps/loyalty/activate')->assertOk();
         $this->settle(1);
         $this->assertSame([29, 0], $this->points($member));
+
+        // Off again (Doc 21 Phase J5b): a chair of it credited takes its share back all the same, that credit voided gives it back to wait, and the invoice voided takes them all.
+        $this->postJson('/api/v1/apps/loyalty/deactivate')->assertOk();
+        $note = $this->issuedNote($waiting, [[$this->lineOf($waiting, 0), '1', '150.00']]);
+        $this->assertSame([16, 0], $this->points($member));
+        $this->postJson("/api/v1/sales/credit-notes/{$note}/void", ['reason' => 'Raised in error'])->assertOk();
+        $this->assertSame([16, 13], $this->points($member));
+        $this->settle(0);
+        $this->issuedNote($waiting, [[$this->lineOf($waiting, 0), '2', '150.00'], [$this->lineOf($waiting, 1), '1', '25.00']]);
+        $this->assertSame([0, 0], $this->points($member));
+
+        // On again, nothing is left to do: none given twice, none taken twice.
+        $this->postJson('/api/v1/apps/loyalty/activate')->assertOk();
+        $this->settle(0);
+        $this->assertSame([0, 0], $this->points($member));
     }
 
     public function test_a_point_of_sale_sale_paid_at_the_till_earns_in_a_programme_for_the_point_of_sale_at_once(): void

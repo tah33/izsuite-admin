@@ -273,7 +273,7 @@ class LoyaltyMembersTest extends TestCase
 
         $this->getJson('/api/v1/apps/loyalty/deactivation')->assertOk()->assertJsonPath('data.stops', [
             'Active programmes: 1. They issue no points - for sales, joining or birthdays - until it is on again.',
-            'Members: 2, holding 100 points available and 0 pending. Their balances are kept, and can still be seen; no points are earned, adjusted or redeemed, and none expire, until it is on again.',
+            'Members: 2, holding 100 points available and 0 pending. Their balances are kept, and can still be seen; no points are earned, adjusted or redeemed, and none expire, until it is on again. Crediting or voiding a sale still takes back the points it gave, and gives back those spent on it.',
         ]);
 
         // Off: its members and ledgers are read, not changed.

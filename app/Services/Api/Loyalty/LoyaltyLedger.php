@@ -16,7 +16,9 @@ use LogicException;
  * membership's points. The points it makes available are a lot of their
  * own, with the day they expire; the points it takes leave the lots that
  * expire soonest - or, expiring, their own lot. A membership's available and
- * pending points never go below zero.
+ * pending points never go below zero. Two memberships merged into one
+ * (Phase J5b), the points of the one move to the other by an entry in each
+ * ledger, their lots with them: neither ledger is written again.
  *
  * Points are not money: they make no payment, receivable or account entry.
  * Its callers hold the membership locked, in a transaction.
@@ -86,6 +88,49 @@ class LoyaltyLedger
         ]);
 
         return $entry;
+    }
+
+    /**
+     * Doc 21 Phase J5b: all of $from's points - available and pending, and the
+     * lots they are in, each with its day to expire - moved to $to on $day
+     * (Y-m-d), by $userId: an entry in each ledger, saying why. What $from had
+     * redeemed and expired is counted with $to's from then on, as a sale it
+     * redeemed on may still give some back.
+     */
+    public function merge(LoyaltyMembership $from, LoyaltyMembership $to, string $day, ?int $userId): void
+    {
+        $points  = $from->available_points;
+        $pending = $from->pending_points;
+
+        if ($points > 0 || $pending > 0) {
+            foreach ([[$from, -1, "Moved to {$to->number}: its customer was merged into another"], [$to, 1, "Moved from {$from->number}: its customer was merged into this one"]] as [$membership, $sign, $reason]) {
+                $this->points->record([
+                    'workspace_id'    => $membership->workspace_id,
+                    'membership_id'   => $membership->id,
+                    'programme_id'    => $membership->programme_id,
+                    'contact_id'      => $membership->contact_id,
+                    'type'            => LoyaltyPointEntry::MOVED,
+                    'points'          => $sign * $points,
+                    'pending'         => $sign * $pending,
+                    'balance'         => $membership->available_points + $sign * $points,
+                    'pending_balance' => $membership->pending_points + $sign * $pending,
+                    'occurred_on'     => $day,
+                    'reason'          => $reason,
+                    'user_id'         => $userId,
+                    'source'          => LoyaltyPointEntry::SOURCE_API,
+                ]);
+            }
+        }
+
+        $this->points->moveLots($from, $to);
+
+        $this->memberships->update($to, [
+            'available_points' => $to->available_points + $points,
+            'pending_points'   => $to->pending_points + $pending,
+            'redeemed_points'  => $to->redeemed_points + $from->redeemed_points,
+            'expired_points'   => $to->expired_points + $from->expired_points,
+        ]);
+        $this->memberships->update($from, ['available_points' => 0, 'pending_points' => 0, 'redeemed_points' => 0, 'expired_points' => 0]);
     }
 
     /** When points made available on $day (Y-m-d) expire: $months later - never, for none. */

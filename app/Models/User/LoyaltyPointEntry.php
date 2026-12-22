@@ -53,7 +53,10 @@ class LoyaltyPointEntry extends Model
     /** Added or taken away by hand, with a reason. */
     public const ADJUSTMENT = 'adjustment';
 
-    public const TYPES = [self::EARNED, self::PENDING, self::ACTIVATED, self::REDEEMED, self::REVERSED, self::EXPIRED, self::ADJUSTMENT];
+    /** Doc 21 Phase J5b: moved from one membership to another as their customers were merged - an entry in each ledger, neither earned nor spent. */
+    public const MOVED = 'moved';
+
+    public const TYPES = [self::EARNED, self::PENDING, self::ACTIVATED, self::REDEEMED, self::REVERSED, self::EXPIRED, self::ADJUSTMENT, self::MOVED];
 
     /** The most points one adjustment adds or takes away. */
     public const MAX_ADJUSTMENT = 1000000;

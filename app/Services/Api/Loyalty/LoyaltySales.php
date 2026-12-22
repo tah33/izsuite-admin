@@ -38,7 +38,10 @@ use Illuminate\Support\Facades\DB;
  *
  * Once the invoice is paid in full and its days to return have passed, what
  * waits is made available, to expire as the programme's points do. While
- * Loyalty is off, no point moves; the hourly sweep settles what waited.
+ * Loyalty is off, no sale earns and nothing that waits is made available:
+ * the hourly sweep sees to it once it is on again. A sale credited, voided
+ * or rewritten smaller meanwhile still takes its points back - no one would
+ * come back to it (Phase J5b).
  *
  * Phase F3a: a member's tier, while active, multiplies a sale's points -
  * all but a first purchase's - rounded down; each sale's pending points
@@ -104,33 +107,38 @@ class LoyaltySales
 
         $memberships = $this->sales->earningFrom($invoice->id);
 
-        if ($memberships->isEmpty() || ! $this->loyaltyOn($workspace = $this->sales->workspaceOf($invoice))) {
+        if ($memberships->isEmpty()) {
             return;
         }
 
-        $day = $this->today($workspace);
+        $workspace = $this->sales->workspaceOf($invoice);
+        $day       = $this->today($workspace);
+        $on        = $this->loyaltyOn($workspace);
 
         foreach ($memberships as $membership) {
-            $this->settle($workspace, $this->memberships->locked($membership), $invoice, $day, LoyaltyPointEntry::SOURCE_API);
+            $this->settle($workspace, $this->memberships->locked($membership), $invoice, $day, LoyaltyPointEntry::SOURCE_API, $on);
         }
     }
 
     /**
      * Online order invoice $invoice rewritten with its order, nothing settling
      * it yet - inside the transaction editing it: the points it gives worked
-     * out again, as it is now, and what waits changed by the difference.
+     * out again, as it is now, and what waits changed by the difference -
+     * fewer only, while Loyalty is off.
      */
     public function rewritten(SalesDocument $invoice): void
     {
         $memberships = $this->sales->earningFrom($invoice->id);
 
-        if ($memberships->isEmpty() || ! $this->loyaltyOn($workspace = $this->sales->workspaceOf($invoice))) {
+        if ($memberships->isEmpty()) {
             return;
         }
 
-        $day    = $this->today($workspace);
-        $family = $this->sales->familyOf($invoice);
-        $lines  = $this->sales->linesOf($invoice);
+        $workspace = $this->sales->workspaceOf($invoice);
+        $day       = $this->today($workspace);
+        $on        = $this->loyaltyOn($workspace);
+        $family    = $this->sales->familyOf($invoice);
+        $lines     = $this->sales->linesOf($invoice);
 
         foreach ($memberships as $membership) {
             $current = $this->memberships->locked($membership);
@@ -143,8 +151,8 @@ class LoyaltySales
             $now    = $this->pointsFor($current, $invoice, $family, $lines);
             $change = max($now['points'] - $sale['given'], -$sale['waiting']);
 
-            // Where it no longer earns - suspended, the programme paused - fewer points only, never more.
-            if ($change > 0 && ! $this->earnsFrom($current, $invoice, $family)) {
+            // Where it no longer earns - suspended, the programme paused, Loyalty off - fewer points only, never more.
+            if ($change > 0 && (! $on || ! $this->earnsFrom($current, $invoice, $family))) {
                 continue;
             }
 
@@ -189,10 +197,10 @@ class LoyaltySales
     /**
      * $membership's points from $invoice brought in line - taken back as it is
      * credited or voided, given back as a credit note is voided - and what
-     * waits made available once due, its member then moved up to a tier it
-     * qualifies for. Whether any moved.
+     * waits made available once due - while Loyalty is $on - its member then
+     * moved up to a tier it qualifies for. Whether any moved.
      */
-    private function settle(Workspace $workspace, ?LoyaltyMembership $membership, SalesDocument $invoice, string $day, string $source): bool
+    private function settle(Workspace $workspace, ?LoyaltyMembership $membership, SalesDocument $invoice, string $day, string $source, bool $on = true): bool
     {
         if ($membership === null || $membership->isClosed()) {
             return false;
@@ -211,7 +219,7 @@ class LoyaltySales
 
         $waiting = $moved ? $this->sales->heldFrom($membership, $invoice->id)['waiting'] : $sale['waiting'];
 
-        if ($waiting > 0 && $this->due($membership->programme, $invoice, $day)) {
+        if ($on && $waiting > 0 && $this->due($membership->programme, $invoice, $day)) {
             $this->ledger->post($membership, $day, [
                 'type'              => LoyaltyPointEntry::ACTIVATED,
                 'points'            => $waiting,

@@ -2,6 +2,7 @@
 
 namespace App\Repositories\User;
 
+use App\Models\User\Contact;
 use App\Models\User\LoyaltyReferral;
 use App\Models\User\LoyaltyReferralCode;
 use App\Models\User\Workspace;
@@ -13,7 +14,7 @@ class LoyaltyReferralCodeRepository
 {
     public const PER_PAGE = 25;
 
-    private const CONTACT = 'id,name,email,phone,alt_phone';
+    private const CONTACT = 'id,name,email,phone,alt_phone,merged_into_id';
 
     /** A page of $workspace's referrers, the newest first: by code or their name, blocked or not, or one customer's - each with the referrals they made that stand, and those rewarded. */
     public function list(Workspace $workspace, array $filters, int $page): LengthAwarePaginator
@@ -50,10 +51,16 @@ class LoyaltyReferralCodeRepository
         return $this->counted(LoyaltyReferralCode::query())->where('workspace_id', $workspaceId)->where('contact_id', $contactId)->first();
     }
 
-    /** $workspace's code $code, in capitals, with its referrer's details to compare. */
+    /** $workspace's code $code, in capitals, with its referrer's details to compare - those of the contact they were merged into, once they were (Phase J5b). */
     public function findByCode(int $workspaceId, string $code): ?LoyaltyReferralCode
     {
-        return LoyaltyReferralCode::query()->where('workspace_id', $workspaceId)->where('code', $code)->with('contact:'.self::CONTACT)->first();
+        $found = LoyaltyReferralCode::query()->where('workspace_id', $workspaceId)->where('code', $code)->with('contact:'.self::CONTACT)->first();
+
+        while ($found?->contact?->merged_into_id) {
+            $found->setRelation('contact', Contact::query()->find($found->contact->merged_into_id, explode(',', self::CONTACT)));
+        }
+
+        return $found;
     }
 
     /** $code as it is now, locked until the transaction ends. */

@@ -98,9 +98,9 @@ class LoyaltyTierReview
      * $membership (locked, with its programme's tiers, its tier and its
      * customer) moved to $tier - none, for none - on $today, by $source:
      * recorded with why, logged, and told to its customer where its
-     * programme says so. Returns whether it moved.
+     * programme says so - not with $tell false. Returns whether it moved.
      */
-    public function move(Workspace $workspace, LoyaltyMembership $membership, ?LoyaltyTier $tier, ?string $measured, string $today, string $source, string $reason, ?User $user = null, bool $byHand = false): bool
+    public function move(Workspace $workspace, LoyaltyMembership $membership, ?LoyaltyTier $tier, ?string $measured, string $today, string $source, string $reason, ?User $user = null, bool $byHand = false, bool $tell = true): bool
     {
         $from = $membership->tier;
 
@@ -139,7 +139,7 @@ class LoyaltyTierReview
 
         ActivityLogService::record('updated', "{$what} of loyalty programme {$membership->programme->name}: {$reason}", $membership, ['source' => $source]);
 
-        if ($tier !== null && $membership->programme->notify_tier_changes) {
+        if ($tell && $tier !== null && $membership->programme->notify_tier_changes) {
             $this->tell($workspace, $membership, $tier, $up);
         }
 

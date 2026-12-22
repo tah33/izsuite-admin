@@ -286,4 +286,48 @@ class MarketingJourneyRunTest extends TestCase
         $this->assertSame([[$cara, 'completed', 4, null]], $this->enrolments($lapse));
         $this->assertNotContains($fay, DB::table('marketing_journey_enrolments')->pluck('contact_id')->all());
     }
+
+    /** Doc 21 Phase J5b: the sales made to a copy stay with it once it is merged, and are the kept one's to a journey. */
+    public function test_what_a_copy_bought_before_it_was_merged_counts_as_the_kept_ones(): void
+    {
+        [$cara, $dina, $eva, $fay, $gita] = array_map(fn (string $name) => $this->contact("{$name} Khan", strtolower($name).'@example.test'), ['Cara', 'Dina', 'Eva', 'Fay', 'Gita']);
+        $merge = fn (int $kept, int $copy) => $this->postJson("/api/v1/contacts/{$kept}/merge", ['merged_id' => $copy])->assertOk();
+        $copy  = fn (string $name) => $this->contact($name, null, false);
+
+        // Cara and Eva last bought in their own names 30 days ago; a copy of a copy of Cara bought yesterday, a copy of Eva long before.
+        $this->invoice($cara, now()->subDays(30)->addHour());
+        $this->invoice($eva, now()->subDays(30)->addHour());
+        [$first, $second, $third, $fourth, $fifth] = array_map($copy, ['C. Khan', 'C Khan', 'E. Khan', 'D. Khan', 'G. Khan']);
+        $this->invoice($first, now()->subDay());
+        $this->invoice($third, now()->subDays(60));
+        $this->invoice($fourth, now()->subDays(60));
+        $merge($second, $first);
+        $merge($cara, $second);
+        $merge($eva, $third);
+        $merge($dina, $fourth);
+
+        $this->travel(1)->minutes();
+        $lapse  = $this->journey('We Miss You', 'no_purchase', [$this->email()], ['trigger_days' => 30]);
+        $bought = $this->journey('Thank You', 'first_purchase', [$this->email()]);
+
+        // Eva is missed, Cara is not. Dina's first purchase was made as her copy, Fay's is now.
+        $this->travel(1)->hours();
+        $this->invoice($dina);
+        $this->invoice($fay);
+        $this->assertSame(['eva@example.test', 'fay@example.test'], collect($this->runJourneys())->keys()->sort()->values()->all());
+        $this->assertSame([[$eva, 'completed', 2, null]], $this->enrolments($lapse));
+        $this->assertSame([[$fay, 'completed', 2, null]], $this->enrolments($bought));
+
+        // Gita waits in a journey left on buying; her copy bought since she entered it, and is merged into her.
+        $birthday = $this->journey('Birthday Treat', 'birthday', [$this->email(), $this->wait(1), $this->email()], ['exit_condition' => 'purchase']);
+        Contact::query()->whereKey($gita)->update(['birthday_day' => 21, 'birthday_month' => 11]);
+        $this->travel(1)->days();
+        $this->assertSame(['gita@example.test'], array_keys($this->runJourneys()));
+        $this->travel(1)->hours();
+        $this->invoice($fifth);
+        $merge($gita, $fifth);
+        $this->travel(1)->days();
+        $this->assertSame([], $this->runJourneys());
+        $this->assertSame([[$gita, 'exited', 3, 'exit_condition']], $this->enrolments($birthday));
+    }
 }

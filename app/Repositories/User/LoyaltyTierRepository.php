@@ -127,7 +127,8 @@ class LoyaltyTierRepository
      * $membership's sales made available on or after $from - since it joined,
      * for none - each counted at what it was worth times the share of its
      * points it still holds, those spent on it no part of them: [spending,
-     * purchases - those it still holds any points of].
+     * purchases - those it still holds any points of]. The sales of a
+     * membership merged into it count with its own (Phase J5b).
      *
      * @return array{0: string, 1: int}
      */
@@ -136,7 +137,7 @@ class LoyaltyTierRepository
         $pending   = LoyaltyPointEntry::PENDING;
         $activated = LoyaltyPointEntry::ACTIVATED;
         $sales     = DB::table('loyalty_point_entries')
-            ->where('membership_id', $membership->id)
+            ->whereIn('membership_id', LoyaltyMembershipRepository::withMerged($membership))
             ->whereNotNull('sales_document_id')
             ->where('type', '!=', LoyaltyPointEntry::REDEEMED)
             ->groupBy('sales_document_id')
@@ -155,11 +156,11 @@ class LoyaltyTierRepository
         return [number_format(max(0, (float) $row->spent), 2, '.', ''), (int) $row->bought];
     }
 
-    /** The points $membership was given on or after $from - since it joined, for none: earned, made available, less taken back; not adjustments. */
+    /** The points $membership - and those merged into it (Phase J5b) - was given on or after $from - since it joined, for none: earned, made available, less taken back; not adjustments. */
     public function pointsEarned(LoyaltyMembership $membership, ?string $from): int
     {
         return max(0, (int) DB::table('loyalty_point_entries')
-            ->where('membership_id', $membership->id)
+            ->whereIn('membership_id', LoyaltyMembershipRepository::withMerged($membership))
             ->whereIn('type', [LoyaltyPointEntry::EARNED, LoyaltyPointEntry::ACTIVATED, LoyaltyPointEntry::REVERSED])
             ->when($from !== null, fn ($query) => $query->where('occurred_on', '>=', $from))
             ->sum('points'));

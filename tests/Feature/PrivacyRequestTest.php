@@ -9,6 +9,7 @@ use App\Models\Admin\Role;
 use App\Models\Billing\Package;
 use App\Models\Billing\WorkspaceSubscription;
 use App\Models\User\Contact;
+use App\Models\User\LoyaltyGiftCard;
 use App\Models\User\SalesTeam;
 use App\Models\User\User;
 use App\Models\User\Workspace;
@@ -84,6 +85,11 @@ class PrivacyRequestTest extends TestCase
         $team = SalesTeam::create(['workspace_id' => $this->business->id, 'name' => 'North Team']);
         $team->members()->sync([$this->owner->id]);
         $this->business->crmPipelines()->create(['name' => 'Trade Pipeline'])->stages()->create(['name' => 'Demo Booked', 'position' => 1, 'probability' => 30, 'category' => 'open']);
+        // And Loyalty's (Doc 21) - a gift card without the code that spends it.
+        $card = LoyaltyGiftCard::query()->create([
+            'workspace_id'  => $this->business->id, 'number' => 'GC-00001', 'code' => 'KEEP-THIS-SAFE', 'code_hash' => hash('sha256', 'KEEP-THIS-SAFE'), 'last4' => 'SAFE',
+            'initial_value' => '25.00', 'balance' => '25.00', 'currency' => 'USD', 'status' => 'active', 'issued_on' => '2026-11-13',
+        ]);
 
         $this->postJson(route('admin.privacy-requests.export', $request->id))->assertOk();
         $request->refresh();
@@ -98,13 +104,25 @@ class PrivacyRequestTest extends TestCase
         $this->assertStringContainsString('Nadia Rahman', $zip->getFromName('contacts.csv'));
         $this->assertStringNotContainsString('password', $zip->getFromName('members.csv'));
 
-        foreach (['sales-deliveries', 'sales-delivery-lines', 'sales-returns', 'customer-advances', 'price-list-customers', 'leads', 'crm-lists', 'customer-groups', 'customer-group-contacts', 'audiences', 'audience-contacts', 'audience-fields', 'contact-audience-values'] as $file) {
+        foreach (['sales-deliveries', 'sales-delivery-lines', 'sales-returns', 'customer-advances', 'price-list-customers', 'leads', 'crm-lists', 'customer-groups', 'customer-group-contacts', 'audiences', 'audience-contacts', 'audience-fields', 'contact-audience-values',
+            'loyalty-members', 'loyalty-point-entries', 'loyalty-point-lots', 'loyalty-coupon-items', 'loyalty-referrals', 'ecommerce-order-lines', 'customer-subscription-lines', 'pos-order-lines', 'crm-emails'] as $file) {
             $this->assertNotFalse($zip->locateName("{$file}.csv"), "{$file}.csv is missing.");
         }
 
         $this->assertStringContainsString('North Team', $zip->getFromName('sales-teams.csv'));
         $this->assertSame("sales_team_id,user_id\n{$team->id},{$this->owner->id}", trim($zip->getFromName('sales-team-members.csv')));
         $this->assertStringContainsString('Demo Booked', $zip->getFromName('crm-pipeline-stages.csv'));
+
+        // The card, by its last four characters; its code in no form, kept or typed.
+        $cards = $zip->getFromName('loyalty-gift-cards.csv');
+        $this->assertSame(['id', 'workspace_id', 'number', 'last4', 'currency'], array_slice(explode(',', strtok($cards, "\n")), 0, 5));
+        $this->assertStringContainsString('GC-00001,SAFE,USD', $cards);
+
+        foreach (['KEEP-THIS-SAFE', $card->getRawOriginal('code'), $card->code_hash] as $secret) {
+            $this->assertStringNotContainsString($secret, $cards);
+        }
+
+        $this->assertDoesNotMatchRegularExpression('/hash|token|password|license_keys/', implode("\n", array_map(fn (int $i) => strtok($zip->getFromIndex($i), "\n"), range(0, $zip->numFiles - 2))));
         $zip->close();
 
         // Its link goes to the person who asked, and works until it expires.

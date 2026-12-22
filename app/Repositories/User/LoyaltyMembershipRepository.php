@@ -26,7 +26,7 @@ class LoyaltyMembershipRepository
      * A page of $workspace's memberships, the newest first: of programmes
      * seen at $filters['location_ids'] (every one for null), whose number or
      * customer's name has its search, of its programme, customer and tier, with its
-     * status - the closed only when asked for.
+     * status - the closed only when asked for, after those that stand.
      */
     public function list(Workspace $workspace, array $filters, int $page): LengthAwarePaginator
     {
@@ -47,16 +47,17 @@ class LoyaltyMembershipRepository
                 ? $query->where('status', $status)
                 : $query->where('status', '!=', LoyaltyMembership::CLOSED))
             ->with(['contact:id,name', 'programme:id,name,points_name', 'tier:id,name'])
+            ->when($status === self::ANY_STATUS, fn (Builder $query) => $query->orderByRaw('CASE WHEN status = ? THEN 1 ELSE 0 END', [LoyaltyMembership::CLOSED]))
             ->orderByDesc('id')
             ->paginate(self::PER_PAGE, ['*'], 'page', $page);
     }
 
-    /** Membership $id of $workspace, of a programme seen at $locationIds (every one for null), with its customer, programme and who added it. */
+    /** Membership $id of $workspace, of a programme seen at $locationIds (every one for null), with its customer, programme, who added it and the one it was merged into. */
     public function findFor(Workspace $workspace, int $id, ?array $locationIds): ?LoyaltyMembership
     {
         return $this->seen($locationIds)
             ->where('workspace_id', $workspace->id)
-            ->with(['contact:id,name,email,phone', 'programme:id,name,points_name,status,expiry_months', 'tier:id,name', 'creator:'.self::PEOPLE])
+            ->with(['contact:id,name,email,phone', 'programme:id,name,points_name,status,expiry_months', 'tier:id,name', 'creator:'.self::PEOPLE, 'mergedInto:id,number'])
             ->find($id);
     }
 
@@ -82,6 +83,28 @@ class LoyaltyMembershipRepository
         return LoyaltyMembership::query()->lockForUpdate()->with(['programme', 'tier'])->find($membership->id);
     }
 
+    /** Doc 21 Phase J5b: every membership of contact $contactId, held until the transaction ends, each with its programme and tier - the oldest first. */
+    public function heldOf(int $contactId): Collection
+    {
+        return LoyaltyMembership::query()->where('contact_id', $contactId)->lockForUpdate()->with(['programme', 'tier'])->orderBy('id')->get();
+    }
+
+    /**
+     * Doc 21 Phase J5b, as a subquery: the ids of $membership and of those
+     * merged into it - whose entries it goes on from: the sales that gave them
+     * points, its tiers' measures and its birthday.
+     */
+    public static function withMerged(LoyaltyMembership $membership): Builder
+    {
+        return LoyaltyMembership::query()->where(fn (Builder $query) => $query->where('id', $membership->id)->orWhere('merged_into_id', $membership->id))->select('id');
+    }
+
+    /** Doc 21 Phase J5b, as a subquery: the ids of the memberships whose ids $ids has - of one merged into another, that one's. */
+    public static function current(Builder $ids): Builder
+    {
+        return LoyaltyMembership::query()->whereIn('id', $ids)->selectRaw('COALESCE(merged_into_id, id)');
+    }
+
     /** $contact's membership of $programme that is not closed, if they have one. */
     public function openFor(LoyaltyProgramme $programme, Contact $contact): ?LoyaltyMembership
     {
@@ -101,15 +124,19 @@ class LoyaltyMembershipRepository
     /**
      * Up to $limit of $programme's active members whose birthday is in
      * $month and who have had no birthday points since $since (Y-m-d), the
-     * longest members first.
+     * longest members first - those of a membership merged into it counted
+     * with it (Phase J5b).
      */
     public function birthdaysDue(LoyaltyProgramme $programme, int $month, string $since, int $limit): Collection
     {
+        $given = fn (Builder $query) => $query->where('rule', LoyaltyEarningRule::BIRTHDAY)->whereDate('occurred_on', '>=', $since);
+
         return LoyaltyMembership::query()
             ->where('programme_id', $programme->id)
             ->where('status', LoyaltyMembership::ACTIVE)
             ->whereHas('contact', fn (Builder $query) => $query->where('birthday_month', $month))
-            ->whereDoesntHave('entries', fn (Builder $query) => $query->where('rule', LoyaltyEarningRule::BIRTHDAY)->whereDate('occurred_on', '>=', $since))
+            ->whereDoesntHave('entries', $given)
+            ->whereDoesntHave('merged', fn (Builder $query) => $query->whereHas('entries', $given))
             ->orderBy('id')
             ->limit($limit)
             ->get();

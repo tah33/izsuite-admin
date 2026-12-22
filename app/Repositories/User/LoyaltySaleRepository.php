@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Doc 21 Phase F2c: what loyalty points earned from sales read - an
  * invoice's channel and lines, the memberships that earn from it, and what
- * each holds from it so far.
+ * each holds from it so far. A membership merged into another (Phase J5b)
+ * has its sales followed there: what it had from them counts as the other's.
  */
 class LoyaltySaleRepository
 {
@@ -66,7 +67,7 @@ class LoyaltySaleRepository
     public function earningFrom(int $invoiceId): Collection
     {
         return LoyaltyMembership::query()
-            ->whereIn('id', LoyaltyPointEntry::query()->where('sales_document_id', $invoiceId)->where('type', '!=', LoyaltyPointEntry::REDEEMED)->select('membership_id'))
+            ->whereIn('id', LoyaltyMembershipRepository::current(LoyaltyPointEntry::query()->where('sales_document_id', $invoiceId)->where('type', '!=', LoyaltyPointEntry::REDEEMED)->select('membership_id')))
             ->orderBy('id')
             ->get(['id']);
     }
@@ -81,8 +82,7 @@ class LoyaltySaleRepository
      */
     public function heldFrom(LoyaltyMembership $membership, int $invoiceId): array
     {
-        $row = LoyaltyPointEntry::query()
-            ->where('membership_id', $membership->id)
+        $row = $this->entriesOf($membership)
             ->where('sales_document_id', $invoiceId)
             ->where('type', '!=', LoyaltyPointEntry::REDEEMED)
             ->selectRaw('COUNT(*) as entries, COALESCE(SUM(CASE WHEN type = ? THEN pending ELSE 0 END), 0) as given', [LoyaltyPointEntry::PENDING])
@@ -98,7 +98,7 @@ class LoyaltySaleRepository
     public function redeemingFrom(int $invoiceId): Collection
     {
         return LoyaltyMembership::query()
-            ->whereIn('id', LoyaltyPointEntry::query()->where('sales_document_id', $invoiceId)->where('type', LoyaltyPointEntry::REDEEMED)->select('membership_id'))
+            ->whereIn('id', LoyaltyMembershipRepository::current(LoyaltyPointEntry::query()->where('sales_document_id', $invoiceId)->where('type', LoyaltyPointEntry::REDEEMED)->select('membership_id')))
             ->orderBy('id')
             ->get(['id']);
     }
@@ -111,8 +111,7 @@ class LoyaltySaleRepository
      */
     public function redeemedFrom(LoyaltyMembership $membership, int $invoiceId): array
     {
-        $row = LoyaltyPointEntry::query()
-            ->where('membership_id', $membership->id)
+        $row = $this->entriesOf($membership)
             ->where('sales_document_id', $invoiceId)
             ->where('type', LoyaltyPointEntry::REDEEMED)
             ->selectRaw('COALESCE(SUM(CASE WHEN reason LIKE ? THEN -points ELSE 0 END), 0) as spent', ['Redeemed on %'])
@@ -127,7 +126,7 @@ class LoyaltySaleRepository
     public function redeemingFromOrder(int $orderId): Collection
     {
         return LoyaltyMembership::query()
-            ->whereIn('id', $this->ofOrder($orderId)->select('membership_id'))
+            ->whereIn('id', LoyaltyMembershipRepository::current($this->ofOrder($orderId)->select('membership_id')))
             ->orderBy('id')
             ->get(['id']);
     }
@@ -141,7 +140,7 @@ class LoyaltySaleRepository
     public function redeemedFromOrder(LoyaltyMembership $membership, int $orderId): array
     {
         $row = $this->ofOrder($orderId)
-            ->where('membership_id', $membership->id)
+            ->whereIn('membership_id', LoyaltyMembershipRepository::withMerged($membership))
             ->selectRaw('COALESCE(SUM(CASE WHEN reason LIKE ? THEN -points ELSE 0 END), 0) as spent', ['Redeemed on %'])
             ->selectRaw('COALESCE(SUM(CASE WHEN reason LIKE ? THEN 0 ELSE points END), 0) as back', ['Redeemed on %'])
             ->toBase()
@@ -162,12 +161,17 @@ class LoyaltySaleRepository
         return LoyaltyPointEntry::query()->where('ecommerce_order_id', $orderId)->whereNull('sales_document_id')->where('type', LoyaltyPointEntry::REDEEMED);
     }
 
+    /** Doc 21 Phase J5b: $membership's entries, with those of the memberships merged into it. */
+    private function entriesOf(LoyaltyMembership $membership): Builder
+    {
+        return LoyaltyPointEntry::query()->whereIn('loyalty_point_entries.membership_id', LoyaltyMembershipRepository::withMerged($membership));
+    }
+
     /** The invoice $membership first earned from, not voided - its first purchase - if any. */
     public function firstSaleOf(LoyaltyMembership $membership): ?int
     {
-        $id = LoyaltyPointEntry::query()
+        $id = $this->entriesOf($membership)
             ->join('sales_documents as d', 'd.id', '=', 'loyalty_point_entries.sales_document_id')
-            ->where('loyalty_point_entries.membership_id', $membership->id)
             ->where('loyalty_point_entries.type', LoyaltyPointEntry::PENDING)
             ->where('d.type', DocumentType::Invoice->value)
             ->where('d.status', SalesDocumentStatus::Issued->value)
@@ -183,7 +187,7 @@ class LoyaltySaleRepository
         return LoyaltyPointLot::query()
             ->where('membership_id', $membership->id)
             ->where('remaining', '>', 0)
-            ->whereIn('entry_id', LoyaltyPointEntry::query()->where('membership_id', $membership->id)->where('sales_document_id', $invoiceId)->where('type', '!=', LoyaltyPointEntry::REDEEMED)->select('id'))
+            ->whereIn('entry_id', $this->entriesOf($membership)->where('sales_document_id', $invoiceId)->where('type', '!=', LoyaltyPointEntry::REDEEMED)->select('id'))
             ->orderByRaw('expires_on is null')
             ->orderBy('expires_on')
             ->orderBy('id')
@@ -211,16 +215,18 @@ class LoyaltySaleRepository
     {
         return LoyaltyPointEntry::query()
             ->join('sales_documents as d', 'd.id', '=', 'loyalty_point_entries.sales_document_id')
+            ->join('loyalty_memberships as m', 'm.id', '=', 'loyalty_point_entries.membership_id')
             ->where('loyalty_point_entries.programme_id', $programme->id)
             ->where('loyalty_point_entries.type', '!=', LoyaltyPointEntry::REDEEMED)
             ->where(fn ($query) => $query->where('d.status', SalesDocumentStatus::Void->value)
                 ->orWhere(fn ($query) => $query->where('d.payment_status', 'paid')->where('d.document_date', '<=', $lastDay)))
-            ->groupBy('loyalty_point_entries.membership_id', 'loyalty_point_entries.sales_document_id')
+            ->groupByRaw('COALESCE(m.merged_into_id, m.id), loyalty_point_entries.sales_document_id')
             ->havingRaw('SUM(loyalty_point_entries.pending) > 0')
             ->orderBy('loyalty_point_entries.sales_document_id')
             ->limit($limit)
             ->toBase()
-            ->get(['loyalty_point_entries.membership_id', 'loyalty_point_entries.sales_document_id']);
+            ->selectRaw('COALESCE(m.merged_into_id, m.id) AS membership_id, loyalty_point_entries.sales_document_id')
+            ->get();
     }
 
     /** $workspace's invoice $id, with what its points read (Doc 21 Phase F2d). */
@@ -238,7 +244,8 @@ class LoyaltySaleRepository
     public function pointsOfSale(int $invoiceId, ?array $locationIds): Collection
     {
         return DB::table('loyalty_point_entries as e')
-            ->join('loyalty_memberships as m', 'm.id', '=', 'e.membership_id')
+            ->join('loyalty_memberships as own', 'own.id', '=', 'e.membership_id')
+            ->join('loyalty_memberships as m', 'm.id', '=', DB::raw('COALESCE(own.merged_into_id, own.id)'))
             ->join('loyalty_programmes as p', 'p.id', '=', 'e.programme_id')
             ->where('e.sales_document_id', $invoiceId)
             ->when($locationIds !== null, fn ($query) => $query->whereIn('e.programme_id', LoyaltyProgramme::query()->seenAt($locationIds)->select('id')))

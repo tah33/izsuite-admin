@@ -12,7 +12,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * pending, redeemed and expired - each movement of them an entry in its
  * ledger. Suspended, it earns nothing, its history kept; closed, its points
  * lapse and it changes no more. A customer has one membership of a
- * programme at a time that is not closed.
+ * programme at a time that is not closed: two contacts merged that both had
+ * one, the merged one's is closed, its points moved to the other, which it
+ * names (Phase J5b).
  *
  * @property int $id
  * @property int $workspace_id
@@ -26,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $redeemed_points
  * @property int $expired_points
  * @property ?string $status_reason
+ * @property ?int $merged_into_id
  */
 class LoyaltyMembership extends Model
 {
@@ -64,6 +67,7 @@ class LoyaltyMembership extends Model
         'status_reason',
         'suspended_at',
         'closed_at',
+        'merged_into_id',
         'created_by',
         'updated_by',
     ];
@@ -120,6 +124,18 @@ class LoyaltyMembership extends Model
     public function lots(): HasMany
     {
         return $this->hasMany(LoyaltyPointLot::class, 'membership_id');
+    }
+
+    /** Doc 21 Phase J5b: the memberships merged into it, as their customers were. */
+    public function merged(): HasMany
+    {
+        return $this->hasMany(self::class, 'merged_into_id');
+    }
+
+    /** The one it was merged into, which has its points now. */
+    public function mergedInto(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'merged_into_id');
     }
 
     public function creator(): BelongsTo

@@ -98,7 +98,7 @@ class AppStops
             $codes > 0 ? "Codes given to one customer each, not used yet: {$codes}. None can be used until it is on again; their last days stay as they are." : null,
             $cards > 0 ? "Gift cards with a balance: {$cards}. None can be sold or spent until it is on again; their balances are kept." : null,
             $standing['members'] > 0
-                ? 'Members: '.$standing['members'].', holding '.number_format($standing['available']).' points available and '.number_format($standing['pending']).' pending. Their balances are kept, and can still be seen; no points are earned, adjusted or redeemed, and none expire, until it is on again.'
+                ? 'Members: '.$standing['members'].', holding '.number_format($standing['available']).' points available and '.number_format($standing['pending']).' pending. Their balances are kept, and can still be seen; no points are earned, adjusted or redeemed, and none expire, until it is on again. Crediting or voiding a sale still takes back the points it gave, and gives back those spent on it.'
                 : null,
         ]));
     }

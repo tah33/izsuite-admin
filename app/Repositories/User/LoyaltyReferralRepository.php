@@ -223,13 +223,16 @@ class LoyaltyReferralRepository
      * Whether contact $contactId of $workspaceId has bought before - an
      * issued invoice, or an online order not cancelled, other than $sale, the
      * one being made - or was referred already, by a referral that stands. A
-     * deposit's invoice is no purchase yet (Phase H3e).
+     * deposit's invoice is no purchase yet (Phase H3e). What a contact merged
+     * into theirs bought, they did (Phase J5b).
      */
     public function knownCustomer(int $workspaceId, int $contactId, EcommerceOrder|SalesDocument|null $sale = null): bool
     {
+        $theirs = ContactRepository::withMerged($contactId);
+
         return SalesDocument::query()
             ->where('workspace_id', $workspaceId)
-            ->where('contact_id', $contactId)
+            ->whereIn('contact_id', $theirs)
             ->where('type', DocumentType::Invoice->value)
             ->where('status', SalesDocumentStatus::Issued->value)
             ->where('is_deposit', false)
@@ -237,7 +240,7 @@ class LoyaltyReferralRepository
             ->exists()
             || EcommerceOrder::query()
                 ->where('workspace_id', $workspaceId)
-                ->where('contact_id', $contactId)
+                ->whereIn('contact_id', $theirs)
                 ->where('status', '!=', EcommerceOrder::CANCELLED)
                 ->when($sale instanceof EcommerceOrder, fn (Builder $query) => $query->whereKeyNot($sale->id))
                 ->exists()

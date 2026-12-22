@@ -203,6 +203,19 @@ class ContactRepository
             ->get();
     }
 
+    /** @return list<int> Doc 21 Phase J5b: contact $id's own id and those of the contacts merged into it, or into one of them: their sales stayed with them. */
+    public static function withMerged(int $id): array
+    {
+        $ids = $found = [$id];
+
+        while ($found !== []) {
+            $found = Contact::query()->whereIn('merged_into_id', $found)->pluck('id')->all();
+            $ids   = [...$ids, ...$found];
+        }
+
+        return $ids;
+    }
+
     /** Doc 19 Phase E2: $workspace's contact $id - or the one it was merged into - while active; else none. */
     public function findCurrent(Workspace $workspace, int $id): ?Contact
     {

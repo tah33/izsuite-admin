@@ -11,8 +11,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * it: its number, status, the day they joined, its points available and
  * pending, its customer and programme. Its page adds its points redeemed
  * and expired, the soonest to expire, why it was suspended or closed and
- * when, the customer's e-mail and phone, the programme's status, and who
- * added it.
+ * when, the customer's e-mail and phone, the programme's status, who added
+ * it, and the membership it was merged into (Phase J5b).
  *
  * @mixin LoyaltyMembership
  */
@@ -69,6 +69,7 @@ class LoyaltyMemberResource extends JsonResource
                 'status_reason'    => $this->status_reason,
                 'suspended_at'     => $this->suspended_at?->toIso8601String(),
                 'closed_at'        => $this->closed_at?->toIso8601String(),
+                'merged_into'      => $this->mergedInto ? ['id' => $this->mergedInto->id, 'number' => $this->mergedInto->number] : null,
                 'created_at'       => $this->created_at?->toIso8601String(),
                 'created_by'       => $this->creator?->name,
             ] : []),

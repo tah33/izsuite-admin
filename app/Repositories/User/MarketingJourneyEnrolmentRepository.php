@@ -24,7 +24,8 @@ use Illuminate\Support\Facades\DB;
  * Doc 21 Phase E1: contacts' times through journeys - the events that
  * enter them, the steps due, their leaving - and what a step's condition
  * looks at. Phase E3a: other apps' events - carts abandoned, trials ending,
- * terms renewing - and what each was about.
+ * terms renewing - and what each was about. Phase J5b: a sale made to a copy
+ * since merged into a contact is one of theirs, though it stays the copy's.
  */
 class MarketingJourneyEnrolmentRepository
 {
@@ -51,12 +52,13 @@ class MarketingJourneyEnrolmentRepository
             ->all();
     }
 
-    /** The contacts of $journey's business first issued an invoice - their first purchase - from $from to $until: none that entered it already. */
+    /** The contacts of $journey's business first issued an invoice - their first purchase - from $from to $until: none that entered it already, or bought before as a copy. */
     public function firstPurchases(MarketingJourney $journey, CarbonInterface $from, CarbonInterface $until): array
     {
         return $this->notEntered($this->invoices($journey), $journey, 'sales_documents.contact_id', 'first_purchase')
             ->whereIn('contact_id', $this->invoices($journey)->select('contact_id')->whereBetween('issued_at', [$from, $until]))
             ->whereIn('contact_id', $this->reachable($journey)->select('contacts.id'))
+            ->whereNotIn('contact_id', $this->boughtAsCopy($journey, '<', $from))
             ->groupBy('contact_id')
             ->havingRaw('MIN(issued_at) >= ?', [$from])
             ->selectRaw('contact_id, MIN(issued_at) as first_at')
@@ -147,13 +149,15 @@ class MarketingJourneyEnrolmentRepository
     /**
      * The contacts of $journey's business whose last purchase - the last
      * invoice issued to them - was from $from to $until: $days on, they had
-     * gone that long without one. Each lapse an event of its own.
+     * gone that long without one, as a copy either. Each lapse an event of
+     * its own.
      */
     public function lapsed(MarketingJourney $journey, CarbonInterface $from, CarbonInterface $until, int $days): array
     {
         return $this->invoices($journey)
             ->whereIn('contact_id', $this->invoices($journey)->select('contact_id')->whereBetween('issued_at', [$from, $until]))
             ->whereIn('contact_id', $this->reachable($journey)->select('contacts.id'))
+            ->whereNotIn('contact_id', $this->boughtAsCopy($journey, '>', $until))
             ->groupBy('contact_id')
             ->havingRaw('MAX(issued_at) <= ?', [$until])
             ->selectRaw('contact_id, MAX(issued_at) as last_at')
@@ -364,10 +368,10 @@ class MarketingJourneyEnrolmentRepository
         return DB::table('marketing_engagements')->where('message_id', $messageId)->whereIn('type', $types)->exists();
     }
 
-    /** Whether contact $contactId of $workspaceId was issued an invoice after $since. */
+    /** Whether contact $contactId of $workspaceId - or a copy merged into them - was issued an invoice after $since. */
     public function purchasedSince(int $workspaceId, int $contactId, CarbonInterface $since): bool
     {
-        return $this->issued($workspaceId)->where('contact_id', $contactId)->where('issued_at', '>', $since)->exists();
+        return $this->issued($workspaceId)->whereIn('contact_id', ContactRepository::withMerged($contactId))->where('issued_at', '>', $since)->exists();
     }
 
     /** Doc 21 Phase I2a: contact $contactId's first purchase - the first invoice issued to them. */
@@ -412,6 +416,21 @@ class MarketingJourneyEnrolmentRepository
             ->get(['subs.id', 'subs.contact_id'])
             ->map(fn ($subscription) => ['contact_id' => (int) $subscription->contact_id, 'key' => $key, 'subject_id' => (int) $subscription->id, 'at' => $at])
             ->all();
+    }
+
+    /** The contacts of $journey's business a copy of whom, since merged into them - straight, or through another - was issued an invoice $operator $at. */
+    private function boughtAsCopy(MarketingJourney $journey, string $operator, CarbonInterface $at): QueryBuilder
+    {
+        return DB::table('sales_documents as d')
+            ->join('contacts as copy', 'copy.id', '=', 'd.contact_id')
+            ->join('contacts as m1', 'm1.id', '=', 'copy.merged_into_id')
+            ->leftJoin('contacts as m2', 'm2.id', '=', 'm1.merged_into_id')
+            ->leftJoin('contacts as m3', 'm3.id', '=', 'm2.merged_into_id')
+            ->where('d.workspace_id', $journey->workspace_id)
+            ->where('d.type', DocumentType::Invoice->value)
+            ->where('d.status', SalesDocumentStatus::Issued->value)
+            ->where('d.issued_at', $operator, $at)
+            ->selectRaw('COALESCE(m3.id, m2.id, m1.id)');
     }
 
     /** $journey's business's invoices issued to a contact. */

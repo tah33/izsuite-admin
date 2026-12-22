@@ -65,10 +65,10 @@ class LoyaltyPointRepository
         return LoyaltyPointEntry::create($data);
     }
 
-    /** Whether $membership had an entry for $rule on or after $since (Y-m-d). */
+    /** Whether $membership - or one merged into it (Phase J5b) - had an entry for $rule on or after $since (Y-m-d). */
     public function hasRuleSince(LoyaltyMembership $membership, string $rule, string $since): bool
     {
-        return LoyaltyPointEntry::query()->where('membership_id', $membership->id)->where('rule', $rule)->whereDate('occurred_on', '>=', $since)->exists();
+        return LoyaltyPointEntry::query()->whereIn('membership_id', LoyaltyMembershipRepository::withMerged($membership))->where('rule', $rule)->whereDate('occurred_on', '>=', $since)->exists();
     }
 
     public function addLot(array $data): LoyaltyPointLot
@@ -79,6 +79,12 @@ class LoyaltyPointRepository
     public function setRemaining(LoyaltyPointLot $lot, int $remaining): void
     {
         $lot->update(['remaining' => $remaining]);
+    }
+
+    /** Doc 21 Phase J5b: $from's lots $to's from now on - what is left in each, and its day to expire, as they are. */
+    public function moveLots(LoyaltyMembership $from, LoyaltyMembership $to): void
+    {
+        LoyaltyPointLot::query()->where('membership_id', $from->id)->update(['membership_id' => $to->id]);
     }
 
     /** $membership's lots with points left, the soonest to expire first - those that never expire last. */

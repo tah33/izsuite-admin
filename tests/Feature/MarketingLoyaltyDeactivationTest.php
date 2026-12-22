@@ -45,7 +45,7 @@ class MarketingLoyaltyDeactivationTest extends TestCase
         'Active and scheduled coupons: 3. None can be used until it is on again.',
         'Codes given to one customer each, not used yet: 1. None can be used until it is on again; their last days stay as they are.',
         'Gift cards with a balance: 1. None can be sold or spent until it is on again; their balances are kept.',
-        'Members: 1, holding 40 points available and 0 pending. Their balances are kept, and can still be seen; no points are earned, adjusted or redeemed, and none expire, until it is on again.',
+        'Members: 1, holding 40 points available and 0 pending. Their balances are kept, and can still be seen; no points are earned, adjusted or redeemed, and none expire, until it is on again. Crediting or voiding a sale still takes back the points it gave, and gives back those spent on it.',
     ];
 
     private User $user;
