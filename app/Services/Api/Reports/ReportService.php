@@ -12,6 +12,7 @@ use App\Repositories\User\ContactRepository;
 use App\Repositories\User\ExpenseCategoryRepository;
 use App\Repositories\User\ItemLabelRepository;
 use App\Repositories\User\ItemRepository;
+use App\Repositories\User\LoyaltyReportRepository;
 use App\Repositories\User\MarketingReportRepository;
 use App\Repositories\User\PaymentAccountRepository;
 use App\Repositories\User\PosRegisterRepository;
@@ -60,6 +61,7 @@ class ReportService
         protected StorefrontRepository $storefrontRepository,
         protected CustomerPlanRepository $customerPlanRepository,
         protected MarketingReportRepository $marketingReportRepository,
+        protected LoyaltyReportRepository $loyaltyReportRepository,
     ) {}
 
     public function catalog(Workspace $workspace): array
@@ -154,7 +156,8 @@ class ReportService
      * business find nothing - and count what the signed-in user sees; POS's
      * (Doc 18 Phase H1) a register and a cashier, at the user's locations;
      * eCommerce's (Doc 19 Phase J3) a storefront at the user's locations;
-     * Marketing's (Doc 21 Phase J1) a campaign or a journey at them.
+     * Marketing's (Doc 21 Phase J1) a campaign or a journey at them, and
+     * Loyalty's (Phase J3a) a programme.
      */
     private function filters(Workspace $workspace, string $key, array $input): array
     {
@@ -187,6 +190,7 @@ class ReportService
             'customer_plan_id'    => $input['customer_plan_id'] ?? null,
             'campaign_id'         => $input['campaign_id'] ?? null,
             'journey_id'          => $input['journey_id'] ?? null,
+            'programme_id'        => $input['programme_id'] ?? null,
             'user'                => $this->access->user(),
             'week_start'          => $workspace->weekStartDay(),
             'date_format'         => $workspace->date_format,
@@ -199,7 +203,7 @@ class ReportService
 
         $max = self::MAX_PERIODS[$filters['group_by']] ?? null;
 
-        if (in_array($key, ['sales-summary', 'purchase-summary', 'pos-sales-summary', 'pos-sales-by-day', 'pos-average-order', 'ecommerce-sales-summary', 'ecommerce-average-order', 'ecommerce-fulfilment', 'subscription-mrr-movement', 'subscription-revenue-summary', 'subscription-billing-forecast', 'subscription-new', 'subscription-churn', 'subscription-trials', 'subscription-credits', 'ecommerce-cart-conversion', 'ecommerce-returns-refunds', 'marketing-campaign-delivery', 'marketing-email-engagement', 'marketing-campaign-conversion', 'marketing-attributed-sales', 'marketing-unsubscribes', 'marketing-bounces-complaints', 'marketing-audience-growth'], true) && $max && count($this->reportPeriod->buckets($from, $to, $filters['group_by'])) >= $max) {
+        if (in_array($key, ['sales-summary', 'purchase-summary', 'pos-sales-summary', 'pos-sales-by-day', 'pos-average-order', 'ecommerce-sales-summary', 'ecommerce-average-order', 'ecommerce-fulfilment', 'subscription-mrr-movement', 'subscription-revenue-summary', 'subscription-billing-forecast', 'subscription-new', 'subscription-churn', 'subscription-trials', 'subscription-credits', 'ecommerce-cart-conversion', 'ecommerce-returns-refunds', 'marketing-campaign-delivery', 'marketing-email-engagement', 'marketing-campaign-conversion', 'marketing-attributed-sales', 'marketing-unsubscribes', 'marketing-bounces-complaints', 'marketing-audience-growth', 'loyalty-membership', 'loyalty-points-earned', 'loyalty-points-redeemed', 'loyalty-points-expired'], true) && $max && count($this->reportPeriod->buckets($from, $to, $filters['group_by'])) >= $max) {
             throw ValidationException::withMessages(['group_by' => 'That range is too long to show '.($filters['group_by'] === 'day' ? 'day by day' : 'week by week').'. Group it by month instead.']);
         }
 
@@ -264,6 +268,12 @@ class ReportService
         if ($filters['journey_id']) {
             $filters['campaign_name'] = 'Journey: '.($this->marketingReportRepository->journeyName($workspace, (int) $filters['journey_id'], $filters['location_ids'])
                 ?? throw ValidationException::withMessages(['journey_id' => 'Choose one of your journeys.']));
+        }
+
+        // Loyalty's (Doc 21 Phase J3a): one of the business's programmes, seen at the user's locations.
+        if ($filters['programme_id']) {
+            $filters['programme_name'] = $this->loyaltyReportRepository->programmeName($workspace, (int) $filters['programme_id'], $filters['location_ids'])
+                ?? throw ValidationException::withMessages(['programme_id' => 'Choose one of your loyalty programmes.']);
         }
 
         if ($filters['payment_account_id'] || $key === 'account-transactions') {

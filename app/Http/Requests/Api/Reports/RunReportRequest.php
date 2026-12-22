@@ -14,6 +14,11 @@ use App\Services\Reports\Ecommerce\EcommerceReturnsRefundsReport;
 use App\Services\Reports\Ecommerce\EcommerceOrdersByStatusReport;
 use App\Services\Reports\Ecommerce\EcommerceSalesByReport;
 use App\Services\Reports\Expenses\ExpensesByCategoryReport;
+use App\Services\Reports\Loyalty\LoyaltyMembershipReport;
+use App\Services\Reports\Loyalty\OutstandingPointsReport;
+use App\Services\Reports\Loyalty\PointsEarnedReport;
+use App\Services\Reports\Loyalty\PointsExpiredReport;
+use App\Services\Reports\Loyalty\PointsRedeemedReport;
 use App\Services\Reports\Marketing\AttributedSalesReport;
 use App\Services\Reports\Marketing\AudienceGrowthReport;
 use App\Services\Reports\Marketing\BounceComplaintReport;
@@ -63,7 +68,7 @@ class RunReportRequest extends FormRequest
      * a stage - and (Doc 18 Phase H1) for POS's a register and a cashier - and
      * (Doc 19 Phase J3) for eCommerce's a storefront - and (Doc 20 Phase J1)
      * for Subscriptions' a plan - and (Doc 21 Phase J1) for Marketing's a
-     * campaign or a journey.
+     * campaign or a journey, and (Phase J3a) for Loyalty's a programme.
      */
     public function rules(): array
     {
@@ -81,6 +86,7 @@ class RunReportRequest extends FormRequest
                 ...SubscriptionActivationsReport::GROUPS, ...SubscriptionChurnReport::GROUPS, ...SubscriptionTrialsReport::GROUPS, ...SubscriptionUnpaidReport::GROUPS, ...SubscriptionCreditsReport::GROUPS, ...SubscriptionUsageReport::GROUPS,
                 ...CampaignDeliveryReport::GROUPS, ...EmailEngagementReport::GROUPS, ...CampaignConversionReport::GROUPS, ...AttributedSalesReport::GROUPS,
                 ...UnsubscribeReport::GROUPS, ...BounceComplaintReport::GROUPS, ...AudienceGrowthReport::GROUPS, ...CommunicationCostReport::GROUPS,
+                ...LoyaltyMembershipReport::GROUPS, ...PointsEarnedReport::GROUPS, ...PointsRedeemedReport::GROUPS, ...PointsExpiredReport::GROUPS, ...OutstandingPointsReport::GROUPS,
             ]))],
             'location_id'         => ['nullable', 'integer'],
             'contact_id'          => ['nullable', 'integer'],
@@ -104,6 +110,7 @@ class RunReportRequest extends FormRequest
             'customer_plan_id'    => ['nullable', 'integer'],
             'campaign_id'         => ['nullable', 'integer'],
             'journey_id'          => ['nullable', 'integer'],
+            'programme_id'        => ['nullable', 'integer'],
         ];
     }
 

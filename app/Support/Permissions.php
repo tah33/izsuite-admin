@@ -226,6 +226,8 @@ final class Permissions
         'loyalty.gift_cards' => ['Loyalty Gift Cards', 'loyalty', ['manage' => 'Manage Gift Cards']],
         // Doc 21 Phase H3a: referral programmes and referrers, seen by those who see Loyalty.
         'loyalty.referrals'  => ['Loyalty Referrals', 'loyalty', ['manage' => 'Manage Referrals']],
+        // Doc 21 Phase J3a: Loyalty's reports (21.35), apart from Marketing's as either app may be used alone, and taking their data away.
+        'loyalty.reports'    => ['Loyalty Reports', 'loyalty', ['view' => 'View Loyalty Reports', 'export' => 'Export Loyalty Data']],
     ];
 
     /**
@@ -402,6 +404,9 @@ final class Permissions
         'loyalty.coupons.manage'       => ['loyalty.loyalty.view'],
         'loyalty.gift_cards.manage'    => ['loyalty.loyalty.view'],
         'loyalty.referrals.manage'     => ['loyalty.loyalty.view'],
+        // Doc 21 Phase J3a: its reports are on the Reports page, as Marketing's are.
+        'loyalty.reports.view'         => ['reports.view', 'loyalty.loyalty.view'],
+        'loyalty.reports.export'       => ['reports.export'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],

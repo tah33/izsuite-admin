@@ -189,6 +189,30 @@ class LoyaltyTierReviewTest extends TestCase
         Mail::assertNothingQueued();
     }
 
+    public function test_a_sale_paid_partly_with_points_counts_in_full_towards_a_tier(): void
+    {
+        $club = $this->programme(['redeem_points' => 100, 'redeem_value' => 5, 'redeem_minimum' => 50, 'redeem_max_percent' => 50]);
+        $this->tier($club);
+        $this->tier($club, ['level' => 2, 'name' => 'Gold', 'basis' => 'purchases', 'threshold' => 2]);
+        $member = $this->join($club);
+        $this->postJson(self::MEMBERS."/{$member}/adjust", ['points' => 1000, 'reason' => 'A welcome gift'])->assertOk();
+
+        // 200 Stars take 10.00 off, more of them than the sale earns: 285.00 spent and 28 Stars earned - and Silver, once the rest is paid.
+        $paid = function (): void {
+            $id = $this->issuedInvoice(['document_date' => '2026-11-20', 'loyalty_points' => 200]);
+            $this->pay($id, $this->account(), SalesDocument::query()->findOrFail($id)->grand_total, ['payment_date' => '2026-11-20'])->assertCreated();
+        };
+        $paid();
+        $this->assertSame([828, 0], $this->points($member));
+        $this->assertSame([[null, 'Silver', 'up', 'Spent USD 285.00 in the last 12 months', '2026-11-20', 'system']], $this->changes($member));
+
+        // Another, a purchase too: Gold's two - and the review keeps it.
+        $paid();
+        $this->assertSame(['Silver', 'Gold', 'up', 'Made 2 purchases in the last 12 months', '2026-11-20', 'system'], $this->changes($member)[0]);
+        $this->review(0);
+        $this->assertSame('Gold', $this->member($member)['tier']);
+    }
+
     public function test_the_daily_review_moves_members_down_once_their_grace_has_passed_and_up_to_a_monthly_tier_at_the_months_first_review(): void
     {
         $club = $this->programme();

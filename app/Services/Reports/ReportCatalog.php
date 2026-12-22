@@ -39,6 +39,12 @@ use App\Services\Reports\Ecommerce\EcommerceSalesByReport;
 use App\Services\Reports\Ecommerce\EcommerceShippingMethodsReport;
 use App\Services\Reports\Expenses\ExpensesByCategoryReport;
 use App\Services\Reports\Expenses\ExpenseSummaryReport;
+use App\Services\Reports\Loyalty\LoyaltyMembershipReport;
+use App\Services\Reports\Loyalty\OutstandingPointsReport;
+use App\Services\Reports\Loyalty\PointsEarnedReport;
+use App\Services\Reports\Loyalty\PointsExpiredReport;
+use App\Services\Reports\Loyalty\PointsRedeemedReport;
+use App\Services\Reports\Loyalty\TierPerformanceReport;
 use App\Services\Reports\Marketing\AttributedSalesReport;
 use App\Services\Reports\Marketing\AudienceGrowthReport;
 use App\Services\Reports\Marketing\BounceComplaintReport;
@@ -126,8 +132,8 @@ use App\Services\User\Apps\WorkspaceApps;
  * the lead reports while the business uses leads; POS's while the business
  * has its records (Doc 18 section 18.36); eCommerce's while the business has
  * its records (Doc 19 section 19.41); Subscriptions' while the business has
- * its records (Doc 20 section 20.35); Marketing's while the business has its
- * records (Doc 21 section 21.35). Each only for a
+ * its records (Doc 20 section 20.35); Marketing's, and Loyalty's, while the
+ * business has their records (Doc 21 section 21.35). Each only for a
  * role that may see what it shows, values included (PARTS) - the tax reports
  * with Tax Information too, the account's with its balances, CRM's with View
  * CRM Reports and the view of what each counts (CRM), POS's with View POS
@@ -135,9 +141,11 @@ use App\Services\User\Apps\WorkspaceApps;
  * eCommerce Reports and the view of what each counts (ECOMMERCE),
  * Subscriptions' with View Subscription Reports and View Subscriptions
  * (SUBSCRIPTIONS), Marketing's with View Marketing Reports and the view of
- * what each counts (MARKETING) - and eCommerce's exported only with Export
- * eCommerce Data, Subscriptions' with Export Subscription Data, Marketing's
- * with Export Marketing Data (exportable()); another is not found.
+ * what each counts (MARKETING), Loyalty's with View Loyalty Reports and View
+ * Loyalty (LOYALTY) - and eCommerce's exported only with Export eCommerce
+ * Data, Subscriptions' with Export Subscription Data, Marketing's with Export
+ * Marketing Data, Loyalty's with Export Loyalty Data (exportable()); another
+ * is not found.
  */
 class ReportCatalog
 {
@@ -153,6 +161,7 @@ class ReportCatalog
         'ecommerce' => 'eCommerce',
         'subscriptions' => 'Subscriptions',
         'marketing' => 'Marketing',
+        'loyalty'   => 'Loyalty',
     ];
 
     /** Keys a report was known by before, and the report each is now. */
@@ -183,6 +192,7 @@ class ReportCatalog
         'subscription-new' => 'source', 'subscription-churn' => 'month', 'subscription-trials' => 'month', 'subscription-unpaid' => 'customer', 'subscription-credits' => 'month', 'subscription-usage' => 'metric',
         'marketing-campaign-delivery' => 'campaign', 'marketing-email-engagement' => 'campaign', 'marketing-campaign-conversion' => 'campaign', 'marketing-attributed-sales' => 'campaign',
         'marketing-unsubscribes' => 'campaign', 'marketing-bounces-complaints' => 'reason', 'marketing-audience-growth' => 'month', 'marketing-communication-cost' => 'month',
+        'loyalty-membership' => 'programme', 'loyalty-points-earned' => 'source', 'loyalty-points-redeemed' => 'source', 'loyalty-points-expired' => 'month', 'loyalty-outstanding-points' => 'programme',
     ];
 
     /**
@@ -235,6 +245,13 @@ class ReportCatalog
         'marketing'       => ['marketing.marketing.view'],
         'marketing_sales' => ['marketing.marketing.view', 'sales.values.view'],
     ];
+
+    /**
+     * What Loyalty's reports need (Doc 21 section 21.35 - Phase J3a): View
+     * Loyalty Reports and View Loyalty. What sales came to shows in them only
+     * with Sales' values.
+     */
+    private const LOYALTY = ['loyalty' => ['loyalty.loyalty.view']];
 
     /**
      * What the full Sales app's reports need (Doc 16 section 16.26): the app
@@ -416,6 +433,13 @@ class ReportCatalog
         'marketing-audience-growth'     => ['Audience Growth', 'marketing', AudienceGrowthReport::class, ['period', 'group_by'], 'How many contacts you may send marketing to: who joined and left in a period, by month, week or day, or by how they agreed.', 'marketing'],
         'marketing-contact-status'      => ['Marketing Contact Status', 'marketing', ContactStatusReport::class, [], 'How your active contacts stand on each channel today: subscribed, waiting to confirm it, unsubscribed, suppressed, invalid or not set.', 'marketing'],
         'marketing-communication-cost'  => ['Communication Cost', 'marketing', CommunicationCostReport::class, ['period', 'group_by', 'location', 'campaign'], 'The campaign e-mails a period took, by month or campaign, against your plan\'s number a month - and what a provider charged for them.', 'marketing'],
+        // Doc 21 Phase J3a: Loyalty's members and points (21.35).
+        'loyalty-membership'         => ['Loyalty Membership', 'loyalty', LoyaltyMembershipReport::class, ['period', 'group_by', 'location', 'programme'], 'Who joined your loyalty programmes in a period and whose membership was closed - by programme or tier with the members of each today, or by day, week or month.', 'loyalty'],
+        'loyalty-points-earned'      => ['Points Earned', 'loyalty', PointsEarnedReport::class, ['period', 'group_by', 'location', 'programme'], 'The points members earned in a period, and those taken back - by how: on sales, for joining, birthdays or a referral, or added by your team - or by programme, day, week or month.', 'loyalty'],
+        'loyalty-points-redeemed'    => ['Points Redeemed', 'loyalty', PointsRedeemedReport::class, ['period', 'group_by', 'location', 'programme'], 'The points members spent in a period, on sales and for rewards, those given back, and what they took off sales - by what they were spent on, programme, day, week or month.', 'loyalty'],
+        'loyalty-points-expired'     => ['Points Expired', 'loyalty', PointsExpiredReport::class, ['period', 'group_by', 'location', 'programme'], 'The points lost unspent in a period, past their day or as a membership was closed - by month, week, day or programme - and those about to expire.', 'loyalty'],
+        'loyalty-outstanding-points' => ['Outstanding Loyalty Points', 'loyalty', OutstandingPointsReport::class, ['group_by', 'location', 'programme'], 'The points members hold today and what they would take off sales - by programme, by tier or by when they expire.', 'loyalty'],
+        'loyalty-tier-performance'   => ['Loyalty Tier Performance', 'loyalty', TierPerformanceReport::class, ['period', 'location', 'programme'], "Each tier's members today, what they bought in a period, the points they earned and redeemed, and who moved into it and out of it.", 'loyalty'],
     ];
 
     /**
@@ -478,6 +502,8 @@ class ReportCatalog
             ...array_fill_keys(array_keys(self::SUBSCRIPTIONS), $apps->hasHistory('subscriptions')),
             // Marketing's (Doc 21 section 21.35): while the business has its records.
             ...array_fill_keys(array_keys(self::MARKETING), $apps->hasHistory('marketing')),
+            // Loyalty's (Doc 21 section 21.35 - Phase J3a): while the business has its records.
+            ...array_fill_keys(array_keys(self::LOYALTY), $apps->hasHistory('loyalty')),
         ];
         $entries = [];
 
@@ -508,7 +534,7 @@ class ReportCatalog
 
         foreach (self::REPORTS as [$name, , , , , $needs]) {
             // The full Sales app's own count as Sales', marked as the full edition's (Doc 16 Phase H2a); CRM's as CRM's (Doc 17 Phase H1), POS's as POS's (Doc 18 Phase H1),
-            // eCommerce's as eCommerce's (Doc 19 Phase J3), Marketing's as Marketing's (Doc 21 Phase J1).
+            // eCommerce's as eCommerce's (Doc 19 Phase J3), Marketing's as Marketing's and Loyalty's as Loyalty's (Doc 21 Phases J1 and J3a).
             $edition = array_key_exists($needs ?? '', self::FULL_SALES) ? 'full' : null;
             $needs   = match (true) {
                 $edition !== null                             => 'sales',
@@ -517,6 +543,7 @@ class ReportCatalog
                 array_key_exists($needs ?? '', self::ECOMMERCE) => 'ecommerce',
                 array_key_exists($needs ?? '', self::SUBSCRIPTIONS) => 'subscriptions',
                 array_key_exists($needs ?? '', self::MARKETING) => 'marketing',
+                array_key_exists($needs ?? '', self::LOYALTY)   => 'loyalty',
                 default                                       => $needs,
             };
 
@@ -544,7 +571,8 @@ class ReportCatalog
      * Excel, besides Reports' Export: eCommerce's only with Export eCommerce
      * Data (Doc 19 section 19.42 - Phase J3), Subscriptions' only with Export
      * Subscription Data (Doc 20 Phase J1), Marketing's only with Export
-     * Marketing Data (Doc 21 section 21.36 - Phase J1). Its PDF is printing it.
+     * Marketing Data (Doc 21 section 21.36 - Phase J1), Loyalty's only with
+     * Export Loyalty Data (Phase J3a). Its PDF is printing it.
      */
     public function exportable(string $key): bool
     {
@@ -552,6 +580,7 @@ class ReportCatalog
             'ecommerce'     => $this->access->can('ecommerce.reports.export'),
             'subscriptions' => $this->access->can('subscriptions.reports.export'),
             'marketing'     => $this->access->can('marketing.reports.export'),
+            'loyalty'       => $this->access->can('loyalty.reports.export'),
             default         => true,
         };
     }
@@ -582,6 +611,7 @@ class ReportCatalog
             'ecommerce_sales', 'ecommerce_costs', 'ecommerce_reviews' => $this->access->can('ecommerce.reports.view') && collect(self::ECOMMERCE[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'subscriptions' => $this->access->can('subscriptions.reports.view') && collect(self::SUBSCRIPTIONS[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'marketing', 'marketing_sales' => $this->access->can('marketing.reports.view') && collect(self::MARKETING[$needs])->every(fn (string $permission) => $this->access->can($permission)),
+            'loyalty'    => $this->access->can('loyalty.reports.view') && collect(self::LOYALTY[$needs])->every(fn (string $permission) => $this->access->can($permission)),
             'payables'   => $this->sees(['supplier_payments' => $purchases, 'expense_payments' => $expenses]),
             'taxes'      => $this->access->can('taxes.view') && $this->sees(['sales' => $sales, 'purchases' => $purchases, 'expenses' => $expenses]),
             // A statement for either side: a customer's, or a supplier's.

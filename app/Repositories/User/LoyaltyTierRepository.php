@@ -126,8 +126,8 @@ class LoyaltyTierRepository
     /**
      * $membership's sales made available on or after $from - since it joined,
      * for none - each counted at what it was worth times the share of its
-     * points it still holds: [spending, purchases - those it still holds any
-     * points of].
+     * points it still holds, those spent on it no part of them: [spending,
+     * purchases - those it still holds any points of].
      *
      * @return array{0: string, 1: int}
      */
@@ -138,6 +138,7 @@ class LoyaltyTierRepository
         $sales     = DB::table('loyalty_point_entries')
             ->where('membership_id', $membership->id)
             ->whereNotNull('sales_document_id')
+            ->where('type', '!=', LoyaltyPointEntry::REDEEMED)
             ->groupBy('sales_document_id')
             ->select('sales_document_id')
             ->selectRaw('SUM(CASE WHEN type = ? THEN COALESCE(value, 0) ELSE 0 END) as worth', [$pending])
