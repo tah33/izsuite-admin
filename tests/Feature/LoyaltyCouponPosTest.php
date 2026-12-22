@@ -11,6 +11,7 @@ use App\Models\User\Item;
 use App\Models\User\LoyaltyCouponRedemption;
 use App\Models\User\PosHeldOrder;
 use App\Models\User\PosOrder;
+use App\Models\User\PosPaymentMethod;
 use App\Models\User\SalesDocument;
 use App\Models\User\User;
 use App\Models\User\Workspace;
@@ -233,6 +234,22 @@ class LoyaltyCouponPosTest extends TestCase
             ->assertCreated()->assertJsonPath('data.total', '6.90')->assertJsonPath('data.refunded', '6.90');
         $this->assertNull(LoyaltyCouponRedemption::sole()->released_at);
         $this->getJson("/api/v1/loyalty/coupons/{$coupon}")->assertOk()->assertJsonPath('data.uses', 1);
+    }
+
+    /** Doc 18 section 18.10: a sale waiting for its payment holds its coupon's use, and gives it back as it is cancelled. */
+    public function test_a_sale_waiting_for_its_payment_holds_its_coupon_until_it_is_cancelled(): void
+    {
+        $coupon = $this->coupon(['usage_limit' => 1]);
+        PosPaymentMethod::query()->update(['confirms_later' => true]);
+
+        $order = $this->sell([[$this->mug, '3']], '21.60', ['coupon_code' => 'COUNTER-10'])->assertCreated()->assertJsonPath('data.status', 'payment_pending')->json('data.id');
+        $this->getJson("/api/v1/loyalty/coupons/{$coupon}")->assertOk()->assertJsonPath('data.uses', 1);
+        $this->sell([[$this->mug, '3']], '21.60', ['coupon_code' => 'COUNTER-10'])->assertUnprocessable()->assertJsonValidationErrors('coupon_code');
+
+        $this->postJson(self::ORDERS."/{$order}/cancel", ['reason' => 'It never came'])->assertOk();
+        $this->assertNotNull(LoyaltyCouponRedemption::sole()->released_at);
+        $this->getJson("/api/v1/loyalty/coupons/{$coupon}")->assertOk()->assertJsonPath('data.uses', 0);
+        $this->sell([[$this->mug, '3']], '21.60', ['coupon_code' => 'COUNTER-10'])->assertCreated();
     }
 
     private function coupon(array $more = []): int

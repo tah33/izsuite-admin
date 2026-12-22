@@ -162,6 +162,16 @@ class PosReportRepository
             ->get();
     }
 
+    /** The sales cancelled from $from to $to while they waited for their payment (section 18.10): each with its register, cashier, and who cancelled it. */
+    public function cancelledSales(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
+    {
+        return $this->called($this->narrowed(PosOrder::query(), 'pos_orders', $workspace, $filters), 'pos_orders', 'pos_orders.cancelled_by')
+            ->where('pos_orders.status', PosOrder::CANCELLED)
+            ->whereBetween('pos_orders.cancelled_at', [$from, $to])
+            ->addSelect(['pos_orders.number', 'pos_orders.currency', 'pos_orders.grand_total', 'pos_orders.cancel_reason', 'pos_orders.cancelled_at as closed_at'])
+            ->get();
+    }
+
     /** The payments declined from $from to $to: each with its sale, register, cashier, and who declined it. */
     public function declinedPayments(Workspace $workspace, CarbonInterface $from, CarbonInterface $to, array $filters): Collection
     {

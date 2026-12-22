@@ -182,6 +182,7 @@ class DocumentIndexRepository
     {
         return SalesDocument::query()
             ->where('workspace_id', $workspace->id)
+            ->listed()
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $this->search($query, $search, ['customer_reference', 'sales_reference'], amounts: $filters['values']['sales'] ?? false))
             ->when($filters['type'] ?? null, fn (Builder $query, string $type) => $query->where('type', $type))
             ->when(($filters['source'] ?? null) === 'pos', fn (Builder $query) => $this->fromPos($query))

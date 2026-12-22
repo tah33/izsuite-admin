@@ -195,6 +195,7 @@ use App\Http\Controllers\Api\PosLockController;
 use App\Http\Controllers\Api\PosOrderController;
 use App\Http\Controllers\Api\PosOverviewController;
 use App\Http\Controllers\Api\PosPendingPaymentController;
+use App\Http\Controllers\Api\PosWaitingSaleController;
 use App\Http\Controllers\Api\PosPendingRefundController;
 use App\Http\Controllers\Api\PosReceiptController;
 use App\Http\Controllers\Api\PosReportChoiceController;
@@ -1251,8 +1252,8 @@ Route::prefix('v1')->group(function () {
         // Phase B2a: a supervisor approves a variance beyond the limit, and reopens a counted session.
         Route::post('/{id}/approve', [PosSessionController::class, 'approve'])->whereNumber('id')->middleware('idempotent')->name('api.pos.sessions.approve');
         Route::post('/{id}/reopen', [PosSessionController::class, 'reopen'])->whereNumber('id')->middleware('idempotent')->name('api.pos.sessions.reopen');
-        // Phase D2: its payments waiting to be confirmed.
-        Route::get('/{id}/pending-payments', [PosPendingPaymentController::class, 'index'])->whereNumber('id')->name('api.pos.sessions.pending-payments');
+        // Phase D2, section 18.10: its sales waiting for their payment.
+        Route::get('/{id}/pending-payments', [PosWaitingSaleController::class, 'index'])->whereNumber('id')->name('api.pos.sessions.pending-payments');
         // Phase E2: its returns' refunds waiting to be confirmed.
         Route::get('/{id}/pending-refunds', [PosPendingRefundController::class, 'index'])->whereNumber('id')->name('api.pos.sessions.pending-refunds');
         // Phase F1: its cash movements.
@@ -1305,6 +1306,9 @@ Route::prefix('v1')->group(function () {
         // Phase G1: the Orders page.
         Route::get('/', [PosOrderController::class, 'index'])->name('api.pos.orders.index');
         Route::post('/', [PosOrderController::class, 'store'])->middleware('idempotent')->name('api.pos.orders.store');
+        // Section 18.10: one waiting for its payment - another payment taken for it, or the sale cancelled.
+        Route::post('/{id}/payments', [PosWaitingSaleController::class, 'pay'])->whereNumber('id')->middleware('idempotent')->name('api.pos.orders.payments.store');
+        Route::post('/{id}/cancel', [PosWaitingSaleController::class, 'cancel'])->whereNumber('id')->name('api.pos.orders.cancel');
         Route::get('/{id}/receipt', [PosReceiptController::class, 'show'])->whereNumber('id')->name('api.pos.orders.receipt');
         Route::post('/{id}/receipt/email', [PosReceiptController::class, 'email'])->whereNumber('id')->middleware('throttle:30,1')->name('api.pos.orders.receipt.email');
         // Phase D4: its invoice given the business's invoice number, and that invoice's PDF.

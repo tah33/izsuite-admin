@@ -11,6 +11,7 @@ use App\Models\User\Item;
 use App\Models\User\LoyaltyGiftCard;
 use App\Models\User\LoyaltyGiftCardEntry;
 use App\Models\User\PosOrder;
+use App\Models\User\PosPaymentMethod;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use Database\Seeders\RoleSeeder;
@@ -234,6 +235,24 @@ class LoyaltyGiftCardPosTest extends TestCase
     }
 
     /** Gift card $name's balance and where it stands. */
+    /** Doc 18 section 18.10: a sale waiting for the rest of its payment holds what its gift card paid, and gives it back as it is cancelled. */
+    public function test_a_sale_waiting_for_its_payment_holds_its_gift_card_until_it_is_cancelled(): void
+    {
+        PosPaymentMethod::query()->update(['confirms_later' => true]);
+        $sell = fn () => $this->sell('10', '80.00', ['gift_cards' => [['code' => $this->cards['A']['code'], 'amount' => '50.00']]], '30.00')->assertCreated()->assertJsonPath('data.status', 'payment_pending')->json('data.id');
+
+        $first = $sell();
+        $this->assertSame('0.00', $this->card('A')[0]);
+        $this->postJson(self::ORDERS."/{$first}/cancel", ['reason' => 'It never came'])->assertOk();
+        $this->assertSame(['50.00', 'active'], $this->card('A'));
+        $this->assertSame(['paid' => '0.00', 'due' => '0.00'], ['paid' => (string) PosOrder::findOrFail($first)->invoice->amount_paid, 'due' => (string) PosOrder::findOrFail($first)->invoice->balance_due]);
+
+        // Taken again by the next, and spent once that one is confirmed.
+        $second = $sell();
+        $this->postJson('/api/v1/pos/order-payments/'.PosOrder::findOrFail($second)->payments()->sole()->id.'/confirm')->assertOk()->assertJsonPath('message', 'The Cash payment for R1-00002 is confirmed. The sale is completed.');
+        $this->assertSame(['0.00', 'paid', '30.00'], [$this->card('A')[0], PosOrder::findOrFail($second)->invoice->payment_status, (string) PosOrder::findOrFail($second)->invoice->payments()->sole()->amount]);
+    }
+
     private function card(string $name): array
     {
         $card = LoyaltyGiftCard::findOrFail($this->cards[$name]['id']);

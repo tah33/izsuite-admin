@@ -330,7 +330,7 @@ class LoyaltyGiftCardSalesTest extends TestCase
             ->assertCreated()->assertJsonPath('data.gift_cards_sold', [])->assertJsonPath('data.gift_cards_owed', 2);
         $this->assertSame(0, LoyaltyGiftCard::count());
 
-        $payment = $this->getJson("/api/v1/pos/sessions/{$session}/pending-payments")->assertOk()->json('data.0.id');
+        $payment = $this->getJson("/api/v1/pos/sessions/{$session}/pending-payments")->assertOk()->json('data.0.payments.0.id');
         $this->postJson("/api/v1/pos/order-payments/{$payment}/confirm")->assertOk();
         $this->assertSame(['GC-00001', 'GC-00002'], LoyaltyGiftCard::orderBy('id')->pluck('number')->all());
     }

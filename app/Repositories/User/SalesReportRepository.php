@@ -318,6 +318,7 @@ class SalesReportRepository
         return SalesDocument::query()
             ->where('workspace_id', $workspace->id)
             ->whereIn('type', array_map(fn (DocumentType $type) => $type->value, $types))
+            ->listed()
             ->when($locationId, fn (Builder $query, int $id) => $query->where('location_id', $id))
             ->atLocations($locationIds)
             ->with('contact:id,name')

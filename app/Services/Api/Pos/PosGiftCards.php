@@ -140,6 +140,12 @@ class PosGiftCards
         return $this->returns->giveBack($workspace, $user, $invoice, $amount, $today, "Returned with {$number}", "sale {$invoice->number}'s return {$number}");
     }
 
+    /** The $amount gift cards paid of $invoice's sale given back to them: it waited for its payment, and is cancelled (Doc 18 section 18.10). */
+    public function restore(Workspace $workspace, User $user, SalesDocument $invoice, string $amount, string $today, string $why): void
+    {
+        $this->returns->giveBack($workspace, $user, $invoice, $amount, $today, $why, "sale {$invoice->number}, cancelled");
+    }
+
     private function refuseUnlessLoyalty(Workspace $workspace, string $field): void
     {
         if (! WorkspaceApps::for($workspace)->has('loyalty')) {

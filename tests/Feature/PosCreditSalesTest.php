@@ -12,6 +12,7 @@ use App\Models\User\Item;
 use App\Models\User\Location;
 use App\Models\User\PaymentAccount;
 use App\Models\User\PosOrder;
+use App\Models\User\PosPaymentMethod;
 use App\Models\User\SalesAllocation;
 use App\Models\User\SalesDocument;
 use App\Models\User\SalesPayment;
@@ -239,5 +240,34 @@ class PosCreditSalesTest extends TestCase
 
         $this->cashierAtBackCounter(['pos.selling.sell']);
         $this->sell([], ['on_account' => true])->assertForbidden()->assertJsonPath('message', 'Leaving a sale on account needs Create Credit Sales.');
+    }
+
+    /** Section 18.10: a sale waiting for its payment holds the credit it used, and gives it back as it is cancelled; completed, what is on account is due from that day. */
+    public function test_a_sale_waiting_for_its_payment_holds_the_customers_credit_until_it_is_cancelled(): void
+    {
+        $this->full();
+        $this->postJson('/api/v1/sales/advances', [
+            'contact_id' => $this->rahman->id, 'payment_date' => '2026-11-19', 'payment_account_id' => PaymentAccount::where('name', 'Shop Till')->value('id'),
+            'currency'   => 'USD', 'amount' => '6.00', 'method' => 'cash',
+        ])->assertCreated();
+        PosPaymentMethod::query()->update(['confirms_later' => true]);
+        $held = fn () => $this->getJson('/api/v1/pos/sell/credit?contact_id='.$this->rahman->id)->assertOk()->json('data.available');
+        $sell = fn () => $this->sell([['method_id' => $this->cash, 'amount' => '4.00']], ['credit' => '6.00', 'on_account' => true])->assertCreated()->assertJsonPath('data.status', 'payment_pending')->json('data.id');
+
+        $first = $sell();
+        $this->assertSame('0.00', $held());
+        $this->postJson(self::ORDERS."/{$first}/cancel", ['reason' => 'It never came'])->assertOk();
+        $this->assertSame(['6.00', '6.00', 'Sale R1-00001 was cancelled'], [$held(), (string) CustomerAdvance::sole()->balance, SalesAllocation::sole()->removal_reason]);
+        $this->assertSame(['void', '0.00', '0.00'], [SalesDocument::where('number', 'R1-00001')->sole()->status->value, (string) SalesDocument::where('number', 'R1-00001')->sole()->allocated_amount, (string) SalesDocument::where('number', 'R1-00001')->sole()->balance_due]);
+
+        // Confirmed five days on: 6.00 of credit, 4.00 paid, and 5.00 on account, due by Rahman Traders' 30 days from then.
+        $second = $sell();
+        $this->travelTo(Carbon::parse('2026-11-24 10:00:00', 'UTC'));
+        $this->postJson('/api/v1/pos/order-payments/'.PosOrder::findOrFail($second)->payments()->sole()->id.'/confirm')->assertOk()->assertJsonPath('message', 'The Cash payment for R1-00002 is confirmed. The sale is completed.');
+        $invoice = SalesDocument::where('number', 'R1-00002')->sole();
+        $this->assertSame(['issued', 'partially_paid', '4.00', '6.00', '5.00', '2026-11-24', '2026-12-24'], [
+            $invoice->status->value, $invoice->payment_status, (string) $invoice->amount_paid, (string) $invoice->allocated_amount, (string) $invoice->balance_due, $invoice->document_date, $invoice->due_date,
+        ]);
+        $this->assertSame('5.00', (string) SalesPayment::where('sales_document_id', $invoice->id)->sole()->balance_after);
     }
 }

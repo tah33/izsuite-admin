@@ -12,6 +12,7 @@ use App\Models\User\LoyaltyReferral;
 use App\Models\User\LoyaltyReferralCode;
 use App\Models\User\PosHeldOrder;
 use App\Models\User\PosOrder;
+use App\Models\User\PosPaymentMethod;
 use App\Models\User\SalesDocument;
 use App\Models\User\User;
 use App\Models\User\Workspace;
@@ -252,6 +253,26 @@ class LoyaltyReferralStaffTest extends TestCase
     }
 
     /** What the invoice form asks of $who - no one, when null - with code $code and $more. */
+    /** Doc 18 section 18.10: a sale waiting for its payment carries its referral, not paid yet; cancelled, it is ruled out. */
+    public function test_a_sale_waiting_for_its_payment_carries_its_referral_until_it_is_cancelled(): void
+    {
+        $cash = $this->openTill();
+        PosPaymentMethod::query()->update(['confirms_later' => true]);
+        $sell = fn (string $who) => $this->postJson('/api/v1/pos/orders', [
+            'contact_id' => $this->people[$who]->id, 'lines' => [['item_id' => $this->mug->id, 'quantity' => '2']], 'total' => '16.00', 'payments' => [['method_id' => $cash, 'amount' => '16.00']], 'referral_code' => $this->code,
+        ])->assertCreated()->assertJsonPath('data.status', 'payment_pending')->json('data.id');
+
+        $first = $sell('Salma');
+        $this->assertSame(['pending', null], [LoyaltyReferral::sole()->status, LoyaltyReferral::sole()->paid_on]);
+        $this->postJson("/api/v1/pos/orders/{$first}/cancel", ['reason' => 'It never came'])->assertOk();
+        $this->assertNotSame('pending', LoyaltyReferral::sole()->status);
+
+        // Completed, its days to wait run from the day it is.
+        $second = $sell('Rafi');
+        $this->postJson('/api/v1/pos/order-payments/'.PosOrder::findOrFail($second)->payments()->sole()->id.'/confirm')->assertOk();
+        $this->assertSame(['pending', '2026-12-22'], [LoyaltyReferral::query()->latest('id')->first()->status, LoyaltyReferral::query()->latest('id')->first()->paid_on->toDateString()]);
+    }
+
     private function asked(?string $code, ?string $who, array $more = []): TestResponse
     {
         return $this->postJson('/api/v1/sales/calculate', ['lines' => $this->mugs(), 'contact_id' => $who ? $this->people[$who]->id : null, 'document_date' => '2026-12-22', 'referral_code' => $code, ...$more])->assertOk();

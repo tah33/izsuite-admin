@@ -578,6 +578,8 @@ class DocumentRenderer
     {
         return match (true) {
             $document->status === SalesDocumentStatus::Draft     => 'Draft',
+            // A Point of Sale invoice waiting for its payment (Doc 18 section 18.10): no sale yet.
+            $document->status === SalesDocumentStatus::PaymentPending => 'Payment Pending',
             $document->status === SalesDocumentStatus::Void      => 'Void',
             $document->status === SalesDocumentStatus::Cancelled => 'Cancelled',
             $document->type === DocumentType::Invoice && in_array($document->payment_status, ['paid', 'refunded'], true)

@@ -11,7 +11,7 @@ use App\Services\Api\Pos\PosOrderService;
 use App\Services\Api\Pos\PosRecordLists;
 use Illuminate\Http\JsonResponse;
 
-/** POS orders (Doc 18 Phase C2): a sale paid and completed at the cashier's register. */
+/** POS orders (Doc 18 Phase C2): a sale paid and completed at the cashier's register - or waiting for its payment to be confirmed (section 18.10). */
 class PosOrderController extends Controller
 {
     public function __construct(
@@ -39,7 +39,7 @@ class PosOrderController extends Controller
             $order = $this->orderService->complete($this->currentWorkspace($request), $request->validated());
 
             return response()->json([
-                'message' => "Sale {$order->number} completed.",
+                'message' => $order->isWaiting() ? "Sale {$order->number} waits for its payment to be confirmed." : "Sale {$order->number} completed.",
                 'data'    => new PosOrderResource($order),
             ], 201);
 

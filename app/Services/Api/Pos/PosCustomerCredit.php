@@ -5,6 +5,7 @@ namespace App\Services\Api\Pos;
 use App\Enums\Edition;
 use App\Models\User\Contact;
 use App\Models\User\CustomerAdvance;
+use App\Models\User\SalesAllocation;
 use App\Models\User\SalesDocument;
 use App\Models\User\User;
 use App\Models\User\Workspace;
@@ -112,6 +113,26 @@ class PosCustomerCredit
 
         if ($locked->source) {
             $this->settlement->settle($locked->source);
+        }
+
+        $this->settlement->settle($invoice);
+    }
+
+    /**
+     * The credit applied to $invoice given back to the advances and credit
+     * notes it came from: its sale, waiting for its payment, is cancelled
+     * (section 18.10) - $reason says so.
+     */
+    public function release(User $user, SalesDocument $invoice, string $reason): void
+    {
+        foreach ($this->allocations->activeTo($invoice) as $allocation) {
+            $this->allocations->update($allocation, ['status' => SalesAllocation::REMOVED, 'removed_at' => now(), 'removed_by' => $user->id, 'removal_reason' => $reason]);
+
+            if ($allocation->advance) {
+                $this->customerAdvanceService->refresh($allocation->advance);
+            } elseif ($allocation->creditNote?->source) {
+                $this->settlement->settle($allocation->creditNote->source);
+            }
         }
 
         $this->settlement->settle($invoice);

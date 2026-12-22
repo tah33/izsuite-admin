@@ -110,7 +110,8 @@ final class SalesDocumentRules
      * How it may reach the customer (Doc 06 section 15, Doc 08 sections 8 and
      * 20): `email` - a draft quotation or proforma is sent by emailing it -
      * `reminder` for an issued invoice that still owes, and `share`, a secure
-     * link, once it is numbered and until it is voided or cancelled.
+     * link, once it is numbered and until it is voided or cancelled - and not
+     * while its Point of Sale sale waits for its payment.
      *
      * @return list<string>
      */
@@ -126,7 +127,7 @@ final class SalesDocumentRules
         return array_values(array_filter([
             $email ? 'email' : null,
             $document->type === DocumentType::Invoice && $status === 'issued' && $this->positive((string) $document->balance_due) ? 'reminder' : null,
-            $document->number && ! in_array($status, ['draft', 'void', 'cancelled'], true) ? 'share' : null,
+            $document->number && ! in_array($status, ['draft', 'void', 'cancelled', 'payment_pending'], true) ? 'share' : null,
         ]));
     }
 

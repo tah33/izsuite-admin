@@ -54,6 +54,7 @@ class SalesDocumentRepository
         return SalesDocument::query()
             ->where('workspace_id', $workspace->id)
             ->where('type', $type->value)
+            ->listed()
             // A credit note's invoice with what its refund needs (SalesDocumentRules::refundable) - and the app each was made in: a POS sale's is Point of Sale (Doc 18 Phase C2).
             ->with(['contact:id,name', 'location:id,name', 'source:id,number,amount_paid,refunded_amount', 'sourceApp:id,family_key'])
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query
@@ -118,6 +119,7 @@ class SalesDocumentRepository
             ->where('workspace_id', $workspace->id)
             ->where($where)
             ->whereIn('type', $types)
+            ->listed()
             ->atLocations($locationIds)
             ->with(['creator:id,first_name,last_name', 'confirmer:id,first_name,last_name'])
             ->orderByDesc('created_at')

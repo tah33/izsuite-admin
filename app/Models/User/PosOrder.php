@@ -14,10 +14,18 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * register's receipt run, which is the order's number too - paid by its
  * payments. It keeps what was handed over and the change. A completed order
  * is never deleted: Phase E's returns and refunds correct one.
+ *
+ * With a payment waiting to be confirmed it is payment pending (section
+ * 18.10): no sale yet, its payments in no account, until each is confirmed
+ * and it is completed - or it is cancelled, keeping its number.
  */
 class PosOrder extends Model
 {
     public const COMPLETED = 'completed';
+
+    public const PAYMENT_PENDING = 'payment_pending';
+
+    public const CANCELLED = 'cancelled';
 
     protected $fillable = [
         'pos_session_id',
@@ -35,6 +43,10 @@ class PosOrder extends Model
         'change_given',
         'notes',
         'completed_at',
+        // Section 18.10: cancelled while its payment was pending - when, by whom and why.
+        'cancelled_at',
+        'cancelled_by',
+        'cancel_reason',
         // Phase C3: why its discounts went beyond the limit, who allowed it, and its cash rounding.
         'discount_reason',
         'discount_approved_by',
@@ -69,6 +81,8 @@ class PosOrder extends Model
         'tendered'          => 'decimal:2',
         'change_given'      => 'decimal:2',
         'completed_at'      => 'datetime',
+        'cancelled_at'      => 'datetime',
+        'cancelled_by'      => 'integer',
         'discount_approved_by' => 'integer',
         'cash_rounding'     => 'decimal:2',
         'receipt_prints'    => 'integer',
@@ -97,6 +111,37 @@ class PosOrder extends Model
     protected static function booted(): void
     {
         static::deleting(fn () => throw new \LogicException('A POS order is never deleted.'));
+    }
+
+    /** Whether it waits for its payment: no sale until each payment is confirmed. */
+    public function isWaiting(): bool
+    {
+        return $this->status === self::PAYMENT_PENDING;
+    }
+
+    /**
+     * What is still to be paid of it while it waits: its total less the
+     * credit, exchange and gift cards that paid of it, what stays on account,
+     * and its payments but those declined.
+     */
+    public function toPay(): string
+    {
+        $due = (string) $this->grand_total;
+
+        foreach ([$this->credit_applied, $this->exchange_credit, $this->gift_card_amount, $this->on_account] as $part) {
+            $due = bcsub($due, (string) ($part ?? '0'), 2);
+        }
+
+        return $this->payments
+            ->reject(fn (PosOrderPayment $payment) => $payment->status === PosOrderPayment::DECLINED)
+            ->reduce(fn (string $left, PosOrderPayment $payment) => bcsub($left, (string) $payment->amount, 2), $due);
+    }
+
+    /** What was given back for it as it was cancelled (section 18.10), in words: "Cash USD 5.00" - '' for nothing. */
+    public function givenBack(): string
+    {
+        return $this->payments->where('status', PosOrderPayment::RETURNED)
+            ->map(fn (PosOrderPayment $payment) => "{$payment->method_name} {$this->currency} {$payment->amount}")->implode(', ');
     }
 
     public function workspace(): BelongsTo

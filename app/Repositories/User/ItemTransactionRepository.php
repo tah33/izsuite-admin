@@ -3,6 +3,7 @@
 namespace App\Repositories\User;
 
 use App\Enums\DocumentType;
+use App\Enums\SalesDocumentStatus;
 use App\Models\User\Item;
 use App\Models\User\PurchaseLine;
 use App\Models\User\SalesDocumentLine;
@@ -40,6 +41,8 @@ class ItemTransactionRepository
                 ->join('sales_documents as documents', 'documents.id', '=', 'sales_document_lines.sales_document_id')
                 ->where('documents.workspace_id', $workspace->id)
                 ->whereIn('documents.type', $sales)
+                // A Point of Sale invoice still waiting for its payment is no sale yet (Doc 18 section 18.10).
+                ->where('documents.status', '!=', SalesDocumentStatus::PaymentPending->value)
                 ->when($locationIds !== null, fn (Builder $query) => $query->whereIn('documents.location_id', $locationIds))
                 ->where('sales_document_lines.item_id', $item->id),
             'sales_document_lines',

@@ -22,7 +22,7 @@ class PosOrderPaymentResource extends JsonResource
             'currency'  => $this->order?->currency,
             'reference' => $this->reference,
             'status'    => $this->status,
-            'taken_at'  => $this->order?->completed_at?->toIso8601String(),
+            'taken_at'  => $this->created_at?->toIso8601String(),
         ];
     }
 }

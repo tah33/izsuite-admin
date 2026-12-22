@@ -12,6 +12,7 @@ use App\Models\User\Item;
 use App\Models\User\Location;
 use App\Models\User\PaymentAccount;
 use App\Models\User\PosOrder;
+use App\Models\User\PosPaymentMethod;
 use App\Models\User\PosReturn;
 use App\Models\User\SalesDocument;
 use App\Models\User\SalesPayment;
@@ -282,6 +283,28 @@ class PosReturnsTest extends TestCase
         $this->takeBack(1, [['line_id' => $lines['Mug'], 'quantity' => '1', 'condition' => 'resellable']], 'credit')->assertCreated();
         $this->postJson(self::RETURNS, ['order_id' => 1, 'lines' => [['line_id' => $lines['Black Tea'], 'quantity' => '1', 'condition' => 'broken']], 'refund' => 'credit'])
             ->assertUnprocessable()->assertJsonValidationErrors(['lines.0.condition', 'reason']);
+    }
+
+    /** Section 18.10: an exchange's sale waiting for the rest of its payment holds the return's credit; cancelled, the return is there for another. */
+    public function test_an_exchange_waiting_for_its_payment_gives_its_credit_back_when_it_is_cancelled(): void
+    {
+        $lines  = $this->sell();
+        $return = $this->takeBack(1, [['line_id' => $lines['Black Tea'], 'quantity' => '1', 'condition' => 'damaged']], 'exchange', 'Torn')->assertCreated()->json('data.id');
+        PosPaymentMethod::query()->update(['confirms_later' => true]);
+        $mug = fn () => $this->postJson('/api/v1/pos/orders', [
+            'contact_id' => $this->walkIn->id, 'lines' => [['item_id' => $this->mug->id, 'quantity' => '1']], 'total' => '8.00', 'payments' => [['method_id' => $this->card, 'amount' => '4.50', 'reference' => 'AUTH-9']], 'exchange_return_id' => $return,
+        ]);
+
+        $first = $mug()->assertCreated()->assertJsonPath('data.status', 'payment_pending')->assertJsonPath('data.exchange.amount', '3.50')->json('data.id');
+        $this->assertSame([$first, '0.00'], [PosReturn::sole()->exchange_order_id, (string) SalesDocument::where('number', 'CN-00001')->sole()->balance_due]);
+        $mug()->assertConflict();
+
+        $this->postJson("/api/v1/pos/orders/{$first}/cancel", ['reason' => 'It never came'])->assertOk();
+        $this->assertSame([null, '3.50'], [PosReturn::sole()->exchange_order_id, (string) SalesDocument::where('number', 'CN-00001')->sole()->balance_due]);
+
+        $second = $mug()->assertCreated()->json('data.id');
+        $this->postJson('/api/v1/pos/order-payments/'.PosOrder::findOrFail($second)->payments()->sole()->id.'/confirm')->assertOk();
+        $this->assertSame(['paid', '4.50', '4.50'], [SalesDocument::where('number', 'R1-00003')->sole()->payment_status, (string) SalesDocument::where('number', 'R1-00003')->sole()->amount_paid, $this->balanceOf($this->bank)]);
     }
 
     public function test_an_exchange_keeps_its_credit_for_the_replacement_and_pays_back_the_difference(): void

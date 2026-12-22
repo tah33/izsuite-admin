@@ -103,7 +103,7 @@ class PosSellingService
             // Phase D1: how many orders wait at the register.
             'held_count'     => $this->held->countWaitingAt($session->register),
             // Phase D2: how many of the session's payments wait to be confirmed.
-            'pending_count'  => $this->orders->countPendingIn($session),
+            'pending_count'  => $this->orders->countWaitingIn($session),
             // Phase D3a: whether a sale can be left on a customer's account - with the full Sales app.
             'credit_sales'   => WorkspaceApps::for($workspace)->has('sales', Edition::Full),
             // Phase I1: the register's lock.

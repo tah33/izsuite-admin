@@ -118,7 +118,8 @@ class LoyaltyGiftCardSales
 
         $cards = $this->cards->standingWithCodes($invoice);
 
-        if ($invoice->type !== DocumentType::Invoice || $invoice->status !== SalesDocumentStatus::Issued) {
+        // A Point of Sale invoice waiting for its payment owes them too (Doc 18 section 18.10).
+        if ($invoice->type !== DocumentType::Invoice || ! in_array($invoice->status, [SalesDocumentStatus::Issued, SalesDocumentStatus::PaymentPending], true)) {
             return ['cards' => $cards, 'owed' => 0];
         }
 

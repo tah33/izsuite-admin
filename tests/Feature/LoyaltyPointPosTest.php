@@ -10,6 +10,7 @@ use App\Models\User\Contact;
 use App\Models\User\Item;
 use App\Models\User\PosHeldOrder;
 use App\Models\User\PosOrder;
+use App\Models\User\PosPaymentMethod;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use Database\Seeders\RoleSeeder;
@@ -196,6 +197,24 @@ class LoyaltyPointPosTest extends TestCase
     }
 
     /** Rafi Ahmed's Stars available. */
+    /** Doc 18 section 18.10: a sale waiting for its payment holds the points it spends, earning none; cancelled, they are the member's again. */
+    public function test_a_sale_waiting_for_its_payment_holds_its_points_until_it_is_cancelled_and_earns_as_it_is_completed(): void
+    {
+        PosPaymentMethod::query()->update(['confirms_later' => true]);
+        $sell = fn () => $this->sell([[$this->mug, '3']], '14.00', ['loyalty_points' => 200])->assertCreated()->assertJsonPath('data.status', 'payment_pending')->json('data.id');
+
+        $first = $sell();
+        $this->assertSame(800, $this->available());
+        $this->postJson(self::ORDERS."/{$first}/cancel", ['reason' => 'It never came'])->assertOk();
+        $this->assertSame(1000, $this->available());
+        $this->assertContains(['redeemed', 200, 'Given back: invoice R1-00001 voided'], $this->entries());
+
+        // Completed, it earns its Star on the 14.00 left, as any sale.
+        $second = $sell();
+        $this->postJson('/api/v1/pos/order-payments/'.PosOrder::findOrFail($second)->payments()->sole()->id.'/confirm')->assertOk();
+        $this->assertSame(801, $this->available());
+    }
+
     private function available(): int
     {
         return $this->getJson(self::MEMBERS."/{$this->member}")->assertOk()->json('data.available_points');

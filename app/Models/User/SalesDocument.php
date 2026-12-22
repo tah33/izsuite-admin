@@ -8,6 +8,7 @@ use App\Models\Concerns\AtLocation;
 use App\Models\Concerns\HasAuthors;
 use App\Models\Concerns\HasFiles;
 use App\Models\Concerns\MadeByApp;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -213,6 +214,12 @@ class SalesDocument extends Model
     }
 
     // ── Relationships ──
+
+    /** Every document but a Point of Sale invoice still waiting for its payment: it is listed once its sale is completed (Doc 18 section 18.18). */
+    public function scopeListed(Builder $query): Builder
+    {
+        return $query->where($query->qualifyColumn('status'), '!=', SalesDocumentStatus::PaymentPending->value);
+    }
 
     public function workspace(): BelongsTo
     {

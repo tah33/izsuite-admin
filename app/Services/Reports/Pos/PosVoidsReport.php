@@ -9,8 +9,9 @@ use App\Services\Reports\ReportTable;
 /**
  * The Void and Cancellation Report (Doc 18 section 18.36 - Phase H2): what
  * was called off in the period, by the business's days - held orders
- * cancelled, with why, or left to expire; card and other payments declined
- * on confirming them; refunds declined - oldest first, each in its own
+ * cancelled, with why, or left to expire; sales cancelled while they waited
+ * for their payment (section 18.10); card and other payments declined on
+ * confirming them; refunds declined - oldest first, each in its own
  * currency, with where, whose and who called it off. A completed sale is
  * never voided: a return corrects it.
  */
@@ -23,6 +24,10 @@ class PosVoidsReport extends PosReport
 
         foreach ($this->pos->closedHeld($workspace, $from, $to, $filters) as $held) {
             $rows[] = $this->row($workspace, $held, $held->status === PosHeldOrder::CANCELLED ? 'Held order cancelled' : 'Held order expired', (string) $held->grand_total, $held->cancel_reason);
+        }
+
+        foreach ($this->pos->cancelledSales($workspace, $from, $to, $filters) as $sale) {
+            $rows[] = $this->row($workspace, $sale, 'Sale cancelled before it was paid', (string) $sale->grand_total, $sale->cancel_reason);
         }
 
         foreach ($this->pos->declinedPayments($workspace, $from, $to, $filters) as $payment) {
@@ -51,7 +56,7 @@ class PosVoidsReport extends PosReport
             ],
             rows: array_map(fn (array $row) => array_diff_key($row, ['moment' => true]), $rows),
             notes: [
-                'A held order is a cart put aside: cancelled, or expired at the end of its time, it never became a sale. A declined payment\'s sale still owes it; a declined refund\'s return - its credit shown - stays the customer\'s credit.',
+                'A held order is a cart put aside: cancelled, or expired at the end of its time, it never became a sale - nor did a sale cancelled while it waited for its payment. A declined payment\'s sale still owes it; a declined refund\'s return - its credit shown - stays the customer\'s credit.',
                 'Each amount is in its own currency. Completed sales are never voided: their returns are in Returns and Refunds.',
             ],
         );

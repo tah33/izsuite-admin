@@ -911,6 +911,9 @@ final class RoutePermissions
             'api.pos.sell.gift-card' => 'pos.selling.sell',
             // Phase C2: a sale paid and completed.
             'api.pos.orders.store' => 'pos.selling.sell',
+            // Section 18.10: a sale waiting for its payment - another payment taken for it, or the sale cancelled by whoever confirms payments.
+            'api.pos.orders.payments.store' => 'pos.selling.sell',
+            'api.pos.orders.cancel'         => 'pos.payments.confirm',
             // Phase G1: POS's pages of records; G2, its Overview.
             'api.pos.overview'             => 'pos.orders.view',
             'api.pos.orders.index'         => 'pos.orders.view',
@@ -945,8 +948,8 @@ final class RoutePermissions
             'api.pos.sessions.report'         => 'pos.sessions.view',
             'api.pos.cash-movements.approve'  => 'pos.cash.approve',
             'api.pos.cash-movements.decline'  => 'pos.cash.approve',
-            // Phase D2: payments waiting to be confirmed (PosPendingPayments).
-            'api.pos.sessions.pending-payments' => 'pos.payments.confirm',
+            // Phase D2: payments waiting to be confirmed (PosPendingPayments) - their sales seen by whoever sells too, to take another payment.
+            'api.pos.sessions.pending-payments' => ['pos.selling.sell', 'pos.payments.confirm'],
             'api.pos.order-payments.confirm'    => 'pos.payments.confirm',
             'api.pos.order-payments.decline'    => 'pos.payments.confirm',
             // Phase F3a: e-mail from a lead, an opportunity or a contact - the record's own view permission checked too (CrmEmailService).

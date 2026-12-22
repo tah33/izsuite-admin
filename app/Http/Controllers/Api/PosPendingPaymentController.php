@@ -9,23 +9,12 @@ use App\Services\Api\Pos\PosPendingPayments;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-/** Pending POS payments (Doc 18 Phase D2): a session's, each confirmed or declined. */
+/** Pending POS payments (Doc 18 Phase D2): each confirmed or declined. */
 class PosPendingPaymentController extends Controller
 {
     public function __construct(
         protected PosPendingPayments $pendingPayments,
     ) {}
-
-    public function index(Request $request, int $id): JsonResponse
-    {
-        try {
-            return response()->json(['data' => PosOrderPaymentResource::collection($this->pendingPayments->of($this->currentWorkspace($request), $id))]);
-
-        } catch (\Throwable $e) {
-            report($e);
-            throw $e;
-        }
-    }
 
     public function confirm(Request $request, int $id): JsonResponse
     {
@@ -33,7 +22,11 @@ class PosPendingPaymentController extends Controller
             $payment = $this->pendingPayments->confirm($this->currentWorkspace($request), $id);
 
             return response()->json([
-                'message' => "The {$payment->method_name} payment for {$payment->order->number} is confirmed.",
+                'message' => "The {$payment->method_name} payment for {$payment->order->number} is confirmed.".match (true) {
+                    $payment->completedSale       => ' The sale is completed.',
+                    $payment->order->isWaiting() => ' The sale waits for the rest of its payment.',
+                    default                       => '',
+                },
                 'data'    => new PosOrderPaymentResource($payment),
             ]);
 
@@ -49,7 +42,7 @@ class PosPendingPaymentController extends Controller
             $payment = $this->pendingPayments->decline($this->currentWorkspace($request), $id, trim($request->validated('reason')));
 
             return response()->json([
-                'message' => "The {$payment->method_name} payment for {$payment->order->number} is declined: its invoice still owes it.",
+                'message' => "The {$payment->method_name} payment for {$payment->order->number} is declined: ".($payment->order->isWaiting() ? 'take another payment for it, or cancel the sale.' : 'its invoice still owes it.'),
                 'data'    => new PosOrderPaymentResource($payment),
             ]);
 

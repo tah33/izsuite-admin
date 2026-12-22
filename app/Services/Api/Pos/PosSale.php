@@ -55,6 +55,13 @@ use Illuminate\Support\Facades\DB;
  *   leaves over paid back in cash;
  * - its gift cards paying it next (Doc 21 Phase H2c, PosGiftCards): each
  *   locked and checked again, and its value taken for the invoice.
+ *
+ * With a payment by a method that waits to be confirmed it is no sale yet
+ * (section 18.10): its order and invoice are payment pending - numbered,
+ * counted nowhere - and none of its payments is a customer payment. What else
+ * pays it - credit, an exchange, gift cards - its coupon and its points are
+ * taken at once, held for it. PosSaleCompletion completes it once it is paid;
+ * PosSaleCancellation gives all of it back.
  */
 class PosSale
 {
@@ -88,7 +95,8 @@ class PosSale
      * change and reference - the order's discount, why the discounts go
      * beyond the limit (Phase C3), its note, the rate and today - and what
      * its receipt ends with (Phase C4) - its coupon, taken (Doc 21 Phase
-     * G2c) - and its gift cards, taken (Phase H2c). The order, completed.
+     * G2c) - and its gift cards, taken (Phase H2c). The order, completed - or
+     * waiting for its payment.
      */
     public function record(Workspace $workspace, User $user, PosSession $session, Contact $contact, array $sale): PosOrder
     {
@@ -98,8 +106,10 @@ class PosSale
         $appId    = WorkspaceApps::for($workspace)->row('pos')?->app_id;
         ['priced' => $priced, 'payments' => $payments, 'note' => $note, 'rate' => $rate, 'today' => $today] = $sale;
         $totals   = $priced['totals'];
+        // Section 18.10: one payment waiting to be confirmed, and the whole sale waits.
+        $waits    = collect($payments)->contains(fn (array $payment) => (bool) $payment['method']->confirms_later);
 
-        return DB::transaction(function () use ($workspace, $user, $session, $register, $location, $contact, $sale, $priced, $payments, $note, $rate, $today, $appId, $totals): PosOrder {
+        return DB::transaction(function () use ($workspace, $user, $session, $register, $location, $contact, $sale, $priced, $payments, $note, $rate, $today, $appId, $totals, $waits): PosOrder {
             if ($this->sessions->lock($session)->status !== PosSession::OPEN) {
                 $this->refuse("Session {$session->number} is closed: open a session of your own to sell.");
             }
@@ -108,7 +118,7 @@ class PosSale
             $invoice = $this->salesDocuments->createMadeBy($workspace, [
                 'type'              => DocumentType::Invoice,
                 'number'            => $number,
-                'status'            => SalesDocumentStatus::Issued,
+                'status'            => $waits ? SalesDocumentStatus::PaymentPending : SalesDocumentStatus::Issued,
                 'payment_status'    => bccomp($totals['grand_total'], '0', 2) > 0 ? SalesDocument::PAYMENT_UNPAID : 'paid',
                 'contact_id'        => $contact->id,
                 'location_id'       => $register->location_id,
@@ -133,7 +143,7 @@ class PosSale
                 'points_redeemed'   => $sale['points']['points'] ?? 0,
                 'points_discount'   => $sale['points']['amount'] ?? '0.00',
                 'balance_due'       => $totals['grand_total'],
-                'issued_at'         => now(),
+                'issued_at'         => $waits ? null : now(),
                 'business_snapshot' => $this->snapshots->business($workspace, $location, $register->currency),
                 'customer_snapshot' => $this->snapshots->customer($contact),
                 'template_snapshot' => $this->templates->snapshot($workspace, DocumentType::Invoice),
@@ -160,7 +170,7 @@ class PosSale
                 'contact_id'        => $contact->id,
                 'sales_document_id' => $invoice->id,
                 'number'            => $number,
-                'status'            => PosOrder::COMPLETED,
+                'status'            => $waits ? PosOrder::PAYMENT_PENDING : PosOrder::COMPLETED,
                 'currency'          => $register->currency,
                 'exchange_rate'     => $rate,
                 'grand_total'       => $totals['grand_total'],
@@ -175,7 +185,7 @@ class PosSale
                 'credit_reason'     => $sale['credit_reason'] ?? null,
                 'credit_applied'    => $sale['credit'] ?? '0.00',
                 'gift_card_amount'  => array_reduce($sale['gift_cards'] ?? [], fn (string $sum, array $use) => bcadd($sum, $use['amount'], 2), '0.00'),
-                'completed_at'      => now(),
+                'completed_at'      => $waits ? null : now(),
             ]);
 
             // The item lines - the Cash rounding line, last, has none - each with where its price came from, or the price an override replaced and why.
@@ -210,36 +220,34 @@ class PosSale
             }
 
             foreach ($payments as $payment) {
-                // Phase D2: one that waits to be confirmed pays nothing yet.
-                if (! $payment['method']->confirms_later) {
-                    $balance = bcsub($balance, $payment['amount'], 2);
-                }
+                $balance = bcsub($balance, $payment['amount'], 2);
 
-                $this->pay($workspace, $user, $order, $invoice, $register, $payment, $balance, $rate, $today, $appId);
+                // Section 18.18: recorded as the sale is completed - none while it waits.
+                $this->keep($order, $session, $payment, $waits ? null : $this->receive($workspace, $user, $invoice, $register->location_id, $payment['account_id'], [
+                    'method' => $payment['method']->type, 'reference' => $payment['reference'], 'amount' => $payment['amount'],
+                ], $balance, $register->currency, $rate, $today, $appId));
             }
 
             $this->settlement->settle($invoice);
 
             // Doc 21 Phase F2c: its loyalty points - available at once when paid, with no days to return.
-            $this->loyaltySales->issued($invoice);
+            if (! $waits) {
+                $this->loyaltySales->issued($invoice);
+            }
 
             return $order;
         });
     }
 
     /**
-     * One of the sale's payments: a customer payment into its account, in its
-     * history - or, by a method that waits to be confirmed, pending: none yet
-     * (Phase D2) - and the order's record of it.
+     * $payment (PosTender's) kept with $order, taken in $session - pending by
+     * a method that waits to be confirmed (Phase D2) - and the customer payment
+     * it is, $received: none while its sale waits.
      */
-    private function pay(Workspace $workspace, User $user, PosOrder $order, SalesDocument $invoice, PosRegister $register, array $payment, string $balance, string $rate, string $today, ?int $appId): void
+    public function keep(PosOrder $order, PosSession $session, array $payment, ?SalesPayment $received = null): void
     {
-        $pending  = (bool) $payment['method']->confirms_later;
-        $received = $pending ? null : $this->receive($workspace, $user, $invoice, $register->location_id, $payment['account_id'], [
-            'method' => $payment['method']->type, 'reference' => $payment['reference'], 'amount' => $payment['amount'],
-        ], $balance, $register->currency, $rate, $today, $appId);
-
         $this->orders->addPayment($order, [
+            'pos_session_id'        => $session->id,
             'pos_payment_method_id' => $payment['method']->id,
             'method_name'           => $payment['method']->name,
             'method_type'           => $payment['method']->type,
@@ -249,15 +257,16 @@ class PosSale
             'tendered'              => $payment['tendered'],
             'change_given'          => $payment['change'],
             'reference'             => $payment['reference'],
-            'status'                => $pending ? PosOrderPayment::PENDING : PosOrderPayment::COMPLETED,
+            'status'                => $payment['method']->confirms_later ? PosOrderPayment::PENDING : PosOrderPayment::COMPLETED,
         ]);
     }
 
     /**
      * A customer payment of $invoice into the account $accountId, numbered as
-     * receipts are, in the account's history: a sale's payment - or a pending
-     * one, confirmed (Phase D2). $paid is its method, reference and amount, in
-     * $currency at $rate; $balance what the invoice owes after it.
+     * receipts are, in the account's history: a sale's payment - as it is sold,
+     * as it is completed, or a pending one confirmed after (Phase D2). $paid is
+     * its method, reference and amount, in $currency at $rate; $balance what
+     * the invoice owes after it.
      */
     public function receive(Workspace $workspace, User $user, SalesDocument $invoice, int $locationId, int $accountId, array $paid, string $balance, string $currency, string $rate, string $today, ?int $appId): SalesPayment
     {

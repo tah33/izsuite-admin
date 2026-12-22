@@ -156,12 +156,18 @@ class PosReceiptSheet
         ];
     }
 
-    /** Each payment - its method as it was named then, and reference - with what was handed over where it was more, and whether it waits to be confirmed or was declined (Phase D2). */
+    /**
+     * Each payment - its method as it was named then, and reference - with
+     * what was handed over where it was more, and whether it waits to be
+     * confirmed (Phase D2). One declined is left out where another was taken
+     * for it (section 18.10), and says so where the sale still owes it.
+     */
     public function payments(PosOrder $order, DocumentFormat $format): array
     {
         $money = fn ($amount) => $format->money((string) $amount, $order->currency);
+        $owes  = bccomp($order->toPay(), '0', 2) > 0;
 
-        return $order->payments->map(fn (PosOrderPayment $payment) => [
+        return $order->payments->reject(fn (PosOrderPayment $payment) => ! $owes && $payment->status === PosOrderPayment::DECLINED)->values()->map(fn (PosOrderPayment $payment) => [
             'method'    => $payment->method_name,
             'reference' => $payment->reference,
             'amount'    => $money($payment->amount),

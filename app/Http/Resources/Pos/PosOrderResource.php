@@ -9,7 +9,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * A completed POS sale as the selling screen shows it (Doc 18 Phase C2):
+ * A POS sale as the selling screen shows it, completed or waiting for its
+ * payment (Doc 18 Phase C2, section 18.10):
  * its receipt number, total and the change given, and how it was paid -
  * and (Phase C4) its customer's e-mail address, to send the receipt to. It
  * answers the sale's completion alone: each gift card it sold is given here
@@ -22,10 +23,13 @@ class PosOrderResource extends JsonResource
         return [
             'id'       => $this->id,
             'number'   => $this->number,
+            // Section 18.10: completed, payment_pending or cancelled.
+            'status'   => $this->status,
             'total'    => (string) $this->grand_total,
             'change'   => (string) $this->change_given,
             // Phase D2: a payment waiting to be confirmed says so.
-            'payments' => $this->payments->map(fn (PosOrderPayment $payment) => ['method' => $payment->method_name, 'amount' => (string) $payment->amount, 'pending' => $payment->isPending()])->all(),
+            'payments' => $this->payments->where('status', '!=', PosOrderPayment::DECLINED)
+                ->map(fn (PosOrderPayment $payment) => ['method' => $payment->method_name, 'amount' => (string) $payment->amount, 'pending' => $payment->isPending()])->values()->all(),
             'email'    => $this->contact?->email,
             // Phase D3a: what was left on the customer's account, and a warning that they are over their credit limit.
             'on_account'     => (string) $this->on_account,

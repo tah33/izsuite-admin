@@ -10,9 +10,8 @@ Checked on 2026-12-22: Docs 01 to 21 of the requirements PDF against the code (b
 
 ## 1. Broken, or against a rule in the documents
 
-Fixed on 2026-12-22 and out of this list: e-mailing a sales order, deleting a customer who paid an advance, opening old records of Sales, Purchases and Expenses once they are off, an advance's link in an account's history, and the logo and signature of issued documents.
+Fixed on 2026-12-22 and out of this list: e-mailing a sales order, deleting a customer who paid an advance, opening old records of Sales, Purchases and Expenses once they are off, an advance's link in an account's history, the logo and signature of issued documents, and Point of Sale sales counted before their payment is confirmed.
 
-- ✓ **Point of Sale, unconfirmed payments:** a sale whose card or mobile payment still waits to be confirmed is completed, invoiced and counted as a sale at once. The document says not until it is confirmed. Waiting at all is a tick box on each payment method, off to start (18.10, 18.16, 18.38).
 - ✓ **Other apps turned off:** the records of Point of Sale, eCommerce, CRM and Subscriptions do not open to read once their app is off. A POS return or an online order is still listed in Documents (Doc 01 §8).
 - ✓ **Item categories and brands** in use can be deleted; there is no way to only switch them off (Doc 11 §18).
 - ✓ **Missing permissions:** recording an exact duplicate purchase or expense, changing a transaction's exchange rate, and changing its tax each need a permission of their own. None has one (Doc 09 §11, 10 §11, 11 §7, §11).

@@ -61,6 +61,7 @@ class GlobalSearchRepository
     public function salesDocuments(Workspace $workspace, string $term, array $types, ?array $locations, int $limit): Collection
     {
         return $this->newest(SalesDocument::query()
+            ->listed()
             ->whereIn('type', array_map(fn (DocumentType $type) => $type->value, $types)), $workspace, $term, ['number', 'customer_reference', 'sales_reference'], $locations, $limit, 'document_date');
     }
 

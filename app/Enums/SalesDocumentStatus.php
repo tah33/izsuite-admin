@@ -7,7 +7,10 @@ namespace App\Enums;
  * and 10). A quotation runs draft - sent - accepted or rejected, a proforma
  * draft - sent; either can be converted or cancelled. An invoice runs draft -
  * issued - void. A sales order (Doc 16 section 16.9) runs draft - confirmed,
- * on hold and back - completed or cancelled.
+ * on hold and back - completed or cancelled. A Point of Sale invoice waits as
+ * payment pending until each payment of its sale is confirmed (Doc 18 section
+ * 18.10): numbered, but no sale yet - listed and counted nowhere, with nothing
+ * to do with it outside the Point of Sale.
  *
  * Expired is never stored: a draft or sent quotation or proforma whose expiry
  * date has passed reads as expired (see SalesDocumentRules).
@@ -25,6 +28,7 @@ enum SalesDocumentStatus: string
     case Confirmed = 'confirmed';
     case OnHold = 'on_hold';
     case Completed = 'completed';
+    case PaymentPending = 'payment_pending';
 
     public const EXPIRED = 'expired';
 

@@ -64,6 +64,15 @@ class SalesAllocationRepository
         return SalesAllocation::query()->where('customer_advance_id', $advance->id)->where('status', SalesAllocation::ACTIVE)->exists();
     }
 
+    /** The credit applied to $invoice as it stands, oldest first, each with the advance or credit note - and its invoice - it came from. */
+    public function activeTo(SalesDocument $invoice): Collection
+    {
+        return SalesAllocation::query()->where('invoice_id', $invoice->id)->where('status', SalesAllocation::ACTIVE)
+            ->with(['advance', 'creditNote.source'])
+            ->orderBy('id')
+            ->get();
+    }
+
     /** An invoice's allocations in, or a credit note's out, the removed ones too, oldest first. */
     public function historyOf(SalesDocument $document): Collection
     {

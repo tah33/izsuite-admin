@@ -45,6 +45,9 @@ class PosAnalysisReportsTest extends TestCase
 
     private int $drinks;
 
+    /** A card payment, which waits to be confirmed. */
+    private int $card;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -93,6 +96,9 @@ class PosAnalysisReportsTest extends TestCase
 
         $this->travelTo(Carbon::parse('2026-11-20 06:00:00', 'UTC'));
         $this->postJson('/api/v1/pos/order-payments/'.PosOrderPayment::where('status', 'pending')->sole()->id.'/decline', ['reason' => 'The bank refused it'])->assertOk();
+        // Paid in cash instead: a sale from then on (Doc 18 section 18.10).
+        $this->postJson('/api/v1/pos/orders/2/payments', ['payments' => [['method_id' => $cash, 'amount' => '3.45']]])->assertOk()->assertJsonPath('data.status', 'completed');
+        $this->card = $card;
     }
 
     /** $lines to the walk-in customer, paid in full by $method. */
@@ -151,6 +157,13 @@ class PosAnalysisReportsTest extends TestCase
             ['date' => '2026-11-20', 'kind' => 'Held order cancelled', 'number' => 'H-00001', 'amount' => '12.08', 'currency' => 'USD', 'by' => $this->user->name, 'reason' => 'Customer left'],
             ['date' => '2026-11-20', 'kind' => 'Card payment declined', 'number' => 'R1-00002', 'amount' => '3.45', 'currency' => 'USD', 'by' => $this->user->name, 'reason' => 'The bank refused it'],
         ], $this->rows($this->report('pos-voids'), ['date', 'kind', 'number', 'amount', 'currency', 'by', 'reason']));
+
+        // A sale cancelled while it waited for its payment is one too - and no sale in any other report.
+        $this->sell([['item_id' => $this->business->items()->where('name', 'Black Tea')->sole()->id, 'quantity' => '1']], $this->card);
+        $this->postJson('/api/v1/pos/orders/4/cancel', ['reason' => 'It never came'])->assertOk();
+        $this->assertSame(['date' => '2026-11-20', 'kind' => 'Sale cancelled before it was paid', 'number' => 'R1-00004', 'amount' => '4.03', 'currency' => 'USD', 'by' => $this->user->name, 'reason' => 'It never came'],
+            $this->rows($this->report('pos-voids'), ['date', 'kind', 'number', 'amount', 'currency', 'by', 'reason'])[2]);
+        $this->assertSame('2.000', $this->rows($this->report('pos-top-items'), ['net_quantity'])[0]['net_quantity']);
 
         // The next day's report has neither.
         $this->assertSame([], $this->report('pos-voids', ['date_from' => '2026-11-21', 'date_to' => '2026-11-21'])->json('data.rows'));

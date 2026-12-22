@@ -13,7 +13,8 @@ use App\Repositories\User\PosReturnRepository;
 /**
  * What a POS session has taken (Doc 18 sections 18.27 and 18.28), for its
  * page while it is open and for its Z report when it closes: its sales -
- * how many, their total and their taxes - the payments by method, those
+ * how many, their total and their taxes - those waiting for their payment,
+ * which are no sales yet (section 18.10), the payments by method, those
  * waiting to be confirmed (Phase D2), the cash
  * taken in sales, the cash paid back in returns and refunds, the cash put in
  * and taken out, and the cash the drawer should hold: the opening float,
@@ -38,8 +39,8 @@ class PosSessionTotals
     ) {}
 
     /**
-     * @return array{sales_count: int, sales_total: string, tax_total: string, payments: list<array{method: string, amount: string}>, pending: string, gift_cards: string,
-     *     cash_sales: string, cash_refunds: string, cash_in: string, cash_out: string, expected_cash: string}
+     * @return array{sales_count: int, sales_total: string, tax_total: string, waiting_count: int, waiting_total: string, payments: list<array{method: string, amount: string}>, pending: string,
+     *     gift_cards: string, cash_sales: string, cash_refunds: string, cash_in: string, cash_out: string, expected_cash: string}
      */
     public function of(PosSession $session): array
     {
@@ -50,8 +51,9 @@ class PosSessionTotals
 
         foreach ($this->orders->paymentsIn($session) as $payment) {
             /** @var PosOrderPayment $payment */
-            // Phase D2: a payment waiting to be confirmed is counted apart; one declined, not at all.
-            if ($payment->status !== PosOrderPayment::COMPLETED) {
+            // Phase D2: a payment waiting to be confirmed is counted apart; one declined, not at all. Section 18.10: cash given back is
+            // counted here still when another session's drawer gave it back - that one's cash refunds have it.
+            if ($payment->status !== PosOrderPayment::COMPLETED && in_array($payment->returned_session_id, [null, $session->id], true)) {
                 $pending = $payment->isPending() ? bcadd($pending, (string) $payment->amount, 2) : $pending;
 
                 continue;
@@ -64,18 +66,22 @@ class PosSessionTotals
             }
         }
 
-        $moved  = $this->movements->totalsIn($session);
-        $totals = [
+        $moved   = $this->movements->totalsIn($session);
+        $waiting = $this->orders->waitingTotalsIn($session);
+        $totals  = [
             'sales_count'  => $orders->count(),
             'sales_total'  => $orders->reduce(fn (string $sum, PosOrder $order) => bcadd($sum, (string) $order->grand_total, 2), self::NIL),
             'tax_total'    => $orders->reduce(fn (string $sum, PosOrder $order) => bcadd($sum, (string) ($order->invoice?->tax_total ?? '0'), 2), self::NIL),
+            // Section 18.10: its sales waiting for their payment, counted once completed.
+            'waiting_count' => $waiting['count'],
+            'waiting_total' => $waiting['total'],
             'payments'     => array_map(fn ($method, string $amount) => ['method' => (string) $method, 'amount' => $amount], array_keys($byMethod), array_values($byMethod)),
             'pending'      => $pending,
             // Doc 21 Phase H2c: what gift cards paid of its sales - no money in the drawer.
             'gift_cards'   => $this->orders->giftCardsIn($session),
             'cash_sales'   => $cash,
-            // Phase E1: what its returns paid back in cash - and Phase E3: its exchanges.
-            'cash_refunds' => bcadd($this->returns->cashRefundedIn($session), $this->orders->exchangeRefundedIn($session), 2),
+            // Phase E1: what its returns paid back in cash - and Phase E3: its exchanges - and section 18.10: cash another session took, its sale cancelled.
+            'cash_refunds' => bcadd(bcadd($this->returns->cashRefundedIn($session), $this->orders->exchangeRefundedIn($session), 2), $this->orders->cashReturnedIn($session), 2),
             // Phase F1: what its cash movements put into the drawer, and took out of it.
             'cash_in'      => $moved['in'],
             'cash_out'     => $moved['out'],

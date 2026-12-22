@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\SalesDocumentStatus;
 use App\Models\Admin\Currency;
 use App\Models\Billing\Package;
 use App\Models\Frontend\Application;
@@ -33,10 +34,10 @@ use Tests\TestCase;
 /**
  * Doc 18 Phase D2: pending payments (section 18.16) - at Front Counter (R1)
  * in Dhaka, taking Cash into the Shop Till and Card into City Bank, a card
- * payment waiting to be confirmed. Pending, it is the order's but no
- * customer payment: nothing in the bank, the invoice owing it, the session
- * counting it apart. Confirmed - once, by whoever may - it becomes one;
- * declined, the invoice still owes it.
+ * payment waiting to be confirmed. Until it is, its sale is none (18.10):
+ * payment pending, listed and counted nowhere, no payment recorded. Confirmed
+ * - once, by whoever may - the sale is completed; declined, it waits for
+ * another payment; cancelled, it gives back all it took.
  *
  * Two teas at 3.50 and a mug at 8.00: 15.00. Thursday 19 November 2026.
  */
@@ -139,63 +140,163 @@ class PosPendingPaymentsTest extends TestCase
         return $user;
     }
 
-    public function test_a_card_payment_waits_until_confirmed_and_then_pays_the_invoice(): void
+    /** Each payment of $id's sale: its method and where it stands. */
+    private function paymentsOf(int $id): array
     {
-        $this->sell([['method_id' => $this->card, 'amount' => '10.00', 'reference' => 'AUTH-1'], ['method_id' => $this->cash, 'amount' => '5.00']])->assertCreated()
-            ->assertJsonPath('data.payments', [['method' => 'Card', 'amount' => '10.00', 'pending' => true], ['method' => 'Cash', 'amount' => '5.00', 'pending' => false]]);
+        return PosOrderPayment::where('pos_order_id', $id)->orderBy('id')->get()->map(fn (PosOrderPayment $payment) => [$payment->method_name, $payment->status])->all();
+    }
 
-        // Pending: the order's, but no customer payment - the bank holds nothing, the invoice owes it, the session counts it apart.
+    public function test_a_sale_waits_for_its_card_payment_and_is_a_sale_once_it_is_confirmed(): void
+    {
+        $id = $this->sell([['method_id' => $this->card, 'amount' => '10.00', 'reference' => 'AUTH-1'], ['method_id' => $this->cash, 'amount' => '5.00']])->assertCreated()
+            ->assertJsonPath('message', 'Sale R1-00001 waits for its payment to be confirmed.')
+            ->assertJsonPath('data.status', 'payment_pending')
+            ->assertJsonPath('data.payments', [['method' => 'Card', 'amount' => '10.00', 'pending' => true], ['method' => 'Cash', 'amount' => '5.00', 'pending' => false]])->json('data.id');
+
+        // No sale yet: its invoice waits, no payment is recorded and no account holds any of it - the cash is in the drawer.
         $invoice = SalesDocument::where('number', 'R1-00001')->sole();
-        $this->assertSame(['5.00', '10.00'], [(string) $invoice->amount_paid, (string) $invoice->balance_due]);
-        $this->assertSame(1, SalesPayment::count());
-        $this->assertSame(['5.00', '0.00'], [$this->balanceOf($this->till), $this->balanceOf($this->bank)]);
-        $this->assertSame([[['method' => 'Cash', 'amount' => '5.00']], '10.00', '5.00'], [$this->totals()['payments'], $this->totals()['pending'], $this->totals()['cash_sales']]);
-        $this->getJson('/api/v1/pos/sell')->assertOk()->assertJsonPath('data.pending_count', 1);
-        $this->assertSame(1, ActivityLog::where('description', 'Sold R1-00001 at the register "Front Counter" (R1) to Walk-in Customer, for USD 15.00: Card 10.00 (pending), Cash 5.00')->count());
-
-        // Its receipt says so.
+        $this->assertSame([SalesDocumentStatus::PaymentPending, null, '15.00'], [$invoice->status, $invoice->issued_at, (string) $invoice->balance_due]);
+        $this->assertSame([0, '0.00', '0.00'], [SalesPayment::count(), $this->balanceOf($this->till), $this->balanceOf($this->bank)]);
+        $totals = $this->totals();
+        $this->assertSame([0, '0.00', 1, '15.00'], [$totals['sales_count'], $totals['sales_total'], $totals['waiting_count'], $totals['waiting_total']]);
+        $this->assertSame([[['method' => 'Cash', 'amount' => '5.00']], '10.00', '5.00', '55.00'], [$totals['payments'], $totals['pending'], $totals['cash_sales'], $totals['expected_cash']]);
+        $this->getJson('/api/v1/pos/sell')->assertOk()->assertJsonPath('data.pending_count', 1)->assertJsonPath('data.last_order', null);
         Http::preventStrayRequests();
         Http::fake(['*/forms/chromium/convert/html' => Http::response('%PDF-1.7 fake', 200, ['Content-Type' => 'application/pdf'])]);
-        $this->get(self::ORDERS.'/'.PosOrder::where('sales_document_id', $invoice->id)->value('id').'/receipt', ['Accept' => 'application/json'])->assertOk();
+        $this->get("/api/v1/pos/sessions/{$this->session}/x-report", ['Accept' => 'application/json'])->assertOk();
         /** @var Request $request */
         [$request] = Http::recorded()->last();
-        $this->assertStringContainsString('Card · AUTH-1 (pending)', (string) collect($request->data())->firstWhere('filename', 'index.html')['contents']);
+        $this->assertMatchesRegularExpression('#Waiting for payment, not in sales \(1\)</td><td class="num">\$15\.00#', (string) collect($request->data())->firstWhere('filename', 'index.html')['contents']);
+        $this->assertSame(1, ActivityLog::where('description', 'Took R1-00001 at the register "Front Counter" (R1) to Walk-in Customer, for USD 15.00: Card 10.00 (pending), Cash 5.00 - completed once its payment is confirmed')->count());
 
-        $pending = $this->getJson("/api/v1/pos/sessions/{$this->session}/pending-payments")->assertOk()->json('data');
-        $this->assertSame([['R1-00001', 'Card', '10.00', 'USD', 'AUTH-1', 'pending']], array_map(fn (array $row) => [$row['order'], $row['method'], $row['amount'], $row['currency'], $row['reference'], $row['status']], $pending));
+        // Listed nowhere but on the Point of Sale's pages, and nothing is done with it: no receipt, no invoice, no return.
+        $this->assertSame([], $this->getJson('/api/v1/documents')->assertOk()->json('data'));
+        $this->assertSame([], $this->getJson('/api/v1/sales/invoices')->assertOk()->json('data'));
+        $this->assertStringNotContainsString('R1-00001', (string) $this->getJson('/api/v1/dashboard')->assertOk()->getContent());
+        $this->getJson("/api/v1/sales/invoices/{$invoice->id}")->assertOk()->assertJsonPath('data.status', 'payment_pending')->assertJsonPath('data.actions', [])->assertJsonPath('data.delivery', []);
+        $this->getJson(self::ORDERS.'?status=payment_pending')->assertOk()->assertJsonPath('data.0.status', 'payment_pending')->assertJsonPath('data.0.invoice', null);
+        $this->getJson(self::ORDERS.'?status=completed')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/pos/overview')->assertOk()->assertJsonPath('data.sales.count', 0);
+        $this->getJson(self::ORDERS."/{$id}/receipt")->assertConflict()->assertJsonPath('message', 'R1-00001 waits for its payment to be confirmed: its receipt and invoice are made once it is.');
+        $this->getJson('/api/v1/pos/returns/lookup?receipt=R1-00001')->assertNotFound();
 
-        // Confirmed: the customer payment it becomes, into the bank, paying the invoice - once.
-        $this->postJson("/api/v1/pos/order-payments/{$pending[0]['id']}/confirm")->assertOk()
-            ->assertJsonPath('message', 'The Card payment for R1-00001 is confirmed.')
+        $waiting = $this->getJson("/api/v1/pos/sessions/{$this->session}/pending-payments")->assertOk()->json('data');
+        $this->assertSame([['R1-00001', 'Walk-in Customer', '15.00', 'USD', true, '0.00']], array_map(fn (array $row) => [$row['number'], $row['customer'], $row['total'], $row['currency'], $row['waiting'], $row['to_pay']], $waiting));
+        $this->assertSame([['Card', '10.00', 'AUTH-1', 'pending'], ['Cash', '5.00', null, 'completed']], array_map(fn (array $row) => [$row['method'], $row['amount'], $row['reference'], $row['status']], $waiting[0]['payments']));
+
+        // Confirmed the next day: a sale of that day, both its payments recorded, each into its account - once.
+        $this->travelTo(Carbon::parse('2026-11-20 09:00:00', 'UTC'));
+        $this->postJson("/api/v1/pos/order-payments/{$waiting[0]['payments'][0]['id']}/confirm")->assertOk()
+            ->assertJsonPath('message', 'The Card payment for R1-00001 is confirmed. The sale is completed.')
             ->assertJsonPath('data.status', 'completed');
 
-        $received = SalesPayment::where('payment_account_id', $this->bank->id)->sole();
-        $this->assertSame(['RCT-00002', 'card', 'AUTH-1', '10.00', '2026-11-19', '0.00'], [$received->number, $received->method, $received->reference, (string) $received->amount, $received->payment_date, (string) $received->balance_after]);
-        $this->assertSame(['paid', '0.00'], [$invoice->fresh()->payment_status, (string) $invoice->fresh()->balance_due]);
-        $this->assertSame('10.00', $this->balanceOf($this->bank));
-        $this->assertSame([[['method' => 'Card', 'amount' => '10.00'], ['method' => 'Cash', 'amount' => '5.00']], '0.00'], [$this->totals()['payments'], $this->totals()['pending']]);
-        $this->assertSame(1, ActivityLog::where('description', 'Confirmed the Card payment of USD 10.00 for R1-00001')->count());
+        $invoice = $invoice->fresh();
+        $this->assertSame([SalesDocumentStatus::Issued, '2026-11-20', '2026-11-20', 'paid', '0.00'], [$invoice->status, substr((string) $invoice->document_date, 0, 10), substr((string) $invoice->due_date, 0, 10), $invoice->payment_status, (string) $invoice->balance_due]);
+        $this->assertSame('2026-11-20 09:00:00', $invoice->issued_at->toDateTimeString());
+        $this->assertSame([['RCT-00001', 'card', 'AUTH-1', '10.00', '2026-11-20', '5.00'], ['RCT-00002', 'cash', null, '5.00', '2026-11-20', '0.00']],
+            SalesPayment::orderBy('id')->get()->map(fn (SalesPayment $paid) => [$paid->number, $paid->method, $paid->reference, (string) $paid->amount, $paid->payment_date, (string) $paid->balance_after])->all());
+        $this->assertSame(['5.00', '10.00'], [$this->balanceOf($this->till), $this->balanceOf($this->bank)]);
+        $this->assertSame([PosOrder::COMPLETED, '2026-11-20 09:00:00'], [PosOrder::find($id)->status, PosOrder::find($id)->completed_at->toDateTimeString()]);
 
-        $this->postJson("/api/v1/pos/order-payments/{$pending[0]['id']}/confirm")->assertConflict()->assertJsonPath('message', 'This Card payment was confirmed already.');
+        $totals = $this->totals();
+        $this->assertSame([1, '15.00', 0, '0.00', '0.00', '55.00'], [$totals['sales_count'], $totals['sales_total'], $totals['waiting_count'], $totals['waiting_total'], $totals['pending'], $totals['expected_cash']]);
+        $this->assertSame([['method' => 'Card', 'amount' => '10.00'], ['method' => 'Cash', 'amount' => '5.00']], $totals['payments']);
+        $this->assertSame(1, ActivityLog::where('description', 'Confirmed the Card payment of USD 10.00 for R1-00001: the sale is completed')->count());
+        $this->getJson('/api/v1/sales/invoices')->assertOk()->assertJsonPath('data.0.number', 'R1-00001')->assertJsonCount(1, 'data');
+
+        $this->postJson("/api/v1/pos/order-payments/{$waiting[0]['payments'][0]['id']}/confirm")->assertConflict()->assertJsonPath('message', 'This Card payment was confirmed already.');
+        $this->postJson(self::ORDERS."/{$id}/cancel", ['reason' => 'Too late'])->assertConflict()->assertJsonPath('message', 'R1-00001 is completed: it is returned, not cancelled.');
         $this->assertSame([], $this->getJson("/api/v1/pos/sessions/{$this->session}/pending-payments")->assertOk()->json('data'));
     }
 
-    public function test_a_declined_payment_leaves_the_invoice_owing_it(): void
+    public function test_a_declined_payment_leaves_the_sale_waiting_for_another(): void
     {
-        $this->sell([['method_id' => $this->card, 'amount' => '15.00', 'reference' => 'AUTH-2']])->assertCreated();
-        $id = PosOrderPayment::sole()->id;
+        $order   = $this->sell([['method_id' => $this->card, 'amount' => '15.00', 'reference' => 'AUTH-2']])->assertCreated()->json('data.id');
+        $payment = PosOrderPayment::sole()->id;
+        $pay     = fn (array $rows) => $this->postJson(self::ORDERS."/{$order}/payments", ['payments' => $rows]);
 
-        $this->postJson("/api/v1/pos/order-payments/{$id}/decline", [])->assertUnprocessable()->assertJsonPath('errors.reason.0', 'Say why it is declined.');
-        $this->postJson("/api/v1/pos/order-payments/{$id}/decline", ['reason' => 'The bank refused it'])->assertOk()
-            ->assertJsonPath('message', 'The Card payment for R1-00001 is declined: its invoice still owes it.')
+        $pay([['method_id' => $this->cash, 'amount' => '15.00']])->assertConflict()->assertJsonPath('message', 'R1-00001 has nothing left to pay: it waits for its payment to be confirmed.');
+        $this->postJson("/api/v1/pos/order-payments/{$payment}/decline", [])->assertUnprocessable()->assertJsonPath('errors.reason.0', 'Say why it is declined.');
+        $this->postJson("/api/v1/pos/order-payments/{$payment}/decline", ['reason' => 'The bank refused it'])->assertOk()
+            ->assertJsonPath('message', 'The Card payment for R1-00001 is declined: take another payment for it, or cancel the sale.')
             ->assertJsonPath('data.status', 'declined');
 
+        // No sale still, owing all of it.
+        $this->assertSame([SalesDocumentStatus::PaymentPending, 0], [SalesDocument::where('number', 'R1-00001')->sole()->status, SalesPayment::count()]);
+        $this->getJson("/api/v1/pos/sessions/{$this->session}/pending-payments")->assertOk()->assertJsonPath('data.0.to_pay', '15.00')->assertJsonPath('data.0.payments.0.decline_reason', 'The bank refused it');
+        $this->postJson("/api/v1/pos/order-payments/{$payment}/confirm")->assertConflict()->assertJsonPath('message', 'This Card payment was declined.');
+
+        // Another is exactly what is left - by a method that waits, it waits again; in cash, the sale is completed.
+        $pay([])->assertUnprocessable()->assertJsonPath('errors.payments.0', 'Choose how it is paid.');
+        $pay([['method_id' => $this->cash, 'amount' => '14.00']])->assertUnprocessable()->assertJsonPath('errors.payments.0', 'USD 1.00 is still to pay.');
+        $pay([['method_id' => $this->card, 'amount' => '10.00', 'reference' => 'AUTH-3'], ['method_id' => $this->cash, 'amount' => '5.00']])->assertOk()->assertJsonPath('message', 'The payment for R1-00001 waits to be confirmed.');
+        $this->postJson('/api/v1/pos/order-payments/'.PosOrderPayment::where('reference', 'AUTH-3')->sole()->id.'/decline', ['reason' => 'Refused again'])->assertOk();
+        $pay([['method_id' => $this->cash, 'amount' => '10.00', 'tendered' => '20.00']])->assertOk()
+            ->assertJsonPath('message', 'Sale R1-00001 completed.')
+            ->assertJsonPath('data.change', '10.00')
+            ->assertJsonPath('data.payments', [['method' => 'Cash', 'amount' => '5.00', 'pending' => false], ['method' => 'Cash', 'amount' => '10.00', 'pending' => false]]);
+
+        $this->assertSame([['Card', 'declined'], ['Card', 'declined'], ['Cash', 'completed'], ['Cash', 'completed']], $this->paymentsOf($order));
+        $this->assertSame(['paid', '15.00', '0.00'], [SalesDocument::where('number', 'R1-00001')->sole()->payment_status, $this->balanceOf($this->till), $this->balanceOf($this->bank)]);
+        $this->assertSame([1, '15.00', '15.00'], [$this->totals()['sales_count'], $this->totals()['sales_total'], $this->totals()['cash_sales']]);
+        $this->assertSame(1, ActivityLog::where('description', 'Took Cash 10.00 for R1-00001: the sale is completed')->count());
+
+        // Its receipt names what paid it, not what was declined.
+        Http::preventStrayRequests();
+        Http::fake(['*/forms/chromium/convert/html' => Http::response('%PDF-1.7 fake', 200, ['Content-Type' => 'application/pdf'])]);
+        $this->get(self::ORDERS."/{$order}/receipt", ['Accept' => 'application/json'])->assertOk();
+        /** @var Request $request */
+        [$request] = Http::recorded()->last();
+        $this->assertStringNotContainsString('AUTH-3', (string) collect($request->data())->firstWhere('filename', 'index.html')['contents']);
+        $pay([['method_id' => $this->cash, 'amount' => '1.00']])->assertConflict()->assertJsonPath('message', 'R1-00001 is completed: it takes no more payments here.');
+    }
+
+    public function test_a_sale_cancelled_while_it_waits_leaves_nothing_but_its_number(): void
+    {
+        $rows  = [['method_id' => $this->card, 'amount' => '10.00', 'reference' => 'AUTH-4'], ['method_id' => $this->cash, 'amount' => '5.00']];
+        $order = $this->sell($rows)->assertCreated()->json('data.id');
+
+        $this->postJson(self::ORDERS."/{$order}/cancel", [])->assertUnprocessable()->assertJsonPath('errors.reason.0', 'Say why it is cancelled.');
+        $this->postJson(self::ORDERS."/{$order}/cancel", ['reason' => 'The customer left'])->assertOk()
+            ->assertJsonPath('message', 'Sale R1-00001 is cancelled. Give back Cash USD 5.00.')
+            ->assertJsonPath('data.status', 'cancelled');
+
         $invoice = SalesDocument::where('number', 'R1-00001')->sole();
-        $this->assertSame(['unpaid', '15.00'], [$invoice->payment_status, (string) $invoice->balance_due]);
-        $this->assertSame([0, '0.00'], [SalesPayment::count(), $this->balanceOf($this->bank)]);
-        $this->assertSame([[], '0.00'], [$this->totals()['payments'], $this->totals()['pending']]);
-        $this->assertSame(1, ActivityLog::where('description', 'Declined the Card payment of USD 15.00 for R1-00001: The bank refused it')->count());
-        $this->postJson("/api/v1/pos/order-payments/{$id}/confirm")->assertConflict()->assertJsonPath('message', 'This Card payment was declined.');
+        $this->assertSame([SalesDocumentStatus::Void, 'Sale R1-00001 was cancelled: The customer left', '0.00'], [$invoice->status, $invoice->status_reason, (string) $invoice->balance_due]);
+        $this->assertSame([0, 0, [['Card', 'declined'], ['Cash', 'returned']]], [SalesPayment::count(), AccountTransaction::count(), $this->paymentsOf($order)]);
+        $this->assertSame([0, 0, '0.00', '50.00'], [$this->totals()['sales_count'], $this->totals()['waiting_count'], $this->totals()['cash_sales'], $this->totals()['expected_cash']]);
+        $this->getJson(self::ORDERS)->assertOk()->assertJsonPath('data.0.status', 'cancelled')->assertJsonPath('data.0.cancel_reason', 'The customer left');
+        $this->postJson(self::ORDERS."/{$order}/cancel", ['reason' => 'Again'])->assertConflict()->assertJsonPath('message', 'R1-00001 is cancelled already.');
+        $this->getJson(self::ORDERS."/{$order}/receipt")->assertConflict()->assertJsonPath('message', 'R1-00001 was cancelled: it has no receipt or invoice.');
+
+        // Its number is not used again. Its session closed with its cash counted, the next one's is given back from the user's own open session.
+        $next = $this->sell($rows)->assertCreated()->assertJsonPath('data.number', 'R1-00002')->json('data.id');
+        $this->postJson("/api/v1/pos/sessions/{$this->session}/close", ['counted_cash' => '55.00'])->assertOk()->assertJsonPath('data.status', 'closed');
+        $this->postJson(self::ORDERS."/{$next}/cancel", ['reason' => 'It never came'])->assertConflict()
+            ->assertJsonPath('message', "R1-00002's cash, USD 5.00, was counted as its session closed: open a session of your own in USD to give it back from.");
+
+        $this->session = $this->postJson('/api/v1/pos/sessions', ['pos_register_id' => PosOrder::find($next)->pos_register_id, 'opening_float' => '20'])->assertCreated()->json('data.id');
+        $this->postJson(self::ORDERS."/{$next}/cancel", ['reason' => 'It never came'])->assertOk();
+        $this->assertSame(['0.00', '5.00', '15.00'], [$this->totals()['cash_sales'], $this->totals()['cash_refunds'], $this->totals()['expected_cash']]);
+        $this->assertSame(0, AccountTransaction::count());
+    }
+
+    public function test_a_sale_completed_before_sales_waited_has_its_payment_settled_as_then(): void
+    {
+        foreach (['AUTH-5', 'AUTH-6'] as $reference) {
+            $this->sell([['method_id' => $this->card, 'amount' => '15.00', 'reference' => $reference]])->assertCreated();
+        }
+
+        PosOrder::query()->update(['status' => PosOrder::COMPLETED, 'completed_at' => now()]);
+        SalesDocument::query()->update(['status' => SalesDocumentStatus::Issued, 'issued_at' => now()]);
+        [$first, $second] = PosOrderPayment::orderBy('id')->pluck('id')->all();
+
+        $this->getJson("/api/v1/pos/sessions/{$this->session}/pending-payments")->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('data.0.waiting', false);
+        $this->postJson("/api/v1/pos/order-payments/{$first}/confirm")->assertOk()->assertJsonPath('message', 'The Card payment for R1-00001 is confirmed.');
+        $this->assertSame(['paid', '15.00', '0.00'], [SalesDocument::where('number', 'R1-00001')->sole()->payment_status, $this->balanceOf($this->bank), (string) SalesPayment::sole()->balance_after]);
+
+        $this->postJson("/api/v1/pos/order-payments/{$second}/decline", ['reason' => 'It never came'])->assertOk()->assertJsonPath('message', 'The Card payment for R1-00002 is declined: its invoice still owes it.');
+        $this->assertSame(['unpaid', '15.00'], [SalesDocument::where('number', 'R1-00002')->sole()->payment_status, (string) SalesDocument::where('number', 'R1-00002')->sole()->balance_due]);
     }
 
     public function test_confirming_needs_its_permission_and_cash_never_waits(): void
@@ -204,8 +305,10 @@ class PosPendingPaymentsTest extends TestCase
         $id = PosOrderPayment::sole()->id;
 
         Sanctum::actingAs($this->member(['pos.selling.sell']));
-        $this->getJson("/api/v1/pos/sessions/{$this->session}/pending-payments")->assertForbidden();
+        // Whoever sells sees what waits, to take another payment.
+        $this->getJson("/api/v1/pos/sessions/{$this->session}/pending-payments")->assertOk()->assertJsonCount(1, 'data');
         $this->postJson("/api/v1/pos/order-payments/{$id}/confirm")->assertForbidden();
+        $this->postJson(self::ORDERS.'/'.PosOrder::sole()->id.'/cancel', ['reason' => 'No'])->assertForbidden();
 
         Sanctum::actingAs($this->member(['pos.payments.confirm']));
         $this->postJson("/api/v1/pos/order-payments/{$id}/confirm")->assertOk();

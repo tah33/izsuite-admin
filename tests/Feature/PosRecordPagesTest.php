@@ -121,9 +121,10 @@ class PosRecordPagesTest extends TestCase
         $rows = $this->getJson('/api/v1/pos/orders')->assertOk()->assertJsonPath('pagination.total', 2)->json('data');
         $this->assertSame(['R2-00001', 'R1-00001'], array_column($rows, 'number'));
         $this->assertSame([
+            'status' => 'completed', 'cancel_reason' => null,
             'register' => 'Back Counter (R2)', 'session' => ['id' => $this->sessions['R2'], 'number' => 'S-00002'], 'cashier' => $this->clerk->name, 'customer' => 'Walk-in Customer',
             'total' => '15.00', 'currency' => 'USD', 'paid_by' => ['Cash'], 'returned' => '15.00', 'invoice' => ['id' => 2, 'number' => 'R2-00001'],
-        ], array_diff_key($rows[0], array_flip(['id', 'number', 'completed_at'])));
+        ], array_diff_key($rows[0], array_flip(['id', 'number', 'sold_at'])));
         $this->assertSame('0.00', $rows[1]['returned']);
 
         // By register, session, cashier, or a receipt number searched for.

@@ -46,6 +46,9 @@ class PosSessionReportSheet
             'salesCount'     => (int) ($totals['sales_count'] ?? 0),
             'salesTotal'     => $money($totals['sales_total'] ?? null),
             'taxTotal'       => $money($totals['tax_total'] ?? null),
+            // Section 18.10: its sales waiting for their payment, in none of the sales above.
+            'waitingCount'   => (int) ($totals['waiting_count'] ?? 0),
+            'waitingTotal'   => $money($totals['waiting_total'] ?? null),
             'payments'       => array_map(fn (array $row) => ['method' => $row['method'], 'amount' => $money($row['amount'])], $totals['payments'] ?? []),
             'pending'        => Decimal::isZero((string) ($totals['pending'] ?? '0')) ? null : $money($totals['pending']),
             // Doc 21 Phase H2c: what gift cards paid of its sales.

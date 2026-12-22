@@ -10,6 +10,7 @@ use App\Support\Decimal;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** POS orders (Doc 18 Phase C2): each made for its business, with its payments and what its lines' prices came from. */
 class PosOrderRepository
@@ -46,6 +47,7 @@ class PosOrderRepository
             ->when($filters['register_id'] ?? null, fn (Builder $query, int|string $id) => $query->where('pos_register_id', (int) $id))
             ->when($filters['session_id'] ?? null, fn (Builder $query, int|string $id) => $query->where('pos_session_id', (int) $id))
             ->when($filters['cashier_id'] ?? null, fn (Builder $query, int|string $id) => $query->where('cashier_id', (int) $id))
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
             ->when(trim((string) ($filters['search'] ?? '')) !== '', fn (Builder $query) => $query->where('number', 'like', '%'.trim($filters['search']).'%'))
             ->withSum('returns', 'total')
             ->with(['register:id,name,code', 'session:id,number', 'cashier:id,first_name,last_name', 'contact:id,name', 'payments', 'invoice:id,number'])
@@ -98,6 +100,12 @@ class PosOrderRepository
         return PosOrder::query()->lockForUpdate()->findOrFail($order->id);
     }
 
+    /** $order with its payments as they stand now, the first taken first (section 18.10). */
+    public function withPayments(PosOrder $order): PosOrder
+    {
+        return $order->load(['payments' => fn (HasMany $query) => $query->orderBy('id')]);
+    }
+
     public function update(PosOrder $order, array $data): void
     {
         $order->update($data);
@@ -132,24 +140,40 @@ class PosOrderRepository
         return Decimal::round((string) PosOrder::query()->where('pos_session_id', $session->id)->where('status', PosOrder::COMPLETED)->sum('exchange_refunded'));
     }
 
-    /** The payments of the session's completed orders, in the order they were taken - each pending, completed or declined (Phase D2). */
+    /** The payments taken in the session, in that order - each pending, completed, declined or given back (Phase D2, section 18.10). */
     public function paymentsIn(PosSession $session): Collection
     {
-        return PosOrderPayment::query()
-            ->whereHas('order', fn (Builder $query) => $query->where('pos_session_id', $session->id)->where('status', PosOrder::COMPLETED))
+        return PosOrderPayment::query()->where('pos_session_id', $session->id)
             ->orderBy('id')
-            ->get(['id', 'pos_order_id', 'method_name', 'method_type', 'amount', 'status']);
+            ->get(['id', 'pos_order_id', 'method_name', 'method_type', 'amount', 'status', 'returned_session_id']);
     }
 
-    /** The session's payments waiting to be confirmed (Phase D2), each with its order, in the order they were taken. */
-    public function pendingPaymentsIn(PosSession $session): Collection
+    /** The cash the session's drawer gave back that another took: the sale it was for, waiting for its payment, was cancelled (section 18.10). */
+    public function cashReturnedIn(PosSession $session): string
     {
-        return $this->pendingIn($session)->with('order:id,number,currency,completed_at')->orderBy('id')->get();
+        return Decimal::round((string) PosOrderPayment::query()
+            ->where('returned_session_id', $session->id)
+            ->where('pos_session_id', '!=', $session->id)
+            ->sum('amount'));
     }
 
-    public function countPendingIn(PosSession $session): int
+    /** The session's sales waiting for their payment (section 18.10): how many, and what they come to. */
+    public function waitingTotalsIn(PosSession $session): array
     {
-        return $this->pendingIn($session)->count();
+        $waiting = PosOrder::query()->where('pos_session_id', $session->id)->where('status', PosOrder::PAYMENT_PENDING)->pluck('grand_total');
+
+        return ['count' => $waiting->count(), 'total' => Decimal::sum($waiting->all())];
+    }
+
+    /** What waits in the session, the first taken first: its sales waiting for their payment, and any with a payment taken in it still to confirm - each with its customer and payments. */
+    public function waitingIn(PosSession $session): Collection
+    {
+        return $this->waiting($session)->with(['payments', 'contact:id,name'])->orderBy('id')->get();
+    }
+
+    public function countWaitingIn(PosSession $session): int
+    {
+        return $this->waiting($session)->count();
     }
 
     /** One of the business's order payments, its order at one of $locationIds - any, when null - with the order and its invoice; or null. */
@@ -180,9 +204,10 @@ class PosOrderRepository
             ->with(['lines', 'payments', 'contact:id,name']);
     }
 
-    private function pendingIn(PosSession $session): Builder
+    private function waiting(PosSession $session): Builder
     {
-        return PosOrderPayment::query()->where('status', PosOrderPayment::PENDING)
-            ->whereHas('order', fn (Builder $query) => $query->where('pos_session_id', $session->id)->where('status', PosOrder::COMPLETED));
+        return PosOrder::query()->where('workspace_id', $session->workspace_id)->where(fn (Builder $query) => $query
+            ->where(fn (Builder $query) => $query->where('pos_session_id', $session->id)->where('status', PosOrder::PAYMENT_PENDING))
+            ->orWhereHas('payments', fn (Builder $query) => $query->where('pos_session_id', $session->id)->where('status', PosOrderPayment::PENDING)));
     }
 }

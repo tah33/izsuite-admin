@@ -5,8 +5,6 @@ namespace App\Services\Api\Pos;
 use App\Enums\Edition;
 use App\Models\User\Contact;
 use App\Models\User\PosOrder;
-use App\Models\User\PosPaymentMethod;
-use App\Models\User\PosRegister;
 use App\Models\User\Workspace;
 use App\Repositories\User\PosOrderRepository;
 use App\Repositories\User\PosSettingRepository;
@@ -18,7 +16,6 @@ use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\WorkspaceApps;
 use App\Support\Decimal;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -76,6 +73,7 @@ class PosOrderService
         protected PosCoupons $coupons,
         protected PosGiftCards $giftCards,
         protected LoyaltyGiftCardSales $giftCardSales,
+        protected PosTender $tender,
     ) {}
 
     /**
@@ -155,7 +153,7 @@ class PosOrderService
         $user      = $this->access->user();
         $cards     = $this->giftCards->taken($workspace, $user, $register, $data['gift_cards'] ?? [], $due);
         $due       = bcsub($due, array_reduce($cards, fn (string $sum, array $use) => bcadd($sum, $use['amount'], 2), '0.00'), 2);
-        $payments  = $this->payments($methods, $register, $rows, $due, $onAccount);
+        $payments  = $this->tender->checked($methods, $register, $rows, $due, $onAccount);
         $left      = array_reduce($payments, fn (string $left, array $payment) => bcsub($left, $payment['amount'], 2), $due);
         $credit    = $onAccount && bccomp($left, '0', 2) > 0 ? $this->credit($workspace, $contact, $left, $rate, $data['credit_reason'] ?? null) : null;
         $order    = $this->sale->record($workspace, $user, $session, $contact, [
@@ -191,19 +189,21 @@ class PosOrderService
         $handed               = $this->giftCardSales->handOver($order->invoice);
         $order->giftCardsSold = $handed['cards'];
         $order->giftCardsOwed = $handed['owed'];
-        $paid  = implode(', ', array_map(fn (array $payment) => "{$payment['method']->name} {$payment['amount']}".($payment['method']->confirms_later ? ' (pending)' : ''), $payments));
+        $paid  = $this->tender->named($payments);
 
         $paid  = implode(', ', array_filter([$exchange ? "Exchange {$exchange['return']->number} {$exchange['applied']}" : '', bccomp($creditUse, '0', 2) > 0 ? "Customer credit {$creditUse}" : '', implode(', ', array_map(fn (array $use) => "Gift card {$use['card']->number} {$use['amount']}", $cards)), $paid, $credit ? "on account {$credit['amount']}" : '']));
 
         $paid = $exchange && bccomp($exchange['payback'], '0', 2) > 0 ? "{$paid}, {$exchange['cash']['name']} {$exchange['payback']} paid back" : $paid;
 
-        ActivityLogService::record('created', "Sold {$order->number} at the register \"{$register->name}\" ({$register->code}) to {$contact->name}, for {$register->currency} {$total}"
+        ActivityLogService::record('created', ($order->isWaiting() ? 'Took' : 'Sold')." {$order->number} at the register \"{$register->name}\" ({$register->code}) to {$contact->name}, for {$register->currency} {$total}"
             .($taken ? " with the coupon {$taken['code']} ({$register->currency} {$taken['amount']} off)" : '')
             .($spent ? ($taken ? ' and ' : ' with ').number_format($spent['points'])." loyalty points ({$register->currency} {$spent['amount']} off)" : '')
             .($paid === '' ? '' : ": {$paid}").($beyond === null ? '' : " - its discount beyond the limit because {$beyond['reason']}")
             // Phase I2: what a manager approved at the register, by name.
             .(($beyond['approver'] ?? null) ? ", approved by {$beyond['approver']->name}" : '')
-            .($limits['override_approver'] ? ", prices typed over approved by {$limits['override_approver']->name}" : ''), $order->invoice, ['source' => 'api']);
+            .($limits['override_approver'] ? ", prices typed over approved by {$limits['override_approver']->name}" : '')
+            // Section 18.10: no sale yet.
+            .($order->isWaiting() ? ' - completed once its payment is confirmed' : ''), $order->invoice, ['source' => 'api']);
 
         // Phase D3a: over the customer's credit limit - warned, or overridden and logged with why.
         if ($credit['check']['overridden'] ?? false) {
@@ -262,62 +262,5 @@ class PosOrderService
             'check'  => $check,
             'reason' => ($check['overridden'] ?? false) ? trim((string) $reason) : null,
         ];
-    }
-
-    /**
-     * $rows checked against $methods, the register's: each one it takes now,
-     * its amount, what was handed over - more only where the method gives
-     * change - the change, and its reference where it needs one; together
-     * exactly $total.
-     *
-     * @return list<array{method: PosPaymentMethod, account_id: int, amount: string, tendered: string, change: string, reference: ?string}>
-     */
-    private function payments(Collection $methods, PosRegister $register, array $rows, string $total, bool $onAccount = false): array
-    {
-        $paid = '0.00';
-        $out  = [];
-
-        foreach ($rows as $index => $row) {
-            $taken = $methods->get((int) $row['method_id']);
-
-            if (! $taken) {
-                throw ValidationException::withMessages(["payments.{$index}.method_id" => 'Choose one of the payment methods this register takes.']);
-            }
-
-            $method    = $taken['method'];
-            $amount    = Decimal::round((string) $row['amount']);
-            $tendered  = isset($row['tendered']) ? Decimal::round((string) $row['tendered']) : $amount;
-            $reference = trim((string) ($row['reference'] ?? '')) ?: null;
-
-            if (bccomp($tendered, $amount, 2) < 0) {
-                throw ValidationException::withMessages(["payments.{$index}.tendered" => 'What was handed over is less than the amount it pays.']);
-            }
-
-            if (bccomp($tendered, $amount, 2) > 0 && ! $method->gives_change) {
-                throw ValidationException::withMessages(["payments.{$index}.tendered" => "{$method->name} gives no change: it takes the amount it pays."]);
-            }
-
-            if ($method->needs_reference && $reference === null) {
-                throw ValidationException::withMessages(["payments.{$index}.reference" => "Type {$method->name}'s reference."]);
-            }
-
-            $paid  = bcadd($paid, $amount, 2);
-            $out[] = ['method' => $method, 'account_id' => $taken['account_id'], 'amount' => $amount, 'tendered' => $tendered, 'change' => bcsub($tendered, $amount, 2), 'reference' => $reference];
-        }
-
-        $left = bcsub($total, $paid, 2);
-
-        // Phase D3a: what is left may stay on the customer's account.
-        if (bccomp($left, '0', 2) > 0 && $onAccount) {
-            return $out;
-        }
-
-        if (bccomp($left, '0', 2) !== 0) {
-            throw ValidationException::withMessages(['payments' => bccomp($left, '0', 2) > 0
-                ? "{$register->currency} {$left} is still to pay."
-                : "The payments come to more than the total of {$register->currency} {$total}: only cash gives change."]);
-        }
-
-        return $out;
     }
 }
