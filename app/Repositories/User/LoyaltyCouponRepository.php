@@ -144,7 +144,6 @@ class LoyaltyCouponRepository
         }
     }
 
-    /** $query of redemptions narrowed to the uses: redeemed, and not released. */
     /** Doc 21 Phase G4c: the coupons a journey's codes may take their terms from - the business's own, not one customer's, and not disabled. */
     public function termsFor(Workspace $workspace): Collection
     {
@@ -163,6 +162,7 @@ class LoyaltyCouponRepository
             ->find($id);
     }
 
+    /** $query of redemptions narrowed to the uses: redeemed, and not released. */
     public static function used(Builder|HasMany $query): Builder|HasMany
     {
         return $query->whereNotNull('redeemed_at')->whereNull('released_at');

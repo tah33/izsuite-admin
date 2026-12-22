@@ -17,6 +17,7 @@ use App\Services\Api\Crm\CrmOpportunityClosing;
 use App\Services\Api\Loyalty\LoyaltyCouponSales;
 use App\Services\Api\Loyalty\LoyaltyGiftCardSales;
 use App\Services\Api\Loyalty\LoyaltyPointSales;
+use App\Services\Api\Loyalty\LoyaltyReferralSales;
 use App\Services\Api\Loyalty\LoyaltySales;
 use App\Services\Documents\DocumentNumbers;
 use App\Services\Documents\DocumentTemplates;
@@ -72,6 +73,7 @@ class SalesDocumentFlow
         protected CustomerCredit $customerCredit,
         protected CrmOpportunityClosing $opportunityClosing,
         protected LoyaltySales $loyaltySales,
+        protected LoyaltyReferralSales $loyaltyReferralSales,
         protected LoyaltyCouponSales $loyaltyCouponSales,
         protected LoyaltyPointSales $loyaltyPointSales,
         protected LoyaltyGiftCardSales $loyaltyGiftCardSales,
@@ -293,6 +295,9 @@ class SalesDocumentFlow
 
             // Doc 21 Phase H2g: the gift cards it sold taken back.
             $this->loyaltyGiftCardSales->follow($document);
+
+            // Doc 21 Phase H3c: the referral it carries ruled out.
+            $this->loyaltyReferralSales->follow($document);
         });
 
         $this->refreshOrder($document);

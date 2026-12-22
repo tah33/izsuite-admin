@@ -69,6 +69,18 @@ class LoyaltySaleValue
         return ['value' => $value, 'spent' => $spent, 'units' => $units, 'points' => $points + $this->forSpending($programme, $spent)];
     }
 
+    /**
+     * Phase H3c: what $document's items come to, in its currency, whatever a
+     * programme counts: after their discounts, before tax, delivery left out.
+     */
+    public function net(SalesDocument $document, Collection $lines, string $family): string
+    {
+        $plain = new LoyaltyProgramme(['exclude_tax' => true, 'exclude_discounts' => true, 'exclude_shipping' => true, 'exclude_gift_cards' => false]);
+        $plain->setRelation('rules', collect())->setRelation('exclusions', collect());
+
+        return $this->of($plain, $document, $lines, $family)['value'];
+    }
+
     /** Whether $line counts: not a deposit taken off, nor the POS's cash rounding, nor shipping left out, nor a gift card sold left out, nor an item left out. */
     private function counts(LoyaltyProgramme $programme, object $line, string $family): bool
     {

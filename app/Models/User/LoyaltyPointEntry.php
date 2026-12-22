@@ -70,6 +70,9 @@ class LoyaltyPointEntry extends Model
     /** Doc 21 Phase G4c: bonus points a journey gave. */
     public const SOURCE_JOURNEY = 'journey';
 
+    /** Doc 21 Phase H3c: bonus points a referral gave. */
+    public const SOURCE_REFERRAL = 'referral';
+
     protected $fillable = [
         'workspace_id',
         'membership_id',

@@ -15,6 +15,7 @@ use App\Repositories\User\EcommerceOrderRepository;
 use App\Repositories\User\EcommercePaymentLinkRepository;
 use App\Services\Api\Loyalty\LoyaltyCouponSales;
 use App\Services\Api\Loyalty\LoyaltyPointSales;
+use App\Services\Api\Loyalty\LoyaltyReferralSales;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Api\Sales\SalesDocumentFlow;
 use App\Services\Shared\ActivityLogService;
@@ -60,6 +61,7 @@ class EcommerceOrderCancellation
         protected LoyaltyCouponSales $couponSales,
         protected LoyaltyPointSales $pointSales,
         protected StorefrontGiftCards $giftCards,
+        protected LoyaltyReferralSales $referralSales,
     ) {}
 
     public function cancel(Workspace $workspace, User $user, int $id, string $reason): EcommerceOrder
@@ -100,6 +102,9 @@ class EcommerceOrderCancellation
                     $this->catalog->setLeft($taken['stock'], bcadd((string) ($taken['stock']->stock_quantity ?? '0'), $taken['quantity'], 3));
                 }
             }
+
+            // Doc 21 Phase H3c: the referral it carries ruled out - as cancelled, before its invoice is voided.
+            $this->referralSales->cancelled($order);
 
             if ($invoice && $invoice->status === SalesDocumentStatus::Issued && ! $credited) {
                 $this->salesFlow->void($workspace, DocumentType::Invoice, $invoice->id, $user, "Online order {$order->number} cancelled: {$reason}");

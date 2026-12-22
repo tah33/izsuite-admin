@@ -628,6 +628,9 @@ final class RoutePermissions
             'api.loyalty.referrers.block'              => 'loyalty.referrals.manage',
             'api.loyalty.referrers.unblock'            => 'loyalty.referrals.manage',
             'api.loyalty.referrals.index'              => 'loyalty.loyalty.view',
+            'api.loyalty.referrals.show'               => 'loyalty.loyalty.view',
+            'api.loyalty.referrals.approve'            => 'loyalty.referrals.manage',
+            'api.loyalty.referrals.rule-out'           => 'loyalty.referrals.manage',
             // Doc 19 Phase A1: eCommerce's storefronts.
             'api.ecommerce.storefronts.index'   => 'ecommerce.store.view',
             'api.ecommerce.storefronts.options' => 'ecommerce.store.manage',

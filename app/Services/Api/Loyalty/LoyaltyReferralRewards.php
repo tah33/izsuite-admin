@@ -9,7 +9,7 @@ use App\Services\Documents\DocumentFormat;
 /**
  * Doc 21 Phase H3a: a referral programme's rewards (21.28), in words for the
  * customers it is offered to - what the referrer, and the new customer they
- * refer, are each given once a referral qualifies. Phase H3c gives them.
+ * refer, are each given once a referral qualifies (LoyaltyReferralGiving).
  */
 class LoyaltyReferralRewards
 {

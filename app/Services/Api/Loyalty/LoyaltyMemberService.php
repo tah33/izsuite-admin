@@ -3,21 +3,18 @@
 namespace App\Services\Api\Loyalty;
 
 use App\Models\User\Contact;
-use App\Models\User\LoyaltyEarningRule;
 use App\Models\User\LoyaltyMembership;
 use App\Models\User\LoyaltyPointEntry;
 use App\Models\User\LoyaltyProgramme;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\ContactRepository;
-use App\Repositories\User\CustomerGroupRepository;
 use App\Repositories\User\LoyaltyMembershipRepository;
 use App\Repositories\User\LoyaltyPointRepository;
 use App\Repositories\User\LoyaltyProgrammeRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\WorkspaceAccess;
-use App\Services\User\Workspaces\WorkspaceSequence;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +28,8 @@ use Illuminate\Validation\ValidationException;
  * them - once at a time, with its joining points while it issues points.
  * Suspended, a membership earns nothing; closed, its points lapse and it
  * changes no more - the customer may join again, as a new member. On
- * joining, they reach at once a tier they qualify for (Phase F3a).
+ * joining, they reach at once a tier they qualify for (Phase F3a) - as
+ * LoyaltyEnrolment makes them a member.
  */
 class LoyaltyMemberService
 {
@@ -40,12 +38,10 @@ class LoyaltyMemberService
         protected LoyaltyProgrammeRepository $programmes,
         protected LoyaltyPointRepository $points,
         protected ContactRepository $contacts,
-        protected CustomerGroupRepository $groups,
         protected LoyaltyLedger $ledger,
-        protected WorkspaceSequence $sequence,
+        protected LoyaltyEnrolment $enrolment,
         protected WorkspaceAccess $access,
         protected BusinessCalendar $calendar,
-        protected LoyaltyTierReview $tierReview,
     ) {}
 
     /** A page of the memberships the user sees; $filters are validated (see ListLoyaltyMembersRequest). */
@@ -108,38 +104,8 @@ class LoyaltyMemberService
                 throw ValidationException::withMessages(['contact_id' => "{$contact->name} is a member already, as {$existing->number}."]);
             }
 
-            $today      = $this->calendar->today($workspace)->toDateString();
-            $membership = $this->memberships->create([
-                'workspace_id' => $workspace->id,
-                'programme_id' => $programme->id,
-                'contact_id'   => $contact->id,
-                'number'       => LoyaltyMembership::NUMBER_PREFIX.sprintf('%05d', $this->sequence->next($workspace->id, LoyaltyMembership::NUMBER_SEQUENCE)),
-                'joined_on'    => $today,
-                'created_by'   => $user->id,
-                'updated_by'   => $user->id,
-            ]);
-
-            // As it is now, held: paused meanwhile, it gives none.
-            $joining = $current->ruleOf(LoyaltyEarningRule::JOINING);
-
-            if ($joining && $current->issuesOn($today)) {
-                $this->ledger->post($membership, $today, [
-                    'type'       => LoyaltyPointEntry::EARNED,
-                    'rule'       => LoyaltyEarningRule::JOINING,
-                    'points'     => $joining->points,
-                    'expires_on' => $this->ledger->expiryFrom($today, $current->expiry_months),
-                    'user_id'    => $user->id,
-                    'source'     => LoyaltyPointEntry::SOURCE_API,
-                ]);
-            }
-
-            $earned = $membership->available_points > 0 ? ", with {$membership->available_points} {$programme->points_name} for joining" : '';
-
-            ActivityLogService::record('created', "Added {$contact->name} to loyalty programme {$programme->name}, as member {$membership->number}{$earned}", $membership, ['source' => 'api']);
-
-            $this->tierReview->upgradeNow($workspace, $membership, $today);
-
-            return $membership;
+            // As it is now, held.
+            return $this->enrolment->join($workspace, $current, $contact, $this->calendar->today($workspace)->toDateString(), $user->id, LoyaltyPointEntry::SOURCE_API);
         });
 
         return $this->details($workspace, $membership->id);
@@ -193,19 +159,7 @@ class LoyaltyMemberService
     {
         $contact = $this->contacts->findFor($workspace, $id) ?? throw ValidationException::withMessages(['contact_id' => "Choose one of the business's customers."]);
 
-        $refusal = match (true) {
-            $contact->role === Contact::ROLE_SUPPLIER                  => "{$contact->name} is a supplier: choose a customer.",
-            ! $contact->is_active || $contact->merged_into_id !== null => "{$contact->name} is deactivated: choose an active customer.",
-            default                                                    => null,
-        };
-
-        if ($refusal === null && ! $programme->all_customers) {
-            $theirs = $this->groups->ofContact($workspace, $contact->id)->pluck('id')->all();
-
-            if (! array_intersect($theirs, $programme->groups->pluck('id')->all())) {
-                $refusal = "{$programme->name} is for ".$programme->groups->sortBy('name')->pluck('name')->join(', ', ' and ')." - add {$contact->name} to one of them first.";
-            }
-        }
+        $refusal = $this->enrolment->refusal($workspace, $programme, $contact);
 
         return $refusal ? throw ValidationException::withMessages(['contact_id' => $refusal]) : $contact;
     }

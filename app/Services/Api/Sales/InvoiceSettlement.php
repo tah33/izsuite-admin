@@ -11,6 +11,7 @@ use App\Repositories\User\SalesPaymentRepository;
 use App\Services\Api\Ecommerce\EcommerceOrderPaymentStatus;
 use App\Services\Api\Loyalty\LoyaltyGiftCardSales;
 use App\Services\Api\Loyalty\LoyaltyPointSales;
+use App\Services\Api\Loyalty\LoyaltyReferralSales;
 use App\Services\Api\Loyalty\LoyaltySales;
 use App\Services\Api\Subscriptions\CustomerSubscriptionStanding;
 use App\Support\Decimal;
@@ -50,6 +51,7 @@ class InvoiceSettlement
         protected LoyaltyPointSales $loyaltyPointSales,
         protected LoyaltyGiftCardEntryRepository $giftCardEntries,
         protected LoyaltyGiftCardSales $giftCardSales,
+        protected LoyaltyReferralSales $referralSales,
     ) {}
 
     public function settle(SalesDocument $invoice): void
@@ -114,6 +116,9 @@ class InvoiceSettlement
 
         // Doc 21 Phase H2g: the gift cards it sells - given once it is paid, taken back as it is credited.
         $this->giftCardSales->follow($invoice);
+
+        // Doc 21 Phase H3c: the referral it carries - its days to wait run from the day it is paid in full.
+        $this->referralSales->follow($invoice);
     }
 
     /** unpaid, partially_paid, paid or refunded. */

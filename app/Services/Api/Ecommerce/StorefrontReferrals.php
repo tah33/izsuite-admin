@@ -2,16 +2,20 @@
 
 namespace App\Services\Api\Ecommerce;
 
+use App\Models\User\LoyaltyCoupon;
 use App\Models\User\LoyaltyReferralCode;
 use App\Models\User\LoyaltyReferralProgramme;
 use App\Models\User\Storefront;
 use App\Models\User\StorefrontCustomer;
+use App\Models\User\Workspace;
 use App\Repositories\User\LoyaltyReferralCodeRepository;
 use App\Repositories\User\LoyaltyReferralProgrammeRepository;
 use App\Repositories\User\LoyaltyReferralRepository;
+use App\Services\Api\Loyalty\LoyaltyCouponIssue;
 use App\Services\Api\Loyalty\LoyaltyReferralChecks;
 use App\Services\Api\Loyalty\LoyaltyReferralCodes;
 use App\Services\Api\Loyalty\LoyaltyReferralRewards;
+use App\Services\Documents\DocumentFormat;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\User\Apps\WorkspaceApps;
@@ -26,7 +30,8 @@ use Illuminate\Validation\ValidationException;
  * checked as the order is reviewed - whether its customer is a new one, or
  * the referrer themself, once they are known: signed in, or the order placed.
  * From Phase H3b, whether checkout offers the code's field, and whether the
- * account leads to the referral page.
+ * account leads to the referral page; from Phase H3c, the codes their
+ * referrals gave them.
  */
 class StorefrontReferrals
 {
@@ -81,9 +86,10 @@ class StorefrontReferrals
      * none while none is - what it gives them and the friends they refer,
      * its least purchase and days to wait; their code and link, if they have
      * one, blocked or not, and the friends they referred that stand, and
-     * those rewarded.
+     * those rewarded; and the codes referrals gave them (Phase H3c), as the
+     * referrer or as the friend.
      *
-     * @return array{programme: ?array, code: ?string, link: ?string, blocked: bool, referred: int, rewarded: int, can_make: bool}
+     * @return array{programme: ?array, code: ?string, link: ?string, blocked: bool, referred: int, rewarded: int, can_make: bool, rewards: list<array{code: string, gives: string, minimum: ?string, until: ?string, state: string}>}
      */
     public function account(StorefrontCustomer $account): array
     {
@@ -108,6 +114,7 @@ class StorefrontReferrals
             'referred'  => (int) ($code->referrals_count ?? 0),
             'rewarded'  => (int) ($code->rewarded_count ?? 0),
             'can_make'  => $code === null && $programme !== null && $account->isVerified() && $account->contact_id !== null,
+            'rewards'   => $account->isVerified() && $account->contact_id !== null ? $this->given($workspace, (int) $account->contact_id) : [],
         ];
     }
 
@@ -135,6 +142,32 @@ class StorefrontReferrals
         });
 
         return $this->account($account);
+    }
+
+    /**
+     * Phase H3c: the codes referrals gave contact $contactId, the latest
+     * first: what each takes off, the least order it is for in the business's
+     * currency, its last day, and whether it is ready to use, used or expired.
+     *
+     * @return list<array{code: string, gives: string, minimum: ?string, until: ?string, state: string}>
+     */
+    private function given(Workspace $workspace, int $contactId): array
+    {
+        $today    = $this->calendar->today($workspace)->toDateString();
+        $currency = (string) $workspace->base_currency;
+        $format   = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
+
+        return $this->referrals->codesGivenTo((int) $workspace->id, $contactId)->map(fn (LoyaltyCoupon $code) => [
+            'code'    => $code->code,
+            'gives'   => LoyaltyCouponIssue::offer($code, $format, $currency),
+            'minimum' => $code->minimum,
+            'until'   => $code->ends_on?->toDateString(),
+            'state'   => match (true) {
+                (bool) $code->used                              => 'used',
+                $code->stateOn($today) === LoyaltyCoupon::ACTIVE => 'ready',
+                default                                         => 'expired',
+            },
+        ])->all();
     }
 
     /** The programme taking referrals at $storefront's business today, while Loyalty is on. */

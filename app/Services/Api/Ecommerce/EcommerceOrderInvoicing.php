@@ -128,7 +128,7 @@ class EcommerceOrderInvoicing
         // Doc 21 Phase G3e: the points it spent linked to it - voiding or crediting it gives them back.
         $this->pointSales->invoicedOrder($order, $invoice);
 
-        // Doc 21 Phase H3a: the referral it carries linked to it - Phase H3c qualifies it on it.
+        // Doc 21 Phase H3a: the referral it carries linked to it - qualified on it (Phase H3c).
         $this->referralSales->invoiced($order, $invoice);
 
         return $invoice;
@@ -163,6 +163,9 @@ class EcommerceOrderInvoicing
 
         // Doc 21 Phase F2c: its loyalty points as it is now.
         $this->loyaltySales->rewritten($invoice);
+
+        // Doc 21 Phase H3c: and its referral, where the order comes to nothing, or no longer does.
+        $this->referralSales->follow($invoice);
     }
 
     /** Doc 21 Phase G2e: the loyalty coupon $order took, while it is a use. */

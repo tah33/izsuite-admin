@@ -1789,6 +1789,10 @@ Route::prefix('v1')->group(function () {
         Route::post('/referrers/{id}/block', [LoyaltyReferrerController::class, 'block'])->whereNumber('id')->name('api.loyalty.referrers.block');
         Route::post('/referrers/{id}/unblock', [LoyaltyReferrerController::class, 'unblock'])->whereNumber('id')->name('api.loyalty.referrers.unblock');
         Route::get('/referrals', [LoyaltyReferralController::class, 'index'])->name('api.loyalty.referrals.index');
+        // Doc 21 Phase H3c: a referral looked at, approved and ruled out.
+        Route::get('/referrals/{id}', [LoyaltyReferralController::class, 'show'])->whereNumber('id')->name('api.loyalty.referrals.show');
+        Route::post('/referrals/{id}/approve', [LoyaltyReferralController::class, 'approve'])->whereNumber('id')->middleware('idempotent')->name('api.loyalty.referrals.approve');
+        Route::post('/referrals/{id}/rule-out', [LoyaltyReferralController::class, 'ruleOut'])->whereNumber('id')->name('api.loyalty.referrals.rule-out');
     });
 
     /*
