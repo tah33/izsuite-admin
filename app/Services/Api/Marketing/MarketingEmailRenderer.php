@@ -112,6 +112,33 @@ class MarketingEmailRenderer
     }
 
     /**
+     * Doc 21 Phase I1a: $body - a request for feedback's, HTML made here - in
+     * the frame every marketing e-mail has: under $sender's name, with $why
+     * it came, how to stop such e-mails and who sent it after it.
+     */
+    public function framed(Workspace $workspace, string $subject, string $sender, string $body, string $why, string $unsubscribe): string
+    {
+        $profile = $this->profiles->findFor($workspace);
+
+        return view('emails.marketing-campaign', [
+            'language'    => $profile?->language ?: 'en',
+            'subject'     => $subject,
+            'sender'      => $sender,
+            'body'        => $body,
+            'why'         => $why,
+            'purpose'     => null,
+            'unsubscribe' => $unsubscribe,
+            'identity'    => $this->identity($profile, $sender),
+        ])->render();
+    }
+
+    /** Doc 21 Phase I1a: $text, plain, with each variable filled from $values; one without a value is left out. */
+    public function plain(string $text, array $values): string
+    {
+        return $this->fill($text, $values, [], false)[0];
+    }
+
+    /**
      * $body with each web link going through izSuite's address - the n-th to
      * the n-th of the links returned, which only those are sent on to. An
      * e-mail address link is left as it is.

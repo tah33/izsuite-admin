@@ -205,6 +205,8 @@ final class Permissions
         'marketing.templates' => ['Templates', 'marketing', ['manage' => 'Manage Templates']],
         // Doc 21 Phase E1: engagement journeys (21.19).
         'marketing.journeys'  => ['Journeys', 'marketing', ['manage' => 'Manage Journeys']],
+        // Doc 21 Phase I1a: the feedback customers gave, and asking them for it (21.29).
+        'marketing.feedback'  => ['Feedback', 'marketing', ['view' => 'View Feedback', 'ask' => 'Ask for Feedback']],
         // Doc 21 Phase B4a: importing marketing contacts with their consent.
         'marketing.consent'   => ['Consent', 'marketing', ['manage' => 'Manage Consent', 'import' => 'Import Marketing Contacts']],
         'marketing.suppression' => ['Suppression List', 'marketing', ['remove' => 'Remove Suppression']],
@@ -380,6 +382,9 @@ final class Permissions
         'marketing.audiences.manage' => ['marketing.marketing.view', 'contacts.view'],
         'marketing.templates.manage' => ['marketing.marketing.view'],
         'marketing.journeys.manage'  => ['marketing.marketing.view'],
+        // Doc 21 Phase I1a: a customer is asked by their name, about what they bought.
+        'marketing.feedback.view'    => ['marketing.marketing.view'],
+        'marketing.feedback.ask'     => ['contacts.view'],
         'marketing.campaigns.create'   => ['marketing.marketing.view'],
         'marketing.campaigns.schedule' => ['marketing.marketing.view'],
         'marketing.campaigns.approve'  => ['marketing.marketing.view'],

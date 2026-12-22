@@ -286,6 +286,8 @@ class AppCatalogSeeder extends Seeder
         ['apps', 'marketing', 'Customer Groups', 'users-round', '/marketing/customer-groups', 'lite', null],
         ['apps', 'marketing', 'Templates', 'layout-template', '/marketing/templates', 'lite', null],
         ['apps', 'marketing', 'Journeys', 'route', '/marketing/journeys', 'lite', null],
+        // Phase I1a: the feedback customers gave.
+        ['apps', 'marketing', 'Feedback', 'message-square-heart', '/marketing/feedback', 'lite', null],
         // Loyalty (Doc 21): Phase F1a its programmes.
         ['apps', 'loyalty', 'Programmes', 'award', '/loyalty/programmes', 'lite', null],
         ['apps', 'loyalty', 'Members', 'id-card', '/loyalty/members', 'lite', null],
@@ -356,6 +358,7 @@ class AppCatalogSeeder extends Seeder
         '/marketing/customer-groups' => 'marketing.marketing.view',
         '/marketing/templates'       => 'marketing.marketing.view',
         '/marketing/journeys'        => 'marketing.marketing.view',
+        '/marketing/feedback'        => 'marketing.feedback.view',
         '/loyalty/programmes'        => 'loyalty.loyalty.view',
         '/loyalty/members'           => 'loyalty.loyalty.view',
         '/loyalty/coupons'           => 'loyalty.loyalty.view',

@@ -49,6 +49,7 @@ class CrmSettingService
         protected \App\Repositories\User\CrmActivityRepository $activities,
         protected \App\Repositories\User\CrmEmailTemplateRepository $emailTemplates,
         protected \App\Repositories\User\MarketingConsentRepository $consents,
+        protected \App\Repositories\User\FeedbackTemplateRepository $feedbackTemplates,
     ) {}
 
     /**
@@ -201,6 +202,11 @@ class CrmSettingService
         // A consent answer keeps what it was about (Phase I3).
         if ($option->kind === 'consent_purpose' && $this->consents->usesPurpose($option)) {
             $this->refuse('Consent was recorded for this purpose, so it stays. Switch it off instead.');
+        }
+
+        // A feedback template keeps to it (Doc 21 Phase I1a).
+        if ($option->kind === 'consent_purpose' && $this->feedbackTemplates->usesPurpose($option)) {
+            $this->refuse('A feedback template keeps to this purpose, so it stays. Switch it off instead.');
         }
 
         $this->options->delete($option);

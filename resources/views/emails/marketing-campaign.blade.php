@@ -32,7 +32,7 @@
                     </tr>
                     <tr>
                         <td style="padding:20px 32px; border-top:1px solid #eceef1; color:#6b6f80; font-size:13px; line-height:1.5;">
-                            <p style="margin:0 0 8px;">You get this e-mail because you agreed to {{ $purpose ?? 'news and offers' }} by e-mail from {{ $sender }}. To stop them, <a href="{{ $unsubscribe }}" style="color:#2563eb;">unsubscribe</a>.</p>
+                            <p style="margin:0 0 8px;">{{ $why ?? 'You get this e-mail because you agreed to '.($purpose ?? 'news and offers')." by e-mail from {$sender}." }} To stop them, <a href="{{ $unsubscribe }}" style="color:#2563eb;">unsubscribe</a>.</p>
                             <p style="margin:0;">{{ $identity['name'] }}@if ($identity['address']) · {{ $identity['address'] }}@endif</p>
                         </td>
                     </tr>

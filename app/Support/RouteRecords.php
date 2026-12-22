@@ -48,6 +48,11 @@ class RouteRecords
     /** Doc 21 Phase C2a: a campaign, at its location - or the whole business's. */
     public const MARKETING_CAMPAIGN = 'marketing_campaign';
 
+    /** Doc 21 Phase I1a: feedback, and a request for it, at the location of what it is about. */
+    public const FEEDBACK_ANSWER = 'feedback_answer';
+
+    public const FEEDBACK_REQUEST = 'feedback_request';
+
     /**
      * A purchase's or an expense's new payment: the purchase's or the
      * expense's id. A sales order's new delivery or return: the order's.
@@ -79,6 +84,8 @@ class RouteRecords
         'api.crm.leads.'          => self::CRM_LEAD,
         'api.crm.opportunities.'  => self::CRM_OPPORTUNITY,
         'api.marketing.campaigns.' => self::MARKETING_CAMPAIGN,
+        'api.marketing.feedback.'  => self::FEEDBACK_ANSWER,
+        'api.marketing.feedback-requests.' => self::FEEDBACK_REQUEST,
     ];
 
     /** The kind of record route $name takes by its {id} - null for none at a location. */

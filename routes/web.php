@@ -4,6 +4,7 @@ use App\Http\Controllers\Frontend\PageController;
 use App\Http\Controllers\Frontend\PublicCampaignTrackingController;
 use App\Http\Controllers\Frontend\PublicPortalController;
 use App\Http\Controllers\Frontend\PublicDocumentController;
+use App\Http\Controllers\Frontend\PublicFeedbackController;
 use App\Http\Controllers\Frontend\PublicOptInConfirmationController;
 use App\Http\Controllers\Frontend\PublicUnsubscribeController;
 use Illuminate\Support\Facades\Route;
@@ -95,6 +96,18 @@ Route::withoutMiddleware('web')->middleware('throttle:campaign-tracking')->prefi
 Route::middleware('throttle:public-documents')->prefix('email/confirm')->group(function () {
     Route::get('/{token}', [PublicOptInConfirmationController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->name('marketing.confirm');
     Route::post('/{token}', [PublicOptInConfirmationController::class, 'confirm'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:customer-responses')->name('marketing.confirm.store');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Feedback a customer was asked for (Doc 21 Phase I1a, 21.29): the page the
+| link in the e-mail opens, its questions answered once by its form, with a
+| CSRF token as the secure links' are
+|--------------------------------------------------------------------------
+*/
+Route::middleware('throttle:public-documents')->prefix('feedback')->group(function () {
+    Route::get('/{token}', [PublicFeedbackController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->name('feedback.show');
+    Route::post('/{token}', [PublicFeedbackController::class, 'store'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:customer-responses')->name('feedback.store');
 });
 
 Route::get('/', function () {

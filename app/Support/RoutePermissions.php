@@ -227,6 +227,12 @@ final class RoutePermissions
             'api.business-settings.marketing.audience-fields.order'   => 'marketing.settings.manage',
             'api.business-settings.marketing.audience-fields.update'  => 'marketing.settings.manage',
             'api.business-settings.marketing.audience-fields.destroy' => 'marketing.settings.manage',
+            // Doc 21 Phase I1a: its feedback templates.
+            'api.business-settings.marketing.feedback-templates.index'   => 'marketing.settings.manage',
+            'api.business-settings.marketing.feedback-templates.store'   => 'marketing.settings.manage',
+            'api.business-settings.marketing.feedback-templates.show'    => 'marketing.settings.manage',
+            'api.business-settings.marketing.feedback-templates.update'  => 'marketing.settings.manage',
+            'api.business-settings.marketing.feedback-templates.destroy' => 'marketing.settings.manage',
             // Doc 19 Phase I5: the customer e-mails, with the rest of Settings → eCommerce.
             'api.business-settings.ecommerce.customer-emails.show'   => 'ecommerce.settings.manage',
             'api.business-settings.ecommerce.customer-emails.update' => 'ecommerce.settings.manage',
@@ -553,6 +559,17 @@ final class RoutePermissions
             'api.marketing.journeys.resume'                  => 'marketing.journeys.manage',
             'api.marketing.journeys.complete'                => 'marketing.journeys.manage',
             'api.marketing.journeys.archive'                 => 'marketing.journeys.manage',
+            // Doc 21 Phase I1a: feedback, and the requests for it.
+            'api.marketing.feedback.index'                   => 'marketing.feedback.view',
+            'api.marketing.feedback.options'                 => 'marketing.feedback.view',
+            'api.marketing.feedback.summary'                 => 'marketing.feedback.view',
+            'api.marketing.feedback.show'                    => 'marketing.feedback.view',
+            'api.marketing.feedback.follow-up'               => 'marketing.feedback.ask',
+            'api.marketing.feedback-requests.index'          => 'marketing.feedback.view',
+            'api.marketing.feedback-requests.store'          => 'marketing.feedback.ask',
+            'api.marketing.feedback-requests.send-again'     => 'marketing.feedback.ask',
+            'api.marketing.feedback-requests.cancel'         => 'marketing.feedback.ask',
+            'api.marketing.contacts.feedback-options'        => 'marketing.feedback.ask',
             // Doc 21 Phase F1a: Loyalty's programmes.
             'api.loyalty.programmes.index'    => 'loyalty.loyalty.view',
             'api.loyalty.programmes.options'  => 'loyalty.loyalty.view',

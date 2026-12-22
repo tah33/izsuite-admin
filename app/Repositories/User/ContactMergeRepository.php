@@ -72,6 +72,8 @@ class ContactMergeRepository
             'audiences'           => $this->audiences($from, $to)->count(),
             // Doc 21 Phase B3b: its values in audience fields $to has none in.
             'audience_fields'     => $this->audienceValues($from, $to)->count(),
+            // Doc 21 Phase I1a: the times it was asked for feedback - its answers with them.
+            'feedback_requests'   => DB::table('feedback_requests')->where('contact_id', $from->id)->count(),
             'duplicate_decisions' => $this->decisions($from, $to)->count(),
         ];
     }
@@ -117,6 +119,9 @@ class ContactMergeRepository
         // Doc 21 Phase B3b: its audience field values - $to's own kept, the others' dropped.
         $this->audienceValues($from, $to)->update(['contact_id' => $to->id]);
         DB::table('contact_audience_values')->where('contact_id', $from->id)->delete();
+        // Doc 21 Phase I1a: the feedback it was asked for, and gave.
+        DB::table('feedback_requests')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
+        DB::table('feedback_answers')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
 
         $this->decisions($from, $to)->update(['other_id' => $to->id]);
         $this->reviewsOf($from)->delete();

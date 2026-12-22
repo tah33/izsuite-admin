@@ -8,6 +8,8 @@ use App\Models\User\CrmOpportunity;
 use App\Models\User\CustomerAdvance;
 use App\Models\User\Expense;
 use App\Models\User\ExpensePayment;
+use App\Models\User\FeedbackAnswer;
+use App\Models\User\FeedbackRequest;
 use App\Models\User\MarketingCampaign;
 use App\Models\User\PaymentAccount;
 use App\Models\User\Purchase;
@@ -40,6 +42,8 @@ class RecordLocationRepository
         RouteRecords::SALES_RETURN     => SalesReturn::class,
         RouteRecords::CUSTOMER_ADVANCE => CustomerAdvance::class,
         RouteRecords::MARKETING_CAMPAIGN => MarketingCampaign::class,
+        RouteRecords::FEEDBACK_ANSWER    => FeedbackAnswer::class,
+        RouteRecords::FEEDBACK_REQUEST   => FeedbackRequest::class,
     ];
 
     /**

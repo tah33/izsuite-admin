@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class MarketingUnsubscribeLink extends Model
 {
     /** What sends e-mails with the link, as its page and the list's note name it. */
-    public const SOURCES = ['cart_recovery' => 'the cart recovery e-mail', 'campaign' => 'a campaign e-mail'];
+    public const SOURCES = ['cart_recovery' => 'the cart recovery e-mail', 'campaign' => 'a campaign e-mail', 'feedback' => 'an e-mail asking for feedback'];
 
     protected $fillable = [
         'workspace_id',

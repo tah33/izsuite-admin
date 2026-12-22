@@ -35,6 +35,8 @@ class ContactService
         protected \App\Repositories\User\EcommerceOrderRepository $ecommerceOrderRepository,
         protected \App\Repositories\User\CustomerSubscriptionRepository $customerSubscriptionRepository,
         protected \App\Repositories\User\LoyaltyMembershipRepository $loyaltyMembershipRepository,
+        protected \App\Repositories\User\FeedbackRequestRepository $feedbackRequestRepository,
+        protected \App\Repositories\User\FeedbackAnswerRepository $feedbackAnswerRepository,
     ) {}
 
     /** The tax ID is searched only while the business uses taxes (Doc 03 section 3). */
@@ -222,6 +224,13 @@ class ContactService
         if ($this->loyaltyMembershipRepository->usesContact($contact)) {
             throw new HttpResponseException(response()->json([
                 'message' => 'This contact is a loyalty member, so it cannot be deleted. Deactivate it instead.',
+            ], 409));
+        }
+
+        // Doc 21 Phase I1a: the feedback it was asked for, or gave, stays with it.
+        if ($this->feedbackRequestRepository->usesContact($contact) || $this->feedbackAnswerRepository->usesContact($contact)) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'This contact was asked for feedback, so it cannot be deleted. Deactivate it instead.',
             ], 409));
         }
 

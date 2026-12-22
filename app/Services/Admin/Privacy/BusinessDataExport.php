@@ -70,6 +70,10 @@ class BusinessDataExport
         // Doc 21 Phase E1: journeys, and who went into each.
         'marketing-journeys'            => 'marketing_journeys',
         'marketing-journey-enrolments'  => 'marketing_journey_enrolments',
+        // Doc 21 Phase I1a: feedback - what is asked, who was asked, and what they answered.
+        'feedback-templates'            => 'feedback_templates',
+        'feedback-requests'             => 'feedback_requests',
+        'feedback-answers'              => 'feedback_answers',
         // Phase I4: the custom fields leads' and opportunities' custom_fields name by id.
         'crm-custom-fields'    => 'crm_custom_fields',
         // Point of Sale's (Doc 18): its payment methods, which its payments name.

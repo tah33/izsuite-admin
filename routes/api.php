@@ -89,6 +89,9 @@ use App\Http\Controllers\Api\MarketingContactGroupController;
 use App\Http\Controllers\Api\MarketingContactSuppressionController;
 use App\Http\Controllers\Api\MarketingCustomerGroupController;
 use App\Http\Controllers\Api\MarketingCustomerGroupMemberController;
+use App\Http\Controllers\Api\MarketingFeedbackController;
+use App\Http\Controllers\Api\MarketingFeedbackRequestController;
+use App\Http\Controllers\Api\MarketingFeedbackTemplateController;
 use App\Http\Controllers\Api\LoyaltyMemberController;
 use App\Http\Controllers\Api\LoyaltyMemberRewardController;
 use App\Http\Controllers\Api\LoyaltyMemberTierController;
@@ -579,6 +582,12 @@ Route::prefix('v1')->group(function () {
             Route::put('/audience-fields/order', [MarketingAudienceFieldController::class, 'reorder'])->name('api.business-settings.marketing.audience-fields.order');
             Route::put('/audience-fields/{id}', [MarketingAudienceFieldController::class, 'update'])->whereNumber('id')->name('api.business-settings.marketing.audience-fields.update');
             Route::delete('/audience-fields/{id}', [MarketingAudienceFieldController::class, 'destroy'])->whereNumber('id')->name('api.business-settings.marketing.audience-fields.destroy');
+            // Phase I1a: the feedback templates - what customers are asked, and how.
+            Route::get('/feedback-templates', [MarketingFeedbackTemplateController::class, 'index'])->name('api.business-settings.marketing.feedback-templates.index');
+            Route::post('/feedback-templates', [MarketingFeedbackTemplateController::class, 'store'])->middleware('idempotent')->name('api.business-settings.marketing.feedback-templates.store');
+            Route::get('/feedback-templates/{id}', [MarketingFeedbackTemplateController::class, 'show'])->whereNumber('id')->name('api.business-settings.marketing.feedback-templates.show');
+            Route::put('/feedback-templates/{id}', [MarketingFeedbackTemplateController::class, 'update'])->whereNumber('id')->name('api.business-settings.marketing.feedback-templates.update');
+            Route::delete('/feedback-templates/{id}', [MarketingFeedbackTemplateController::class, 'destroy'])->whereNumber('id')->name('api.business-settings.marketing.feedback-templates.destroy');
         });
 
         // Settings > CRM (Doc 17 Phase A1): the mode, and the lead sources,
@@ -1705,6 +1714,17 @@ Route::prefix('v1')->group(function () {
         Route::post('/journeys/{id}/resume', [MarketingJourneyController::class, 'resume'])->whereNumber('id')->name('api.marketing.journeys.resume');
         Route::post('/journeys/{id}/complete', [MarketingJourneyController::class, 'complete'])->whereNumber('id')->name('api.marketing.journeys.complete');
         Route::post('/journeys/{id}/archive', [MarketingJourneyController::class, 'archive'])->whereNumber('id')->name('api.marketing.journeys.archive');
+        // Phase I1a: the feedback customers gave (21.29), its scores, and the requests asking for it.
+        Route::get('/feedback', [MarketingFeedbackController::class, 'index'])->name('api.marketing.feedback.index');
+        Route::get('/feedback/options', [MarketingFeedbackController::class, 'options'])->name('api.marketing.feedback.options');
+        Route::get('/feedback/summary', [MarketingFeedbackController::class, 'summary'])->name('api.marketing.feedback.summary');
+        Route::get('/feedback/{id}', [MarketingFeedbackController::class, 'show'])->whereNumber('id')->name('api.marketing.feedback.show');
+        Route::put('/feedback/{id}/follow-up', [MarketingFeedbackController::class, 'followUp'])->whereNumber('id')->name('api.marketing.feedback.follow-up');
+        Route::get('/feedback-requests', [MarketingFeedbackRequestController::class, 'index'])->name('api.marketing.feedback-requests.index');
+        Route::post('/feedback-requests', [MarketingFeedbackRequestController::class, 'store'])->middleware('idempotent')->name('api.marketing.feedback-requests.store');
+        Route::post('/feedback-requests/{id}/send-again', [MarketingFeedbackRequestController::class, 'sendAgain'])->whereNumber('id')->name('api.marketing.feedback-requests.send-again');
+        Route::post('/feedback-requests/{id}/cancel', [MarketingFeedbackRequestController::class, 'cancel'])->whereNumber('id')->name('api.marketing.feedback-requests.cancel');
+        Route::get('/contacts/{id}/feedback-options', [MarketingFeedbackRequestController::class, 'offer'])->whereNumber('id')->name('api.marketing.contacts.feedback-options');
     });
 
     /*

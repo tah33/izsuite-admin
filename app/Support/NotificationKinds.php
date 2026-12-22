@@ -31,6 +31,8 @@ final class NotificationKinds
         'activities'   => ['Activities', 'An activity given to you, and a reminder before one of yours is due.', false, true],
         // Doc 21 Phase H3c.
         'loyalty'      => ['Loyalty', 'A referral held for you to look at before anyone is rewarded.', false, true],
+        // Doc 21 Phase I1a.
+        'feedback'     => ['Feedback', 'A customer giving negative feedback, for you to get back to them.', false, true],
         // Doc 15 sections 15.5 and 15.6: from the admin panel.
         'izsuite'      => ['Messages from izSuite', 'Notices from izSuite about the business, such as a change to its status. Always on; the owner gets them by e-mail as well.', true, false],
     ];
