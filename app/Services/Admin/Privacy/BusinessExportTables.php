@@ -153,6 +153,7 @@ final class BusinessExportTables
         'sales-return-lines'   => ['sales_return_lines', 'sales_return_id', 'sales_returns'],
         'price-list-rules'     => ['price_list_rules', 'price_list_id', 'price_lists'],
         'price-list-customers' => ['price_list_contacts', 'price_list_id', 'price_lists', ['price_list_id', 'contact_id']],
+        'price-list-groups'    => ['price_list_groups', 'price_list_id', 'price_lists', ['price_list_id', 'customer_group_id']],
         'price-list-locations' => ['price_list_locations', 'price_list_id', 'price_lists', ['price_list_id', 'location_id']],
         'sales-team-members'   => ['sales_team_members', 'sales_team_id', 'sales_teams', ['sales_team_id', 'user_id']],
         // CRM's: what a lead or an opportunity is for, and each stage an opportunity was at.

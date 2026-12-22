@@ -17,14 +17,15 @@ use Illuminate\Support\Arr;
  */
 class PriceListRepository
 {
-    private const SHOWN_WITH = ['rules.item:id,name', 'rules.category:id,name', 'rules.brand:id,name', 'contacts:id,name', 'locations:id,name'];
+    private const SHOWN_WITH = ['rules.item:id,name', 'rules.category:id,name', 'rules.brand:id,name', 'contacts:id,name', 'groups:id,name', 'locations:id,name'];
 
     /** The Price Lists page, by priority then name: searched by name, filtered active or not. */
     public function paginateFor(Workspace $workspace, array $filters, int $perPage): LengthAwarePaginator
     {
         return PriceList::query()
             ->where('workspace_id', $workspace->id)
-            ->withCount('rules')
+            ->withCount(['rules', 'contacts'])
+            ->with(['groups' => fn ($groups) => $groups->select('customer_groups.id', 'customer_groups.name')->orderBy('customer_groups.name')])
             ->when($filters['search'] ?? null, fn (Builder $query, string $search) => $query->where('name', 'like', "%{$search}%"))
             ->when(isset($filters['status']), fn (Builder $query) => $query->where('is_active', $filters['status'] === 'active'))
             ->orderBy('priority')
@@ -70,11 +71,11 @@ class PriceListRepository
     }
 
     /**
-     * Its rules, customers and locations as given. A rule sent with its id is
-     * changed where it is, so the sales lines it priced keep it (Doc 16 Phase
-     * H2b); another is added, and the list's others go.
+     * Its rules, customers, customer groups and locations as given. A rule
+     * sent with its id is changed where it is, so the sales lines it priced
+     * keep it (Doc 16 Phase H2b); another is added, and the list's others go.
      */
-    public function replaceParts(PriceList $list, array $rules, array $contactIds, array $locationIds): void
+    public function replaceParts(PriceList $list, array $rules, array $contactIds, array $groupIds, array $locationIds): void
     {
         $kept = $list->rules()->whereIn('id', array_filter(array_column($rules, 'id')))->pluck('id')->all();
         $used = [];
@@ -95,6 +96,7 @@ class PriceListRepository
         }
 
         $list->contacts()->sync($contactIds);
+        $list->groups()->sync($groupIds);
         $list->locations()->sync($locationIds);
         $list->unsetRelations();
     }
@@ -117,8 +119,9 @@ class PriceListRepository
 
     /**
      * The active lists that hold for a line on $date in $currency - for
-     * $contactId's customer and at $locationId when they are chosen ones -
-     * lowest priority number first, with their rules.
+     * $contactId's customer, named or in one of its groups now (Doc 21 Phase
+     * K1), and at $locationId when they are chosen ones - lowest priority
+     * number first, with their rules.
      */
     public function eligible(Workspace $workspace, string $currency, string $date, ?int $contactId, ?int $locationId): Collection
     {
@@ -128,7 +131,9 @@ class PriceListRepository
             ->where('currency', $currency)
             ->where(fn (Builder $query) => $query->whereNull('valid_from')->orWhere('valid_from', '<=', $date))
             ->where(fn (Builder $query) => $query->whereNull('valid_to')->orWhere('valid_to', '>=', $date))
-            ->where(fn (Builder $query) => $query->where('all_customers', true)->orWhereHas('contacts', fn (Builder $query) => $query->whereKey($contactId ?? 0)))
+            ->where(fn (Builder $query) => $query->where('all_customers', true)
+                ->orWhereHas('contacts', fn (Builder $query) => $query->whereKey($contactId ?? 0))
+                ->orWhereHas('groups', fn (Builder $query) => $query->whereIn('customer_groups.id', CustomerGroupRepository::groupsWith($contactId ?? 0))))
             ->where(fn (Builder $query) => $query->where('all_locations', true)->orWhereHas('locations', fn (Builder $query) => $query->whereKey($locationId ?? 0)))
             ->with('rules')
             ->orderBy('priority')

@@ -20,6 +20,7 @@ class PriceListResource extends JsonResource
             'valid_to'      => $this->valid_to,
             'all_customers' => $this->all_customers,
             'customers'     => $this->contacts->map(fn ($contact) => ['id' => $contact->id, 'name' => $contact->name])->values()->all(),
+            'groups'        => $this->groups->map(fn ($group) => ['id' => $group->id, 'name' => $group->name])->values()->all(),
             'all_locations' => $this->all_locations,
             'location_ids'  => $this->locations->pluck('id')->all(),
             'priority'      => $this->priority,

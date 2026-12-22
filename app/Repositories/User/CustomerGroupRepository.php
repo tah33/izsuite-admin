@@ -2,8 +2,13 @@
 
 namespace App\Repositories\User;
 
+use App\Models\User\Audience;
 use App\Models\User\Contact;
 use App\Models\User\CustomerGroup;
+use App\Models\User\LoyaltyCoupon;
+use App\Models\User\LoyaltyProgramme;
+use App\Models\User\MarketingJourney;
+use App\Models\User\PriceList;
 use App\Models\User\Workspace;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
@@ -52,6 +57,34 @@ class CustomerGroupRepository
     public static function contactsOf(int $id): Builder
     {
         return DB::table(self::MEMBERS)->select('contact_id')->where('customer_group_id', $id);
+    }
+
+    /** Doc 21 Phase K1: the ids of the groups contact $contactId is in now, as a subquery for whereIn(). */
+    public static function groupsWith(int $contactId): Builder
+    {
+        return DB::table(self::MEMBERS)->select('customer_group_id')->where('contact_id', $contactId);
+    }
+
+    /**
+     * Doc 21 Phase K1: how many of the business's records choose their
+     * customers by $group - those done with left out: a programme ended, a
+     * journey completed, either archived.
+     *
+     * @return array{price_lists: int, programmes: int, coupons: int, audiences: int, journeys: int}
+     */
+    public function uses(CustomerGroup $group): array
+    {
+        $for = fn (string $model) => $model::query()->where('workspace_id', $group->workspace_id)->whereHas('groups', fn ($groups) => $groups->whereKey($group->id));
+
+        return [
+            'price_lists' => $for(PriceList::class)->count(),
+            'programmes'  => $for(LoyaltyProgramme::class)->whereNotIn('status', [LoyaltyProgramme::ENDED, LoyaltyProgramme::ARCHIVED])->count(),
+            'coupons'     => $for(LoyaltyCoupon::class)->count(),
+            'audiences'   => Audience::query()->where('workspace_id', $group->workspace_id)->where('type', Audience::DYNAMIC)->whereJsonContains('filters->customer_group_ids', $group->id)->count(),
+            'journeys'    => MarketingJourney::query()->where('workspace_id', $group->workspace_id)
+                ->whereNotIn('status', [MarketingJourney::COMPLETED, MarketingJourney::ARCHIVED])
+                ->whereHas('steps', fn ($steps) => $steps->where('customer_group_id', $group->id))->count(),
+        ];
     }
 
     public function create(array $data): CustomerGroup

@@ -7,6 +7,7 @@ use App\Models\Billing\Package;
 use App\Models\Frontend\Application;
 use App\Models\Shared\ActivityLog;
 use App\Models\User\Contact;
+use App\Models\User\CustomerGroup;
 use App\Models\User\EcommerceOrderLine;
 use App\Models\User\MarketingConsent;
 use App\Models\User\PriceList;
@@ -97,9 +98,7 @@ class EcommerceSignedInCustomersTest extends TestCase
 
     public function test_a_customer_s_own_price_list_comes_before_the_store_s(): void
     {
-        $sales = Application::create(['app_key' => 'sales', 'name' => 'Sales', 'family_key' => 'sales', 'edition' => 'full', 'category_id' => Application::first()->category_id, 'sort_order' => 10, 'is_active' => true, 'status' => 'available']);
-        $sales->packages()->attach(Package::pluck('id'));
-        $this->postJson('/api/v1/apps/sales/activate')->assertOk();
+        $this->sellWithPriceLists();
 
         $mug   = $this->items['Ceramic Mug']->id;
         $store = $this->priceList('Online Prices', true, [[$mug, 1, '7.00']]);
@@ -125,6 +124,49 @@ class EcommerceSignedInCustomersTest extends TestCase
         app(EcommerceSettingRepository::class)->save($this->business, ['verify_customer_email' => false]);
         $unverified = $this->signUpCustomer('nadia@example.test', 'Nadia Islam')->json('data.token');
         $this->asCustomer($unverified)->getJson(self::STORE.'/products/ceramic-mug')->assertJsonPath('data.price', '7.00');
+    }
+
+    /** Doc 21 Phase K1: a list for a customer group is the signed-in customer's own while they are in it - in the cart, and on the order. */
+    public function test_a_customer_group_s_price_list_is_its_customers_own_at_the_store(): void
+    {
+        $this->sellWithPriceLists();
+
+        $mug    = $this->items['Ceramic Mug']->id;
+        $trade  = CustomerGroup::query()->create(['workspace_id' => $this->business->id, 'name' => 'Trade']);
+        $prices = $this->priceList('Trade Prices', false, [[$mug, 1, '6.00'], [$mug, 3, '5.50']]);
+        $prices->groups()->attach($trade->id);
+        $price  = fn (?string $token) => $this->asCustomer($token)->getJson(self::STORE.'/products/ceramic-mug')->assertOk()->json('data.price');
+        $token  = $this->verifiedCustomer();
+
+        $this->assertSame(['8.00', '8.00'], [$price(null), $price($token)]);
+        $trade->contacts()->attach(StorefrontCustomer::sole()->contact_id, ['added_at' => now()]);
+        $this->assertSame(['8.00', '6.00'], [$price(null), $price($token)]);
+
+        $cart = $this->asCustomer($token)->cartWith(['ceramic-mug' => 3]);
+        $this->asCustomer($token)->place($cart, $this->order('21.50'))->assertCreated();
+        $line = EcommerceOrderLine::where('kind', 'product')->sole();
+        $this->assertSame([$prices->id, '5.50'], [$line->price_list_id, number_format((float) $line->unit_price, 2)]);
+
+        // Taken out of it, they pay the store's price; the order keeps the one it had.
+        $trade->contacts()->detach();
+        $this->assertSame('8.00', $price($token));
+        $this->assertSame($prices->id, $line->fresh()->price_list_id);
+    }
+
+    /** Doc 21 Phase K1: a contact merged into another takes its store account along, as it does its price lists. */
+    public function test_a_customer_keeps_their_prices_as_their_contact_is_merged(): void
+    {
+        $this->sellWithPriceLists();
+
+        $token  = $this->verifiedCustomer();
+        $copy   = StorefrontCustomer::sole()->contact_id;
+        $prices = $this->priceList("Karim's Prices", false, [[$this->items['Ceramic Mug']->id, 1, '6.00']]);
+        $prices->contacts()->attach($copy);
+        $kept   = Contact::query()->forceCreate(['workspace_id' => $this->business->id, 'contact_type' => 'individual', 'role' => 'customer', 'name' => 'Karim Rahman', 'contact_number' => 'C-900', 'is_active' => true])->id;
+
+        $this->asCustomer($token)->getJson(self::STORE.'/products/ceramic-mug')->assertJsonPath('data.price', '6.00');
+        $this->asCustomer(null)->postJson("/api/v1/contacts/{$kept}/merge", ['merged_id' => $copy])->assertOk();
+        $this->asCustomer($token)->getJson(self::STORE.'/products/ceramic-mug')->assertJsonPath('data.price', '6.00');
     }
 
     public function test_an_account_gives_and_withdraws_marketing_by_e_mail_as_its_contact_s(): void
@@ -211,6 +253,14 @@ class EcommerceSignedInCustomersTest extends TestCase
         $this->assertSame([$karim->id, 'bn'], [StorefrontCustomer::where('email', 'karim@example.test')->sole()->contact_id, $karim->fresh()->preferred_language]);
         $made = Contact::find(StorefrontCustomer::where('email', 'nadia@example.test')->sole()->contact_id);
         $this->assertSame(['nadia@example.test', 'bn'], [$made->email, $made->preferred_language]);
+    }
+
+    /** The full Sales app on: price lists are its. */
+    private function sellWithPriceLists(): void
+    {
+        $sales = Application::create(['app_key' => 'sales', 'name' => 'Sales', 'family_key' => 'sales', 'edition' => 'full', 'category_id' => Application::first()->category_id, 'sort_order' => 10, 'is_active' => true, 'status' => 'available']);
+        $sales->packages()->attach(Package::pluck('id'));
+        $this->postJson('/api/v1/apps/sales/activate')->assertOk();
     }
 
     /** A USD list of the business's - for every customer, or for those it names - with rules of [item, from quantity, price]. */

@@ -7,6 +7,7 @@ use App\Http\Requests\Api\Sales\ListPriceListsRequest;
 use App\Http\Requests\Api\Sales\QuotePricesRequest;
 use App\Http\Requests\Api\Sales\SavePriceListRequest;
 use App\Http\Resources\Sales\PriceListListResource;
+use App\Http\Resources\Sales\PriceListOptionsResource;
 use App\Http\Resources\Sales\PriceListResource;
 use App\Http\Resources\Sales\PriceQuoteResource;
 use App\Services\Api\Sales\PriceListPricing;
@@ -35,6 +36,18 @@ class PriceListController extends Controller
                 'data'       => PriceListListResource::collection($lists->items()),
                 'pagination' => slim_pagination($lists),
             ]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** Doc 21 Phase K1: what a list's form chooses from. */
+    public function options(Request $request): JsonResponse
+    {
+        try {
+            return response()->json(['data' => new PriceListOptionsResource($this->priceListService->options($this->currentWorkspace($request)))]);
 
         } catch (\Throwable $e) {
             report($e);

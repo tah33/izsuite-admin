@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Models\Admin\Currency;
 use App\Models\Billing\Package;
 use App\Models\Frontend\Application;
+use App\Models\User\Contact;
+use App\Models\User\CustomerGroup;
+use App\Models\User\PriceList;
 use App\Models\User\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,8 +22,9 @@ use Tests\TestCase;
  * and priority, and rules by item, category, brand or all, from a quantity
  * up: a fixed price, a percentage off the item's price, or a markup on its
  * cost - pricing a sales form's lines, one price a line, with the list and
- * rule kept on the line; a used list switched off, never deleted. The chair
- * sells at USD 150. Wednesday 28 October 2026.
+ * rule kept on the line; a used list switched off, never deleted. Doc 21
+ * Phase K1: lists for customer groups, whoever is in them on the day. The
+ * chair sells at USD 150. Wednesday 28 October 2026.
  */
 class PriceListsTest extends TestCase
 {
@@ -116,6 +120,52 @@ class PriceListsTest extends TestCase
         // Another business's list is not taken.
         $this->postJson('/api/v1/sales/invoices', $this->invoice(['lines' => [['name' => 'Chair', 'quantity' => '1', 'unit_price' => '1', 'price_list_id' => 999, 'price_list_rule_id' => 999]]]))
             ->assertUnprocessable()->assertJsonValidationErrors(['lines.0.price_list_id', 'lines.0.price_list_rule_id']);
+    }
+
+    public function test_a_list_for_customer_groups_prices_for_whoever_is_in_one_of_them(): void
+    {
+        $this->postJson('/api/v1/apps/sales/activate')->assertOk();
+        $business = $this->businessOf($this->user)->id;
+        $trade    = CustomerGroup::query()->create(['workspace_id' => $business, 'name' => 'Trade']);
+        $key      = CustomerGroup::query()->create(['workspace_id' => $business, 'name' => 'Key Accounts']);
+        $nadia    = Contact::query()->create(['workspace_id' => $business, 'contact_type' => 'individual', 'role' => 'customer', 'name' => 'Nadia Islam', 'is_active' => true]);
+        $chair    = fn (?int $contact) => $this->prices([['key' => 'a', 'item_id' => $this->chair->id, 'quantity' => '1']], ['contact_id' => $contact])['a'] ?? null;
+        $fixed    = fn (string $price) => [['target' => 'item', 'item_id' => $this->chair->id, 'method' => 'fixed', 'value' => $price]];
+
+        $this->getJson('/api/v1/sales/price-lists/options')->assertOk()->assertExactJson(['data' => ['groups' => [['id' => $key->id, 'name' => 'Key Accounts'], ['id' => $trade->id, 'name' => 'Trade']]]]);
+
+        // Chosen customers need choosing: by name, by group, or both - among the business's own.
+        $theirs = CustomerGroup::query()->create(['workspace_id' => $this->businessOf(User::factory()->create())->id, 'name' => 'Theirs']);
+        $this->list(['all_customers' => false])->assertUnprocessable()->assertJsonValidationErrors(['contact_ids' => 'Choose its customers or customer groups.']);
+        $this->list(['all_customers' => false, 'contact_ids' => [], 'group_ids' => []])->assertUnprocessable()->assertJsonValidationErrors('contact_ids');
+        $this->list(['all_customers' => false, 'group_ids' => [$theirs->id]])->assertUnprocessable()->assertJsonValidationErrors(['group_ids.0' => 'Choose among your customer groups.']);
+
+        $list = $this->list(['name' => 'Trade Prices', 'all_customers' => false, 'group_ids' => [$trade->id], 'rules' => $fixed('120')])->assertCreated()
+            ->assertJsonPath('data.groups', [['id' => $trade->id, 'name' => 'Trade']])->assertJsonPath('data.customers', [])->json('data.id');
+
+        // For whoever is in the group as the line is priced: nobody yet.
+        $this->assertSame([null, null], [$chair($this->customer->id), $chair(null)]);
+        $trade->contacts()->attach($this->customer->id, ['added_at' => now()]);
+        $this->assertSame([['120.00', 'Trade Prices'], null, null], [$chair($this->customer->id), $chair($nadia->id), $chair(null)]);
+
+        // Named as well as grouped, each of them - and between two lists, priority decides as before.
+        $this->putJson("/api/v1/sales/price-lists/{$list}", [
+            'name' => 'Trade Prices', 'currency' => 'USD', 'is_active' => true, 'all_customers' => false, 'contact_ids' => [$nadia->id], 'group_ids' => [$trade->id, $key->id], 'all_locations' => true, 'priority' => 5, 'rules' => $fixed('120'),
+        ])->assertOk();
+        $this->assertSame([['120.00', 'Trade Prices'], ['120.00', 'Trade Prices']], [$chair($this->customer->id), $chair($nadia->id)]);
+        $this->getJson('/api/v1/sales/price-lists')->assertOk()->assertJsonPath('data.0.all_customers', false)->assertJsonPath('data.0.customers', 1)->assertJsonPath('data.0.groups', ['Key Accounts', 'Trade']);
+        $this->list(['name' => 'Key Prices', 'priority' => 1, 'all_customers' => false, 'group_ids' => [$key->id], 'rules' => $fixed('99')])->assertCreated();
+        $key->contacts()->attach($this->customer->id, ['added_at' => now()]);
+        $this->assertSame(['99.00', 'Key Prices'], $chair($this->customer->id));
+
+        // Out of it, back to the other. A group deleted leaves its list for no one, never for everyone.
+        $key->contacts()->detach($this->customer->id);
+        $this->assertSame(['120.00', 'Trade Prices'], $chair($this->customer->id));
+        $key->contacts()->attach($nadia->id, ['added_at' => now()]);
+        $this->assertSame(['99.00', 'Key Prices'], $chair($nadia->id));
+        $key->delete();
+        $this->assertSame([['120.00', 'Trade Prices'], null], [$chair($nadia->id), $chair(null)]);
+        $this->assertSame([0, 0, false], [($left = PriceList::query()->where('name', 'Key Prices')->sole())->groups()->count(), $left->contacts()->count(), $left->all_customers]);
     }
 
     private function ruleId(int $listId, int $index): int

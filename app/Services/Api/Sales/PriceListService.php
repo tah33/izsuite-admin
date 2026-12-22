@@ -5,6 +5,7 @@ namespace App\Services\Api\Sales;
 use App\Models\User\PriceList;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Repositories\User\CustomerGroupRepository;
 use App\Repositories\User\PriceListRepository;
 use App\Services\Shared\ActivityLogService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -26,11 +27,18 @@ class PriceListService
 
     public function __construct(
         protected PriceListRepository $priceLists,
+        protected CustomerGroupRepository $groups,
     ) {}
 
     public function list(Workspace $workspace, array $filters, int $perPage): LengthAwarePaginator
     {
         return $this->priceLists->paginateFor($workspace, $filters, $perPage);
+    }
+
+    /** What a list's form chooses from (Doc 21 Phase K1): the business's customer groups, by name. */
+    public function options(Workspace $workspace): array
+    {
+        return ['groups' => $this->groups->choices($workspace)];
     }
 
     public function find(Workspace $workspace, int $id): PriceList
@@ -93,7 +101,7 @@ class PriceListService
         }
     }
 
-    /** [its rules, its customers' ids, its locations' ids] - none when it is for all of them. */
+    /** [its rules, its customers' ids, its customer groups', its locations'] - none when it is for all of them. */
     private function parts(array $data): array
     {
         $rules = array_values(array_map(fn (array $rule, int $index) => [
@@ -113,6 +121,7 @@ class PriceListService
         return [
             $rules,
             ($data['all_customers'] ?? true) ? [] : array_map('intval', $data['contact_ids'] ?? []),
+            ($data['all_customers'] ?? true) ? [] : array_map('intval', $data['group_ids'] ?? []),
             ($data['all_locations'] ?? true) ? [] : array_map('intval', $data['location_ids'] ?? []),
         ];
     }

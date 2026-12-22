@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Marketing\ListCustomerGroupsRequest;
 use App\Http\Requests\Api\Marketing\SaveCustomerGroupRequest;
 use App\Http\Resources\Marketing\CustomerGroupResource;
+use App\Http\Resources\Marketing\CustomerGroupUsesResource;
 use App\Services\Api\Marketing\CustomerGroupService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -36,6 +37,18 @@ class MarketingCustomerGroupController extends Controller
             $group = $this->groupService->find($this->currentWorkspace($request), $id);
 
             return response()->json(['data' => new CustomerGroupResource($group)]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** Doc 21 Phase K1: what the group's Delete dialog says uses it. */
+    public function uses(Request $request, int $id): JsonResponse
+    {
+        try {
+            return response()->json(['data' => new CustomerGroupUsesResource($this->groupService->uses($this->currentWorkspace($request), $id))]);
 
         } catch (\Throwable $e) {
             report($e);

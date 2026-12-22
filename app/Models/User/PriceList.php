@@ -9,7 +9,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A price list (Doc 16 section 16.19): prices in one currency for the days it
- * holds, for all customers or those chosen, at all locations or those chosen.
+ * holds, for all customers or those chosen - named, or in one of the customer
+ * groups it is for (Doc 21 Phase K1) - at all locations or those chosen.
  * When several lists hold for a line, the lowest priority number goes first.
  * Its rules (PriceListRule) say how it prices.
  */
@@ -57,6 +58,12 @@ class PriceList extends Model
     public function contacts(): BelongsToMany
     {
         return $this->belongsToMany(Contact::class, 'price_list_contacts');
+    }
+
+    /** Doc 21 Phase K1: the customer groups it is for, unless all_customers - each of whoever is in it on the day. */
+    public function groups(): BelongsToMany
+    {
+        return $this->belongsToMany(CustomerGroup::class, 'price_list_groups');
     }
 
     /** The locations it holds at, unless all_locations. */

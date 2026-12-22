@@ -408,6 +408,7 @@ final class RoutePermissions
             // Price lists (Doc 16 Phase F1): what a form's lines cost by them is for whoever fills one in.
             'api.sales.price-lists.index'           => 'sales.price_lists.view',
             'api.sales.price-lists.show'            => 'sales.price_lists.view',
+            'api.sales.price-lists.options'         => 'sales.price_lists.manage',
             'api.sales.price-lists.store'           => 'sales.price_lists.manage',
             'api.sales.price-lists.update'          => 'sales.price_lists.manage',
             'api.sales.price-lists.destroy'         => 'sales.price_lists.manage',
@@ -509,6 +510,7 @@ final class RoutePermissions
             'api.marketing.customer-groups.store'            => 'marketing.audiences.manage',
             'api.marketing.customer-groups.update'           => 'marketing.audiences.manage',
             'api.marketing.customer-groups.destroy'          => 'marketing.audiences.manage',
+            'api.marketing.customer-groups.uses'             => 'marketing.audiences.manage',
             'api.marketing.customer-groups.contacts.index'   => 'marketing.marketing.view',
             'api.marketing.customer-groups.contacts.store'   => 'marketing.audiences.manage',
             'api.marketing.customer-groups.contacts.destroy' => 'marketing.audiences.manage',

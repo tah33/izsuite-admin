@@ -1004,6 +1004,7 @@ Route::prefix('v1')->group(function () {
             Route::prefix('price-lists')->group(function () {
                 Route::get('/', [PriceListController::class, 'index'])->name('api.sales.price-lists.index');
                 Route::post('/', [PriceListController::class, 'store'])->middleware('idempotent')->name('api.sales.price-lists.store');
+                Route::get('/options', [PriceListController::class, 'options'])->name('api.sales.price-lists.options');
                 Route::get('/{id}', [PriceListController::class, 'show'])->whereNumber('id')->name('api.sales.price-lists.show');
                 Route::put('/{id}', [PriceListController::class, 'update'])->whereNumber('id')->name('api.sales.price-lists.update');
                 Route::delete('/{id}', [PriceListController::class, 'destroy'])->whereNumber('id')->name('api.sales.price-lists.destroy');
@@ -1666,6 +1667,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/customer-groups/{id}', [MarketingCustomerGroupController::class, 'show'])->whereNumber('id')->name('api.marketing.customer-groups.show');
         Route::put('/customer-groups/{id}', [MarketingCustomerGroupController::class, 'update'])->whereNumber('id')->name('api.marketing.customer-groups.update');
         Route::delete('/customer-groups/{id}', [MarketingCustomerGroupController::class, 'destroy'])->whereNumber('id')->name('api.marketing.customer-groups.destroy');
+        Route::get('/customer-groups/{id}/uses', [MarketingCustomerGroupController::class, 'uses'])->whereNumber('id')->name('api.marketing.customer-groups.uses');
         Route::get('/customer-groups/{id}/contacts', [MarketingCustomerGroupMemberController::class, 'index'])->whereNumber('id')->name('api.marketing.customer-groups.contacts.index');
         Route::post('/customer-groups/{id}/contacts', [MarketingCustomerGroupMemberController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.marketing.customer-groups.contacts.store');
         Route::delete('/customer-groups/{id}/contacts/{contactId}', [MarketingCustomerGroupMemberController::class, 'destroy'])->whereNumber(['id', 'contactId'])->name('api.marketing.customer-groups.contacts.destroy');

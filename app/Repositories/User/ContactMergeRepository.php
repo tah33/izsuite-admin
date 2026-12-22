@@ -15,8 +15,9 @@ use Illuminate\Support\Facades\DB;
  * records that move with it - its leads, opportunities, attachments, price
  * lists, (Doc 19 Phase H2b) the online discounts chosen for it, (Doc 20
  * Phase B1) its subscriptions, billed to the contact kept from then on, with
- * (Phase J4b) its customer portal links, and the decisions about it as a
- * possible duplicate - and the financial records that stay with it.
+ * (Phase J4b) its customer portal links, (Doc 21 Phase K1) its online store
+ * accounts, and the decisions about it as a possible duplicate - and the
+ * financial records that stay with it.
  */
 class ContactMergeRepository
 {
@@ -66,6 +67,8 @@ class ContactMergeRepository
             'discounts'           => $this->discounts($from, $to)->count(),
             // Doc 20 Phase B1: its subscriptions.
             'subscriptions'       => DB::table('customer_subscriptions')->where('contact_id', $from->id)->count(),
+            // Doc 21 Phase K1: its online store accounts.
+            'store_accounts'      => DB::table('storefront_customers')->where('contact_id', $from->id)->count(),
             // Doc 21 Phase B1: its places in customer groups.
             'customer_groups'     => $this->customerGroups($from, $to)->count(),
             // Doc 21 Phase B2a: its places in static audiences.
@@ -109,6 +112,9 @@ class ContactMergeRepository
         DB::table('customer_subscriptions')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
         // Doc 20 Phase J4b: its customer portal links, so a link the customer has shows the subscriptions moved.
         DB::table('customer_portal_links')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
+
+        // Doc 21 Phase K1: its online store accounts, whose prices, groups and referral code are $to's from now on.
+        DB::table('storefront_customers')->where('contact_id', $from->id)->update(['contact_id' => $to->id]);
 
         // Doc 21 Phase B1: its customer groups - those $to is in already dropped.
         $this->customerGroups($from, $to)->update(['contact_id' => $to->id]);

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\Sales;
 
 use App\Models\User\Contact;
+use App\Models\User\CustomerGroup;
 use App\Models\User\Item;
 use App\Models\User\ItemBrand;
 use App\Models\User\ItemCategory;
@@ -13,7 +14,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * A price list made or changed (Doc 16 section 16.19): its name, currency,
- * status, days, customers and locations (all, or the ones chosen), priority -
+ * status, days, customers (all, or the ones chosen: named, or - Doc 21 Phase
+ * K1 - in chosen customer groups) and locations (all, or chosen), priority -
  * and its rules: what each prices (an item, a category, a brand or all), from
  * what quantity, between which days, and how (a fixed price, a percentage off
  * the item's price, or a markup on its cost).
@@ -37,8 +39,10 @@ class SavePriceListRequest extends FormRequest
             'valid_from'               => ['nullable', 'date_format:Y-m-d'],
             'valid_to'                 => ['nullable', 'date_format:Y-m-d', 'after_or_equal:valid_from'],
             'all_customers'            => ['required', 'boolean'],
-            'contact_ids'              => ['exclude_if:all_customers,true', 'required', 'array', 'min:1', 'max:500'],
+            'contact_ids'              => ['exclude_if:all_customers,true', 'required_without:group_ids', 'array', 'max:500'],
             'contact_ids.*'            => ['integer', $own(Contact::class)],
+            'group_ids'                => ['exclude_if:all_customers,true', 'nullable', 'array', 'max:100'],
+            'group_ids.*'              => ['integer', $own(CustomerGroup::class)],
             'all_locations'            => ['required', 'boolean'],
             'location_ids'             => ['exclude_if:all_locations,true', 'required', 'array', 'min:1', 'max:200'],
             'location_ids.*'           => ['integer', $own(Location::class)],
@@ -59,10 +63,19 @@ class SavePriceListRequest extends FormRequest
         ];
     }
 
+    public function messages(): array
+    {
+        return [
+            'contact_ids.required_without' => 'Choose its customers or customer groups.',
+            'group_ids.*.exists'           => 'Choose among your customer groups.',
+        ];
+    }
+
     public function attributes(): array
     {
         return [
             'contact_ids'              => 'customers',
+            'group_ids'                => 'customer groups',
             'location_ids'             => 'locations',
             'rules.*.item_id'          => 'item',
             'rules.*.item_category_id' => 'category',

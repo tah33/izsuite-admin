@@ -21,7 +21,8 @@ use App\Services\User\Apps\WorkspaceApps;
  * What a storefront sells its products at (Doc 19 section 19.13 - Phases C1
  * and D3): with full Sales, its own price list's price - with the list's
  * quantity breaks - and, before it, a signed-in customer's own lists (Phase
- * E3: those naming their contact, by priority); else each item's sales
+ * E3: those naming their contact - or, Doc 21 Phase K1, a customer group
+ * they are in - by priority); else each item's sales
  * price, a combo priced as its components' sum theirs, in the storefront's
  * currency at the day's rate (in the base currency while the business has no
  * rate for it).

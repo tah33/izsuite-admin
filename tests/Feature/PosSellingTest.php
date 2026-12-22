@@ -6,6 +6,7 @@ use App\Models\Admin\Currency;
 use App\Models\Billing\Package;
 use App\Models\Frontend\Application;
 use App\Models\User\Contact;
+use App\Models\User\CustomerGroup;
 use App\Models\User\Item;
 use App\Models\User\Location;
 use App\Models\User\User;
@@ -318,6 +319,23 @@ class PosSellingTest extends TestCase
         // The screen and the search show the register's prices.
         $this->assertSame('Shop Prices', $this->getJson(self::SELL)->json('data.register.price_list'));
         $this->assertSame('3.00', $this->found(['search' => 'TEA-1'])['exact']['price']);
+    }
+
+    /** Doc 21 Phase K1. */
+    public function test_a_customer_groups_list_prices_the_cart_of_a_customer_in_it(): void
+    {
+        $this->postJson('/api/v1/apps/sales/activate')->assertOk();
+        $trade = CustomerGroup::query()->create(['workspace_id' => $this->business->id, 'name' => 'Trade']);
+        $this->priceList('Trade Prices', [['target' => 'item', 'item_id' => $this->tea->id, 'method' => 'fixed', 'value' => '2.90']], ['all_customers' => false, 'group_ids' => [$trade->id]]);
+        $this->openSession();
+
+        $line = fn (?Contact $contact) => array_map(fn (array $line) => [$line['price_source'], $line['price_list'], $line['price']], $this->quote([[$this->tea, '1']], $contact)->assertOk()->json('data.lines'))[0];
+
+        $before = $line($this->rahman);
+        $this->assertSame(['item', null], array_slice($before, 0, 2));
+        $trade->contacts()->attach($this->rahman->id, ['added_at' => now()]);
+        $this->assertSame(['customer_price_list', 'Trade Prices', '2.90'], $line($this->rahman));
+        $this->assertSame($before, $line(null));
     }
 
     public function test_a_register_in_another_currency_sells_at_todays_rate(): void

@@ -5,7 +5,12 @@ namespace Tests\Feature;
 use App\Models\Billing\Package;
 use App\Models\Frontend\Application;
 use App\Models\Shared\ActivityLog;
+use App\Models\User\Audience;
 use App\Models\User\Contact;
+use App\Models\User\LoyaltyCoupon;
+use App\Models\User\LoyaltyProgramme;
+use App\Models\User\MarketingJourney;
+use App\Models\User\PriceList;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Models\User\WorkspaceMember;
@@ -161,6 +166,36 @@ class MarketingCustomerGroupsTest extends TestCase
         $this->assertSame([], $this->groupsOf($karim));
         $this->assertDatabaseHas('contacts', ['id' => $karim]);
         $this->getJson(self::GROUPS."/{$wholesale}")->assertNotFound();
+    }
+
+    /** Doc 21 Phase K1: what a group's Delete dialog says uses it - those done with left out. */
+    public function test_what_uses_a_group_is_counted_for_its_delete_dialog(): void
+    {
+        $trade = $this->group('Trade');
+        $other = $this->group('Other');
+        $none  = ['price_lists' => 0, 'programmes' => 0, 'coupons' => 0, 'audiences' => 0, 'journeys' => 0];
+        $this->getJson(self::GROUPS."/{$trade}/uses")->assertOk()->assertExactJson(['data' => $none]);
+
+        $made = fn (string $model, array $fields) => $model::query()->forceCreate(['workspace_id' => $this->business->id, 'name' => 'For Trade', ...$fields]);
+        $made(PriceList::class, ['currency' => 'USD', 'all_customers' => false])->groups()->attach([$trade, $other]);
+        $made(PriceList::class, ['name' => 'Off', 'currency' => 'USD', 'is_active' => false, 'all_customers' => false])->groups()->attach($trade);
+        $made(PriceList::class, ['name' => 'Not theirs', 'currency' => 'USD', 'all_customers' => false])->groups()->attach($other);
+        $made(LoyaltyProgramme::class, ['points_name' => 'Points', 'status' => 'active', 'all_customers' => false, 'channels' => ['sales']])->groups()->attach($trade);
+        $made(LoyaltyProgramme::class, ['points_name' => 'Points', 'status' => 'ended', 'all_customers' => false, 'channels' => ['sales']])->groups()->attach($trade);
+        $made(LoyaltyCoupon::class, ['code' => 'TRADE-10', 'discount_type' => 'percentage', 'discount_value' => 10, 'all_customers' => false, 'channels' => ['sales']])->groups()->attach($trade);
+        $made(Audience::class, ['type' => 'dynamic', 'filters' => ['customer_group_ids' => [$other, $trade]]]);
+        $made(Audience::class, ['name' => 'Others', 'type' => 'dynamic', 'filters' => ['customer_group_ids' => [$other]]]);
+        $made(MarketingJourney::class, ['trigger' => 'new_contact', 'status' => 'active'])->steps()->create(['position' => 1, 'kind' => 'condition', 'condition' => 'in_group', 'customer_group_id' => $trade]);
+        $made(MarketingJourney::class, ['trigger' => 'new_contact', 'status' => 'archived'])->steps()->create(['position' => 1, 'kind' => 'condition', 'condition' => 'in_group', 'customer_group_id' => $trade]);
+
+        $this->getJson(self::GROUPS."/{$trade}/uses")->assertOk()->assertExactJson(['data' => ['price_lists' => 2, 'programmes' => 1, 'coupons' => 1, 'audiences' => 1, 'journeys' => 1]]);
+
+        // For those who may delete it, of their own business.
+        Sanctum::actingAs($this->member(['marketing.marketing.view', 'contacts.view']));
+        $this->getJson(self::GROUPS."/{$trade}")->assertOk();
+        $this->getJson(self::GROUPS."/{$trade}/uses")->assertForbidden();
+        Sanctum::actingAs($this->user);
+        $this->getJson(self::GROUPS.'/999999/uses')->assertNotFound();
     }
 
     public function test_permissions_merges_and_marketing_off(): void

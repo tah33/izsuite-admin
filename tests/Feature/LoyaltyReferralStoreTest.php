@@ -11,6 +11,7 @@ use App\Models\User\EcommerceOrder;
 use App\Models\User\LoyaltyReferral;
 use App\Models\User\LoyaltyReferralCode;
 use App\Models\User\SalesDocument;
+use App\Models\User\StorefrontCustomer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
@@ -135,6 +136,23 @@ class LoyaltyReferralStoreTest extends TestCase
 
         $this->assertTrue(ActivityLog::query()->where('description', "Referral code {$code} made by Karim Rahman in their account at Rahman Shop")->exists());
         $this->assertTrue(ActivityLog::query()->where('description', "Referral {$code} recorded on online order {$order->number}: Salma Begum, referred by Karim Rahman")->exists());
+    }
+
+    /** Doc 21 Phase K1: the account goes with its contact as two are merged - and its page still has the code. */
+    public function test_an_account_keeps_its_code_as_its_contact_is_merged(): void
+    {
+        $token = $this->verifiedCustomer();
+        $code  = $this->asCustomer($token)->postJson(self::STORE.'/account/referral')->assertOk()->json('data.code');
+        $copy  = Contact::where('email', 'karim@example.test')->sole();
+        $kept  = Contact::query()->forceCreate(['workspace_id' => $this->business->id, 'contact_type' => 'individual', 'role' => 'customer', 'name' => 'Karim Rahman', 'contact_number' => 'C-900', 'is_active' => true]);
+
+        $this->admin()->getJson("/api/v1/contacts/{$kept->id}/merge?merged_id={$copy->id}")->assertOk()->assertJsonPath('data.moving.store_accounts', 1);
+        $this->postJson("/api/v1/contacts/{$kept->id}/merge", ['merged_id' => $copy->id])->assertOk();
+
+        $this->assertSame($kept->id, StorefrontCustomer::sole()->contact_id);
+        $this->asCustomer($token)->getJson(self::STORE.'/account/referral')->assertOk()->assertJsonPath('data.code', $code)->assertJsonPath('data.can_make', false);
+        $this->postJson(self::STORE.'/account/referral')->assertOk()->assertJsonPath('data.code', $code);
+        $this->assertSame(1, LoyaltyReferralCode::count());
     }
 
     public function test_a_code_not_taken_is_said_at_checkout_and_the_order_goes_on_without_it(): void

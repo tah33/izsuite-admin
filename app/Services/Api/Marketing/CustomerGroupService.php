@@ -42,6 +42,19 @@ class CustomerGroupService
         return $this->groups->findFor($workspace, $id) ?? abort(404, 'Customer group not found.');
     }
 
+    /**
+     * Doc 21 Phase K1: how many price lists, loyalty programmes, coupons,
+     * audiences and journeys choose their customers by group $id. Deleted, it
+     * leaves them: one that chose no other group is then for no one, never
+     * for everyone.
+     *
+     * @return array{price_lists: int, programmes: int, coupons: int, audiences: int, journeys: int}
+     */
+    public function uses(Workspace $workspace, int $id): array
+    {
+        return $this->groups->uses($this->find($workspace, $id));
+    }
+
     /** A new group; $data is validated (see SaveCustomerGroupRequest). */
     public function create(Workspace $workspace, User $user, array $data): CustomerGroup
     {
