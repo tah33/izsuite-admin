@@ -8,6 +8,7 @@ use App\Models\User\Storefront;
 use App\Models\User\StorefrontCustomer;
 use App\Repositories\User\LoyaltyReferralCodeRepository;
 use App\Repositories\User\LoyaltyReferralProgrammeRepository;
+use App\Repositories\User\LoyaltyReferralRepository;
 use App\Services\Api\Loyalty\LoyaltyReferralChecks;
 use App\Services\Api\Loyalty\LoyaltyReferralCodes;
 use App\Services\Api\Loyalty\LoyaltyReferralRewards;
@@ -24,6 +25,8 @@ use Illuminate\Validation\ValidationException;
  * gives them and the friends they refer; and a code given at checkout,
  * checked as the order is reviewed - whether its customer is a new one, or
  * the referrer themself, once they are known: signed in, or the order placed.
+ * From Phase H3b, whether checkout offers the code's field, and whether the
+ * account leads to the referral page.
  */
 class StorefrontReferrals
 {
@@ -31,18 +34,46 @@ class StorefrontReferrals
         protected LoyaltyReferralChecks $checks,
         protected LoyaltyReferralProgrammeRepository $programmes,
         protected LoyaltyReferralCodeRepository $codes,
+        protected LoyaltyReferralRepository $referrals,
         protected LoyaltyReferralCodes $maker,
         protected LoyaltyReferralRewards $rewards,
         protected BusinessCalendar $calendar,
     ) {}
 
-    /** Code $given at $storefront's checkout on $today, by $account when signed in: what checkout shows - none for no code. */
-    public function review(Storefront $storefront, string $today, ?string $given, ?StorefrontCustomer $account): ?array
+    /**
+     * $storefront's checkout on $today, by $account when signed in: whether it
+     * offers a referral code's field (Phase H3b) - while a programme takes
+     * referrals, and not to a customer known to have bought before - and code
+     * $given there, if one is: what it gives them, how many days after the
+     * order is paid, and the least it comes to before tax, in the business's
+     * currency - or why it is not taken.
+     *
+     * @return array{offered: bool, given: ?array{code: string, gives: ?string, waiting_days: ?int, minimum: ?string, currency: string, problem: ?string}}
+     */
+    public function review(Storefront $storefront, string $today, ?string $given, ?StorefrontCustomer $account): array
     {
-        $customer = $account?->isVerified() && $account->contact_id ? $account->contact : null;
-        $checked  = $this->checks->check($storefront->workspace, $today, $given, $customer);
+        $workspace = $storefront->workspace;
+        $customer  = $account?->isVerified() && $account->contact_id ? $account->contact : null;
+        $checked   = $this->checks->check($workspace, $today, $given, $customer);
 
-        return $checked === null ? null : ['code' => $checked['code'], 'problem' => $checked['problem']];
+        return [
+            'offered' => $this->taking($storefront) !== null && ($customer === null || ! $this->referrals->knownCustomer((int) $workspace->id, $customer->id)),
+            'given'   => $checked === null ? null : [
+                'code'         => $checked['code'],
+                'gives'        => $checked['programme'] ? $this->rewards->words($workspace, $checked['programme'], 'referred') : null,
+                'waiting_days' => $checked['programme']?->waiting_days,
+                'minimum'      => $checked['programme']?->minimum_purchase,
+                'currency'     => (string) $workspace->base_currency,
+                'problem'      => $checked['problem'],
+            ],
+        ];
+    }
+
+    /** Whether $account leads to its referral page (Phase H3b): while a programme takes referrals, or once they have a code. */
+    public function shownTo(StorefrontCustomer $account): bool
+    {
+        return $this->taking($account->storefront) !== null
+            || ($account->contact_id !== null && $this->codes->forContact((int) $account->storefront->workspace_id, (int) $account->contact_id) !== null);
     }
 
     /**

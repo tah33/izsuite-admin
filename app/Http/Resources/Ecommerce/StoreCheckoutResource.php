@@ -82,13 +82,15 @@ class StoreCheckoutResource extends JsonResource
             // cannot pay - and what is left to pay once they have.
             'gift_cards'       => array_map(fn (array $row) => ['last4' => $row['last4'], 'amount' => $row['amount'], 'left' => $row['left'], 'problem' => $row['problem']], $quote['gift_cards']),
             'to_pay'           => $quote['to_pay'],
-            // Doc 21 Phase H3a: the referral code given, or why it is not taken.
-            'referral'         => $this->resource['referral'] ?? null,
+            // Doc 21 Phase H3a: the referral code given - what it gives and on what terms (Phase H3b), or why it is not taken.
+            'referral'         => $this->resource['referral']['given'] ?? null,
             'checkout'         => [
                 'guests' => (bool) $settings->guest_checkout, 'signed_in' => $this->resource['signed_in'] ?? false, 'phone' => $settings->checkout_phone, 'notes' => (bool) $settings->checkout_notes, 'open' => $this->resource['open'],
                 'marketing' => $this->resource['marketing'] ?? null,
                 // Doc 21 Phase H2f: whether the store takes gift cards - checkout's Gift Card field is offered while it does.
                 'gift_cards' => $quote['gift_cards_taken'],
+                // Doc 21 Phase H3b: whether checkout's Referral Code field is offered.
+                'referrals'  => $this->resource['referral']['offered'] ?? false,
             ],
             'policies'         => $policies,
         ];

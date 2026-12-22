@@ -29,7 +29,10 @@ use Tests\TestCase;
  * pending, and linked to its invoice; a code not taken said at checkout,
  * the order going on without it: unknown, the customer's own - their
  * contact, e-mail or phone - for one who bought before, blocked, the
- * programme paused, or its limit reached.
+ * programme paused, or its limit reached. Phase H3b: checkout's field
+ * offered while a programme takes referrals, but not to one who bought
+ * before, with what the code gives; and the account leading to its referral
+ * page.
  */
 class LoyaltyReferralStoreTest extends TestCase
 {
@@ -76,7 +79,8 @@ class LoyaltyReferralStoreTest extends TestCase
     {
         // Karim's referral page: what the programme gives - and his code, once he makes it.
         $karim = $this->verifiedCustomer();
-        $this->asCustomer($karim)->getJson(self::STORE.'/account/referral')->assertOk()
+        $this->asCustomer($karim)->getJson(self::STORE.'/account')->assertOk()->assertJsonPath('data.referrals', true);
+        $this->getJson(self::STORE.'/account/referral')->assertOk()
             ->assertJsonPath('data.programme', [
                 'name' => 'Friends Bring Friends', 'you_get' => 'A code for 10% off, lasting 30 days', 'they_get' => 'A code for 10% off, lasting 14 days',
                 'minimum' => null, 'currency' => 'USD', 'waiting_days' => 14, 'ends_on' => null,
@@ -92,7 +96,9 @@ class LoyaltyReferralStoreTest extends TestCase
         // Salma, new here, gives it at checkout - in small letters, from his link - and is referred.
         $this->asCustomer(null);
         $cart = $this->cartWith(['ceramic-mug' => 2]);
-        $this->quote($cart, ['referral_code' => ' '.strtolower($code).' '])->assertOk()->assertJsonPath('data.referral', ['code' => $code, 'problem' => null]);
+        $this->quote($cart, ['referral_code' => ' '.strtolower($code).' '])->assertOk()
+            ->assertJsonPath('data.referral', ['code' => $code, 'gives' => 'A code for 10% off, lasting 14 days', 'waiting_days' => 14, 'minimum' => null, 'currency' => 'USD', 'problem' => null])
+            ->assertJsonPath('data.checkout.referrals', true);
         $this->place($cart, $this->order('21.00', ['customer' => ['name' => 'Salma Begum', 'email' => 'salma@example.test', 'phone' => '+8801800000002'], 'referral_code' => strtolower($code)]))->assertCreated();
 
         $order    = EcommerceOrder::sole();
@@ -139,7 +145,7 @@ class LoyaltyReferralStoreTest extends TestCase
         // A code there is not.
         $this->asCustomer(null);
         $cart = $this->cartWith(['ceramic-mug' => 1]);
-        $this->quote($cart, ['referral_code' => 'nope-1234'])->assertOk()->assertJsonPath('data.referral', ['code' => 'NOPE-1234', 'problem' => 'There is no referral code NOPE-1234: check it, or leave it out.']);
+        $this->quote($cart, ['referral_code' => 'nope-1234'])->assertOk()->assertJsonPath('data.referral', ['code' => 'NOPE-1234', 'gives' => null, 'waiting_days' => null, 'minimum' => null, 'currency' => 'USD', 'problem' => 'There is no referral code NOPE-1234: check it, or leave it out.']);
         $this->place($cart, $this->order('13.00', ['customer' => ['name' => 'Rina Akter', 'email' => 'rina@example.test', 'phone' => '+8801900000003'], 'referral_code' => 'nope-1234']))->assertCreated();
 
         // Karim's own, signed in: said - and as a guest giving his e-mail, or sharing his phone, not taken, though checkout says nothing of who they are.
@@ -157,11 +163,15 @@ class LoyaltyReferralStoreTest extends TestCase
         $this->assertSame(0, LoyaltyReferral::count());
 
         // One who bought before is no new customer: said once they are signed in.
+        // - before that, checkout offers its field; after, no more.
         $salma = $this->verifiedCustomer('salma@example.test', 'Salma Begum');
         $this->asCustomer($salma);
-        $this->place($this->cartWith(['ceramic-mug' => 1]), $this->order('13.00'))->assertCreated();
         $cart = $this->cartWith(['ceramic-mug' => 1]);
-        $this->quote($cart, ['referral_code' => $code])->assertOk()->assertJsonPath('data.referral.problem', 'Referral codes are for new customers: you have shopped with us before.');
+        $this->quote($cart)->assertOk()->assertJsonPath('data.checkout.referrals', true);
+        $this->place($cart, $this->order('13.00'))->assertCreated();
+        $cart = $this->cartWith(['ceramic-mug' => 1]);
+        $this->quote($cart, ['referral_code' => $code])->assertOk()->assertJsonPath('data.checkout.referrals', false)
+            ->assertJsonPath('data.referral.problem', 'Referral codes are for new customers: you have shopped with us before.');
         $this->place($cart, $this->order('13.00', ['referral_code' => $code]))->assertCreated();
         $this->assertSame(0, LoyaltyReferral::count());
 
@@ -176,8 +186,12 @@ class LoyaltyReferralStoreTest extends TestCase
         // The programme paused: no code taken, and none made.
         $this->postJson(self::PROGRAMMES."/{$this->programme}/pause")->assertOk();
         $this->asCustomer(null);
-        $this->quote($this->cartWith(['ceramic-mug' => 1]), ['referral_code' => $code])->assertOk()->assertJsonPath('data.referral.problem', 'Referral codes are not being taken just now.');
+        $this->quote($this->cartWith(['ceramic-mug' => 1]), ['referral_code' => $code])->assertOk()->assertJsonPath('data.referral.problem', 'Referral codes are not being taken just now.')
+            ->assertJsonPath('data.checkout.referrals', false);
+        // - Karim's account still leads to the page with his; Tina's, with none, does not.
+        $this->asCustomer($karim)->getJson(self::STORE.'/account')->assertOk()->assertJsonPath('data.referrals', true);
         $this->asCustomer($this->verifiedCustomer('tina@example.test', 'Tina Das'));
+        $this->getJson(self::STORE.'/account')->assertOk()->assertJsonPath('data.referrals', false);
         $this->getJson(self::STORE.'/account/referral')->assertOk()->assertJsonPath('data.programme', null)->assertJsonPath('data.can_make', false);
         $this->postJson(self::STORE.'/account/referral')->assertUnprocessable()->assertJsonValidationErrors(['code' => 'Referral codes are not being given just now.']);
 

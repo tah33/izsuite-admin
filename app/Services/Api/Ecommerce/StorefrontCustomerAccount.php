@@ -29,14 +29,16 @@ class StorefrontCustomerAccount
         protected StorefrontCustomerRepository $customers,
         protected StorefrontCustomerContacts $contacts,
         protected LanguageRepository $languages,
+        protected StorefrontReferrals $referrals,
     ) {}
 
     /**
      * $customer's account as its page shows it, on the store it is signed in
      * at: whether its contact takes marketing by e-mail (null until its e-mail
-     * is verified), and the languages to choose from (languagesFor()).
+     * is verified), the languages to choose from (languagesFor()), and - Doc 21
+     * Phase H3b - whether it leads to a referral page.
      *
-     * @return array{customer: StorefrontCustomer, marketing: ?bool, marketing_pending: bool, languages: list<array{code: string, name: string}>}
+     * @return array{customer: StorefrontCustomer, marketing: ?bool, marketing_pending: bool, languages: list<array{code: string, name: string}>, referrals: bool}
      */
     public function view(StorefrontCustomer $customer): array
     {
@@ -52,6 +54,7 @@ class StorefrontCustomerAccount
             'marketing'         => $marketing === null ? null : ($marketing || $pending),
             'marketing_pending' => $pending,
             'languages'         => array_map(fn (string $code) => ['code' => $code, 'name' => $names[$code] ?? strtoupper($code)], $codes),
+            'referrals'         => $this->referrals->shownTo($customer),
         ];
     }
 

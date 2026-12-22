@@ -16,7 +16,8 @@ use Tests\TestCase;
 /**
  * Doc 21 Phase H3a: referrers (21.28) - a code of a customer's own, from
  * their first name, made by the business once for each customer; listed by
- * code or name, blocked or not; blocked, and why, and unblocked.
+ * code or name, blocked or not, or one customer's (Phase H3b); blocked, and
+ * why, and unblocked.
  */
 class LoyaltyReferrersTest extends TestCase
 {
@@ -74,6 +75,8 @@ class LoyaltyReferrersTest extends TestCase
         $this->getJson(self::REFERRERS)->assertOk()->assertJsonPath('pagination.total', 3)->assertJsonPath('data.2.code', $code);
         $this->getJson(self::REFERRERS.'?search=karim')->assertOk()->assertJsonPath('pagination.total', 1);
         $this->getJson(self::REFERRERS.'?search='.substr($code, -4))->assertOk()->assertJsonPath('data.0.id', $id);
+        $this->getJson(self::REFERRERS."?contact_id={$karim}")->assertOk()->assertJsonPath('pagination.total', 1)->assertJsonPath('data.0.id', $id);
+        $this->getJson(self::REFERRERS.'?contact_id=999999')->assertOk()->assertJsonPath('pagination.total', 0);
 
         // Blocked, and why: they refer no one more.
         $this->postJson(self::REFERRERS."/{$id}/block", [])->assertUnprocessable()->assertJsonValidationErrors(['reason' => 'Say why: it is kept with the code.']);

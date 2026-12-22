@@ -15,11 +15,12 @@ class LoyaltyReferralCodeRepository
 
     private const CONTACT = 'id,name,email,phone,alt_phone';
 
-    /** A page of $workspace's referrers, the newest first: by code or their name, blocked or not - each with the referrals they made that stand, and those rewarded. */
+    /** A page of $workspace's referrers, the newest first: by code or their name, blocked or not, or one customer's - each with the referrals they made that stand, and those rewarded. */
     public function list(Workspace $workspace, array $filters, int $page): LengthAwarePaginator
     {
         $search  = $filters['search'] ?? null;
         $blocked = $filters['blocked'] ?? null;
+        $contact = $filters['contact_id'] ?? null;
 
         return $this->counted(LoyaltyReferralCode::query())
             ->where('workspace_id', $workspace->id)
@@ -29,6 +30,7 @@ class LoyaltyReferralCodeRepository
                 $query->where(fn (Builder $query) => $query->where('code', 'like', $like)->orWhereHas('contact', fn (Builder $query) => $query->where('name', 'like', $like)));
             })
             ->when($blocked !== null, fn (Builder $query) => (bool) $blocked ? $query->whereNotNull('blocked_at') : $query->whereNull('blocked_at'))
+            ->when($contact !== null, fn (Builder $query) => $query->where('contact_id', (int) $contact))
             ->with('contact:id,name,email')
             ->orderByDesc('id')
             ->paginate(self::PER_PAGE, ['*'], 'page', $page);

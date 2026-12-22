@@ -22,6 +22,8 @@ class StoreAccountResource extends JsonResource
             // Doc 21 Phase A2c: agreed to, and waiting for them to confirm it by e-mail.
             'marketing_pending' => $this->resource['marketing_pending'] ?? false,
             'languages'         => $this->resource['languages'],
+            // Doc 21 Phase H3b: whether the account leads to its referral page.
+            'referrals'         => $this->resource['referrals'] ?? false,
         ];
     }
 }

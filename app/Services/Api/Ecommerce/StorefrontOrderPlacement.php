@@ -104,7 +104,7 @@ class StorefrontOrderPlacement
             // Phase E2: whether its customer is signed in, so a store without guest checkout takes their order.
             'signed_in'  => $account !== null,
             'marketing'  => $marketing,
-            // Doc 21 Phase H3a: the referral code given - or why it is not taken.
+            // Doc 21 Phase H3a: the referral code given - or why it is not taken - and (Phase H3b) whether its field is offered.
             'referral'   => $this->referrals->review($storefront, $today, $choices['referral_code'] ?? null, $account),
         ];
     }
