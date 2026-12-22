@@ -32,6 +32,12 @@ class SalesTotalsResource extends JsonResource
                 // Doc 21 Phase G3b: the customer's points available to spend, and their name.
                 'points_available' => $this->resource['points_available'],
             ] : []),
+            // An invoice's referral code (Doc 21 Phase H3e), when its form asks: whether its field is offered, and whose it is and what it gives - or why it is not taken.
+            ...(array_key_exists('referral_offered', $this->resource) ? [
+                'referral_offered' => $this->resource['referral_offered'],
+                'referral'         => $this->resource['referral'],
+                'referral_refused' => $this->resource['referral_refused'],
+            ] : []),
         ];
     }
 }

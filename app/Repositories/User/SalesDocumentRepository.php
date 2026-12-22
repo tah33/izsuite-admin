@@ -36,6 +36,7 @@ class SalesDocumentRepository
     private const SHOWN_WITH = [
         'lines', 'contact', 'location:id,name',
         'couponRedemption:id,sales_document_id,code',
+        'referral:id,sales_document_id,code,status,referrer_contact_id', 'referral.referrer:id,name',
         'source:id,type,number,status,amount_paid,refunded_amount',
         'conversions:id,source_id,type,number,status',
         'creditNotes:id,source_id,type,number,status,document_date,grand_total,applied_amount,refunded_amount,balance_due,payment_status',

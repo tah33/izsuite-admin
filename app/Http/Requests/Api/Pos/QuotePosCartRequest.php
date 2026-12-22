@@ -45,6 +45,8 @@ class QuotePosCartRequest extends FormRequest
             'coupon_code'             => ['sometimes', 'nullable', 'string', 'max:40'],
             // Doc 21 Phase G3c: the customer's loyalty points to spend.
             'loyalty_points'          => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100000000'],
+            // Doc 21 Phase H3e: the referral code a new customer gives.
+            'referral_code'           => ['sometimes', 'nullable', 'string', 'max:40'],
             // Doc 18 Phase I2: a manager's approvals at the register, each a token.
             'approvals'               => ['nullable', 'array'],
             'approvals.beyond'        => ['nullable', 'string', 'max:80'],

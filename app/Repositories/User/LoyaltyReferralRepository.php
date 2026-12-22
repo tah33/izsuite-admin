@@ -203,22 +203,25 @@ class LoyaltyReferralRepository
 
     /**
      * Whether contact $contactId of $workspaceId has bought before - an
-     * issued invoice, or an online order other than $exceptOrderId not
-     * cancelled - or was referred already, by a referral that stands.
+     * issued invoice, or an online order not cancelled, other than $sale, the
+     * one being made - or was referred already, by a referral that stands. A
+     * deposit's invoice is no purchase yet (Phase H3e).
      */
-    public function knownCustomer(int $workspaceId, int $contactId, ?int $exceptOrderId = null): bool
+    public function knownCustomer(int $workspaceId, int $contactId, EcommerceOrder|SalesDocument|null $sale = null): bool
     {
         return SalesDocument::query()
             ->where('workspace_id', $workspaceId)
             ->where('contact_id', $contactId)
             ->where('type', DocumentType::Invoice->value)
             ->where('status', SalesDocumentStatus::Issued->value)
+            ->where('is_deposit', false)
+            ->when($sale instanceof SalesDocument, fn (Builder $query) => $query->whereKeyNot($sale->id))
             ->exists()
             || EcommerceOrder::query()
                 ->where('workspace_id', $workspaceId)
                 ->where('contact_id', $contactId)
                 ->where('status', '!=', EcommerceOrder::CANCELLED)
-                ->when($exceptOrderId, fn (Builder $query) => $query->whereKeyNot($exceptOrderId))
+                ->when($sale instanceof EcommerceOrder, fn (Builder $query) => $query->whereKeyNot($sale->id))
                 ->exists()
             || LoyaltyReferral::query()
                 ->where('workspace_id', $workspaceId)

@@ -10,6 +10,7 @@ use App\Models\User\Workspace;
 use App\Repositories\User\PosSettingRepository;
 use App\Services\Api\Loyalty\LoyaltyCouponSales;
 use App\Services\Api\Loyalty\LoyaltyPointSales;
+use App\Services\Api\Loyalty\LoyaltyReferralIntake;
 use App\Support\Decimal;
 
 /**
@@ -24,6 +25,10 @@ use App\Support\Decimal;
  * Doc 21 Phase G3c (21.24): so are the customer's loyalty points - priced
  * after the coupon, a part of the discount too, and spent as the sale is
  * made, their member locked. The walk-in customer has none.
+ *
+ * Doc 21 Phase H3e (21.28): and the referral code a new customer gives, which
+ * changes no price: its referral is recorded as the sale is made. The walk-in
+ * customer is none to it either.
  */
 class PosCoupons
 {
@@ -32,6 +37,7 @@ class PosCoupons
         protected PosSettingRepository $settings,
         protected LoyaltyCouponSales $couponSales,
         protected LoyaltyPointSales $pointSales,
+        protected LoyaltyReferralIntake $referrals,
     ) {}
 
     /**
@@ -114,6 +120,24 @@ class PosCoupons
         if (isset($taken['coupon'])) {
             $this->couponSales->redeemAt($workspace, $invoice, $taken, LoyaltyCouponRedemption::POS, $this->customerId($workspace, $contact));
         }
+    }
+
+    /** Doc 21 Phase H3e: referral code $code of a cart of $contact's, as the till shows it (LoyaltyReferralIntake::review()). */
+    public function referral(Workspace $workspace, string $today, ?string $code, ?Contact $contact): array
+    {
+        return $this->referrals->review($workspace, $today, $code, $this->customerId($workspace, $contact));
+    }
+
+    /** Doc 21 Phase H3e: $code as the sale to $contact takes it - refused at the cart's field when it does not. */
+    public function referralTaken(Workspace $workspace, string $today, ?string $code, Contact $contact): ?string
+    {
+        return $this->referrals->kept($workspace, $today, $code, $this->customerId($workspace, $contact));
+    }
+
+    /** Doc 21 Phase H3e: the referral of $invoice, the sale just made to $contact with code $code, if any, in its transaction. */
+    public function refer(Workspace $workspace, SalesDocument $invoice, ?string $code, Contact $contact): void
+    {
+        $this->referrals->sold($workspace, $invoice, $code, LoyaltyReferralIntake::POS, $this->customerId($workspace, $contact));
     }
 
     /** A code as a held cart keeps it: in capitals - none when empty. */

@@ -113,6 +113,8 @@ class PosOrderService
 
         $this->coupons->refuseIf($coupon['taken']);
         $this->coupons->refusePointsIf($coupon['spent']);
+        // Doc 21 Phase H3e: the referral code a new customer gives, checked again as the sale is made.
+        $referral = $this->coupons->referralTaken($workspace, $today, $data['referral_code'] ?? null, $contact);
 
         if (bccomp($priced['totals']['grand_total'], Decimal::round((string) $data['total']), 2) !== 0) {
             $this->refuse("The total is now {$register->currency} {$priced['totals']['grand_total']}: check the cart, and take the payment again.");
@@ -168,6 +170,8 @@ class PosOrderService
             'coupon'          => $taken,
             // Doc 21 Phase G3c: its loyalty points - spent as the sale is made.
             'points'          => $spent,
+            // Doc 21 Phase H3e: its referral code - its referral recorded as the sale is made.
+            'referral_code'   => $referral,
             'note'            => trim((string) ($data['note'] ?? '')) ?: null,
             'rate'            => $rate,
             'today'           => $today,

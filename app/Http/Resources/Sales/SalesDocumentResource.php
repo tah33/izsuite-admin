@@ -142,6 +142,12 @@ class SalesDocumentResource extends JsonResource
             'points'               => $this->when($this->type === DocumentType::Invoice, fn () => $this->points_redeemed > 0
                 ? $this->hideValues('sales', ['points' => $this->points_redeemed, 'amount' => $this->points_discount], ['amount'])
                 : null),
+            // The referral it carries (Doc 21 Phase H3e): recorded as it was issued, or its order placed - a draft has its code alone.
+            'referral'             => $this->when($this->type === DocumentType::Invoice, fn () => match (true) {
+                $this->referral !== null      => ['id' => $this->referral->id, 'code' => $this->referral->code, 'referrer' => $this->referral->referrer?->name, 'status' => $this->referral->status],
+                $this->referral_code !== null => ['id' => null, 'code' => $this->referral_code, 'referrer' => null, 'status' => null],
+                default                       => null,
+            }),
             'tax_total'            => $this->tax_total,
             'grand_total'          => $this->grand_total,
             'net_total'            => $this->net_total,

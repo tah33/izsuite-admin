@@ -97,6 +97,8 @@ class SalesDocument extends Model
         'coupon_discount',
         'points_redeemed',
         'points_discount',
+        // The referral code its customer gave (Doc 21 Phase H3e): its referral is recorded as it is issued.
+        'referral_code',
         'tax_total',
         'grand_total',
         'net_total',
@@ -291,6 +293,12 @@ class SalesDocument extends Model
     public function couponRedemption(): HasOne
     {
         return $this->hasOne(LoyaltyCouponRedemption::class);
+    }
+
+    /** The referral it carries (Doc 21 Phase H3) - its customer's first sale, given a friend's code. */
+    public function referral(): HasOne
+    {
+        return $this->hasOne(LoyaltyReferral::class);
     }
 
     /** The POS sale it is the invoice of (Doc 18 Phase C2) - none for any other. */

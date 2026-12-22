@@ -93,6 +93,8 @@ class PosHoldService
                 'note'     => trim((string) ($data['note'] ?? '')) ?: null,
                 'coupon_code' => $code,
                 'loyalty_points' => $points,
+                // Doc 21 Phase H3e: its referral code as given, checked as it is resumed.
+                'referral_code' => $this->coupons->code($data['referral_code'] ?? null),
             ],
             'prices'          => array_map(fn (array $price) => $price['price'], $priced['prices']),
             'currency'        => $register->currency,
@@ -174,7 +176,7 @@ class PosHoldService
      * likewise; its coupon while it can be taken (Doc 21 Phase G2c); priced
      * again at the register - and what changed, in words.
      *
-     * @return array{held: PosHeldOrder, contact: ?Contact, lines: list<array>, discount: ?array, note: ?string, coupon_code: ?string, loyalty_points: ?int, changes: list<string>, total: string}
+     * @return array{held: PosHeldOrder, contact: ?Contact, lines: list<array>, discount: ?array, note: ?string, coupon_code: ?string, loyalty_points: ?int, referral_code: ?string, changes: list<string>, total: string}
      */
     private function resumable(Workspace $workspace, PosSession $session, PosHeldOrder $held): array
     {
@@ -225,7 +227,7 @@ class PosHoldService
         }
 
         if ($lines === []) {
-            return ['held' => $held, 'contact' => $contact, 'lines' => [], 'discount' => null, 'note' => $cart['note'], 'coupon_code' => null, 'loyalty_points' => null, 'changes' => $changes, 'total' => '0.00'];
+            return ['held' => $held, 'contact' => $contact, 'lines' => [], 'discount' => null, 'note' => $cart['note'], 'coupon_code' => null, 'loyalty_points' => null, 'referral_code' => null, 'changes' => $changes, 'total' => '0.00'];
         }
 
         $today  = $this->counter->today($workspace);
@@ -246,6 +248,14 @@ class PosHoldService
             $points    = null;
         }
 
+        // Doc 21 Phase H3e: and a referral code that cannot be taken now.
+        $referral = $this->coupons->code($cart['referral_code'] ?? null);
+
+        if ($referral !== null && ($refused = $this->coupons->referral($workspace, $today, $referral, $contact)['referral_refused'])) {
+            $changes[] = "Referral code {$referral} cannot be taken now: ".lcfirst($refused).' It is left out.';
+            $referral  = null;
+        }
+
         foreach ($priced['prices'] as $index => $price) {
             $name = $lines[$index]['item']->name;
 
@@ -256,7 +266,7 @@ class PosHoldService
             }];
         }
 
-        return ['held' => $held, 'contact' => $contact, 'lines' => $lines, 'discount' => $discount, 'note' => $cart['note'], 'coupon_code' => $code, 'loyalty_points' => $points, 'changes' => $changes, 'total' => $priced['totals']['grand_total']];
+        return ['held' => $held, 'contact' => $contact, 'lines' => $lines, 'discount' => $discount, 'note' => $cart['note'], 'coupon_code' => $code, 'loyalty_points' => $points, 'referral_code' => $referral, 'changes' => $changes, 'total' => $priced['totals']['grand_total']];
     }
 
     /** One of the orders waiting at the user's register - else a 404, or a 409 saying why it waits no longer. */

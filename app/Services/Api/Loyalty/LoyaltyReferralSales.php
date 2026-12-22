@@ -22,7 +22,9 @@ use Throwable;
  * is issued. Phase H3c: it follows its sale - the day it is paid in full,
  * from which its programme's days to wait run; ruled out as its invoice is
  * voided or its order cancelled - and is then settled
- * (LoyaltyReferralSettlement).
+ * (LoyaltyReferralSettlement). Phase H3e: an invoice issued, or a sale at
+ * the Point of Sale, carries one too, its code taken by staff
+ * (LoyaltyReferralIntake).
  */
 class LoyaltyReferralSales
 {
@@ -40,29 +42,32 @@ class LoyaltyReferralSales
      */
     public function placed(Workspace $workspace, EcommerceOrder $order, Contact $contact, ?string $given, array $identity, string $today, ?string $ip): ?LoyaltyReferral
     {
-        $checked = $this->checks->check($workspace, $today, $given, $contact, $identity, $order->id, true);
+        $checked = $this->checks->check($workspace, $today, $given, $contact, $identity, $order, true);
 
         if ($checked === null || $checked['problem'] !== null) {
             return null;
         }
 
-        $referrer = $checked['referral_code']->contact;
-        $referral = $this->referrals->create([
-            'workspace_id'          => $workspace->id,
-            'referral_programme_id' => $checked['programme']->id,
-            'referral_code_id'      => $checked['referral_code']->id,
-            'code'                  => $checked['code'],
-            'referrer_contact_id'   => $referrer?->id,
-            'referred_contact_id'   => $contact->id,
-            'channel'               => 'store',
-            'ecommerce_order_id'    => $order->id,
-            'status'                => LoyaltyReferral::PENDING,
-            'ip_address'            => $ip,
-        ]);
+        $referral = $this->record($workspace, $contact, $checked, ['channel' => 'store', 'ecommerce_order_id' => $order->id, 'ip_address' => $ip]);
 
-        ActivityLogService::recordCustomer($workspace, 'created', "Referral {$checked['code']} recorded on online order {$order->number}: {$contact->name}, referred by ".($referrer?->name ?? 'a former customer'), $referral);
+        ActivityLogService::recordCustomer($workspace, 'created', $this->recorded($referral, "online order {$order->number}"), $referral);
 
         return $referral;
+    }
+
+    /**
+     * Phase H3e: $invoice, a sale just made in $channel - issued, or sold at the
+     * till - to $contact, who gave the code $checked (LoyaltyReferralChecks'),
+     * taken: its referral, following it, inside the transaction making it.
+     */
+    public function sold(Workspace $workspace, SalesDocument $invoice, Contact $contact, array $checked, string $channel): void
+    {
+        $referral = $this->record($workspace, $contact, $checked, ['channel' => $channel, 'sales_document_id' => $invoice->id]);
+
+        ActivityLogService::record('created', $this->recorded($referral, ($channel === LoyaltyReferralIntake::POS ? 'sale' : 'invoice')." {$invoice->number}"), $referral, ['source' => LoyaltyReferral::SOURCE_API]);
+
+        // One with nothing to pay is paid as it is made.
+        $this->follow($invoice);
     }
 
     /** Online order $order's referral linked to its invoice $invoice, as that is issued, and following it - inside the transaction issuing it. */
@@ -119,6 +124,27 @@ class LoyaltyReferralSales
         if ($referral !== null) {
             $this->settlement->ruleOut($referral, 'Its order was cancelled.', LoyaltyReferral::SOURCE_API);
         }
+    }
+
+    /** $contact's referral made with the code $checked, on the sale $sale tells: pending. */
+    private function record(Workspace $workspace, Contact $contact, array $checked, array $sale): LoyaltyReferral
+    {
+        return $this->referrals->create([
+            'workspace_id'          => $workspace->id,
+            'referral_programme_id' => $checked['programme']->id,
+            'referral_code_id'      => $checked['referral_code']->id,
+            'code'                  => $checked['code'],
+            'referrer_contact_id'   => $checked['referral_code']->contact?->id,
+            'referred_contact_id'   => $contact->id,
+            'status'                => LoyaltyReferral::PENDING,
+            ...$sale,
+        ]);
+    }
+
+    /** $referral, recorded on $sale, as the activity log says it. */
+    private function recorded(LoyaltyReferral $referral, string $sale): string
+    {
+        return "Referral {$referral->code} recorded on {$sale}: {$referral->nameOf('referred')}, referred by {$referral->nameOf('referrer')}";
     }
 
     /** The day $invoice was paid in full: its last payment's - never after today, in its business - or, settled some other way, today. */

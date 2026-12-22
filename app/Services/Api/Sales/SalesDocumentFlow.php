@@ -17,6 +17,7 @@ use App\Services\Api\Crm\CrmOpportunityClosing;
 use App\Services\Api\Loyalty\LoyaltyCouponSales;
 use App\Services\Api\Loyalty\LoyaltyGiftCardSales;
 use App\Services\Api\Loyalty\LoyaltyPointSales;
+use App\Services\Api\Loyalty\LoyaltyReferralIntake;
 use App\Services\Api\Loyalty\LoyaltyReferralSales;
 use App\Services\Api\Loyalty\LoyaltySales;
 use App\Services\Documents\DocumentNumbers;
@@ -74,6 +75,7 @@ class SalesDocumentFlow
         protected CrmOpportunityClosing $opportunityClosing,
         protected LoyaltySales $loyaltySales,
         protected LoyaltyReferralSales $loyaltyReferralSales,
+        protected LoyaltyReferralIntake $loyaltyReferralIntake,
         protected LoyaltyCouponSales $loyaltyCouponSales,
         protected LoyaltyPointSales $loyaltyPointSales,
         protected LoyaltyGiftCardSales $loyaltyGiftCardSales,
@@ -186,6 +188,9 @@ class SalesDocumentFlow
 
             // Doc 21 Phase G3a: the loyalty points it holds checked again, their member locked, and spent.
             $this->loyaltyPointSales->redeem($workspace, $document);
+
+            // Doc 21 Phase H3e: the referral code it holds checked again, its programme locked, and its referral recorded.
+            $this->loyaltyReferralIntake->sold($workspace, $document, $document->referral_code, LoyaltyReferralIntake::SALES, $document->contact_id);
 
             // Doc 21 Phase F2c: an invoice's loyalty points, pending.
             $this->loyaltySales->issued($document);

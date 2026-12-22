@@ -167,6 +167,8 @@ class PosSellingService
                 'points_refused'   => $coupon['spent']['refused'] ?? null,
                 'points_available' => $this->coupons->available($workspace, $contact, $session->register),
             ] : []),
+            // Doc 21 Phase H3e: the referral code a new customer gives - none of its prices.
+            ...(array_key_exists('referral_code', $data) ? $this->coupons->referral($workspace, $today, $data['referral_code'], $contact) : []),
         ];
     }
 

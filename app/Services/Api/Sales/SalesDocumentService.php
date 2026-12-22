@@ -5,6 +5,7 @@ namespace App\Services\Api\Sales;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
 use App\Services\Api\Loyalty\LoyaltyCouponSales;
 use App\Services\Api\Loyalty\LoyaltyPointSales;
+use App\Services\Api\Loyalty\LoyaltyReferralIntake;
 use App\Services\Shared\EditConflicts;
 use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
@@ -66,6 +67,7 @@ class SalesDocumentService
         protected SalesPricingChecks $salesPricingChecks,
         protected LoyaltyCouponSales $loyaltyCouponSales,
         protected LoyaltyPointSales $loyaltyPointSales,
+        protected LoyaltyReferralIntake $loyaltyReferralIntake,
     ) {}
 
     /** The business's today, which expiry and overdue are measured by: "2026-10-28". */
@@ -113,7 +115,10 @@ class SalesDocumentService
             $this->loyaltyCouponSales->refuseIf($coupon);
             $this->loyaltyPointSales->refuseIf($points);
 
-            $document = $this->salesDocumentRepository->create($workspace, [...$header, ...$totals]);
+            // Doc 21 Phase H3e: the referral code its customer gives, kept until it is issued.
+            $referral = $type === DocumentType::Invoice ? $this->loyaltyReferralIntake->kept($workspace, $header['document_date'], $data['referral_code'] ?? null, $header['contact_id']) : null;
+
+            $document = $this->salesDocumentRepository->create($workspace, [...$header, ...$totals, 'referral_code' => $referral]);
 
             if ($type === DocumentType::Invoice) {
                 $this->loyaltyCouponSales->keep($document, $coupon);
@@ -166,9 +171,12 @@ class SalesDocumentService
             [$totals, $rows, $coupon, $points] = $this->couponTotals($workspace, [...$header, ...$document->only(['price_tax_mode', 'tax_rounding'])], $lines, $code, $spend);
             $this->loyaltyCouponSales->refuseIf($coupon);
             $this->loyaltyPointSales->refuseIf($points);
+            // Doc 21 Phase H3e: its referral code - the form's, or the one it has when the form does not say.
+            $referral = $type !== DocumentType::Invoice ? null
+                : $this->loyaltyReferralIntake->kept($workspace, $header['document_date'], array_key_exists('referral_code', $data) ? $data['referral_code'] : $document->referral_code, $header['contact_id'], (bool) $document->is_deposit);
             $rows = $this->subscriptionLinks($document, $this->sourceLinks($document, $rows));
 
-            $this->salesDocumentRepository->update($document, [...$header, ...$totals]);
+            $this->salesDocumentRepository->update($document, [...$header, ...$totals, 'referral_code' => $referral]);
 
             if ($type === DocumentType::Invoice) {
                 $this->loyaltyCouponSales->keep($document, $coupon);

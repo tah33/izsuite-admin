@@ -149,6 +149,9 @@ class PosSale
             // Doc 21 Phase G3c: its loyalty points checked again, their member locked, and spent.
             $this->coupons->spend($workspace, $invoice);
 
+            // Doc 21 Phase H3e: its referral code checked again, its programme locked, and its referral recorded - followed as the sale is settled.
+            $this->coupons->refer($workspace, $invoice, $sale['referral_code'] ?? null, $contact);
+
             $order = $this->orders->create($workspace, [
                 'pos_session_id'    => $session->id,
                 'pos_register_id'   => $register->id,

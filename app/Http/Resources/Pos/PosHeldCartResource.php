@@ -37,6 +37,8 @@ class PosHeldCartResource extends JsonResource
             'coupon_code' => $this->resource['coupon_code'],
             // Doc 21 Phase G3c: its loyalty points, while they can be spent.
             'loyalty_points' => $this->resource['loyalty_points'],
+            // Doc 21 Phase H3e: its referral code, while it can be taken.
+            'referral_code' => $this->resource['referral_code'],
             'note'       => $this->resource['note'],
             'changes'    => $this->resource['changes'],
             'held_total' => (string) $held->grand_total,

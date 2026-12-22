@@ -13,6 +13,7 @@ use App\Repositories\User\SalesSettingRepository;
 use App\Repositories\User\SalesTeamRepository;
 use App\Repositories\User\TaxRateRepository;
 use App\Services\Api\Loyalty\LoyaltyPointSales;
+use App\Services\Api\Loyalty\LoyaltyReferralIntake;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
 use App\Services\Crm\OpportunityDocuments;
 use App\Services\Shared\WorkspaceAccess;
@@ -53,6 +54,7 @@ class SalesFormService
         protected OpportunityDocuments $opportunityDocuments,
         protected WorkspaceAccess $access,
         protected LoyaltyPointSales $loyaltyPointSales,
+        protected LoyaltyReferralIntake $loyaltyReferralIntake,
     ) {}
 
     /**
@@ -168,10 +170,13 @@ class SalesFormService
             'location_id'    => $data['location_id'] ?? null,
         ];
 
+        // Doc 21 Phase H3e: an invoice's referral code, when its form asks - none of its totals.
+        $referral = array_key_exists('referral_code', $data) ? $this->loyaltyReferralIntake->review($workspace, $header['document_date'], $data['referral_code'], $header['contact_id']) : [];
+
         if (! array_key_exists('coupon_code', $data) && ! array_key_exists('loyalty_points', $data)) {
             [$totals, $rows] = $this->salesDocumentService->totals($header, $this->salesLines->rows($workspace, $lines));
 
-            return [...$totals, 'lines' => $this->calculated($rows)];
+            return [...$totals, 'lines' => $this->calculated($rows), ...$referral];
         }
 
         [$totals, $rows, $taken, $spent] = $this->salesDocumentService->couponTotals($workspace, $header, $this->salesLines->rows($workspace, $lines), $data['coupon_code'] ?? null, $data['loyalty_points'] ?? null);
@@ -186,6 +191,7 @@ class SalesFormService
             'points_refused' => $spent['refused'] ?? null,
             // Doc 21 Phase G3b: the customer's points available to spend here, when the form asks.
             'points_available' => array_key_exists('loyalty_points', $data) ? $this->loyaltyPointSales->available($workspace, $header['contact_id'], $header['location_id']) : null,
+            ...$referral,
         ];
     }
 

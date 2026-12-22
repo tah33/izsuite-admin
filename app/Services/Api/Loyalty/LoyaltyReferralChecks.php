@@ -3,6 +3,8 @@
 namespace App\Services\Api\Loyalty;
 
 use App\Models\User\Contact;
+use App\Models\User\EcommerceOrder;
+use App\Models\User\SalesDocument;
 use App\Models\User\Workspace;
 use App\Repositories\User\LoyaltyReferralCodeRepository;
 use App\Repositories\User\LoyaltyReferralProgrammeRepository;
@@ -19,6 +21,8 @@ use Illuminate\Support\Str;
  * has not bought, nor been referred, before; within the programme's limits,
  * counting the referrals that stand. Whether the customer is a new one, or
  * the referrer themself, is left for when they are known: their contact.
+ * Phase H3e: or a code staff take, on an invoice or at the till - said to
+ * them, and asking for the customer first.
  */
 class LoyaltyReferralChecks
 {
@@ -31,15 +35,16 @@ class LoyaltyReferralChecks
 
     /**
      * Code $given at $workspace on $today, from $customer when known - and
-     * $identity, the e-mail and phone they gave - none for no code. An order
-     * being placed, $exceptOrderId, is not counted as their buying before;
-     * with $lock its programme is locked until the transaction ends, so the
-     * referrals counted against its limits are those there are.
+     * $identity, the e-mail and phone they gave - none for no code. The sale
+     * being made, $sale, is not counted as their buying before; with $lock
+     * its programme is locked until the transaction ends, so the referrals
+     * counted against its limits are those there are. Why it is not taken is
+     * said to the customer, or to $staff.
      *
      * @param  array{email?: ?string, phone?: ?string}  $identity
      * @return array{code: string, programme: ?\App\Models\User\LoyaltyReferralProgramme, referral_code: ?\App\Models\User\LoyaltyReferralCode, problem: ?string}|null
      */
-    public function check(Workspace $workspace, string $today, ?string $given, ?Contact $customer, array $identity = [], ?int $exceptOrderId = null, bool $lock = false): ?array
+    public function check(Workspace $workspace, string $today, ?string $given, ?Contact $customer, array $identity = [], EcommerceOrder|SalesDocument|null $sale = null, bool $lock = false, bool $staff = false): ?array
     {
         $code = Str::upper(trim((string) $given));
 
@@ -48,10 +53,15 @@ class LoyaltyReferralChecks
         }
 
         $refused   = fn (string $problem) => ['code' => $code, 'programme' => null, 'referral_code' => null, 'problem' => $problem];
-        $programme = WorkspaceApps::for($workspace)->has('loyalty') ? $this->programmes->taking((int) $workspace->id, $today, $lock) : null;
+        $on        = WorkspaceApps::for($workspace)->has('loyalty');
+        $programme = $on ? $this->programmes->taking((int) $workspace->id, $today, $lock) : null;
 
         if ($programme === null) {
-            return $refused('Referral codes are not being taken just now.');
+            return $refused(match (true) {
+                ! $staff => 'Referral codes are not being taken just now.',
+                ! $on    => 'Referral codes need the Loyalty app: turn it on in the Apps Center first.',
+                default  => 'No referral programme takes codes on this date.',
+            });
         }
 
         $referralCode = $this->codes->findByCode((int) $workspace->id, $code);
@@ -59,8 +69,13 @@ class LoyaltyReferralChecks
         $problem = match (true) {
             $referralCode === null                                                    => "There is no referral code {$code}: check it, or leave it out.",
             $referralCode->isBlocked()                                                => "Referral code {$code} is no longer taken.",
-            $this->own($referralCode->contact, $customer, $identity)                  => 'This is your own referral code: it is for the friends you refer.',
-            $customer !== null && $this->referrals->knownCustomer((int) $workspace->id, $customer->id, $exceptOrderId) => 'Referral codes are for new customers: you have shopped with us before.',
+            $staff && $customer === null                                              => 'Choose the customer first: a referral code is for a new one.',
+            $this->own($referralCode->contact, $customer, $identity)                  => $staff
+                ? "This is {$referralCode->contact->name}'s own referral code: it is for the friends they refer."
+                : 'This is your own referral code: it is for the friends you refer.',
+            $customer !== null && $this->referrals->knownCustomer((int) $workspace->id, $customer->id, $sale) => $staff
+                ? "Referral codes are for new customers: {$customer->name} has bought from you before."
+                : 'Referral codes are for new customers: you have shopped with us before.',
             $programme->total_limit !== null && $this->referrals->standing($programme->id) >= $programme->total_limit => 'This referral programme has taken all the referrals it takes.',
             $programme->per_referrer_limit !== null && $this->referrals->standing($programme->id, $referralCode->id) >= $programme->per_referrer_limit => "Referral code {$code} has been used as often as it may be.",
             default                                                                   => null,
