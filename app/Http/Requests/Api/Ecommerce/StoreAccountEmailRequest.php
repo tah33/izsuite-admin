@@ -22,8 +22,8 @@ class StoreAccountEmailRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'email.required' => 'Give your e-mail.',
-            'email.email'    => 'Give a valid e-mail address.',
+            'email.required' => __('Give your e-mail.'),
+            'email.email'    => __('Give a valid e-mail address.'),
         ];
     }
 }

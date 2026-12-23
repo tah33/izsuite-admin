@@ -37,6 +37,8 @@ final class FeatureCatalog
 
     public const STORE_CURRENCIES = 'store_currencies';
 
+    public const STORE_LANGUAGES = 'store_languages';
+
     public const RECURRING_INVOICES = 'recurring_invoices';
 
     public const CUSTOMER_PORTAL = 'customer_portal';
@@ -103,6 +105,13 @@ final class FeatureCatalog
             'name'   => 'Stores in several currencies',
             'part'   => 'eCommerce',
             'off'    => 'Stores sell in their default currency alone, and a cart in another is priced in it again. The orders placed keep theirs.',
+            'pages'  => [],
+            'routes' => [],
+        ],
+        self::STORE_LANGUAGES => [
+            'name'   => 'Stores in several languages',
+            'part'   => 'eCommerce',
+            'off'    => 'Stores are read in their default language alone, and their e-mails to customers are written in it.',
             'pages'  => [],
             'routes' => [],
         ],

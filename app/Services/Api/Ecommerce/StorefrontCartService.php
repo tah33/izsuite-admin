@@ -50,6 +50,7 @@ class StorefrontCartService
         protected StorefrontCartLines $cartLines,
         protected StorefrontPlans $plans,
         protected StoreVisitor $visitor,
+        protected StorefrontLanguages $languages,
     ) {}
 
     /**
@@ -72,7 +73,7 @@ class StorefrontCartService
         ['storefront' => $storefront, 'today' => $today] = $this->stores->openStore($code, $previewer);
         $terms   = $this->pricing->terms($storefront->workspace, $storefront, $today);
         $product = $this->catalog->product($storefront, $data['product'], $today)
-            ?? throw ValidationException::withMessages(['product' => 'This product is not sold in this store.']);
+            ?? throw ValidationException::withMessages(['product' => __('This product is not sold in this store.')]);
         $variant = $this->variantOf($product, $data['variant_id'] ?? null);
         $item    = $variant?->item ?? $product->item;
 
@@ -83,9 +84,9 @@ class StorefrontCartService
             $sold = $plan ? $this->plans->shown($product, $terms) : null;
 
             throw ValidationException::withMessages(['product' => match (true) {
-                $sold !== null => "This subscription is sold in {$sold->currency}: choose that currency first.",
-                $plan          => 'This subscription is not sold here now: ask the store about it.',
-                default        => 'This product has no price yet: ask the store about it.',
+                $sold !== null => __('This subscription is sold in :currency: choose that currency first.', ['currency' => $sold->currency]),
+                $plan          => __('This subscription is not sold here now: ask the store about it.'),
+                default        => __('This product has no price yet: ask the store about it.'),
             }]);
         }
 
@@ -95,11 +96,11 @@ class StorefrontCartService
 
         // Doc 20 Phase I4a: a plan is bought once a cart - one subscription.
         if ($plan && ($line !== null || bccomp($quantity, '1', 3) !== 0)) {
-            throw ValidationException::withMessages(['quantity' => $line ? 'This subscription is in your cart already.' : self::ONE_SUBSCRIPTION]);
+            throw ValidationException::withMessages(['quantity' => $line ? __('This subscription is in your cart already.') : __(self::ONE_SUBSCRIPTION)]);
         }
 
         if (! $line && $cart && $cart->lines->count() >= EcommerceCart::MAX_LINES) {
-            throw ValidationException::withMessages(['product' => 'Your cart holds up to '.EcommerceCart::MAX_LINES.' products: check out, or remove some first.']);
+            throw ValidationException::withMessages(['product' => __('Your cart holds up to :max products: check out, or remove some first.', ['max' => EcommerceCart::MAX_LINES])]);
         }
 
         $this->checkStock($variant ?? $product, $quantity);
@@ -127,11 +128,11 @@ class StorefrontCartService
         $variant = $product?->variants->firstWhere('id', $line->catalog_product_variant_id);
 
         if (! $product || ! in_array($product->sales_method, [CatalogProduct::FIXED_PRICE, CatalogProduct::SUBSCRIPTION], true) || ($line->catalog_product_variant_id !== null && ! $variant)) {
-            throw ValidationException::withMessages(['quantity' => 'This product is no longer sold here: remove it from your cart.']);
+            throw ValidationException::withMessages(['quantity' => __('This product is no longer sold here: remove it from your cart.')]);
         }
 
         if ($product->sellsSubscription() && bccomp($quantity, '1', 3) !== 0) {
-            throw ValidationException::withMessages(['quantity' => self::ONE_SUBSCRIPTION]);
+            throw ValidationException::withMessages(['quantity' => __(self::ONE_SUBSCRIPTION)]);
         }
 
         $this->checkStock($variant ?? $product, $quantity);
@@ -187,14 +188,14 @@ class StorefrontCartService
         // counted as the recovery e-mail's link.
         $byHand = $cart !== null;
         $cart ??= ($id = EcommerceCartRecovery::journeyCartId($token)) !== null ? $this->carts->findOn($storefront, $id) : null;
-        $cart ??= abort(404, 'This link is not for a cart of this store. Add the products again.');
+        $cart ??= abort(404, __('This link is not for a cart of this store. Add the products again.'));
 
         if ($cart->status === EcommerceCart::CONVERTED) {
-            abort(404, 'This cart became an order already: its e-mail has the order.');
+            abort(404, __('This cart became an order already: its e-mail has the order.'));
         }
 
         if (! in_array($cart->status, EcommerceCart::OPEN, true) || $cart->expires_at?->isPast()) {
-            abort(404, 'This cart has expired. Add the products again.');
+            abort(404, __('This cart has expired. Add the products again.'));
         }
 
         $fresh = Str::random(48);
@@ -250,8 +251,8 @@ class StorefrontCartService
     private function lineAt(string $code, ?string $token, int $lineId, ?User $previewer): array
     {
         ['storefront' => $storefront, 'today' => $today] = $this->stores->openStore($code, $previewer);
-        $cart = ($token ? $this->carts->findActive($storefront, $this->hash($token)) : null) ?? abort(404, 'Your cart has expired. Add the products again.');
-        $line = $cart->lines->firstWhere('id', $lineId) ?? abort(404, 'This product is no longer in your cart.');
+        $cart = ($token ? $this->carts->findActive($storefront, $this->hash($token)) : null) ?? abort(404, __('Your cart has expired. Add the products again.'));
+        $line = $cart->lines->firstWhere('id', $lineId) ?? abort(404, __('This product is no longer in your cart.'));
 
         return ['storefront' => $storefront, 'today' => $today, 'cart' => $cart, 'line' => $line];
     }
@@ -260,38 +261,42 @@ class StorefrontCartService
     private function variantOf(CatalogProduct $product, mixed $id): ?CatalogProductVariant
     {
         if (! in_array($product->sales_method, [CatalogProduct::FIXED_PRICE, CatalogProduct::SUBSCRIPTION], true)) {
-            throw ValidationException::withMessages(['product' => 'This product is not sold online at a price: ask the store about it.']);
+            throw ValidationException::withMessages(['product' => __('This product is not sold online at a price: ask the store about it.')]);
         }
 
         if ($product->variants->isEmpty()) {
-            return $id === null ? null : throw ValidationException::withMessages(['variant_id' => 'This product has no options to choose.']);
+            return $id === null ? null : throw ValidationException::withMessages(['variant_id' => __('This product has no options to choose.')]);
         }
 
-        return $product->variants->firstWhere('id', (int) $id) ?? throw ValidationException::withMessages(['variant_id' => 'Choose its options.']);
+        return $product->variants->firstWhere('id', (int) $id) ?? throw ValidationException::withMessages(['variant_id' => __('Choose its options.')]);
     }
 
     /** $quantity of $stock - a listing, or a variant of one - in stock: never one out of stock, nor beyond what a Limited one has left, nor beyond 999. */
     private function checkStock(CatalogProduct|CatalogProductVariant $stock, string $quantity): void
     {
         if (bccomp($quantity, (string) EcommerceCart::MAX_QUANTITY, 3) > 0) {
-            throw ValidationException::withMessages(['quantity' => 'Up to '.EcommerceCart::MAX_QUANTITY.' of a product.']);
+            throw ValidationException::withMessages(['quantity' => __('Up to :max of a product.', ['max' => EcommerceCart::MAX_QUANTITY])]);
         }
 
         if ($stock->availability === 'out_of_stock') {
-            throw ValidationException::withMessages(['quantity' => 'Out of stock.']);
+            throw ValidationException::withMessages(['quantity' => __('Out of stock.')]);
         }
 
         $left = (string) ($stock->stock_quantity ?? '0');
 
         if ($stock->availability === CatalogProduct::LIMITED && bccomp($quantity, $left, 3) > 0) {
-            throw ValidationException::withMessages(['quantity' => bccomp($left, '0', 3) > 0 ? 'Only '.rtrim(rtrim($left, '0'), '.').' left.' : 'Out of stock.']);
+            throw ValidationException::withMessages(['quantity' => bccomp($left, '0', 3) > 0 ? __('Only :count left.', ['count' => rtrim(rtrim($left, '0'), '.')]) : __('Out of stock.')]);
         }
     }
 
     /** Used now: its last use, and when its days are over. */
     private function kept(Storefront $storefront): array
     {
-        return ['last_activity_at' => now(), 'expires_at' => now()->addDays($this->settings->forWorkspace($storefront->workspace)->cart_days ?: 30)];
+        return [
+            'last_activity_at' => now(),
+            'expires_at'       => now()->addDays($this->settings->forWorkspace($storefront->workspace)->cart_days ?: 30),
+            'language'         => $this->languages->current($storefront),
+        ];
     }
 
     private function hash(string $token): string

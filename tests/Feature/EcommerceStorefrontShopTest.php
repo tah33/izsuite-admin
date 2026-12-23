@@ -58,7 +58,7 @@ class EcommerceStorefrontShopTest extends TestCase
 
         foreach ([['status' => Storefront::MAINTENANCE], ['status' => Storefront::DRAFT]] as $fields) {
             $this->store->update($fields);
-            $this->getJson(self::STORE)->assertOk()->assertExactJson(['data' => ['name' => 'Rahman Shop', 'code' => 'rahman-shop', 'open' => false, 'reason' => $fields['status'] === Storefront::MAINTENANCE ? 'maintenance' : 'closed']]);
+            $this->getJson(self::STORE)->assertOk()->assertExactJson(['data' => ['name' => 'Rahman Shop', 'code' => 'rahman-shop', 'language' => 'en', 'open' => false, 'reason' => $fields['status'] === Storefront::MAINTENANCE ? 'maintenance' : 'closed']]);
             $this->getJson(self::STORE.'/products')->assertNotFound()->assertJsonPath('message', 'This store is not open.');
             $this->getJson(self::STORE.'/products/ceramic-mug')->assertNotFound();
         }

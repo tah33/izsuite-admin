@@ -23,6 +23,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -66,7 +67,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'crm.leads'  => EnsureCrmUsesLeads::class,
             // A storefront customer's own routes, by their own sign-in (Doc 19 Phase E1).
             'store.customer' => EnsureStoreCustomer::class,
-            // What a store's visitor chose in its header: the currency of its prices (Doc 19 section 19.4).
+            // What a store's visitor chose in its header: the currency of its prices, and its language (Doc 19 section 19.4).
             'store.choices'  => ReadStoreChoices::class,
         ]);
 
@@ -90,7 +91,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (NotFoundHttpException $e, Request $request) {
             if ($request->is('api/*')) {
                 return response()->json([
-                    'message' => $e->getMessage() ?: 'Resource not found.',
+                    'message' => $e->getMessage() ?: __('Resource not found.'),
                 ], 404);
             }
         });
@@ -106,7 +107,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
             if ($e instanceof ValidationException) {
                 return response()->json([
-                    'message' => $e->getMessage() ?: 'The given data was invalid.',
+                    'message' => $e->getMessage() ?: __('The given data was invalid.'),
                     'errors'  => $e->errors(),
                 ], $e->status);
             }
@@ -121,7 +122,12 @@ return Application::configure(basePath: dirname(__DIR__))
             $message = $e->getMessage();
 
             if (! is_string($message) || trim($message) === '') {
-                $message = $status >= 500 ? 'Server error.' : 'Request failed.';
+                $message = $status >= 500 ? __('Server error.') : __('Request failed.');
+            }
+
+            // Doc 19 section 19.4: to a store's customer, in their language.
+            if ($e instanceof ThrottleRequestsException) {
+                $message = __($e->getMessage() ?: 'Too Many Attempts.');
             }
 
             $payload = [

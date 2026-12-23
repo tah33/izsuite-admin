@@ -187,7 +187,7 @@ class FileStorage
     /** $file itself, for a signed link on this server. */
     public function download(WorkspaceFile $file): StreamedResponse
     {
-        abort_unless(Storage::disk($file->disk)->exists($file->path), 404, 'File not found.');
+        abort_unless(Storage::disk($file->disk)->exists($file->path), 404, __('File not found.'));
 
         return Storage::disk($file->disk)->download($file->path, $file->name);
     }
@@ -244,7 +244,7 @@ class FileStorage
         $path      = $upload->store($directory, ['disk' => $disk, 'visibility' => $public ? 'public' : 'private']);
 
         if (! $path) {
-            throw new \RuntimeException("The file {$upload->getClientOriginalName()} could not be stored.");
+            throw new \RuntimeException(__('The file :name could not be stored.', ['name' => $upload->getClientOriginalName()]));
         }
 
         $written[] = [$disk, $path];

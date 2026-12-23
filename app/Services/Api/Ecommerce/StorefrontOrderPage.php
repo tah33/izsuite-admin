@@ -27,11 +27,11 @@ class StorefrontOrderPage
 
     public function show(string $code, string $key): EcommerceOrder
     {
-        $storefront = $this->catalog->findStore($code) ?? abort(404, 'There is no such store.');
+        $storefront = $this->catalog->findStore($code) ?? abort(404, __('There is no such store.'));
 
         ActivityLogService::skipForThisRequest();
 
-        $order = $this->orders->forCustomer($storefront, hash('sha256', $key)) ?? abort(404, 'There is no such order. Check the link you were sent.');
+        $order = $this->orders->forCustomer($storefront, hash('sha256', $key)) ?? abort(404, __('There is no such order. Check the link you were sent.'));
 
         // Phase G3b: whether its downloads need the customer signed in to their account.
         $order->downloadsNeedAccount = (bool) $this->settings->forWorkspace($order->workspace)->downloads_need_account;

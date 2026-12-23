@@ -8,7 +8,8 @@ use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Sends a request for a quotation's e-mail to its customer, saying it
- * arrived (Doc 19 Phase H4a). Tried three times, a few minutes apart.
+ * arrived (Doc 19 Phase H4a), in the language they asked in (section 19.4).
+ * Tried three times, a few minutes apart.
  */
 class SendStoreQuoteRequestEmail implements ShouldQueue
 {
@@ -21,10 +22,12 @@ class SendStoreQuoteRequestEmail implements ShouldQueue
 
     public function __construct(
         public int $requestId,
+        public ?string $language = null,
     ) {}
 
     public function handle(StorefrontQuoteRequests $requests): void
     {
-        $requests->deliver($this->requestId);
+        // One queued before it kept a language has none.
+        $requests->deliver($this->requestId, $this->language ?? null);
     }
 }

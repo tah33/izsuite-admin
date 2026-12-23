@@ -26,8 +26,8 @@ class RecoverStoreCartRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'token.required' => 'This link is not for a cart of this store. Add the products again.',
-            'token.regex'    => 'This link is not for a cart of this store. Add the products again.',
+            'token.required' => __('This link is not for a cart of this store. Add the products again.'),
+            'token.regex'    => __('This link is not for a cart of this store. Add the products again.'),
         ];
     }
 }

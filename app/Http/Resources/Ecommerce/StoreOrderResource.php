@@ -60,7 +60,7 @@ class StoreOrderResource extends JsonResource
             'shipping_address'   => $order->shipping_address,
             'delivery'           => ['kind' => $order->delivery, ...($order->delivery_snapshot ?? [])],
             'payment'            => [
-                'name'         => $order->payment_snapshot['name'] ?? null,
+                'name'         => ($order->payment_snapshot['type'] ?? null) === EcommerceOrder::GIFT_CARD_PAYMENT['type'] ? __('Gift card') : $order->payment_snapshot['name'] ?? null,
                 'type'         => $order->payment_snapshot['type'] ?? null,
                 'instructions' => $order->payment_snapshot['instructions'] ?? null,
                 'reference'    => $order->payment_reference,

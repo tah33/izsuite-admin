@@ -2,7 +2,7 @@
 
 namespace App\Http\Resources\Ecommerce;
 
-use App\Support\Countries;
+use App\Support\StoreLanguage;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -19,7 +19,7 @@ class StoreAddressResource extends JsonResource
             'region'           => $this->region,
             'postal_code'      => $this->postal_code,
             'country'          => $this->country,
-            'country_name'     => Countries::name($this->country) ?? $this->country,
+            'country_name'     => StoreLanguage::country($this->country) ?? $this->country,
             'default_billing'  => (bool) $this->is_default_billing,
             'default_shipping' => (bool) $this->is_default_shipping,
         ];

@@ -34,7 +34,7 @@ class StoreAccountController extends Controller
         try {
             $account = $this->account->update($request->attributes->get('storeCustomer'), $request->validated());
 
-            return response()->json(['message' => 'Your details are saved.', 'data' => new StoreAccountResource($account)]);
+            return response()->json(['message' => __('Your details are saved.'), 'data' => new StoreAccountResource($account)]);
 
         } catch (\Throwable $e) {
             report($e);
@@ -47,7 +47,7 @@ class StoreAccountController extends Controller
         try {
             $this->account->changePassword($request->attributes->get('storeCustomerToken'), $request->validated('current_password'), $request->validated('password'));
 
-            return response()->json(['message' => 'Your new password is saved. Your other sign-ins are signed out.']);
+            return response()->json(['message' => __('Your new password is saved. Your other sign-ins are signed out.')]);
 
         } catch (\Throwable $e) {
             report($e);
@@ -60,7 +60,7 @@ class StoreAccountController extends Controller
         try {
             $this->account->close($request->attributes->get('storeCustomer'), $request->validated('password'));
 
-            return response()->json(['message' => 'Your account is closed.']);
+            return response()->json(['message' => __('Your account is closed.')]);
 
         } catch (\Throwable $e) {
             report($e);

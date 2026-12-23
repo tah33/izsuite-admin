@@ -110,8 +110,8 @@ class EcommerceCartRecoveryTest extends TestCase
         Mail::assertSent(StoreCartRecoveryMail::class, function (StoreCartRecoveryMail $mail) {
             $mail->assertSeeInHtml('Return to Your Cart');
             $mail->assertSeeInText('2 × Ceramic Mug');
-            $mail->assertSeeInText('To stop them, unsubscribe: '.$mail->cart['unsubscribe']);
-            $mail->assertSeeInHtml('>unsubscribe</a>', false);
+            $mail->assertSeeInText('Unsubscribe: '.$mail->cart['unsubscribe']);
+            $mail->assertSeeInHtml('>Unsubscribe</a>', false);
 
             return $mail->hasTo('karim@example.test') && $mail->hasReplyTo('help@rahman.test')
                 && $mail->mailSubject === 'Your cart at Rahman Shop is waiting for you'

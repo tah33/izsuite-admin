@@ -34,17 +34,17 @@ class SubmitStoreReturnRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'lines.required'            => 'Choose what you would like to return.',
-            'lines.min'                 => 'Choose what you would like to return.',
-            'lines.*.quantity.required' => 'Say how many.',
-            'lines.*.quantity.integer'  => 'Return whole items.',
-            'lines.*.quantity.min'      => 'Return one at least.',
-            'reason.required'           => 'Tell us why you are returning it.',
-            'reason.in'                 => 'Tell us why you are returning it.',
-            'resolution.required'       => 'Choose what you would like us to do.',
-            'resolution.in'             => 'Choose what you would like us to do.',
-            'comments.required_if'      => 'Tell us more in your comments.',
-            'comments.max'              => 'Keep your comments to 2000 characters.',
+            'lines.required'            => __('Choose what you would like to return.'),
+            'lines.min'                 => __('Choose what you would like to return.'),
+            'lines.*.quantity.required' => __('Say how many.'),
+            'lines.*.quantity.integer'  => __('Return whole items.'),
+            'lines.*.quantity.min'      => __('Return one at least.'),
+            'reason.required'           => __('Tell us why you are returning it.'),
+            'reason.in'                 => __('Tell us why you are returning it.'),
+            'resolution.required'       => __('Choose what you would like us to do.'),
+            'resolution.in'             => __('Choose what you would like us to do.'),
+            'comments.required_if'      => __('Tell us more in your comments.'),
+            'comments.max'              => __('Keep your comments to 2000 characters.'),
         ];
     }
 }

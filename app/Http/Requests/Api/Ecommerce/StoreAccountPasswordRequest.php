@@ -24,8 +24,8 @@ class StoreAccountPasswordRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'current_password.required' => 'Give your current password.',
-            'password.confirmed'        => 'The two passwords differ.',
+            'current_password.required' => __('Give your current password.'),
+            'password.confirmed'        => __('The two passwords differ.'),
         ];
     }
 }

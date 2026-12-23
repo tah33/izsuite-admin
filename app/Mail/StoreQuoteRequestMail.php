@@ -2,7 +2,6 @@
 
 namespace App\Mail;
 
-use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -17,7 +16,7 @@ use Illuminate\Mail\Mailables\Envelope;
  *
  * Sent from SendStoreQuoteRequestEmail's queue job, so not queued itself.
  */
-class StoreQuoteRequestMail extends Mailable
+class StoreQuoteRequestMail extends StoreMail
 {
     public function __construct(
         public string $mailSubject,
@@ -37,10 +36,6 @@ class StoreQuoteRequestMail extends Mailable
 
     public function content(): Content
     {
-        return new Content(
-            view: 'emails.store-quote-request',
-            text: 'emails.store-quote-request-text',
-            with: ['storeName' => $this->storeName, 'quote' => $this->quote],
-        );
+        return $this->written('store-quote-request', ['storeName' => $this->storeName, 'quote' => $this->quote]);
     }
 }

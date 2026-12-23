@@ -50,7 +50,7 @@ class QuoteStoreCheckoutRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'gift_cards.max' => 'An order takes up to '.StorefrontGiftCards::MAX_CARDS.' gift cards.',
+            'gift_cards.max' => __('An order takes up to :max gift cards.', ['max' => StorefrontGiftCards::MAX_CARDS]),
         ];
     }
 }

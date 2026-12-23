@@ -21,7 +21,7 @@ class StoreQuoteRequestController extends Controller
         try {
             $quote = $this->requests->submit($code, $request->validated(), $request->attributes->get('storeCustomer'));
 
-            return response()->json(['message' => "Your request is sent: we will reply to {$quote->customer_email}.", 'data' => new StoreQuoteRequestResource($quote)], 201);
+            return response()->json(['message' => __('Your request is sent: we will reply to :email.', ['email' => $quote->customer_email]), 'data' => new StoreQuoteRequestResource($quote)], 201);
 
         } catch (\Throwable $e) {
             report($e);
@@ -35,7 +35,7 @@ class StoreQuoteRequestController extends Controller
         try {
             $message = $this->requests->message($code, $request->validated(), $request->attributes->get('storeCustomer'));
 
-            return response()->json(['message' => "Your message is sent: we will reply to {$message->customer_email}.", 'data' => new StoreQuoteRequestResource($message)], 201);
+            return response()->json(['message' => __('Your message is sent: we will reply to :email.', ['email' => $message->customer_email]), 'data' => new StoreQuoteRequestResource($message)], 201);
 
         } catch (\Throwable $e) {
             report($e);

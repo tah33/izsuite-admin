@@ -25,9 +25,9 @@ class StoreResetPasswordRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'code.required'      => 'Type the code we sent you.',
-            'code.digits'        => 'The code has six digits.',
-            'password.confirmed' => 'The two passwords differ.',
+            'code.required'      => __('Type the code we sent you.'),
+            'code.digits'        => __('The code has six digits.'),
+            'password.confirmed' => __('The two passwords differ.'),
         ];
     }
 }

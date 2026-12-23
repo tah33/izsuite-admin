@@ -43,7 +43,7 @@ class StorefrontReturns
     {
         $order = $this->orderPage->show($code, $key);
 
-        return $this->ask($order, $data, null, $this->address->to($order->storefront, "/orders/{$key}"));
+        return $this->ask($order, $data, null, $this->address->to($order->storefront, "/orders/{$key}", $order->language));
     }
 
     /** $data likewise, for $customer's order $id, signed in to their account. */
@@ -65,7 +65,7 @@ class StorefrontReturns
     {
         $order = $this->orderPage->show($code, $key);
 
-        return $this->withdraw($order, $number, $this->address->to($order->storefront, "/orders/{$key}"));
+        return $this->withdraw($order, $number, $this->address->to($order->storefront, "/orders/{$key}", $order->language));
     }
 
     /**
@@ -87,7 +87,7 @@ class StorefrontReturns
             $offer  = $this->policy->returnable($locked);
 
             if ($offer === []) {
-                throw ValidationException::withMessages(['lines' => 'Nothing of this order can be returned now.']);
+                throw ValidationException::withMessages(['lines' => __('Nothing of this order can be returned now.')]);
             }
 
             $return = $this->returns->create($locked, [
@@ -120,12 +120,12 @@ class StorefrontReturns
     private function withdraw(EcommerceOrder $order, string $number, ?string $link): array
     {
         $return = DB::transaction(function () use ($order, $number, $link) {
-            $return = $this->returns->forWithdrawing($order, $number) ?? abort(404, 'There is no such return for this order.');
+            $return = $this->returns->forWithdrawing($order, $number) ?? abort(404, __('There is no such return for this order.'));
 
             if ($return->status !== EcommerceReturn::REQUESTED) {
                 throw ValidationException::withMessages(['return' => $return->status === EcommerceReturn::CANCELLED
-                    ? "{$return->number} is cancelled already."
-                    : "We have answered {$return->number} already: write to us about it instead."]);
+                    ? __(':number is cancelled already.', ['number' => $return->number])
+                    : __('We have answered :number already: write to us about it instead.', ['number' => $return->number])]);
             }
 
             $this->returns->update($return, ['status' => EcommerceReturn::CANCELLED, 'cancelled_at' => now()]);
@@ -152,15 +152,15 @@ class StorefrontReturns
             $id = (int) $row['line'];
 
             if (! isset($offer[$id])) {
-                throw ValidationException::withMessages(["lines.{$at}.line" => 'This product cannot be returned now.']);
+                throw ValidationException::withMessages(["lines.{$at}.line" => __('This product cannot be returned now.')]);
             }
 
             if (isset($lines[$id])) {
-                throw ValidationException::withMessages(["lines.{$at}.line" => 'Ask for each product once.']);
+                throw ValidationException::withMessages(["lines.{$at}.line" => __('Ask for each product once.')]);
             }
 
             if (bccomp((string) $row['quantity'], $offer[$id]['left'], 3) > 0) {
-                throw ValidationException::withMessages(["lines.{$at}.quantity" => 'Return '.rtrim(rtrim($offer[$id]['left'], '0'), '.').' at most.']);
+                throw ValidationException::withMessages(["lines.{$at}.quantity" => __('Return :count at most.', ['count' => rtrim(rtrim($offer[$id]['left'], '0'), '.')])]);
             }
 
             $lines[$id] = ['ecommerce_order_line_id' => $id, 'title' => $this->title($offer[$id]['line']), 'quantity' => (string) $row['quantity']];

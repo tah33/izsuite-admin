@@ -129,7 +129,7 @@ class EcommercePaymentLinks
                 'created_by'      => $user->id,
             ]);
 
-            $this->mailer->queue($order, EcommerceOrderEmail::PAYMENT_LINK, $this->address->to($order->storefront, "/pay/{$token}"), [
+            $this->mailer->queue($order, EcommerceOrderEmail::PAYMENT_LINK, $this->address->to($order->storefront, "/pay/{$token}", $order->language), [
                 'amount'  => (string) $link->amount,
                 'expires' => $link->expires_at->toIso8601String(),
                 'methods' => $chosen->pluck('name')->all(),

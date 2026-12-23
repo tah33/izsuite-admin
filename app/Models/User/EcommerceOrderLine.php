@@ -21,6 +21,9 @@ class EcommerceOrderLine extends Model
 
     public const SHIPPING = 'shipping';
 
+    /** What its shipping line's name starts with, before its method's: "Shipping: Standard". */
+    public const SHIPPING_NAME = 'Shipping: ';
+
     protected $fillable = [
         'kind',
         'catalog_product_id',

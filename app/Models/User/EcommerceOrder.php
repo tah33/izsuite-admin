@@ -117,6 +117,8 @@ class EcommerceOrder extends Model
         'payment_status',
         'fulfilment_status',
         'currency',
+        // Doc 19 section 19.4: the language its customer read the store in - their e-mails are in it, unless their account chose another.
+        'language',
         'exchange_rate',
         'price_tax_mode',
         'tax_rounding',
@@ -367,7 +369,7 @@ class EcommerceOrder extends Model
         }
 
         if ((int) $this->points_redeemed > 0) {
-            $taken[] = ['name' => 'Loyalty Points ('.number_format((int) $this->points_redeemed).')', 'code' => null, 'off' => (string) $this->points_discount];
+            $taken[] = ['name' => __('Loyalty Points (:points)', ['points' => number_format((int) $this->points_redeemed)]), 'code' => null, 'off' => (string) $this->points_discount];
         }
 
         $offs = array_column($taken, 'off');

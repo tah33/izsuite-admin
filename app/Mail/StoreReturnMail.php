@@ -2,7 +2,6 @@
 
 namespace App\Mail;
 
-use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -17,7 +16,7 @@ use Illuminate\Mail\Mailables\Envelope;
  *
  * Sent from SendStoreOrderEmail's queue job, so not queued itself.
  */
-class StoreReturnMail extends Mailable
+class StoreReturnMail extends StoreMail
 {
     public function __construct(
         public string $mailSubject,
@@ -38,10 +37,6 @@ class StoreReturnMail extends Mailable
 
     public function content(): Content
     {
-        return new Content(
-            view: 'emails.store-return',
-            text: 'emails.store-return-text',
-            with: ['storeName' => $this->storeName, 'supportPhone' => $this->supportPhone, 'return' => $this->return],
-        );
+        return $this->written('store-return', ['storeName' => $this->storeName, 'supportPhone' => $this->supportPhone, 'return' => $this->return]);
     }
 }

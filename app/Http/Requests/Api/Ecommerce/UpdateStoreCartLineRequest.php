@@ -23,8 +23,8 @@ class UpdateStoreCartLineRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'quantity.min' => 'Keep one at least, or remove it.',
-            'quantity.max' => 'Up to '.EcommerceCart::MAX_QUANTITY.' of a product.',
+            'quantity.min' => __('Keep one at least, or remove it.'),
+            'quantity.max' => __('Up to :max of a product.', ['max' => EcommerceCart::MAX_QUANTITY]),
         ];
     }
 }

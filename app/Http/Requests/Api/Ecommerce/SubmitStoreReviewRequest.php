@@ -28,14 +28,14 @@ class SubmitStoreReviewRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'rating.required' => 'Choose a rating from 1 to 5 stars.',
-            'rating.integer'  => 'Choose a rating from 1 to 5 stars.',
-            'rating.min'      => 'Choose a rating from 1 to 5 stars.',
-            'rating.max'      => 'Choose a rating from 1 to 5 stars.',
-            'title.max'       => 'Keep the title to 100 characters.',
-            'body.required'   => 'Tell us what you think of it.',
-            'body.min'        => 'Tell us a little more: 10 characters at least.',
-            'body.max'        => 'Keep your review to 2000 characters.',
+            'rating.required' => __('Choose a rating from 1 to 5 stars.'),
+            'rating.integer'  => __('Choose a rating from 1 to 5 stars.'),
+            'rating.min'      => __('Choose a rating from 1 to 5 stars.'),
+            'rating.max'      => __('Choose a rating from 1 to 5 stars.'),
+            'title.max'       => __('Keep the title to 100 characters.'),
+            'body.required'   => __('Tell us what you think of it.'),
+            'body.min'        => __('Tell us a little more: 10 characters at least.'),
+            'body.max'        => __('Keep your review to 2000 characters.'),
         ];
     }
 }

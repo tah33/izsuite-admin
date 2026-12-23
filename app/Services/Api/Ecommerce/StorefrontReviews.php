@@ -80,18 +80,18 @@ class StorefrontReviews
         ['storefront' => $storefront, 'product' => $product] = $this->reviewed($code, $slug);
 
         if (! $customer->isVerified()) {
-            throw ValidationException::withMessages(['report' => 'Verify your e-mail address to report a review.']);
+            throw ValidationException::withMessages(['report' => __('Verify your e-mail address to report a review.')]);
         }
 
         $review = DB::transaction(function () use ($product, $id, $customer, $data) {
-            $review = $this->reviews->shownToReport($product, $id) ?? abort(404, 'There is no such review of this product.');
+            $review = $this->reviews->shownToReport($product, $id) ?? abort(404, __('There is no such review of this product.'));
 
             if ($review->storefront_customer_id === $customer->id) {
-                throw ValidationException::withMessages(['report' => 'This is your own review.']);
+                throw ValidationException::withMessages(['report' => __('This is your own review.')]);
             }
 
             $this->reviews->report($review, $customer, ['reason' => $data['reason'], 'comments' => trim((string) ($data['comments'] ?? '')) ?: null])
-                ?? throw ValidationException::withMessages(['report' => 'You have reported this review already.']);
+                ?? throw ValidationException::withMessages(['report' => __('You have reported this review already.')]);
 
             if ($review->status === EcommerceReview::PUBLISHED) {
                 $this->reviews->update($review, ['status' => EcommerceReview::REPORTED]);
@@ -111,7 +111,7 @@ class StorefrontReviews
         ['storefront' => $storefront, 'product' => $product, 'settings' => $settings] = $this->reviewed($code, $slug);
 
         if (! $customer->isVerified()) {
-            throw ValidationException::withMessages(['review' => 'Verify your e-mail address to write a review.']);
+            throw ValidationException::withMessages(['review' => __('Verify your e-mail address to write a review.')]);
         }
 
         $title = trim((string) ($data['title'] ?? '')) ?: null;
@@ -127,7 +127,7 @@ class StorefrontReviews
             'body'                   => $body,
             'status'                 => $settings->product_reviews === EcommerceSetting::REVIEWS_IMMEDIATE && $held === null ? EcommerceReview::PUBLISHED : EcommerceReview::PENDING,
             'held_for'               => $held,
-        ]) ?? throw ValidationException::withMessages(['review' => 'You have reviewed this product already.']);
+        ]) ?? throw ValidationException::withMessages(['review' => __('You have reviewed this product already.')]);
 
         ActivityLogService::recordCustomer($storefront->workspace, 'created', "{$customer->name} reviewed {$product->title} on {$storefront->name}: {$review->rating} of 5", $review);
 
@@ -145,12 +145,12 @@ class StorefrontReviews
         ['storefront' => $storefront, 'today' => $today] = $this->stores->openStore($code, $previewer);
 
         if (! $this->stores->takesReviews($storefront)) {
-            abort(404, 'This store takes no reviews.');
+            abort(404, __('This store takes no reviews.'));
         }
 
         return [
             'storefront' => $storefront,
-            'product'    => $this->catalog->product($storefront, $slug, $today) ?? abort(404, 'There is no such product in this store.'),
+            'product'    => $this->catalog->product($storefront, $slug, $today) ?? abort(404, __('There is no such product in this store.')),
             'settings'   => $this->settings->forWorkspace($storefront->workspace),
         ];
     }

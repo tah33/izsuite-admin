@@ -81,21 +81,21 @@ class PlaceStoreOrderRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'customer.name.required'  => 'Give your name.',
-            'customer.email.required' => 'Give your e-mail address: your order is sent to it.',
-            'customer.email.email'    => 'Give a valid e-mail address.',
-            'billing.line1.required'  => 'Give your address.',
-            'billing.city.required'   => 'Give your city.',
-            'billing.country.required' => 'Choose your country.',
-            'shipping.line1.required' => 'Give the address to deliver to.',
-            'shipping.city.required'  => 'Give its city.',
-            'shipping.country.required' => 'Choose its country.',
-            'billing.country.in'      => 'Choose among the listed countries.',
-            'shipping.country.in'     => 'Choose among the listed countries.',
-            'accept_terms.accepted'   => 'Accept the terms and the privacy policy to place your order.',
-            'expected_total.required' => 'Review your order before placing it.',
-            'expected_to_pay.required_with' => 'Review your order before placing it.',
-            'gift_cards.max'          => 'An order takes up to '.StorefrontGiftCards::MAX_CARDS.' gift cards.',
+            'customer.name.required'  => __('Give your name.'),
+            'customer.email.required' => __('Give your e-mail address: your order is sent to it.'),
+            'customer.email.email'    => __('Give a valid e-mail address.'),
+            'billing.line1.required'  => __('Give your address.'),
+            'billing.city.required'   => __('Give your city.'),
+            'billing.country.required' => __('Choose your country.'),
+            'shipping.line1.required' => __('Give the address to deliver to.'),
+            'shipping.city.required'  => __('Give its city.'),
+            'shipping.country.required' => __('Choose its country.'),
+            'billing.country.in'      => __('Choose among the listed countries.'),
+            'shipping.country.in'     => __('Choose among the listed countries.'),
+            'accept_terms.accepted'   => __('Accept the terms and the privacy policy to place your order.'),
+            'expected_total.required' => __('Review your order before placing it.'),
+            'expected_to_pay.required_with' => __('Review your order before placing it.'),
+            'gift_cards.max'          => __('An order takes up to :max gift cards.', ['max' => StorefrontGiftCards::MAX_CARDS]),
         ];
     }
 }

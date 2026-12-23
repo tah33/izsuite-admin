@@ -29,10 +29,10 @@ class ReportStoreReviewRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'reason.required'      => 'Tell us what is wrong with it.',
-            'reason.in'            => 'Tell us what is wrong with it.',
-            'comments.required_if' => 'Tell us more in your comments.',
-            'comments.max'         => 'Keep your comments to 500 characters.',
+            'reason.required'      => __('Tell us what is wrong with it.'),
+            'reason.in'            => __('Tell us what is wrong with it.'),
+            'comments.required_if' => __('Tell us more in your comments.'),
+            'comments.max'         => __('Keep your comments to 500 characters.'),
         ];
     }
 }

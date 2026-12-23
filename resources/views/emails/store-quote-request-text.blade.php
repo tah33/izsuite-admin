@@ -1,28 +1,27 @@
+@use('App\Support\EmailSentence')
 {!! $storeName !!}
 
-Hello {!! $quote['name'] !!},
+{!! __('Hello :name,', ['name' => $quote['name']]) !!}
 
-@if (($quote['kind'] ?? 'quote') === 'message')
-We have your message, {!! $quote['number'] !!}. We will reply to this e-mail.
+{!! EmailSentence::text($quote['lead']) !!}
 
-Your message:
+@if ($quote['kind'] === 'message')
+{!! __('Your message:') !!}
 {!! $quote['message'] !!}
 @else
-We have your request for a quotation, {!! $quote['number'] !!}. We will reply to this e-mail with our prices. You asked about:
-
 @foreach ($quote['items'] as $item)
 {!! $item['quantity'] !!} × {!! $item['title'] !!}
 @endforeach
 
-Delivered to: {!! $quote['delivery'] !!}
+{!! __('Delivered to:') !!} {!! $quote['delivery'] !!}
 @if ($quote['required_on'])
-Wanted by: {!! $quote['required_on'] !!}
+{!! __('Wanted by:') !!} {!! $quote['required_on'] !!}
 @endif
 @if ($quote['message'])
 
-Your message:
+{!! __('Your message:') !!}
 {!! $quote['message'] !!}
 @endif
 
-A request for a quotation is not an order: nothing is charged until you accept our quotation.
+{!! __('A request for a quotation is not an order: nothing is charged until you accept our quotation.') !!}
 @endif

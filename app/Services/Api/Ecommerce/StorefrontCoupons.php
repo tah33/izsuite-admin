@@ -87,13 +87,14 @@ class StorefrontCoupons
             : null;
     }
 
-    /** $refused, as a shopper signed in is told it: their e-mail not verified yet, or their account no customer of the business's. */
+    /** $refused, as the shopper is told it: asked to sign in as a guest, and signed in, their e-mail not verified yet, or their account no customer of the business's. */
     private function said(string $refused, ?StorefrontCustomer $account): string
     {
-        if ($account === null || $refused !== LoyaltyCouponSales::SIGN_IN) {
-            return $refused;
-        }
-
-        return $account->isVerified() ? 'This coupon is not for your account.' : "Verify your account's e-mail to use this coupon.";
+        return match (true) {
+            $refused !== LoyaltyCouponSales::SIGN_IN => $refused,
+            $account === null                        => __('Sign in to your account to use this coupon.'),
+            $account->isVerified()                   => __('This coupon is not for your account.'),
+            default                                  => __("Verify your account's e-mail to use this coupon."),
+        };
     }
 }

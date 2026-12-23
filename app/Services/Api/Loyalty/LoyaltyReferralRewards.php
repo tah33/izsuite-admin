@@ -5,11 +5,13 @@ namespace App\Services\Api\Loyalty;
 use App\Models\User\LoyaltyReferralProgramme;
 use App\Models\User\Workspace;
 use App\Services\Documents\DocumentFormat;
+use Illuminate\Support\Str;
 
 /**
  * Doc 21 Phase H3a: a referral programme's rewards (21.28), in words for the
- * customers it is offered to - what the referrer, and the new customer they
- * refer, are each given once a referral qualifies (LoyaltyReferralGiving).
+ * customers it is offered to, in their language - what the referrer, and the
+ * new customer they refer, are each given once a referral qualifies
+ * (LoyaltyReferralGiving).
  */
 class LoyaltyReferralRewards
 {
@@ -23,17 +25,17 @@ class LoyaltyReferralRewards
                 return null;
             }
 
-            $format = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
-            $days   = (int) $programme->{"{$side}_valid_days"};
+            $offer = LoyaltyCouponIssue::offer($coupon, DocumentFormat::spoken($workspace), (string) $workspace->base_currency);
+            // Within the sentence: a word's capital goes, a currency's - "USD 5.00 off" - stays.
+            $offer = preg_match('/^\p{Lu}\p{Ll}/u', $offer) ? Str::lcfirst($offer) : $offer;
 
-            return 'A code for '.lcfirst(LoyaltyCouponIssue::offer($coupon, $format, (string) $workspace->base_currency)).', lasting '.$days.' '.($days === 1 ? 'day' : 'days');
+            return trans_choice('A code for :offer, lasting :count day|A code for :offer, lasting :count days', (int) $programme->{"{$side}_valid_days"}, ['offer' => $offer]);
         }
 
         if ($programme->{"{$side}_reward"} === LoyaltyReferralProgramme::REWARD_POINTS) {
-            $points = (int) $programme->{"{$side}_points"};
-            $name   = mb_strtolower(trim((string) ($programme->{"{$side}Programme"}?->points_name ?: 'points')));
+            $name = mb_strtolower(trim((string) ($programme->{"{$side}Programme"}?->points_name ?: __('points'))));
 
-            return number_format($points).' bonus '.$name;
+            return __(':points bonus :name', ['points' => number_format((int) $programme->{"{$side}_points"}), 'name' => $name]);
         }
 
         return null;

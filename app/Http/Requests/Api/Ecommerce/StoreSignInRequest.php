@@ -23,8 +23,8 @@ class StoreSignInRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'email.required'    => 'Give your e-mail.',
-            'password.required' => 'Give your password.',
+            'email.required'    => __('Give your e-mail.'),
+            'password.required' => __('Give your password.'),
         ];
     }
 }

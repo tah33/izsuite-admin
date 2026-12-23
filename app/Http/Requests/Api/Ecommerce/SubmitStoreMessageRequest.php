@@ -29,11 +29,11 @@ class SubmitStoreMessageRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'name.required'    => 'Give your name.',
-            'email.required'   => 'Give an e-mail we can reply to.',
-            'email.email'      => 'Give an e-mail we can reply to.',
-            'message.required' => 'Write your message.',
-            'message.max'      => 'Keep the message to 2000 characters.',
+            'name.required'    => __('Give your name.'),
+            'email.required'   => __('Give an e-mail we can reply to.'),
+            'email.email'      => __('Give an e-mail we can reply to.'),
+            'message.required' => __('Write your message.'),
+            'message.max'      => __('Keep the message to 2000 characters.'),
         ];
     }
 }

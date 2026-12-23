@@ -26,10 +26,10 @@ class StoreSignUpRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'name.required'      => 'Give your name.',
-            'email.required'     => 'Give your e-mail.',
-            'email.email'        => 'Give a valid e-mail address.',
-            'password.confirmed' => 'The two passwords differ.',
+            'name.required'      => __('Give your name.'),
+            'email.required'     => __('Give your e-mail.'),
+            'email.email'        => __('Give a valid e-mail address.'),
+            'password.confirmed' => __('The two passwords differ.'),
         ];
     }
 }

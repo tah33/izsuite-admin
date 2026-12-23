@@ -3,7 +3,6 @@
 namespace App\Mail;
 
 use App\Models\User\StorefrontCustomerCode;
-use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -14,7 +13,7 @@ use Illuminate\Mail\Mailables\Envelope;
  * name. Sent at once, as izSuite's own codes are, so the code never waits
  * in the queue's storage.
  */
-class StoreCustomerCodeMail extends Mailable
+class StoreCustomerCodeMail extends StoreMail
 {
     public function __construct(
         public string $storeName,
@@ -29,21 +28,19 @@ class StoreCustomerCodeMail extends Mailable
         return new Envelope(
             from: new Address((string) config('mail.from.address'), $this->storeName),
             replyTo: $this->replyToAddress ? [new Address($this->replyToAddress, $this->storeName)] : [],
-            subject: ($this->purpose === StorefrontCustomerCode::RESET ? 'Your code to reset your password at ' : 'Your code to verify your e-mail at ').$this->storeName,
+            subject: $this->purpose === StorefrontCustomerCode::RESET
+                ? __('Your code to reset your password at :store', ['store' => $this->storeName])
+                : __('Your code to verify your e-mail at :store', ['store' => $this->storeName]),
         );
     }
 
     public function content(): Content
     {
-        return new Content(
-            view: 'emails.store-customer-code',
-            text: 'emails.store-customer-code-text',
-            with: [
-                'storeName' => $this->storeName,
-                'reset'     => $this->purpose === StorefrontCustomerCode::RESET,
-                'code'      => $this->code,
-                'minutes'   => $this->minutes,
-            ],
-        );
+        return $this->written('store-customer-code', [
+            'storeName' => $this->storeName,
+            'reset'     => $this->purpose === StorefrontCustomerCode::RESET,
+            'code'      => $this->code,
+            'minutes'   => $this->minutes,
+        ]);
     }
 }

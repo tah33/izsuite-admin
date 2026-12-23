@@ -62,22 +62,22 @@ class SubmitStoreQuoteRequestRequest extends FormRequest
         $types   = $limits->narrowed(FileCollection::Attachments);
 
         return [
-            'name.required'             => 'Give your name.',
-            'email.required'            => 'Give an e-mail we can reply to.',
-            'email.email'               => 'Give an e-mail we can reply to.',
-            'delivery.country.required' => 'Choose the country it is delivered to.',
-            'delivery.country.in'       => 'Choose the country it is delivered to.',
-            'required_on.date_format'   => 'Give the date as a day.',
-            'message.max'               => 'Keep the message to 2000 characters.',
-            'items.required'            => 'Choose a product to ask about.',
-            'items.max'                 => 'Ask about up to '.EcommerceQuoteRequest::MAX_ITEMS.' products at once.',
-            'items.*.quantity.min'      => 'Ask for 1 at least.',
-            'items.*.quantity.required' => 'Say how many.',
-            'files.max'                 => 'Attach up to '.EcommerceQuoteRequest::MAX_FILES.' files.',
-            'files.*.file'              => 'A file did not arrive whole. Please try again.',
-            'files.*.uploaded'          => "A file could not be sent. Files can be up to {$largest}.",
-            'files.*.max'               => "Files can be up to {$largest}.",
-            'files.*.mimes'             => $types ? 'Attach '.FileLimits::named($types).' files.' : 'Attach PDFs, pictures, Word, Excel or PowerPoint files, CSV or text files, or ZIP archives.',
+            'name.required'             => __('Give your name.'),
+            'email.required'            => __('Give an e-mail we can reply to.'),
+            'email.email'               => __('Give an e-mail we can reply to.'),
+            'delivery.country.required' => __('Choose the country it is delivered to.'),
+            'delivery.country.in'       => __('Choose the country it is delivered to.'),
+            'required_on.date_format'   => __('Give the date as a day.'),
+            'message.max'               => __('Keep the message to 2000 characters.'),
+            'items.required'            => __('Choose a product to ask about.'),
+            'items.max'                 => __('Ask about up to :max products at once.', ['max' => EcommerceQuoteRequest::MAX_ITEMS]),
+            'items.*.quantity.min'      => __('Ask for 1 at least.'),
+            'items.*.quantity.required' => __('Say how many.'),
+            'files.max'                 => __('Attach up to :max files.', ['max' => EcommerceQuoteRequest::MAX_FILES]),
+            'files.*.file'              => __('A file did not arrive whole. Please try again.'),
+            'files.*.uploaded'          => __('A file could not be sent. Files can be up to :size.', ['size' => $largest]),
+            'files.*.max'               => __('Files can be up to :size.', ['size' => $largest]),
+            'files.*.mimes'             => $types ? __('Attach :kinds files.', ['kinds' => FileLimits::named($types)]) : __('Attach PDFs, pictures, Word, Excel or PowerPoint files, CSV or text files, or ZIP archives.'),
         ];
     }
 }

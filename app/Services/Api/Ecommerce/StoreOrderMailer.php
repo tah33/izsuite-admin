@@ -18,6 +18,8 @@ use App\Services\Documents\DocumentFormat;
 use App\Services\Shared\BusinessCalendar;
 use App\Support\AddressFormat;
 use App\Support\Countries;
+use App\Support\EmailSentence;
+use App\Support\StoreLanguage;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
@@ -39,6 +41,11 @@ use Illuminate\Support\Facades\Mail;
  * one it stopped sending (Settings → eCommerce) is neither sent nor kept.
  * Doc 21 Phase H2j's Gift Cards Delivered gives each gift card it sold with
  * its whole code, read as it goes - none left standing, and it is not sent.
+ *
+ * From section 19.4 each is in its customer's language: the one their account
+ * chose, else the one they ordered in (StorefrontLanguages). What the
+ * business wrote - its products, its ways to deliver and pay, its own words -
+ * is as it wrote it.
  */
 class StoreOrderMailer
 {
@@ -51,6 +58,8 @@ class StoreOrderMailer
         protected StoreReturnMailer $returnMails,
         protected StoreRefundMailer $refundMails,
         protected LoyaltyGiftCardRepository $giftCards,
+        protected StorefrontLanguages $languages,
+        protected StoreOrderEmailWords $emailWords,
     ) {}
 
     /**
@@ -84,6 +93,17 @@ class StoreOrderMailer
             return;
         }
 
+        $order = $email->order;
+
+        StoreLanguage::speak(
+            $this->languages->toWriteIn($order->storefront, $order->customerAccount, $order->language),
+            fn () => $this->send($email, $link, $details),
+        );
+    }
+
+    /** $email written and sent, in the language the store speaks now, and marked sent. */
+    private function send(EcommerceOrderEmail $email, ?string $link, array $details): void
+    {
         // Phase I5: the business's own words for its kind, as they are when it goes.
         $words = $this->settings->forWorkspace($email->order->workspace)->emailWords($email->kind);
 
@@ -95,11 +115,9 @@ class StoreOrderMailer
             return;
         }
 
-        $order      = $email->order;
-        $storefront = $order->storefront;
-        $about      = "order {$order->number} at {$storefront->name}";
+        $order = $email->order;
         // Doc 21 Phase H2j: its gift cards with their codes, read as it goes - each taken back meanwhile left out.
-        $cards      = $email->kind === EcommerceOrderEmail::GIFT_CARDS_DELIVERED ? $this->giftCards->soldWithCodes($order->workspace_id, $details['cards'] ?? []) : null;
+        $cards = $email->kind === EcommerceOrderEmail::GIFT_CARDS_DELIVERED ? $this->giftCards->soldWithCodes($order->workspace_id, $details['cards'] ?? []) : null;
 
         if ($cards !== null && $cards->isEmpty()) {
             $this->orders->updateEmail($email, ['status' => EcommerceOrderEmail::FAILED, 'error' => 'Its gift cards were taken back before it was sent.']);
@@ -107,29 +125,22 @@ class StoreOrderMailer
             return;
         }
 
-        Mail::to($email->to)->send(new StoreOrderMail(
-            match ($email->kind) {
-                EcommerceOrderEmail::ORDER_CONFIRMED  => "Your {$about} is confirmed",
-                EcommerceOrderEmail::PAYMENT_RECEIVED => "Payment received for your {$about}",
-                EcommerceOrderEmail::PAYMENT_FAILED   => "Your payment for {$about} was not received",
-                EcommerceOrderEmail::ORDER_CANCELLED  => "Your {$about} is cancelled",
-                EcommerceOrderEmail::PAYMENT_LINK     => "Pay for your {$about}",
-                EcommerceOrderEmail::ORDER_SHIPPED    => "Your {$about} is on its way",
-                EcommerceOrderEmail::ORDER_READY      => "Your {$about} is ready to collect",
-                EcommerceOrderEmail::ORDER_DELIVERED  => $order->delivery === EcommerceOrder::PICKUP ? "You collected your {$about}" : "Your {$about} was delivered",
-                // Phase G3a: one product by its title, several together.
-                EcommerceOrderEmail::DIGITAL_DELIVERED => count($details['lines'] ?? []) === 1
-                    ? ($order->lines->firstWhere('id', $details['lines'][0])?->title ?? 'Your digital product')." from your {$about} is ready"
-                    : "Your digital products from {$about} are ready",
-                EcommerceOrderEmail::SERVICE_PERFORMED => ($order->lines->firstWhere('id', $details['line'] ?? 0)?->title ?? 'Your service')." from your {$about} is done",
-                // Doc 21 Phase H2j: its gift cards, with their codes.
-                EcommerceOrderEmail::GIFT_CARDS_DELIVERED => $cards->count() > 1 ? "Your gift cards from {$about} are ready" : "Your gift card from your {$about} is ready",
-                default                               => "Your {$about}",
-            },
-            $storefront->name,
-            $storefront->support_email,
-            $storefront->support_phone,
-            [...$this->shown($order, $link, $email->kind, $details), ...$this->fulfilled($order, $email->kind, $details), ...$this->delivered($order, $email->kind, $details), ...$this->gifted($order, $cards), 'kind' => $email->kind, 'invoice' => $order->invoice?->number, 'words' => $words],
+        $shown = [
+            ...$this->shown($order, $link, $email->kind, $details),
+            ...$this->fulfilled($order, $email->kind, $details),
+            ...$this->delivered($order, $email->kind, $details),
+            ...$this->gifted($order, $cards),
+            'kind'    => $email->kind,
+            'invoice' => $order->invoice?->number,
+            'words'   => EmailSentence::own($words),
+        ];
+
+        Mail::to($email->to)->locale(StoreLanguage::current())->send(new StoreOrderMail(
+            $this->emailWords->subject($order, $email->kind, $details, $cards?->count() ?? 0),
+            $order->storefront->name,
+            $order->storefront->support_email,
+            $order->storefront->support_phone,
+            [...$shown, 'lead' => $this->emailWords->lead($order, $email->kind, $shown), 'button' => $this->emailWords->button($email->kind)],
         ));
 
         $this->orders->updateEmail($email, ['status' => EcommerceOrderEmail::SENT, 'sent_at' => now(), 'error' => null]);
@@ -149,7 +160,7 @@ class StoreOrderMailer
     private function shown(EcommerceOrder $order, ?string $link, string $kind, array $details): array
     {
         $workspace = $order->workspace;
-        $format    = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
+        $format    = DocumentFormat::spoken($workspace);
         $money     = fn ($amount) => $format->money((string) $amount, $order->currency);
         $delivery  = $order->delivery_snapshot ?? [];
         $payment   = $order->payment_snapshot ?? [];
@@ -171,47 +182,51 @@ class StoreOrderMailer
             'placed_on'      => $format->date($order->placed_at?->setTimezone($this->calendar->timezone($workspace))->toDateString()),
             'lines'          => $order->lines->where('kind', EcommerceOrderLine::PRODUCT)->map(fn (EcommerceOrderLine $line) => [
                 'quantity' => $format->quantity((string) $line->quantity),
-                'title'    => $line->title,
+                'title'    => EmailSentence::own($line->title),
                 'options'  => implode(', ', array_column($line->options ?? [], 'value')),
                 'amount'   => $money($line->shown_amount ?? $line->amount),
             ])->values()->all(),
             'totals'         => array_filter([
-                'Products'                                                    => $money($order->subtotal),
-                'Delivery'                                                    => $order->delivery === EcommerceOrder::SHIPPING ? (($delivery['quoted'] ?? false) ? 'Quoted later' : $money($order->shipping_total)) : null,
+                __('Products')                                                => $money($order->subtotal),
+                __('Delivery')                                                => $order->delivery === EcommerceOrder::SHIPPING ? (($delivery['quoted'] ?? false) ? __('Quoted later') : $money($order->shipping_total)) : null,
                 ...$this->discountRows($order, $money),
-                ($order->prices_include_tax ? 'Of which tax' : 'Tax')         => $order->prices_include_tax === null ? null : $money($order->tax_total),
-                'Total'                                                       => $money($order->grand_total),
+                ($order->prices_include_tax ? __('Of which tax') : __('Tax')) => $order->prices_include_tax === null ? null : $money($order->tax_total),
+                __('Total')                                                   => $money($order->grand_total),
                 // Doc 21 Phase H2e: what its gift cards paid as it was placed.
-                'Paid by Gift Card'                                           => bccomp((string) $order->gift_card_amount, '0', 2) > 0 ? '−'.$money($order->gift_card_amount) : null,
+                __('Paid by Gift Card')                                       => bccomp((string) $order->gift_card_amount, '0', 2) > 0 ? '−'.$money($order->gift_card_amount) : null,
             ]),
             'delivery_title' => match ($order->delivery) {
-                EcommerceOrder::SHIPPING => 'Delivery: '.($delivery['name'] ?? ''),
-                EcommerceOrder::PICKUP   => 'Collect it at '.($delivery['name'] ?? 'the shop'),
-                default                  => 'Delivery',
+                EcommerceOrder::SHIPPING => __('Delivery: :name', ['name' => $delivery['name'] ?? '']),
+                EcommerceOrder::PICKUP   => __('Collect it at :place', ['place' => $delivery['name'] ?? __('the shop')]),
+                default                  => __('Delivery'),
             },
             'delivery'       => match (true) {
-                $cancelled && $order->delivery === EcommerceOrder::SHIPPING => 'It will not be sent.',
-                $cancelled && $order->delivery === EcommerceOrder::PICKUP   => 'It will not be ready to collect.',
-                $order->delivery === EcommerceOrder::SHIPPING               => implode("\n", array_filter([$this->address($order->shipping_address), ($delivery['quoted'] ?? false) ? 'We tell you its price before it ships.' : null])),
-                $order->delivery === EcommerceOrder::PICKUP                 => implode("\n", array_filter([$delivery['ready_within'] ?? 'We tell you when it is ready.', $delivery['instructions'] ?? null])),
-                default                                                     => 'There is nothing to deliver.',
+                $cancelled && $order->delivery === EcommerceOrder::SHIPPING => __('It will not be sent.'),
+                $cancelled && $order->delivery === EcommerceOrder::PICKUP   => __('It will not be ready to collect.'),
+                $order->delivery === EcommerceOrder::SHIPPING               => implode("\n", array_filter([$this->address($order->shipping_address), ($delivery['quoted'] ?? false) ? __('We tell you its price before it ships.') : null])),
+                $order->delivery === EcommerceOrder::PICKUP                 => implode("\n", array_filter([isset($delivery['ready_within']) ? EmailSentence::own($delivery['ready_within']) : __('We tell you when it is ready.'), EmailSentence::own($delivery['instructions'] ?? null)])),
+                default                                                     => __('There is nothing to deliver.'),
             },
-            'payment'        => $linked ? implode(' or ', $details['methods'] ?? []) : ($payment['name'] ?? ''),
+            'payment'        => match (true) {
+                $linked                                                                  => implode(' '.__('or').' ', $details['methods'] ?? []),
+                ($payment['type'] ?? null) === EcommerceOrder::GIFT_CARD_PAYMENT['type'] => __('Gift card'),
+                default                                                                  => $payment['name'] ?? '',
+            },
             'payment_note'   => match ($kind) {
                 // A link: each method's instructions are on its page.
-                EcommerceOrderEmail::PAYMENT_LINK     => "Pay {$money($details['amount'])} by {$until}, with your order number, {$order->number}, as the payment's reference: the link below shows how.",
-                EcommerceOrderEmail::PAYMENT_RECEIVED => $settled ? 'Nothing is left to pay.' : "{$money($details['balance'])} is still to pay.",
+                EcommerceOrderEmail::PAYMENT_LINK     => __("Pay :amount by :date, with your order number, :number, as the payment's reference: the link below shows how.", ['amount' => $money($details['amount']), 'date' => $until, 'number' => $order->number]),
+                EcommerceOrderEmail::PAYMENT_RECEIVED => $settled ? __('Nothing is left to pay.') : __(':amount is still to pay.', ['amount' => $money($details['balance'])]),
                 // Failed: what is owed, to pay again - not the reference that did not match.
                 EcommerceOrderEmail::PAYMENT_FAILED   => $this->howToPay($order, $money($details['balance'] ?? $order->leftToPay()), null),
                 // Cancelled: nothing to pay - and, the customer saying they paid, the business is in touch.
                 // Doc 21 Phase H2e: what its gift cards paid back on them.
                 EcommerceOrderEmail::ORDER_CANCELLED  => (in_array($order->payment_status, [EcommerceOrder::PAYMENT_PENDING, EcommerceOrder::PAYMENT_FAILED], true)
-                    ? 'If you have paid for it, we will be in touch about your money.'
-                    : 'There is nothing to pay for it.').(bccomp((string) $order->gift_card_amount, '0', 2) > 0 ? ' What your gift cards paid is back on them.' : ''),
+                    ? __('If you have paid for it, we will be in touch about your money.')
+                    : __('There is nothing to pay for it.')).(bccomp((string) $order->gift_card_amount, '0', 2) > 0 ? ' '.__('What your gift cards paid is back on them.') : ''),
                 // Doc 21 Phase H2e: what is left once its gift cards paid.
                 default                               => $this->howToPay($order, $money($order->leftToPay()), $order->payment_reference),
             },
-            'instructions'   => $settled || $cancelled || $linked ? null : ($payment['instructions'] ?? null),
+            'instructions'   => $settled || $cancelled || $linked ? null : EmailSentence::own($payment['instructions'] ?? null),
             'link'           => $link,
         ];
     }
@@ -229,34 +244,36 @@ class StoreOrderMailer
             return [];
         }
 
-        $workspace  = $order->workspace;
-        $format     = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
+        $format     = DocumentFormat::spoken($order->workspace);
         $fulfilment = isset($details['fulfilment']) ? $this->fulfilments->find((int) $details['fulfilment']) : null;
-        $place      = $order->delivery_snapshot['name'] ?? $fulfilment?->location?->name ?? 'the shop';
+        $place      = $order->delivery_snapshot['name'] ?? $fulfilment?->location?->name ?? __('the shop');
         $owing      = $kind !== EcommerceOrderEmail::ORDER_DELIVERED && $order->payment_status !== EcommerceOrder::PAID;
+        $completed  = $fulfilment?->completed_on ? $format->date($fulfilment->completed_on->toDateString()) : null;
 
         return [
             'rest'           => (bool) ($details['rest'] ?? false),
             'place'          => $place,
-            'completed_on'   => $fulfilment?->completed_on ? $format->date($fulfilment->completed_on->toDateString()) : null,
+            'completed_on'   => $completed,
             ...($fulfilment ? [
                 'lines'  => $fulfilment->lines->map(fn ($line) => [
                     'quantity' => $format->quantity((string) $line->quantity),
-                    'title'    => $line->orderLine?->title,
+                    'title'    => EmailSentence::own($line->orderLine?->title),
                     'options'  => implode(', ', array_column($line->orderLine?->options ?? [], 'value')),
                     'amount'   => '',
                 ])->values()->all(),
                 'totals' => [],
             ] : []),
             'delivery_title' => match ($kind) {
-                EcommerceOrderEmail::ORDER_SHIPPED => ucfirst($fulfilment?->label() ?? 'shipment').($fulfilment?->carrier ? ", by {$fulfilment->carrier}" : ''),
-                EcommerceOrderEmail::ORDER_READY   => "Collect it at {$place}",
-                default                            => $order->delivery === EcommerceOrder::PICKUP ? 'Collected' : 'Delivered',
+                EcommerceOrderEmail::ORDER_SHIPPED => $fulfilment?->carrier
+                    ? __('Shipment :number, by :carrier', ['number' => $fulfilment->sequence, 'carrier' => $fulfilment->carrier])
+                    : __('Shipment :number', ['number' => $fulfilment?->sequence ?? 1]),
+                EcommerceOrderEmail::ORDER_READY   => __('Collect it at :place', ['place' => $place]),
+                default                            => $order->delivery === EcommerceOrder::PICKUP ? __('Collected') : __('Delivered'),
             },
             'delivery'       => match ($kind) {
-                EcommerceOrderEmail::ORDER_SHIPPED => implode("\n", array_filter([$fulfilment?->tracking_number ? "Tracking number: {$fulfilment->tracking_number}" : null, $this->address($order->shipping_address)])),
-                EcommerceOrderEmail::ORDER_READY   => implode("\n", array_filter(['It is ready now.', $order->delivery_snapshot['instructions'] ?? null])),
-                default                            => $fulfilment?->completed_on ? 'On '.$format->date($fulfilment->completed_on->toDateString()).'.' : '',
+                EcommerceOrderEmail::ORDER_SHIPPED => implode("\n", array_filter([$fulfilment?->tracking_number ? __('Tracking number: :number', ['number' => EmailSentence::code($fulfilment->tracking_number)]) : null, $this->address($order->shipping_address)])),
+                EcommerceOrderEmail::ORDER_READY   => implode("\n", array_filter([__('It is ready now.'), EmailSentence::own($order->delivery_snapshot['instructions'] ?? null)])),
+                default                            => $completed ? __('On :date.', ['date' => $completed]) : '',
             },
             'payment_shown'  => $owing,
             'instructions'   => null,
@@ -279,7 +296,7 @@ class StoreOrderMailer
         }
 
         $workspace  = $order->workspace;
-        $format     = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
+        $format     = DocumentFormat::spoken($workspace);
         $deliveries = $this->deliveries->ofOrder($order);
         $service    = $kind === EcommerceOrderEmail::SERVICE_PERFORMED;
         $lines      = $order->lines->whereIn('id', $service ? [$details['line'] ?? 0] : ($details['lines'] ?? []))->values();
@@ -287,22 +304,24 @@ class StoreOrderMailer
         $day        = $performed ? $format->date($performed->toDateString()) : null;
         // Phase G3b: a download's terms in words - signed in where the settings ask, until its last day, so many times a file.
         $account    = $this->settings->forWorkspace($workspace)->downloads_need_account;
-        $terms      = fn (EcommerceOrderDelivery $delivery) => ($account ? ', signed in to your account' : '')
-            .($delivery->expires_at ? ' until '.$format->date($delivery->expires_at->copy()->setTimezone($this->calendar->timezone($workspace))->toDateString()) : '')
-            .($delivery->download_limit ? ', '.($delivery->download_limit === 1 ? 'once' : "{$delivery->download_limit} times").' for each file' : '');
+        $terms      = fn (EcommerceOrderDelivery $delivery) => implode(' ', array_filter([
+            $account ? __('Sign in to your account to download it.') : null,
+            $delivery->expires_at ? __('You can download it until :date.', ['date' => $format->date($delivery->expires_at->copy()->setTimezone($this->calendar->timezone($workspace))->toDateString())]) : null,
+            $delivery->download_limit ? trans_choice('Each file can be downloaded once.|Each file can be downloaded :count times.', $delivery->download_limit) : null,
+        ]));
 
         return [
             'lines'          => $lines->map(fn (EcommerceOrderLine $line) => [
                 'quantity' => $format->quantity((string) $line->quantity),
-                'title'    => $line->title,
+                'title'    => EmailSentence::own($line->title),
                 'options'  => implode(', ', array_column($line->options ?? [], 'value')),
                 'amount'   => '',
             ])->all(),
             'totals'         => [],
             'performed_on'   => $day,
-            'delivery_title' => $service ? "Performed on {$day}" : ($lines->count() > 1 ? 'How you get them' : 'How you get it'),
+            'delivery_title' => $service ? __('Performed on :date', ['date' => $day]) : ($lines->count() > 1 ? __('How you get them') : __('How you get it')),
             'delivery'       => $service
-                ? (string) ($deliveries->get($lines->first()?->id)?->note ?? '')
+                ? (string) EmailSentence::own($deliveries->get($lines->first()?->id)?->note)
                 : implode("\n\n", $lines->map(fn (EcommerceOrderLine $line) => $this->handedOver($line, $deliveries->get($line->id), $terms))->all()),
             'payment_shown'  => $service && $order->payment_status !== EcommerceOrder::PAID,
             'instructions'   => null,
@@ -321,23 +340,23 @@ class StoreOrderMailer
             return [];
         }
 
-        $workspace = $order->workspace;
-        $format    = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
-        $many      = $cards->count() > 1;
+        $format = DocumentFormat::spoken($order->workspace);
+        $many   = $cards->count() > 1;
 
         return [
             'lines'          => $order->lines->filter(fn (EcommerceOrderLine $line) => $line->kind === EcommerceOrderLine::PRODUCT && $line->isGiftCard())->map(fn (EcommerceOrderLine $line) => [
                 'quantity' => $format->quantity((string) $line->quantity),
-                'title'    => $line->title,
+                'title'    => EmailSentence::own($line->title),
                 'options'  => implode(', ', array_column($line->options ?? [], 'value')),
                 'amount'   => '',
             ])->values()->all(),
             'totals'         => [],
             'cards'          => $cards->count(),
-            'delivery_title' => $many ? 'Your gift cards' : 'Your gift card',
+            'delivery_title' => $many ? __('Your gift cards') : __('Your gift card'),
             'delivery'       => implode("\n\n", [
-                ...$cards->map(fn (LoyaltyGiftCard $card) => "Gift card {$card->number}, worth {$format->money((string) $card->initial_value, $card->currency)}\nCode: ".LoyaltyGiftCard::written($card->code))->all(),
-                $many ? 'Give a code when you pay with its card. Keep the codes safe: whoever has one can spend its card.' : 'Give the code when you pay with the card. Keep it safe: whoever has it can spend the card.',
+                ...$cards->map(fn (LoyaltyGiftCard $card) => __('Gift card :number, worth :amount', ['number' => $card->number, 'amount' => $format->money((string) $card->initial_value, $card->currency)])
+                    ."\n".__('Code: :code', ['code' => EmailSentence::code(LoyaltyGiftCard::written($card->code))]))->all(),
+                $many ? __('Give a code when you pay with its card. Keep the codes safe: whoever has one can spend its card.') : __('Give the code when you pay with the card. Keep it safe: whoever has it can spend the card.'),
             ]),
             'payment_shown'  => false,
             'instructions'   => null,
@@ -347,20 +366,22 @@ class StoreOrderMailer
     /** Phase G3a: what a delivered digital product gives its customer, in words - nothing once its access is revoked; (G3b) a download's $terms. */
     private function handedOver(EcommerceOrderLine $line, ?EcommerceOrderDelivery $delivery, \Closure $terms): string
     {
+        $with = ['product' => EmailSentence::own($line->title)];
+
         if ($delivery?->status !== EcommerceOrderDelivery::DELIVERED) {
-            return "{$line->title}: no longer available.";
+            return __(':product: no longer available.', $with);
         }
 
         $keys = $delivery->license_keys ?? [];
 
         return implode("\n", array_filter([
             match ($delivery->method) {
-                EcommerceOrderDelivery::DOWNLOAD    => "{$line->title}: ready to download from your order's page{$terms($delivery)}.",
-                EcommerceOrderDelivery::LICENSE_KEY => "{$line->title} - your license ".(count($keys) > 1 ? 'keys' : 'key').":\n".implode("\n", $keys),
-                default                             => "{$line->title}:",
+                EcommerceOrderDelivery::DOWNLOAD    => trim(__(":product: ready to download from your order's page.", $with).' '.$terms($delivery)),
+                EcommerceOrderDelivery::LICENSE_KEY => (count($keys) > 1 ? __(':product - your license keys:', $with) : __(':product - your license key:', $with))."\n".implode("\n", array_map(EmailSentence::code(...), $keys)),
+                default                             => __(':product:', $with),
             },
-            $delivery->note,
-            $line->item?->delivery_instructions,
+            EmailSentence::own($delivery->note),
+            EmailSentence::own($line->item?->delivery_instructions),
         ]));
     }
 
@@ -371,11 +392,11 @@ class StoreOrderMailer
 
         return match (true) {
             // Doc 21 Phase H2e: paid by its gift cards in full.
-            $type === EcommerceOrder::GIFT_CARD_PAYMENT['type']                             => 'Your gift cards pay for it: nothing is left to pay.',
-            in_array($type, ['bank_transfer', 'mobile_money'], true) && $reference !== null => "We will match your payment, reference {$reference}, and confirm it.",
-            in_array($type, ['bank_transfer', 'mobile_money'], true)                       => "Pay {$owed}, with your order number, {$order->number}, as the payment's reference.",
-            $type === 'pay_on_pickup'                                                       => "You pay {$owed} when you collect it.",
-            default                                                                         => "You pay {$owed} on delivery.",
+            $type === EcommerceOrder::GIFT_CARD_PAYMENT['type']                             => __('Your gift cards pay for it: nothing is left to pay.'),
+            in_array($type, ['bank_transfer', 'mobile_money'], true) && $reference !== null => __('We will match your payment, reference :reference, and confirm it.', ['reference' => EmailSentence::code($reference)]),
+            in_array($type, ['bank_transfer', 'mobile_money'], true)                       => __("Pay :amount, with your order number, :number, as the payment's reference.", ['amount' => $owed, 'number' => $order->number]),
+            $type === 'pay_on_pickup'                                                       => __('You pay :amount when you collect it.', ['amount' => $owed]),
+            default                                                                         => __('You pay :amount on delivery.', ['amount' => $owed]),
         };
     }
 
@@ -405,15 +426,15 @@ class StoreOrderMailer
             $rows[$label] = '−'.$money($promotion['off']);
         }
 
-        return $rows ?: ['Discount' => '−'.$money($order->discount_total)];
+        return $rows ?: [__('Discount') => '−'.$money($order->discount_total)];
     }
 
     /** An address on one line per part, as its country writes it. */
     private function address(?array $address): string
     {
-        return $address ? implode("\n", AddressFormat::lines(Countries::addressFormat($address['country'] ?? null), [
+        return $address ? EmailSentence::own(implode("\n", AddressFormat::lines(Countries::addressFormat($address['country'] ?? null), [
             'line1' => $address['line1'] ?? null, 'line2' => $address['line2'] ?? null, 'city' => $address['city'] ?? null,
-            'region' => $address['region'] ?? null, 'postal' => $address['postal_code'] ?? null, 'country' => Countries::name($address['country'] ?? null),
-        ])) : '';
+            'region' => $address['region'] ?? null, 'postal' => $address['postal_code'] ?? null, 'country' => StoreLanguage::country($address['country'] ?? null),
+        ]))) : '';
     }
 }

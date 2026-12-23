@@ -30,7 +30,7 @@ class SaveStoreAccountRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'name.required' => 'Give your name.',
+            'name.required' => __('Give your name.'),
         ];
     }
 }

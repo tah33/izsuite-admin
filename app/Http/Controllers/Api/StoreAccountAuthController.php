@@ -31,7 +31,7 @@ class StoreAccountAuthController extends Controller
             $account = $this->auth->signUp($code, $request->validated());
 
             return response()->json([
-                'message' => $account['token'] ? 'Your account is ready.' : 'Your account is made: verify your e-mail with the code we sent.',
+                'message' => $account['token'] ? __('Your account is ready.') : __('Your account is made: verify your e-mail with the code we sent.'),
                 'data'    => new StoreSignInResource($account),
             ], 201);
 
@@ -46,7 +46,7 @@ class StoreAccountAuthController extends Controller
         try {
             $account = $this->auth->verify($code, $request->validated('email'), $request->validated('code'));
 
-            return response()->json(['message' => 'Your e-mail is verified.', 'data' => new StoreSignInResource($account)]);
+            return response()->json(['message' => __('Your e-mail is verified.'), 'data' => new StoreSignInResource($account)]);
 
         } catch (\Throwable $e) {
             report($e);
@@ -59,7 +59,7 @@ class StoreAccountAuthController extends Controller
         try {
             $this->auth->resend($code, $request->validated('email'));
 
-            return response()->json(['message' => 'If an account waits for this e-mail to be verified, a new code is on its way.']);
+            return response()->json(['message' => __('If an account waits for this e-mail to be verified, a new code is on its way.')]);
 
         } catch (\Throwable $e) {
             report($e);
@@ -72,7 +72,7 @@ class StoreAccountAuthController extends Controller
         try {
             $account = $this->auth->signInWith($code, $request->validated('email'), $request->validated('password'), (string) $request->ip());
 
-            return response()->json(['message' => 'You are signed in.', 'data' => new StoreSignInResource($account)]);
+            return response()->json(['message' => __('You are signed in.'), 'data' => new StoreSignInResource($account)]);
 
         } catch (\Throwable $e) {
             report($e);
@@ -85,7 +85,7 @@ class StoreAccountAuthController extends Controller
         try {
             $this->auth->signOut($request->attributes->get('storeCustomerToken'));
 
-            return response()->json(['message' => 'You are signed out.']);
+            return response()->json(['message' => __('You are signed out.')]);
 
         } catch (\Throwable $e) {
             report($e);
@@ -98,7 +98,7 @@ class StoreAccountAuthController extends Controller
         try {
             $this->auth->forgot($code, $request->validated('email'));
 
-            return response()->json(['message' => 'If an account uses this e-mail, a code to choose a new password is on its way.']);
+            return response()->json(['message' => __('If an account uses this e-mail, a code to choose a new password is on its way.')]);
 
         } catch (\Throwable $e) {
             report($e);
@@ -112,7 +112,7 @@ class StoreAccountAuthController extends Controller
             $data    = $request->validated();
             $account = $this->auth->reset($code, $data['email'], $data['code'], $data['password']);
 
-            return response()->json(['message' => 'Your new password is saved, and you are signed in.', 'data' => new StoreSignInResource($account)]);
+            return response()->json(['message' => __('Your new password is saved, and you are signed in.'), 'data' => new StoreSignInResource($account)]);
 
         } catch (\Throwable $e) {
             report($e);

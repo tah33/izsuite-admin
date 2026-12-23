@@ -27,8 +27,8 @@ class ReportStorePaymentRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'payment_method_id.required' => 'Choose the way you paid.',
-            'reference.max'              => 'Keep the reference to 100 characters.',
+            'payment_method_id.required' => __('Choose the way you paid.'),
+            'reference.max'              => __('Keep the reference to 100 characters.'),
         ];
     }
 }

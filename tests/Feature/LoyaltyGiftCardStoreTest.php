@@ -11,6 +11,7 @@ use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceRefund;
 use App\Models\User\SalesDocument;
 use App\Services\Documents\DocumentFormat;
+use App\Support\EmailSentence;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -222,7 +223,7 @@ class LoyaltyGiftCardStoreTest extends TestCase
         $this->assertSame('8.00', $this->balance('A'));
         $this->assertSame(['restored', '8.00', 'Refunded with CN-00001', 'EC-00001'], [$this->entries('A')[0]['type'], $this->entries('A')[0]['amount'], $this->entries('A')[0]['reason'], $this->entries('A')[0]['order']['number']]);
         $this->assertDatabaseHas('activity_logs', ['model_id' => $order->id, 'description' => 'Refunded the order EC-00001: USD 8.00 credited by CN-00001, USD 8.00 given back to gift card '.$this->cards['A']['number'].', nothing paid back - Chipped mug.']);
-        Mail::assertSent(StoreRefundMail::class, fn (StoreRefundMail $mail) => $mail->refund['gift_cards'] === $this->money('8.00') && $mail->refund['cards'] === '••••'.$this->cards['A']['last4'] && $mail->refund['owed'] === null);
+        Mail::assertSent(StoreRefundMail::class, fn (StoreRefundMail $mail) => array_map(EmailSentence::text(...), $mail->refund['went']) === [$this->money('8.00').' is back on your gift card ••••'.$this->cards['A']['last4'].'.']);
 
         // Kept as credit: nothing goes back to the card.
         $this->refund($order, [['line' => $lines[1]->id, 'quantity' => 1, 'unit_price' => 3]], 'credit')->assertOk()

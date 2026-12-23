@@ -7,7 +7,6 @@ use App\Mail\StoreCartRecoveryMail;
 use App\Models\User\EcommerceCart;
 use App\Models\User\EcommerceCartLine;
 use App\Models\User\MarketingSuppression;
-use App\Models\User\Storefront;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\EcommerceCartRepository;
@@ -18,7 +17,9 @@ use App\Services\Documents\DocumentFormat;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\Features;
 use App\Services\Shared\WorkspaceAccess;
+use App\Support\EmailSentence;
 use App\Support\FeatureCatalog;
+use App\Support\StoreLanguage;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -44,6 +45,7 @@ class EcommerceCartRecovery
         protected MarketingUnsubscribeLinks $unsubscribes,
         protected MarketingOptInConfirmations $optIn,
         protected StorefrontAddress $address,
+        protected StorefrontLanguages $languages,
     ) {}
 
     /** $workspace's abandoned cart $id e-mailed its recovery by $user: the cart, as the page shows it. */
@@ -75,7 +77,7 @@ class EcommerceCartRecovery
         $token = Str::random(48);
 
         $this->carts->update($cart, ['recovery_token_hash' => hash('sha256', $token), 'recovery_sent_at' => now(), 'recovery_sent_by' => $user->id]);
-        SendStoreCartRecoveryEmail::dispatch($cart->id, $this->url($cart->storefront, $token))->afterCommit();
+        SendStoreCartRecoveryEmail::dispatch($cart->id, $this->url($cart, $token))->afterCommit();
 
         ActivityLogService::record('updated', "Sent a recovery e-mail for the abandoned cart of {$this->who($cart)} on {$cart->storefront->name}", $cart, ['source' => 'api']);
 
@@ -106,19 +108,25 @@ class EcommerceCartRecovery
             return;
         }
 
-        Mail::to($cart->customer_email)->send(new StoreCartRecoveryMail(
-            "Your cart at {$storefront->name} is waiting for you",
+        StoreLanguage::speak($this->languageOf($cart), fn () => Mail::to($cart->customer_email)->locale(StoreLanguage::current())->send(new StoreCartRecoveryMail(
+            __('Your cart at :store is waiting for you', ['store' => $storefront->name]),
             $storefront->name,
             $storefront->support_email,
             [
                 'name'    => $cart->customer_name,
-                ...$this->summary($cart, new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot')),
+                ...$this->summary($cart, DocumentFormat::spoken($workspace)),
                 'link'    => $link,
-                'account' => $cart->storefront_customer_id ? $this->address->to($storefront, '/account') : null,
+                'account' => $cart->storefront_customer_id ? $this->address->to($storefront, '/account', StoreLanguage::current()) : null,
                 // Doc 21 Phase A2b: one click off the business's marketing e-mails.
                 'unsubscribe' => $this->unsubscribes->make($workspace, $cart->customer_email, $cart->account?->contact_id, $storefront->name, 'cart_recovery'),
             ],
-        ));
+        )));
+    }
+
+    /** Section 19.4: the language $cart's customer is written to in. */
+    private function languageOf(EcommerceCart $cart): string
+    {
+        return $this->languages->toWriteIn($cart->storefront, $cart->account, $cart->language);
     }
 
     /**
@@ -135,17 +143,17 @@ class EcommerceCartRecovery
         return [
             'lines' => $cart->lines->map(fn (EcommerceCartLine $line) => [
                 'quantity' => rtrim(rtrim((string) $line->quantity, '0'), '.'),
-                'title'    => $line->product?->title ?? 'A product no longer listed',
+                'title'    => $line->product ? EmailSentence::own($line->product->title) : __('A product no longer listed'),
                 'amount'   => $money($line->unit_price === null ? null : bcmul((string) $line->unit_price, (string) $line->quantity, 2)),
             ])->all(),
             'total' => $money((string) $cart->grand_total),
         ];
     }
 
-    /** The link back to a cart: its store's cart page, opening the cart in the browser by $token. */
-    public function url(Storefront $storefront, string $token): string
+    /** The link back to $cart: its store's cart page, in its customer's language, opening the cart in the browser by $token. */
+    private function url(EcommerceCart $cart, string $token): string
     {
-        return $this->address->to($storefront, "/cart?recover={$token}");
+        return $this->address->to($cart->storefront, "/cart?recover={$token}", $this->languageOf($cart));
     }
 
     /**
@@ -156,7 +164,7 @@ class EcommerceCartRecovery
      */
     public function journeyLink(EcommerceCart $cart): string
     {
-        return $this->url($cart->storefront, $cart->id.'-'.self::signature($cart->id));
+        return $this->url($cart, $cart->id.'-'.self::signature($cart->id));
     }
 
     /** Doc 21 Phase E3a: the cart a journey's link names by $token, if its signature holds. */

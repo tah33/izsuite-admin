@@ -44,19 +44,19 @@ class StorefrontPaymentLinkReport
             $owed  = $this->page->owed($order);
 
             match ($this->page->stateOf($link, $order, $owed)) {
-                EcommercePaymentLink::EXPIRED  => $this->refuse('This link has expired: ask us for a new one.'),
-                EcommercePaymentLink::REVOKED  => $this->refuse('This link is no longer in use: ask us for a new one.'),
-                EcommercePaymentLink::PAID     => $this->refuse("Order {$order->number} is paid: there is nothing more to pay through this link."),
-                EcommercePaymentLink::REPORTED => $this->refuse('We have your payment already: we will confirm it and e-mail you.'),
+                EcommercePaymentLink::EXPIRED  => $this->refuse(__('This link has expired: ask us for a new one.')),
+                EcommercePaymentLink::REVOKED  => $this->refuse(__('This link is no longer in use: ask us for a new one.')),
+                EcommercePaymentLink::PAID     => $this->refuse(__('Order :number is paid: there is nothing more to pay through this link.', ['number' => $order->number])),
+                EcommercePaymentLink::REPORTED => $this->refuse(__('We have your payment already: we will confirm it and e-mail you.')),
                 default                        => null,
             };
 
             $method = $this->page->offered($storefront, $link)->firstWhere('id', (int) $data['payment_method_id'])
-                ?? throw ValidationException::withMessages(['payment_method_id' => 'Choose one of the ways to pay this link offers.']);
+                ?? throw ValidationException::withMessages(['payment_method_id' => __('Choose one of the ways to pay this link offers.')]);
             $reference = $method->reference === 'none' ? null : (trim((string) ($data['reference'] ?? '')) ?: null);
 
             if ($method->reference === 'required' && $reference === null) {
-                throw ValidationException::withMessages(['reference' => "Give your payment's reference (its transaction ID)."]);
+                throw ValidationException::withMessages(['reference' => __("Give your payment's reference (its transaction ID).")]);
             }
 
             $this->links->update($link, [

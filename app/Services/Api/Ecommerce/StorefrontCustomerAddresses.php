@@ -36,7 +36,7 @@ class StorefrontCustomerAddresses
         $kept = $this->customers->addresses($customer);
 
         if ($kept->count() >= StorefrontCustomerAddress::MAX) {
-            throw ValidationException::withMessages(['line1' => 'You can keep '.StorefrontCustomerAddress::MAX.' addresses: delete one first.']);
+            throw ValidationException::withMessages(['line1' => __('You can keep :max addresses: delete one first.', ['max' => StorefrontCustomerAddress::MAX])]);
         }
 
         $address = $this->customers->addAddress($customer, [
@@ -105,7 +105,7 @@ class StorefrontCustomerAddresses
 
     private function find(StorefrontCustomer $customer, int $id): StorefrontCustomerAddress
     {
-        return $this->customers->findAddress($customer, $id) ?? abort(404, 'There is no such address.');
+        return $this->customers->findAddress($customer, $id) ?? abort(404, __('There is no such address.'));
     }
 
     /** Defaults taken from the account's other addresses where $address is now one. */

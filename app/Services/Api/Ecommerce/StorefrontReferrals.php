@@ -124,13 +124,13 @@ class StorefrontReferrals
     public function make(StorefrontCustomer $account): array
     {
         if (! $account->isVerified() || $account->contact_id === null) {
-            throw ValidationException::withMessages(['code' => 'Verify your e-mail address first: your code is made once it is.']);
+            throw ValidationException::withMessages(['code' => __('Verify your e-mail address first: your code is made once it is.')]);
         }
 
         $storefront = $account->storefront;
 
         if ($this->taking($storefront) === null) {
-            throw ValidationException::withMessages(['code' => 'Referral codes are not being given just now.']);
+            throw ValidationException::withMessages(['code' => __('Referral codes are not being given just now.')]);
         }
 
         DB::transaction(function () use ($account, $storefront) {
@@ -157,7 +157,7 @@ class StorefrontReferrals
     {
         $today    = $this->calendar->today($workspace)->toDateString();
         $currency = (string) $workspace->base_currency;
-        $format   = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
+        $format   = DocumentFormat::spoken($workspace);
 
         return $this->referrals->codesGivenTo((int) $workspace->id, $contactId)->map(fn (LoyaltyCoupon $code) => [
             'code'     => $code->code,

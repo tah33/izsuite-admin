@@ -1,9 +1,9 @@
 {!! $storeName !!}
 
-{!! $reset ? 'Use this code to choose a new password for your account:' : 'Use this code to verify your e-mail for your account:' !!}
+{!! $reset ? __('Use this code to choose a new password for your account:') : __('Use this code to verify your e-mail for your account:') !!}
 
 {!! $code !!}
 
-It holds for {!! $minutes !!} minutes. If you did not ask for it, you can leave this e-mail be.
+{!! trans_choice('It holds for :count minute.|It holds for :count minutes.', $minutes) !!} {!! __('If you did not ask for it, you can leave this e-mail be.') !!}
 
-Sent with izSuite
+{!! __('Sent with izSuite') !!}

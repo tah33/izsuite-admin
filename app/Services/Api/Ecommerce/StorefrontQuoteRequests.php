@@ -19,7 +19,8 @@ use App\Services\Files\FileStorage;
 use App\Services\Files\StorageUsage;
 use App\Services\Shared\ActivityLogService;
 use App\Services\User\Workspaces\WorkspaceSequence;
-use App\Support\Countries;
+use App\Support\EmailSentence;
+use App\Support\StoreLanguage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -57,6 +58,7 @@ class StorefrontQuoteRequests
         protected QuoteRequestQuotations $quotations,
         protected FileStorage $files,
         protected StorageUsage $usage,
+        protected StorefrontLanguages $languages,
     ) {}
 
     /** $data as SubmitStoreQuoteRequestRequest takes it - its files among it; $account: the customer signed in, if they are. */
@@ -65,7 +67,7 @@ class StorefrontQuoteRequests
         ['storefront' => $storefront, 'today' => $today] = $this->stores->openStore($code);
 
         if (($data['required_on'] ?? null) !== null && $data['required_on'] < $today) {
-            throw ValidationException::withMessages(['required_on' => 'Choose today or a later day.']);
+            throw ValidationException::withMessages(['required_on' => __('Choose today or a later day.')]);
         }
 
         $items    = array_map(fn (array $item, int $at) => $this->item($storefront, $item, $today, $at), $data['items'], array_keys($data['items']));
@@ -113,7 +115,7 @@ class StorefrontQuoteRequests
             default => ', with '.count($uploads).' files',
         };
 
-        SendStoreQuoteRequestEmail::dispatch($request->id)->afterCommit();
+        SendStoreQuoteRequestEmail::dispatch($request->id, $this->languages->toWriteIn($storefront, $account, $this->languages->current($storefront)))->afterCommit();
         ActivityLogService::recordCustomer($storefront->workspace, 'created', "{$request->customer_name} asked for a quotation on {$storefront->name}: {$request->number}{$with}", $request);
 
         if ($lead) {
@@ -160,7 +162,7 @@ class StorefrontQuoteRequests
             return [$message, $lead];
         });
 
-        SendStoreQuoteRequestEmail::dispatch($message->id)->afterCommit();
+        SendStoreQuoteRequestEmail::dispatch($message->id, $this->languages->toWriteIn($storefront, $account, $this->languages->current($storefront)))->afterCommit();
         ActivityLogService::recordCustomer($storefront->workspace, 'created', "{$message->customer_name} wrote to {$storefront->name}: {$message->number}", $message);
 
         if ($lead) {
@@ -170,31 +172,38 @@ class StorefrontQuoteRequests
         return $message;
     }
 
-    /** Sends the request $id's e-mail to its customer, saying it arrived - the queue job's work. From Phase H4e a message's too. */
-    public function deliver(int $id): void
+    /** Sends the request $id's e-mail to its customer, saying it arrived, in $language - the queue job's work. From Phase H4e a message's too. */
+    public function deliver(int $id, ?string $language = null): void
     {
         $request = $this->requests->findForEmail($id);
 
-        if (! $request) {
-            return;
+        if ($request) {
+            StoreLanguage::speak($language, fn () => $this->answer($request));
         }
+    }
 
+    /** $request's e-mail written and sent, in the language the store speaks now. */
+    private function answer(EcommerceQuoteRequest $request): void
+    {
         $storefront = $request->storefront;
-        $workspace  = $storefront->workspace;
-        $format     = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
+        $message    = $request->kind === EcommerceQuoteRequest::KIND_MESSAGE;
+        $number     = ['number' => EmailSentence::bold($request->number)];
 
-        Mail::to($request->customer_email)->send(new StoreQuoteRequestMail(
-            $request->kind === EcommerceQuoteRequest::KIND_MESSAGE ? "We have your message, {$request->number}" : "We have your request for a quotation, {$request->number}",
+        Mail::to($request->customer_email)->locale(StoreLanguage::current())->send(new StoreQuoteRequestMail(
+            $message ? __('We have your message, :number', ['number' => $request->number]) : __('We have your request for a quotation, :number', ['number' => $request->number]),
             $storefront->name,
             $storefront->support_email,
             [
                 'kind'        => $request->kind,
                 'name'        => $request->customer_name,
                 'number'      => $request->number,
-                'items'       => $request->items->map(fn (EcommerceQuoteRequestItem $item) => ['title' => $item->title, 'quantity' => rtrim(rtrim((string) $item->quantity, '0'), '.')])->all(),
-                'delivery'    => implode(', ', array_filter([$request->delivery_address, $request->delivery_city, Countries::name($request->delivery_country)])),
-                'required_on' => $request->required_on ? $format->date($request->required_on->toDateString()) : null,
-                'message'     => $request->message,
+                'lead'        => $message
+                    ? __('We have your message, :number. We will reply to this e-mail.', $number)
+                    : __('We have your request for a quotation, :number. We will reply to this e-mail with our prices. You asked about:', $number),
+                'items'       => $request->items->map(fn (EcommerceQuoteRequestItem $item) => ['title' => EmailSentence::own($item->title), 'quantity' => rtrim(rtrim((string) $item->quantity, '0'), '.')])->all(),
+                'delivery'    => EmailSentence::own(implode(', ', array_filter([$request->delivery_address, $request->delivery_city, StoreLanguage::country($request->delivery_country)]))),
+                'required_on' => $request->required_on ? DocumentFormat::spoken($storefront->workspace)->date($request->required_on->toDateString()) : null,
+                'message'     => EmailSentence::own($request->message),
             ],
         ));
     }
@@ -204,19 +213,19 @@ class StorefrontQuoteRequests
     {
         $field   = "items.{$at}.product";
         $product = $this->catalog->product($storefront, (string) $item['product'], $today)
-            ?? throw ValidationException::withMessages([$field => 'This product is not sold in this store.']);
+            ?? throw ValidationException::withMessages([$field => __('This product is not sold in this store.')]);
 
         if ($product->sales_method !== CatalogProduct::QUOTATION) {
-            throw ValidationException::withMessages([$field => $product->sales_method === CatalogProduct::FIXED_PRICE ? 'Add it to your cart instead.' : 'Ask the store about this product.']);
+            throw ValidationException::withMessages([$field => $product->sales_method === CatalogProduct::FIXED_PRICE ? __('Add it to your cart instead.') : __('Ask the store about this product.')]);
         }
 
         $variant = null;
 
         if ($product->variants->isNotEmpty()) {
             $variant = $product->variants->firstWhere('id', (int) ($item['variant_id'] ?? 0))
-                ?? throw ValidationException::withMessages(["items.{$at}.variant_id" => 'Choose its options.']);
+                ?? throw ValidationException::withMessages(["items.{$at}.variant_id" => __('Choose its options.')]);
         } elseif (($item['variant_id'] ?? null) !== null) {
-            throw ValidationException::withMessages(["items.{$at}.variant_id" => 'This product has no options to choose.']);
+            throw ValidationException::withMessages(["items.{$at}.variant_id" => __('This product has no options to choose.')]);
         }
 
         return [
@@ -242,11 +251,11 @@ class StorefrontQuoteRequests
         }
 
         if (! $settings->quote_request_files) {
-            throw ValidationException::withMessages(['files' => 'This store does not take files with a request.']);
+            throw ValidationException::withMessages(['files' => __('This store does not take files with a request.')]);
         }
 
         if (! $this->usage->hasRoomFor($storefront->workspace, array_sum(array_map(fn (UploadedFile $upload) => (int) $upload->getSize(), $uploads)))) {
-            throw ValidationException::withMessages(['files' => 'This store cannot take files just now: send your request without them.']);
+            throw ValidationException::withMessages(['files' => __('This store cannot take files just now: send your request without them.')]);
         }
     }
 

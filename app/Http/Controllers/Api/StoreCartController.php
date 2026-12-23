@@ -41,7 +41,7 @@ class StoreCartController extends Controller
         try {
             $cart = $this->cartService->add($code, $this->token($request), $request->validated(), $this->previewer($request));
 
-            return response()->json(['message' => 'Added to your cart.', 'data' => new StoreCartResource($cart)], $cart['token'] ? 201 : 200);
+            return response()->json(['message' => __('Added to your cart.'), 'data' => new StoreCartResource($cart)], $cart['token'] ? 201 : 200);
 
         } catch (\Throwable $e) {
             report($e);
@@ -54,7 +54,7 @@ class StoreCartController extends Controller
         try {
             $cart = $this->cartService->update($code, $this->token($request), $line, (string) $request->validated('quantity'), $this->previewer($request));
 
-            return response()->json(['message' => 'Cart updated.', 'data' => new StoreCartResource($cart)]);
+            return response()->json(['message' => __('Cart updated.'), 'data' => new StoreCartResource($cart)]);
 
         } catch (\Throwable $e) {
             report($e);
@@ -67,7 +67,7 @@ class StoreCartController extends Controller
         try {
             $cart = $this->cartService->remove($code, $this->token($request), $line, $this->previewer($request));
 
-            return response()->json(['message' => 'Removed from your cart.', 'data' => new StoreCartResource($cart)]);
+            return response()->json(['message' => __('Removed from your cart.'), 'data' => new StoreCartResource($cart)]);
 
         } catch (\Throwable $e) {
             report($e);
@@ -81,7 +81,7 @@ class StoreCartController extends Controller
         try {
             $cart = $this->cartService->recover($code, $request->validated('token'), $this->previewer($request));
 
-            return response()->json(['message' => 'Your cart is as you left it.', 'data' => new StoreCartResource($cart)]);
+            return response()->json(['message' => __('Your cart is as you left it.'), 'data' => new StoreCartResource($cart)]);
 
         } catch (\Throwable $e) {
             report($e);

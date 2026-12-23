@@ -37,11 +37,13 @@ class StorefrontCustomerCodes
 
     public function __construct(
         protected StorefrontCustomerRepository $customers,
+        protected StorefrontLanguages $languages,
     ) {}
 
     /**
-     * A new code for $purpose, e-mailed from $storefront. A mail server away
-     * is reported, not thrown: the customer can ask for another.
+     * A new code for $purpose, e-mailed from $storefront - in the language
+     * their account chose, else the one they read the store in. A mail server
+     * away is reported, not thrown: the customer can ask for another.
      */
     public function issue(Storefront $storefront, StorefrontCustomer $customer, string $purpose): void
     {
@@ -50,7 +52,9 @@ class StorefrontCustomerCodes
         $this->customers->addCode($customer, $purpose, Hash::make($code), now()->addMinutes(self::MINUTES));
 
         try {
-            Mail::to($customer->email)->send(new StoreCustomerCodeMail($storefront->name, $storefront->support_email, $purpose, $code, self::MINUTES));
+            Mail::to($customer->email)
+                ->locale($this->languages->toWriteIn($storefront, $customer, $this->languages->current($storefront)))
+                ->send(new StoreCustomerCodeMail($storefront->name, $storefront->support_email, $purpose, $code, self::MINUTES));
         } catch (\Throwable $e) {
             report($e);
         }
@@ -68,7 +72,7 @@ class StorefrontCustomerCodes
     public function ensureCooledDown(StorefrontCustomer $customer, string $purpose): void
     {
         if ($wait = $this->cooldown($customer, $purpose)) {
-            throw new HttpResponseException(response()->json(['message' => "Ask for a new code in {$wait} seconds."], 429));
+            throw new HttpResponseException(response()->json(['message' => trans_choice('Ask for a new code in :count second.|Ask for a new code in :count seconds.', $wait)], 429));
         }
     }
 
@@ -85,11 +89,11 @@ class StorefrontCustomerCodes
                 $this->customers->updateCode($code, ['attempts' => $code->attempts + 1]);
             }
 
-            throw ValidationException::withMessages([$field => self::WRONG]);
+            throw ValidationException::withMessages([$field => __(self::WRONG)]);
         }
 
         if ($code->expires_at->isPast()) {
-            throw ValidationException::withMessages([$field => self::EXPIRED]);
+            throw ValidationException::withMessages([$field => __(self::EXPIRED)]);
         }
 
         $this->customers->updateCode($code, ['used_at' => now()]);

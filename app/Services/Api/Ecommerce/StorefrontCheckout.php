@@ -4,6 +4,7 @@ namespace App\Services\Api\Ecommerce;
 
 use App\Models\User\EcommerceCart;
 use App\Models\User\EcommerceOrder;
+use App\Models\User\EcommerceOrderLine;
 use App\Models\User\Item;
 use App\Models\User\PickupPoint;
 use App\Models\User\ShippingMethod;
@@ -208,7 +209,7 @@ class StorefrontCheckout
     {
         return [
             ...$this->salesLines->rows($workspace, [[
-                'name'        => 'Shipping: '.$offer['method']->name,
+                'name'        => EcommerceOrderLine::SHIPPING_NAME.$offer['method']->name,
                 'quantity'    => '1',
                 'unit_price'  => $this->pricing->inCurrency($offer['price'], $terms),
                 'tax_rate_id' => $this->usableTax($offer['method'], $terms),

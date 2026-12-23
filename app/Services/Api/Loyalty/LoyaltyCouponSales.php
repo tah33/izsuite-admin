@@ -37,7 +37,7 @@ class LoyaltyCouponSales
     public const NOT_VALID = 'This discount code is not valid.';
 
     /** Where a sale is made, as a refusal says it (Phase G2c). */
-    private const WHERE = ['sales' => 'in Sales', 'pos' => 'at the Point of Sale', 'store' => 'at the Online Store'];
+    private const WHERE = ['sales' => 'in Sales', 'pos' => 'at the Point of Sale'];
 
     public function __construct(
         private LoyaltyCouponRepository $coupons,
@@ -67,7 +67,7 @@ class LoyaltyCouponSales
         $format  = $this->format($workspace);
         $refused = match (true) {
             ! $on     => 'Coupons need the Loyalty app: turn it on in the Apps Center first.',
-            ! $coupon => 'No coupon has this code.',
+            ! $coupon => __('No coupon has this code.'),
             default   => $this->refusal($workspace, $coupon, $channel, $header['contact_id'] ?? null, (string) $header['document_date'], $format, $lock),
         };
 
@@ -84,8 +84,8 @@ class LoyaltyCouponSales
 
         if (! $eligible) {
             return ['refused' => match (true) {
-                $priced === [] && $sold !== []              => 'A coupon takes nothing off gift cards.',
-                $channel === LoyaltyCouponRedemption::STORE => 'This coupon is for products not in your cart.',
+                $priced === [] && $sold !== []              => __('A coupon takes nothing off gift cards.'),
+                $channel === LoyaltyCouponRedemption::STORE => __('This coupon is for products not in your cart.'),
                 default                                     => 'This coupon is for items this sale does not have.',
             }];
         }
@@ -97,7 +97,9 @@ class LoyaltyCouponSales
         $rate      = (string) ($header['exchange_rate'] ?? '1');
 
         if ($coupon->minimum !== null && bccomp(Decimal::round(bcmul($left, $rate, self::SCALE)), (string) $coupon->minimum, 2) < 0) {
-            return ['refused' => 'This coupon is for '.($channel === LoyaltyCouponRedemption::STORE ? 'orders' : 'sales').' of '.$format->money((string) $coupon->minimum, $workspace->base_currency).' or more.'];
+            $minimum = $format->money((string) $coupon->minimum, $workspace->base_currency);
+
+            return ['refused' => $channel === LoyaltyCouponRedemption::STORE ? __('This coupon is for orders of :amount or more.', ['amount' => $minimum]) : "This coupon is for sales of {$minimum} or more."];
         }
 
         return ['coupon' => $coupon, 'code' => $coupon->code, 'amount' => $this->amount($coupon, $eligible, $soldTotal, (string) $totals['discount_total'], $left, $rate)];
@@ -271,22 +273,23 @@ class LoyaltyCouponSales
      */
     private function refusal(Workspace $workspace, LoyaltyCoupon $coupon, string $channel, ?int $contactId, string $day, DocumentFormat $format, bool $lock = false): ?string
     {
-        // Phase G2e: at the online store, said to the shopper - their account the customer, none for a guest.
+        // Phase G2e: at the online store, said to the shopper - their account the customer, none for a guest - in their
+        // language (Doc 19 section 19.4); StorefrontCoupons says SIGN_IN itself.
         $store = $channel === LoyaltyCouponRedemption::STORE;
 
         return match (true) {
             ! WorkspaceApps::for($workspace)->has('loyalty')       => 'Coupons need the Loyalty app: turn it on in the Apps Center first.',
-            $coupon->status === LoyaltyCoupon::DRAFT               => $store ? self::NOT_VALID : 'This coupon is a draft: make it active first.',
-            $coupon->status === LoyaltyCoupon::DISABLED            => $store ? self::NOT_VALID : 'This coupon is disabled.',
-            $coupon->stateOn($day) === LoyaltyCoupon::SCHEDULED    => 'This coupon is taken from '.$format->date($coupon->starts_on->toDateString()).'.',
-            $coupon->stateOn($day) === LoyaltyCoupon::EXPIRED      => 'This coupon ended on '.$format->date($coupon->ends_on->toDateString()).'.',
-            ! in_array($channel, $coupon->channels ?? [], true)    => 'This coupon is not taken '.self::WHERE[$channel].'.',
+            $coupon->status === LoyaltyCoupon::DRAFT               => $store ? __(self::NOT_VALID) : 'This coupon is a draft: make it active first.',
+            $coupon->status === LoyaltyCoupon::DISABLED            => $store ? __(self::NOT_VALID) : 'This coupon is disabled.',
+            $coupon->stateOn($day) === LoyaltyCoupon::SCHEDULED    => __('This coupon is taken from :date.', ['date' => $format->date($coupon->starts_on->toDateString())]),
+            $coupon->stateOn($day) === LoyaltyCoupon::EXPIRED      => __('This coupon ended on :date.', ['date' => $format->date($coupon->ends_on->toDateString())]),
+            ! in_array($channel, $coupon->channels ?? [], true)    => $store ? __('This coupon is not taken at the Online Store.') : 'This coupon is not taken '.self::WHERE[$channel].'.',
             $coupon->discount_type === LoyaltyCoupon::FREE_SHIPPING && ! $store => 'This coupon takes off shipping, at the Online Store alone.',
             ! $coupon->all_customers && ! $contactId               => $store ? self::SIGN_IN : 'This coupon is for some customers only: choose the customer first.',
-            ! $coupon->all_customers && ! $this->coupons->forCustomer($coupon, $contactId) => $store ? 'This coupon is not for your account.' : 'This coupon is not for this customer.',
-            $coupon->usage_limit !== null && $this->coupons->uses($coupon, null, $lock) >= $coupon->usage_limit => 'This coupon has been used as many times as it may be.',
+            ! $coupon->all_customers && ! $this->coupons->forCustomer($coupon, $contactId) => $store ? __('This coupon is not for your account.') : 'This coupon is not for this customer.',
+            $coupon->usage_limit !== null && $this->coupons->uses($coupon, null, $lock) >= $coupon->usage_limit => __('This coupon has been used as many times as it may be.'),
             $coupon->per_customer_limit !== null && ! $contactId   => $store ? self::SIGN_IN : "This coupon counts each customer's uses: choose the customer first.",
-            $coupon->per_customer_limit !== null && $this->coupons->uses($coupon, $contactId, $lock) >= $coupon->per_customer_limit => $store ? 'You have used this coupon as many times as one may.' : 'This customer has used this coupon as many times as one may.',
+            $coupon->per_customer_limit !== null && $this->coupons->uses($coupon, $contactId, $lock) >= $coupon->per_customer_limit => $store ? __('You have used this coupon as many times as one may.') : 'This customer has used this coupon as many times as one may.',
             default                                                => null,
         };
     }
@@ -361,6 +364,6 @@ class LoyaltyCouponSales
 
     private function format(Workspace $workspace): DocumentFormat
     {
-        return new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
+        return DocumentFormat::spoken($workspace);
     }
 }

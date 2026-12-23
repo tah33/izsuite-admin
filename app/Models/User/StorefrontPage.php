@@ -29,14 +29,24 @@ class StorefrontPage extends Model
     /** Phase C5b: a page of the business's own. */
     public const OWN = 'page';
 
+    /** The title each of the standard pages starts with. */
+    public const TITLES = [
+        'about'    => 'About Us',
+        'contact'  => 'Contact Us',
+        'shipping' => 'Shipping Policy',
+        'returns'  => 'Return and Refund Policy',
+        'privacy'  => 'Privacy Policy',
+        'terms'    => 'Terms and Conditions',
+    ];
+
     /** The pages every storefront may have, in the footer's order: the title each starts with, and its link. */
     public const STANDARD = [
-        'about'    => ['About Us', 'about'],
-        'contact'  => ['Contact Us', 'contact'],
-        'shipping' => ['Shipping Policy', 'shipping-policy'],
-        'returns'  => ['Return and Refund Policy', 'return-and-refund-policy'],
-        'privacy'  => ['Privacy Policy', 'privacy-policy'],
-        'terms'    => ['Terms and Conditions', 'terms-and-conditions'],
+        'about'    => [self::TITLES['about'], 'about'],
+        'contact'  => [self::TITLES['contact'], 'contact'],
+        'shipping' => [self::TITLES['shipping'], 'shipping-policy'],
+        'returns'  => [self::TITLES['returns'], 'return-and-refund-policy'],
+        'privacy'  => [self::TITLES['privacy'], 'privacy-policy'],
+        'terms'    => [self::TITLES['terms'], 'terms-and-conditions'],
     ];
 
     protected $fillable = [
@@ -60,5 +70,11 @@ class StorefrontPage extends Model
     public function storefront(): BelongsTo
     {
         return $this->belongsTo(Storefront::class);
+    }
+
+    /** Its title as its store says it (Doc 19 section 19.4): the one its kind starts with in the visitor's language, any other as the business wrote it. */
+    public function spokenTitle(): string
+    {
+        return $this->title === (self::TITLES[$this->kind] ?? null) ? __(self::TITLES[$this->kind]) : $this->title;
     }
 }

@@ -21,10 +21,10 @@ class StorePageResource extends JsonResource
 
         return [
             'kind'    => $page->kind,
-            'title'   => $page->title,
+            'title'   => $page->spokenTitle(),
             'body'    => $page->body,
             'contact' => $this->resource['contact'],
-            'seo'     => ['title' => $page->seo_title ?? $page->title, 'description' => $page->seo_description],
+            'seo'     => ['title' => $page->seo_title ?? $page->spokenTitle(), 'description' => $page->seo_description],
         ];
     }
 }

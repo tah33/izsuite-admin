@@ -1,16 +1,21 @@
+@use('App\Support\EmailSentence')
 {!! $storeName !!}
 
-{!! $cart['name'] ? "Hello {$cart['name']}," : 'Hello,' !!}
+{!! $cart['name'] ? __('Hello :name,', ['name' => $cart['name']]) : __('Hello,') !!}
 
-You left these in your cart at {!! $storeName !!}. They are kept for you:
+{!! __('You left these in your cart at :store. They are kept for you:', ['store' => $storeName]) !!}
 
 @foreach ($cart['lines'] as $line)
-{!! $line['quantity'] !!} × {!! $line['title'] !!}: {!! $line['amount'] !!}
+{!! EmailSentence::named($line['quantity'].' × '.$line['title'], $line['amount']) !!}
 @endforeach
-Total: {!! $cart['total'] !!}
+{!! EmailSentence::named(__('Total'), $cart['total']) !!}
 
-Prices, stock and delivery are checked again at checkout.
+{!! __('Prices, stock and delivery are checked again at checkout.') !!}
 
-Return to your cart: {!! $cart['link'] !!}
+{!! EmailSentence::named(__('Return to Your Cart'), $cart['link']) !!}
 
-You get this e-mail because you agreed to news and offers by e-mail from {!! $storeName !!}. To stop them, unsubscribe: {!! $cart['unsubscribe'] !!}{!! $cart['account'] ? ' - or change it in your account: '.$cart['account'] : '' !!}
+{!! __('You get this e-mail because you agreed to news and offers by e-mail from :store.', ['store' => $storeName]) !!}
+{!! EmailSentence::named(__('Unsubscribe'), $cart['unsubscribe']) !!}
+@if ($cart['account'])
+{!! EmailSentence::named(__('Change it in your account'), $cart['account']) !!}
+@endif

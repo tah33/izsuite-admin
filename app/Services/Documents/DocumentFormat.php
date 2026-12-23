@@ -3,7 +3,9 @@
 namespace App\Services\Documents;
 
 use App\Models\Admin\Currency;
+use App\Models\User\Workspace;
 use App\Support\Decimal;
+use App\Support\StoreLanguage;
 use Carbon\CarbonImmutable;
 
 /**
@@ -25,7 +27,7 @@ final class DocumentFormat
 
     private array $symbols;
 
-    public function __construct(private string $dateFormat, private string $numberFormat)
+    public function __construct(private string $dateFormat, private string $numberFormat, private bool $spoken = false)
     {
         $this->symbols = array_map(fn (array $currency) => $currency['symbol'] ?? null, Currency::getAllCached());
     }
@@ -35,9 +37,23 @@ final class DocumentFormat
         return new self($template['date_format'] ?? 'd M Y', $template['number_format'] ?? 'comma_dot');
     }
 
+    /**
+     * As $workspace writes dates and numbers, in what a store says to its
+     * customers (Doc 19 section 19.4): a date's month in the language it
+     * speaks (StoreLanguage) - in English outside a store.
+     */
+    public static function spoken(Workspace $workspace): self
+    {
+        return new self($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot', true);
+    }
+
     public function date(?string $date): string
     {
-        return $date ? CarbonImmutable::parse($date)->format($this->dateFormat) : '';
+        return match (true) {
+            ! $date       => '',
+            $this->spoken => StoreLanguage::inOrder(CarbonImmutable::parse($date)->locale(StoreLanguage::current())->translatedFormat($this->dateFormat)),
+            default       => CarbonImmutable::parse($date)->format($this->dateFormat),
+        };
     }
 
     /** "$1,234.50", "BDT 1,234.50" where there is no symbol; "−" in front of a negative. */
@@ -47,7 +63,9 @@ final class DocumentFormat
         $value  = $this->number(ltrim((string) ($amount ?? '0'), '-'));
         $sign   = str_starts_with((string) $amount, '-') && ! Decimal::isZero($amount) ? '−' : '';
 
-        return $sign.($symbol ? $symbol.$value : "{$currency} {$value}");
+        $money  = $sign.($symbol ? $symbol.$value : "{$currency} {$value}");
+
+        return $this->spoken ? StoreLanguage::inOrder($money) : $money;
     }
 
     /** $value to $decimals places, grouped and separated as the template says. */

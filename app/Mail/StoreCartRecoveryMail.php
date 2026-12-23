@@ -2,7 +2,6 @@
 
 namespace App\Mail;
 
-use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -18,7 +17,7 @@ use Illuminate\Mail\Mailables\Headers;
  *
  * Sent from SendStoreCartRecoveryEmail's queue job, so not queued itself.
  */
-class StoreCartRecoveryMail extends Mailable
+class StoreCartRecoveryMail extends StoreMail
 {
     public function __construct(
         public string $mailSubject,
@@ -38,11 +37,7 @@ class StoreCartRecoveryMail extends Mailable
 
     public function content(): Content
     {
-        return new Content(
-            view: 'emails.store-cart-recovery',
-            text: 'emails.store-cart-recovery-text',
-            with: ['storeName' => $this->storeName, 'cart' => $this->cart],
-        );
+        return $this->written('store-cart-recovery', ['storeName' => $this->storeName, 'cart' => $this->cart]);
     }
 
     /** Doc 21 Phase A2b: the unsubscribe link for mail programs too - one click, as RFC 8058 asks. */

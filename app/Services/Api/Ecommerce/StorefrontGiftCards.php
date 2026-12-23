@@ -93,9 +93,9 @@ class StorefrontGiftCards
         foreach (array_slice($codes, 0, self::MAX_CARDS) as $code) {
             $card    = null;
             $problem = match (true) {
-                ! $on                                 => 'Gift cards are not taken at this store.',
-                $forGiftCards                         => 'A gift card does not pay for gift cards: pay for this order another way.',
-                $this->tooMany($storefront, $address) => 'Too many gift card codes were tried: wait a minute, then try again.',
+                ! $on                                 => __('Gift cards are not taken at this store.'),
+                $forGiftCards                         => __('A gift card does not pay for gift cards: pay for this order another way.'),
+                $this->tooMany($storefront, $address) => __('Too many gift card codes were tried: wait a minute, then try again.'),
                 default                               => null,
             };
 
@@ -131,7 +131,7 @@ class StorefrontGiftCards
             $card = $this->cards->findLocked($workspace, $row['card']->id);
 
             if ($card->stateOn($today) !== LoyaltyGiftCard::ACTIVE || $card->currency !== $order->currency || bccomp($row['amount'], (string) $card->balance, 2) > 0) {
-                throw ValidationException::withMessages(["gift_cards.{$index}" => 'This gift card has changed since: review your order, then place it again.']);
+                throw ValidationException::withMessages(["gift_cards.{$index}" => __('This gift card has changed since: review your order, then place it again.')]);
             }
 
             $this->ledger->post($workspace, $card, LoyaltyGiftCardEntry::REDEEMED, bcmul($row['amount'], '-1', 2), $today, null, ['ecommerce_order_id' => $order->id, 'source' => LoyaltyGiftCardEntry::SOURCE_STOREFRONT], "gift_cards.{$index}");
@@ -221,16 +221,16 @@ class StorefrontGiftCards
     private function why(?LoyaltyGiftCard $card, array $taken, string $currency, string $left, string $today): ?string
     {
         if ($card === null) {
-            return 'No gift card has this code.';
+            return __('No gift card has this code.');
         }
 
         $state = $card->stateOn($today);
 
         return match (true) {
-            in_array($card->id, array_map(fn (array $row) => $row['card']?->id, $taken), true) => 'This gift card is in your order already.',
-            $state !== LoyaltyGiftCard::ACTIVE                                                  => self::NOT_USABLE[$state] ?? 'This gift card cannot be used.',
-            $card->currency !== $currency                                                       => "This gift card holds {$card->currency}: it pays orders in {$card->currency} alone.",
-            bccomp($left, '0', 2) <= 0                                                          => array_filter($taken, fn (array $row) => $row['card'] !== null) === [] ? 'Nothing is left to pay on your order.' : 'Your other gift cards pay the whole order already.',
+            in_array($card->id, array_map(fn (array $row) => $row['card']?->id, $taken), true) => __('This gift card is in your order already.'),
+            $state !== LoyaltyGiftCard::ACTIVE                                                  => __(self::NOT_USABLE[$state] ?? 'This gift card cannot be used.'),
+            $card->currency !== $currency                                                       => __('This gift card holds :currency: it pays orders in :currency alone.', ['currency' => $card->currency]),
+            bccomp($left, '0', 2) <= 0                                                          => array_filter($taken, fn (array $row) => $row['card'] !== null) === [] ? __('Nothing is left to pay on your order.') : __('Your other gift cards pay the whole order already.'),
             default                                                                             => null,
         };
     }

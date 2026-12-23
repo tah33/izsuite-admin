@@ -21,13 +21,16 @@ use App\Models\User\StorefrontCustomer;
  * - with full Sales, a customer's own price lists come before the store's
  *   (StorefrontPricing);
  * - (Doc 19 section 19.4) its prices are in the currency they chose, while
- *   the store sells in it: set by the store.choices middleware.
+ *   the store sells in it, and its words in the language they read it in,
+ *   while it speaks it: both set by the store.choices middleware.
  */
 class StoreVisitor
 {
     private ?StorefrontCustomer $customer = null;
 
     private ?string $currency = null;
+
+    private ?string $language = null;
 
     public function signIn(?StorefrontCustomer $customer): void
     {
@@ -48,6 +51,17 @@ class StoreVisitor
     public function currency(): ?string
     {
         return $this->currency;
+    }
+
+    /** $language as they read the store in, whether it speaks it or not (StorefrontLanguages) - none for its default one. */
+    public function chooseLanguage(?string $language): void
+    {
+        $this->language = $language;
+    }
+
+    public function language(): ?string
+    {
+        return $this->language;
     }
 
     /** Doc 21 Phase K2: the contact whose customer groups count - none for a visitor, nor for an account not verified yet. */

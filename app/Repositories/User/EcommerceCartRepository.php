@@ -161,7 +161,7 @@ class EcommerceCartRepository
     public function findForRecoveryEmail(int $id): ?EcommerceCart
     {
         return EcommerceCart::query()
-            ->with(['storefront', 'storefront.workspace', 'lines:id,ecommerce_cart_id,catalog_product_id,quantity,unit_price', 'lines.product:id,title'])
+            ->with(['storefront', 'storefront.workspace', 'account:id,contact_id,language', 'lines:id,ecommerce_cart_id,catalog_product_id,quantity,unit_price', 'lines.product:id,title'])
             ->find($id);
     }
 

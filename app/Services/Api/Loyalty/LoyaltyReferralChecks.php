@@ -41,7 +41,7 @@ class LoyaltyReferralChecks
      * being made, $sale, is not counted as their buying before; with $lock
      * its programme is locked until the transaction ends, so the referrals
      * counted against its limits are those there are. Why it is not taken is
-     * said to the customer, or to $staff.
+     * said to the customer, in their language, or to $staff.
      *
      * @param  array{email?: ?string, phone?: ?string}  $identity
      * @return array{code: string, programme: ?\App\Models\User\LoyaltyReferralProgramme, referral_code: ?\App\Models\User\LoyaltyReferralCode, problem: ?string}|null
@@ -61,7 +61,7 @@ class LoyaltyReferralChecks
 
         if ($programme === null) {
             return $refused(match (true) {
-                ! $staff || ($on && ! $open) => 'Referral codes are not being taken just now.',
+                ! $staff || ($on && ! $open) => __('Referral codes are not being taken just now.'),
                 ! $on                        => 'Referral codes need the Loyalty app: turn it on in the Apps Center first.',
                 default                      => 'No referral programme takes codes on this date.',
             });
@@ -70,17 +70,17 @@ class LoyaltyReferralChecks
         $referralCode = $this->codes->findByCode((int) $workspace->id, $code);
 
         $problem = match (true) {
-            $referralCode === null                                                    => "There is no referral code {$code}: check it, or leave it out.",
-            $referralCode->isBlocked()                                                => "Referral code {$code} is no longer taken.",
+            $referralCode === null                                                    => __('There is no referral code :code: check it, or leave it out.', ['code' => $code]),
+            $referralCode->isBlocked()                                                => __('Referral code :code is no longer taken.', ['code' => $code]),
             $staff && $customer === null                                              => 'Choose the customer first: a referral code is for a new one.',
             $this->own($referralCode->contact, $customer, $identity)                  => $staff
                 ? "This is {$referralCode->contact->name}'s own referral code: it is for the friends they refer."
-                : 'This is your own referral code: it is for the friends you refer.',
+                : __('This is your own referral code: it is for the friends you refer.'),
             $customer !== null && $this->referrals->knownCustomer((int) $workspace->id, $customer->id, $sale) => $staff
                 ? "Referral codes are for new customers: {$customer->name} has bought from you before."
-                : 'Referral codes are for new customers: you have shopped with us before.',
-            $programme->total_limit !== null && $this->referrals->standing($programme->id) >= $programme->total_limit => 'This referral programme has taken all the referrals it takes.',
-            $programme->per_referrer_limit !== null && $this->referrals->standing($programme->id, $referralCode->id) >= $programme->per_referrer_limit => "Referral code {$code} has been used as often as it may be.",
+                : __('Referral codes are for new customers: you have shopped with us before.'),
+            $programme->total_limit !== null && $this->referrals->standing($programme->id) >= $programme->total_limit => __('This referral programme has taken all the referrals it takes.'),
+            $programme->per_referrer_limit !== null && $this->referrals->standing($programme->id, $referralCode->id) >= $programme->per_referrer_limit => __('Referral code :code has been used as often as it may be.', ['code' => $code]),
             default                                                                   => null,
         };
 

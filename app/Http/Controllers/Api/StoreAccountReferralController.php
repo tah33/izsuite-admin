@@ -31,7 +31,7 @@ class StoreAccountReferralController extends Controller
         try {
             $page = $this->referrals->make($request->attributes->get('storeCustomer'));
 
-            return response()->json(['message' => 'Your referral code is ready.', 'data' => new StoreReferralResource($page)]);
+            return response()->json(['message' => __('Your referral code is ready.'), 'data' => new StoreReferralResource($page)]);
 
         } catch (\Throwable $e) {
             report($e);

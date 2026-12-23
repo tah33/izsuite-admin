@@ -60,11 +60,11 @@ class StorefrontPaymentLinkPage
      */
     public function find(string $code, string $token): array
     {
-        $storefront = $this->catalog->findStore($code) ?? abort(404, 'There is no such store.');
+        $storefront = $this->catalog->findStore($code) ?? abort(404, __('There is no such store.'));
 
         ActivityLogService::skipForThisRequest();
 
-        return [$storefront, $this->links->findByToken($storefront, hash('sha256', $token)) ?? abort(404, 'There is no such payment link. Check the link you were sent.')];
+        return [$storefront, $this->links->findByToken($storefront, hash('sha256', $token)) ?? abort(404, __('There is no such payment link. Check the link you were sent.'))];
     }
 
     /**

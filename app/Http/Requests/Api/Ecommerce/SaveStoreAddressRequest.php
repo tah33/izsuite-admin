@@ -31,10 +31,10 @@ class SaveStoreAddressRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'line1.required'   => 'Give the address.',
-            'city.required'    => 'Give its city.',
-            'country.required' => 'Choose its country.',
-            'country.in'       => 'Choose among the listed countries.',
+            'line1.required'   => __('Give the address.'),
+            'city.required'    => __('Give its city.'),
+            'country.required' => __('Choose its country.'),
+            'country.in'       => __('Choose among the listed countries.'),
         ];
     }
 }

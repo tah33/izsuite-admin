@@ -43,8 +43,8 @@ class StoreReviewController extends Controller
 
             return response()->json([
                 'message' => $review->status === EcommerceReview::PUBLISHED
-                    ? 'Thank you: your review is published.'
-                    : 'Thank you: your review will show here once the store has looked at it.',
+                    ? __('Thank you: your review is published.')
+                    : __('Thank you: your review will show here once the store has looked at it.'),
                 'data'    => new StoreOwnReviewResource($review),
             ], 201);
 
@@ -60,7 +60,7 @@ class StoreReviewController extends Controller
         try {
             ['review' => $reported, 'timezone' => $timezone, 'customer' => $customer] = $this->reviews->report($code, $slug, (int) $review, $request->attributes->get('storeCustomer'), $request->validated());
 
-            return response()->json(['message' => 'Thank you for telling us: the store will look at this review.', 'data' => new StoreReviewResource($reported, $timezone, $customer)]);
+            return response()->json(['message' => __('Thank you for telling us: the store will look at this review.'), 'data' => new StoreReviewResource($reported, $timezone, $customer)]);
 
         } catch (\Throwable $e) {
             report($e);

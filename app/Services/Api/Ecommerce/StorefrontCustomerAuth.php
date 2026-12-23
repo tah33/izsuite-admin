@@ -64,7 +64,7 @@ class StorefrontCustomerAuth
         $existing   = $this->customers->findByEmail($storefront->workspace, $email);
 
         if ($existing?->status === StorefrontCustomer::ACTIVE) {
-            throw ValidationException::withMessages(['email' => 'An account uses this e-mail already: sign in, or reset its password.']);
+            throw ValidationException::withMessages(['email' => __('An account uses this e-mail already: sign in, or reset its password.')]);
         }
 
         $fields = [
@@ -95,7 +95,7 @@ class StorefrontCustomerAuth
         $customer   = $this->activeAccount($storefront, $email);
 
         if ($customer?->isVerified()) {
-            throw ValidationException::withMessages(['code' => 'This e-mail is verified already: sign in.']);
+            throw ValidationException::withMessages(['code' => __('This e-mail is verified already: sign in.')]);
         }
 
         $this->codes->check($customer, StorefrontCustomerCode::VERIFY, $digits);
@@ -124,7 +124,7 @@ class StorefrontCustomerAuth
         $key        = 'store-sign-in:'.$storefront->workspace_id.':'.mb_strtolower(trim($email)).'|'.$ip;
 
         if (RateLimiter::tooManyAttempts($key, 5)) {
-            throw new HttpResponseException(response()->json(['message' => 'Too many tries: try again in '.RateLimiter::availableIn($key).' seconds.'], 429));
+            throw new HttpResponseException(response()->json(['message' => trans_choice('Too many tries: try again in :count second.|Too many tries: try again in :count seconds.', RateLimiter::availableIn($key))], 429));
         }
 
         $customer = $this->activeAccount($storefront, $email);
@@ -132,7 +132,7 @@ class StorefrontCustomerAuth
         if (! $customer || ! Hash::check($password, $customer->password)) {
             RateLimiter::hit($key, 60);
 
-            throw ValidationException::withMessages(['email' => self::WRONG_SIGN_IN]);
+            throw ValidationException::withMessages(['email' => __(self::WRONG_SIGN_IN)]);
         }
 
         RateLimiter::clear($key);
@@ -142,7 +142,7 @@ class StorefrontCustomerAuth
                 $this->codes->issue($storefront, $customer, StorefrontCustomerCode::VERIFY);
             }
 
-            throw new HttpResponseException(response()->json(['message' => 'Verify your e-mail first: we have sent you a code.', 'verify' => true], 403));
+            throw new HttpResponseException(response()->json(['message' => __('Verify your e-mail first: we have sent you a code.'), 'verify' => true], 403));
         }
 
         return ['customer' => $customer, 'token' => $this->signIn($customer)];

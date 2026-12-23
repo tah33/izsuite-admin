@@ -6,6 +6,7 @@ use App\Models\User\EcommercePaymentMethod;
 use App\Models\User\PickupPoint;
 use App\Support\AddressFormat;
 use App\Support\Countries;
+use App\Support\StoreLanguage;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -32,7 +33,7 @@ class StoreCheckoutResource extends JsonResource
         return [
             'cart'             => (new StoreCartResource(['read' => $quote['read'], 'terms' => $terms, 'token' => null]))->resolve($request),
             'needs_delivery'   => $quote['needs_delivery'],
-            'countries'        => array_values(array_map(fn (string $code) => ['code' => $code, 'name' => Countries::name($code) ?? $code], $storefront->countries ?? [])),
+            'countries'        => array_values(array_map(fn (string $code) => ['code' => $code, 'name' => StoreLanguage::country($code) ?? $code], $storefront->countries ?? [])),
             'shipping_methods' => array_map(fn (array $offer) => [
                 'id'       => $offer['method']->id,
                 'name'     => $offer['method']->name,
@@ -46,7 +47,7 @@ class StoreCheckoutResource extends JsonResource
                 'name'         => $point->location->name,
                 'address'      => implode(', ', AddressFormat::lines(Countries::addressFormat($point->location->country), [
                     'line1' => $point->location->address_line_1, 'line2' => $point->location->address_line_2, 'city' => $point->location->city,
-                    'region' => $point->location->state, 'postal' => $point->location->postal_code, 'country' => Countries::name($point->location->country),
+                    'region' => $point->location->state, 'postal' => $point->location->postal_code, 'country' => StoreLanguage::country($point->location->country),
                 ])) ?: null,
                 'instructions' => $point->instructions,
                 'ready_within' => $point->ready_within,

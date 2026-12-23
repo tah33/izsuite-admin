@@ -285,7 +285,7 @@ Route::prefix('v1')->group(function () {
 
     // A storefront as its customers see it, by its code and without signing in: the store, its products and a
     // product by its link (Doc 19 Phase C1).
-    Route::middleware(['throttle:120,1', 'store.choices'])->prefix('stores/{code}')->where(['code' => '[A-Za-z0-9-]+'])->group(function () {
+    Route::middleware(['store.choices', 'throttle:120,1'])->prefix('stores/{code}')->where(['code' => '[A-Za-z0-9-]+'])->group(function () {
         // From Phase E3 the store, its products, cart and checkout are as its visitor sees them: its signed-in
         // customer (X-Customer-Token) sees the listings kept for customers, at their own price lists.
         Route::middleware('store.customer:optional')->group(function () {

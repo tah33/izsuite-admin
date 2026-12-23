@@ -19,7 +19,7 @@ use App\Repositories\User\EcommerceSettingRepository;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Shared\ActivityLogService;
 use App\Services\User\Workspaces\WorkspaceSequence;
-use App\Support\Countries;
+use App\Support\StoreLanguage;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -71,6 +71,7 @@ class StorefrontOrderPlacement
         protected StorefrontReferrals $referrals,
         protected LoyaltyReferralSales $referralSales,
         protected StorefrontAddress $address,
+        protected StorefrontLanguages $languages,
     ) {}
 
     /**
@@ -87,7 +88,7 @@ class StorefrontOrderPlacement
     public function review(string $code, ?string $token, array $choices, ?\App\Models\User\User $previewer = null, ?StorefrontCustomer $account = null, ?string $address = null): array
     {
         ['storefront' => $storefront, 'today' => $today, 'open' => $open] = $this->stores->openStore($code, $previewer);
-        $cart = ($token ? $this->carts->findActive($storefront, hash('sha256', $token)) : null) ?? abort(404, 'Your cart has expired. Add the products again.');
+        $cart = ($token ? $this->carts->findActive($storefront, hash('sha256', $token)) : null) ?? abort(404, __('Your cart has expired. Add the products again.'));
 
         ActivityLogService::skipForThisRequest();
 
@@ -122,11 +123,11 @@ class StorefrontOrderPlacement
     {
         ['storefront' => $storefront, 'today' => $today] = $this->stores->openStore($code);
         $settings = $this->settings->forWorkspace($storefront->workspace);
-        $cart     = $this->carts->findByToken($storefront, hash('sha256', $token)) ?? abort(404, 'Your cart has expired. Add the products again.');
+        $cart     = $this->carts->findByToken($storefront, hash('sha256', $token)) ?? abort(404, __('Your cart has expired. Add the products again.'));
         $key      = hash_hmac('sha256', 'order|'.$token, (string) config('app.key'));
 
         if (! $settings->guest_checkout && ! $account) {
-            abort(403, 'Sign in to place your order: this store takes orders from its signed-in customers.');
+            abort(403, __('Sign in to place your order: this store takes orders from its signed-in customers.'));
         }
 
         // Signed in, the order is sent to the account's e-mail, and is the account's.
@@ -138,12 +139,12 @@ class StorefrontOrderPlacement
             $cart = $this->orders->lockCart($cart);
 
             if ($cart->status === EcommerceCart::CONVERTED) {
-                return ['order' => $this->orders->ofCart($cart) ?? abort(404, 'Your cart has expired. Add the products again.'), 'key' => $key, 'created' => false];
+                return ['order' => $this->orders->ofCart($cart) ?? abort(404, __('Your cart has expired. Add the products again.')), 'key' => $key, 'created' => false];
             }
 
             // Phase H3a: an abandoned cart is placed as an active one is.
             if (! in_array($cart->status, EcommerceCart::OPEN, true) || $cart->expires_at?->isPast()) {
-                abort(404, 'Your cart has expired. Add the products again.');
+                abort(404, __('Your cart has expired. Add the products again.'));
             }
 
             $cart->load(['lines', 'lines.product:id,title,slug,options', 'lines.variant:id,option_values', 'lines.item:id,name']);
@@ -168,6 +169,7 @@ class StorefrontOrderPlacement
                 // Phase G3a: its digital products and services are delivered too, so even an order with nothing to ship is to be fulfilled.
                 'fulfilment_status'  => EcommerceOrder::UNFULFILLED,
                 'currency'           => $quote['terms']['currency'],
+                'language'           => $this->languages->current($storefront),
                 'exchange_rate'      => $quote['terms']['rate'],
                 'price_tax_mode'     => $storefront->workspace->price_tax_mode,
                 'tax_rounding'       => $storefront->workspace->tax_rounding,
@@ -230,7 +232,7 @@ class StorefrontOrderPlacement
             $this->holds->holdAsPlaced($storefront->workspace, $order, $settings);
 
             // Phase D5: the order received, e-mailed once the order is saved, with its own page's link.
-            $this->mailer->queue($order, EcommerceOrderEmail::ORDER_RECEIVED, $this->address->to($storefront, "/orders/{$key}"));
+            $this->mailer->queue($order, EcommerceOrderEmail::ORDER_RECEIVED, $this->address->to($storefront, "/orders/{$key}", $order->language));
 
             return ['order' => $order, 'key' => $key, 'created' => true];
         });
@@ -369,7 +371,7 @@ class StorefrontOrderPlacement
     private function check(Storefront $storefront, EcommerceSetting $settings, array $quote, array $data): void
     {
         if (! $quote['read']['ready']) {
-            $this->refuse('Your cart has changed: review it, then check out again.');
+            $this->refuse(__('Your cart has changed: review it, then check out again.'));
         }
 
         // Phase H1: a code given is applied, or refused under its field.
@@ -383,24 +385,28 @@ class StorefrontOrderPlacement
         }
 
         if ($settings->checkout_phone === 'required' && trim((string) ($data['customer']['phone'] ?? '')) === '') {
-            throw ValidationException::withMessages(['customer.phone' => 'Give a phone number we can reach you at.']);
+            throw ValidationException::withMessages(['customer.phone' => __('Give a phone number we can reach you at.')]);
         }
 
         if ($quote['needs_delivery']) {
             if ($quote['delivery'] === null) {
-                throw ValidationException::withMessages(['delivery' => 'Choose delivery or pickup.']);
+                throw ValidationException::withMessages(['delivery' => __('Choose delivery or pickup.')]);
             }
 
             if ($quote['delivery'] === EcommerceOrder::SHIPPING && ! $quote['sells_to']) {
-                throw ValidationException::withMessages([($data['shipping_same'] ?? true) ? 'billing.country' : 'shipping.country' => $storefront->name.' does not deliver to '.(Countries::name($quote['country']) ?? 'this country').'.']);
+                $country = StoreLanguage::country($quote['country']);
+
+                throw ValidationException::withMessages([($data['shipping_same'] ?? true) ? 'billing.country' : 'shipping.country' => $country === null
+                    ? __(':store does not deliver to this country.', ['store' => $storefront->name])
+                    : __(':store does not deliver to :country.', ['store' => $storefront->name, 'country' => $country])]);
             }
 
             if ($quote['delivery'] === EcommerceOrder::SHIPPING && ! $quote['method']) {
-                throw ValidationException::withMessages(['shipping_method_id' => 'Choose one of the delivery options offered for this address.']);
+                throw ValidationException::withMessages(['shipping_method_id' => __('Choose one of the delivery options offered for this address.')]);
             }
 
             if ($quote['delivery'] === EcommerceOrder::PICKUP && ! $quote['point']) {
-                throw ValidationException::withMessages(['pickup_point_id' => 'Choose where to collect your order.']);
+                throw ValidationException::withMessages(['pickup_point_id' => __('Choose where to collect your order.')]);
             }
         }
 
@@ -415,20 +421,20 @@ class StorefrontOrderPlacement
         $owing = bccomp($quote['to_pay'], '0', 2) > 0;
 
         if ($owing && ! $quote['payment']) {
-            throw ValidationException::withMessages(['payment_method_id' => 'Choose one of the ways to pay offered for this order.']);
+            throw ValidationException::withMessages(['payment_method_id' => __('Choose one of the ways to pay offered for this order.')]);
         }
 
         if ($owing && $quote['payment']->reference === 'required' && trim((string) ($data['payment_reference'] ?? '')) === '') {
-            throw ValidationException::withMessages(['payment_reference' => "Give your payment's reference (its transaction ID)."]);
+            throw ValidationException::withMessages(['payment_reference' => __("Give your payment's reference (its transaction ID).")]);
         }
 
         if (bccomp((string) $data['expected_total'], $quote['totals']['grand_total'], 2) !== 0) {
-            $this->refuse("The total is now {$quote['terms']['currency']} {$quote['totals']['grand_total']}: review your order, then place it again.");
+            $this->refuse(__('The total is now :total: review your order, then place it again.', ['total' => "{$quote['terms']['currency']} {$quote['totals']['grand_total']}"]));
         }
 
         // Doc 21 Phase H2e: a card used meanwhile changes what is left to pay.
         if ($quote['gift_cards'] !== [] && bccomp((string) ($data['expected_to_pay'] ?? '-1'), $quote['to_pay'], 2) !== 0) {
-            $this->refuse("Your gift cards now leave {$quote['terms']['currency']} {$quote['to_pay']} to pay: review your order, then place it again.");
+            $this->refuse(__('Your gift cards now leave :amount to pay: review your order, then place it again.', ['amount' => "{$quote['terms']['currency']} {$quote['to_pay']}"]));
         }
     }
 

@@ -71,11 +71,11 @@ class StorefrontPoints
     private function said(string $refused, ?StorefrontCustomer $account): string
     {
         return match (true) {
-            $refused === LoyaltyPointSales::OFF                                => 'Points are not redeemed at this store.',
-            $refused === LoyaltyPointSales::NONE && $account === null          => 'Sign in to your account to redeem your points.',
-            $refused === LoyaltyPointSales::NONE && ! $account->isVerified()   => "Verify your account's e-mail to redeem your points.",
-            $refused === LoyaltyPointSales::NONE                               => 'Your account has no points to redeem at this store.',
-            default => str_replace(['The customer has ', ' of a sale - ', ' than the sale comes to - '], ['You have ', ' of an order - ', ' than the order comes to - '], $refused),
+            $refused === LoyaltyPointSales::OFF                                => __('Points are not redeemed at this store.'),
+            $refused === LoyaltyPointSales::NONE && $account === null          => __('Sign in to your account to redeem your points.'),
+            $refused === LoyaltyPointSales::NONE && ! $account->isVerified()   => __("Verify your account's e-mail to redeem your points."),
+            $refused === LoyaltyPointSales::NONE                               => __('Your account has no points to redeem at this store.'),
+            default                                                            => $refused,
         };
     }
 }

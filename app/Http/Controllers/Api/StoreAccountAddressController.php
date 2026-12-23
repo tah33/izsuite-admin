@@ -32,7 +32,7 @@ class StoreAccountAddressController extends Controller
         try {
             $address = $this->addresses->add($request->attributes->get('storeCustomer'), $request->validated());
 
-            return response()->json(['message' => 'Address saved.', 'data' => new StoreAddressResource($address)], 201);
+            return response()->json(['message' => __('Address saved.'), 'data' => new StoreAddressResource($address)], 201);
 
         } catch (\Throwable $e) {
             report($e);
@@ -45,7 +45,7 @@ class StoreAccountAddressController extends Controller
         try {
             $saved = $this->addresses->update($request->attributes->get('storeCustomer'), (int) $address, $request->validated());
 
-            return response()->json(['message' => 'Address saved.', 'data' => new StoreAddressResource($saved)]);
+            return response()->json(['message' => __('Address saved.'), 'data' => new StoreAddressResource($saved)]);
 
         } catch (\Throwable $e) {
             report($e);
@@ -58,7 +58,7 @@ class StoreAccountAddressController extends Controller
         try {
             $this->addresses->delete($request->attributes->get('storeCustomer'), (int) $address);
 
-            return response()->json(['message' => 'Address deleted.']);
+            return response()->json(['message' => __('Address deleted.')]);
 
         } catch (\Throwable $e) {
             report($e);

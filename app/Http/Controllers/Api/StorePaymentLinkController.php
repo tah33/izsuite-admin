@@ -37,7 +37,7 @@ class StorePaymentLinkController extends Controller
         try {
             $page = $this->linkReport->report($code, $token, $request->validated());
 
-            return response()->json(['message' => 'Thank you: we have your payment, and will e-mail you once it is confirmed.', 'data' => new StorePaymentLinkResource($page)]);
+            return response()->json(['message' => __('Thank you: we have your payment, and will e-mail you once it is confirmed.'), 'data' => new StorePaymentLinkResource($page)]);
 
         } catch (\Throwable $e) {
             report($e);

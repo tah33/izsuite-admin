@@ -73,6 +73,9 @@ final class StorefrontTheme
         'seo'     => ['title' => null, 'description' => null, 'image' => null, 'index' => true],
     ];
 
+    /** The words the home above starts with: its store says them in its visitor's language (Doc 19 section 19.4) - any others as the business wrote them. */
+    public const HOME_WORDS = ['Shop all', 'Collections', 'Categories', 'New in'];
+
     /** What is a list - taken whole when given - not fields over the default's. */
     private const LISTS = ['social', 'home'];
 

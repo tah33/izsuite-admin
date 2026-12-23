@@ -51,6 +51,7 @@ class StorefrontCustomerContacts
         protected MarketingConsentRepository $consents,
         protected StorefrontCustomerRepository $accounts,
         protected MarketingOptInConfirmations $optIn,
+        protected StorefrontLanguages $languages,
     ) {}
 
     /**
@@ -79,7 +80,7 @@ class StorefrontCustomerContacts
             'name'               => $customer->name,
             'email'              => $customer->email,
             'phone'              => $customer->phone,
-            'preferred_language' => $customer->language ?: $storefront->default_language,
+            'preferred_language' => $customer->language ?: $this->languages->preferred($storefront),
             'notes'              => "Made by the store account of {$customer->name} on {$storefront->name}.",
             'is_active'          => true,
         ]);
@@ -140,7 +141,7 @@ class StorefrontCustomerContacts
             'contact_person'           => $company !== '' ? trim($customer['name']) : null,
             'email'                    => $email,
             'phone'                    => trim((string) ($customer['phone'] ?? '')) ?: null,
-            'preferred_language'       => $storefront->default_language,
+            'preferred_language'       => $this->languages->preferred($storefront),
             ...$this->address('billing', $billing),
             'shipping_same_as_billing' => $shipping === null,
             ...($shipping ? $this->address('shipping', $shipping) : []),
@@ -214,7 +215,7 @@ class StorefrontCustomerContacts
     {
         $workspace = $storefront->workspace;
         $contact   = ($customer->contact_id ? $this->contacts->findCurrent($workspace, $customer->contact_id) : null)
-            ?? throw ValidationException::withMessages(['marketing' => 'Verify your e-mail first: then choose what we send you.']);
+            ?? throw ValidationException::withMessages(['marketing' => __('Verify your e-mail first: then choose what we send you.')]);
         $purpose   = $this->purposeOf($workspace, true);
 
         if (! $purpose) {

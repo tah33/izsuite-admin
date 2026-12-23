@@ -309,8 +309,8 @@ class EcommerceOrderRepository
 
     public function findEmail(int $id): ?EcommerceOrderEmail
     {
-        // Phases H1 and H2a: the order's discounts, for its totals' rows.
-        return EcommerceOrderEmail::query()->with(['order.lines', 'order.storefront', 'order.workspace', 'order.invoice:id,number', 'order.promotions'])->find($id);
+        // Phases H1 and H2a: the order's discounts, for its totals' rows. Doc 19 section 19.4: its account, for its language.
+        return EcommerceOrderEmail::query()->with(['order.lines', 'order.storefront', 'order.workspace', 'order.invoice:id,number', 'order.promotions', 'order.customerAccount:id,language'])->find($id);
     }
 
     public function updateEmail(EcommerceOrderEmail $email, array $data): void

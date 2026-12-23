@@ -22,7 +22,7 @@ class CloseStoreAccountRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'password.required' => 'Give your password to close your account.',
+            'password.required' => __('Give your password to close your account.'),
         ];
     }
 }

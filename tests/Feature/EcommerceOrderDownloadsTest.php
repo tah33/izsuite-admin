@@ -144,7 +144,7 @@ class EcommerceOrderDownloadsTest extends TestCase
             ->assertJsonPath('data.deliverables.0.download.total', 3);
         $this->download($order, $this->recipe)->assertOk()->assertJsonPath('data.left', 1);
         $mail = Mail::sent(StoreOrderMail::class, fn (StoreOrderMail $mail) => $mail->order['kind'] === EcommerceOrderEmail::DIGITAL_DELIVERED)->last();
-        $this->assertStringContainsString('until 27 Dec 2026, 2 times for each file.', $mail->render());
+        $this->assertStringContainsString('You can download it until 27 Dec 2026. Each file can be downloaded 2 times.', $mail->render());
         $this->getJson(self::ORDERS."/{$order->id}/activity")->assertJsonPath('data.0.description', 'Gave more downloads of Recipe E-Book of online order EC-00001');
     }
 

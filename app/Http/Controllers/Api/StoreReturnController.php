@@ -67,11 +67,11 @@ class StoreReturnController extends Controller
     /** $withdrawal: the return withdrawn, and what of its order may be asked to return now. */
     private function withdrawn(array $withdrawal): JsonResponse
     {
-        return response()->json(['message' => "You withdrew your return request {$withdrawal['return']->number}.", 'data' => new StoreReturnWithdrawalResource($withdrawal)]);
+        return response()->json(['message' => __('You withdrew your return request :number.', ['number' => $withdrawal['return']->number]), 'data' => new StoreReturnWithdrawalResource($withdrawal)]);
     }
 
     private function sent(EcommerceReturn $return): JsonResponse
     {
-        return response()->json(['message' => "Your return request {$return->number} is sent: we will let you know by e-mail once we have looked at it.", 'data' => new StoreReturnResource($return)], 201);
+        return response()->json(['message' => __('Your return request :number is sent: we will let you know by e-mail once we have looked at it.', ['number' => $return->number]), 'data' => new StoreReturnResource($return)], 201);
     }
 }

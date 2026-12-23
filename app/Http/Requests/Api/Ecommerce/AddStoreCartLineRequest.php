@@ -25,8 +25,8 @@ class AddStoreCartLineRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'quantity.min' => 'Add one at least.',
-            'quantity.max' => 'Up to '.EcommerceCart::MAX_QUANTITY.' of a product.',
+            'quantity.min' => __('Add one at least.'),
+            'quantity.max' => __('Up to :max of a product.', ['max' => EcommerceCart::MAX_QUANTITY]),
         ];
     }
 }

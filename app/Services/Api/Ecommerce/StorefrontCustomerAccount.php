@@ -69,7 +69,7 @@ class StorefrontCustomerAccount
         $language = array_key_exists('language', $data) ? ($data['language'] ?: null) : $customer->language;
 
         if ($language !== null && ! in_array($language, $this->languagesFor($customer), true)) {
-            throw ValidationException::withMessages(['language' => 'Choose one of the languages of '.$customer->storefront->name.'.']);
+            throw ValidationException::withMessages(['language' => __('Choose one of the languages of :store.', ['store' => $customer->storefront->name])]);
         }
 
         // All of it or none: marketing refused (an e-mail not verified) keeps the rest as it was.
@@ -95,7 +95,7 @@ class StorefrontCustomerAccount
         $customer = $token->customer;
 
         if (! Hash::check($current, $customer->password)) {
-            throw ValidationException::withMessages(['current_password' => 'This is not your current password.']);
+            throw ValidationException::withMessages(['current_password' => __('This is not your current password.')]);
         }
 
         $this->customers->update($customer, ['password' => $password]);
@@ -106,7 +106,7 @@ class StorefrontCustomerAccount
     public function close(StorefrontCustomer $customer, string $password): void
     {
         if (! Hash::check($password, $customer->password)) {
-            throw ValidationException::withMessages(['password' => 'This is not your password.']);
+            throw ValidationException::withMessages(['password' => __('This is not your password.')]);
         }
 
         $this->customers->update($customer, ['status' => StorefrontCustomer::CLOSED, 'closed_at' => now()]);

@@ -38,11 +38,11 @@ class StoreCheckoutController extends Controller
     public function place(PlaceStoreOrderRequest $request, string $code): JsonResponse
     {
         try {
-            $placed = $this->placement->place($code, $this->token($request) ?? abort(404, 'Your cart has expired. Add the products again.'), $request->validated(), [
+            $placed = $this->placement->place($code, $this->token($request) ?? abort(404, __('Your cart has expired. Add the products again.')), $request->validated(), [
                 'ip' => $request->ip(), 'agent' => $request->userAgent(),
             ], $request->attributes->get('storeCustomer'));
 
-            return response()->json(['message' => 'Order placed.', 'data' => new StoreOrderResource($placed['order'], $placed['key'])], $placed['created'] ? 201 : 200);
+            return response()->json(['message' => __('Order placed.'), 'data' => new StoreOrderResource($placed['order'], $placed['key'])], $placed['created'] ? 201 : 200);
 
         } catch (\Throwable $e) {
             report($e);

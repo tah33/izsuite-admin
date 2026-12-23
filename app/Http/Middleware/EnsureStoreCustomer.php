@@ -34,7 +34,7 @@ class EnsureStoreCustomer
             : null;
 
         if (! $signIn && $mode !== 'optional') {
-            return response()->json(['message' => 'Sign in to your account.'], 401);
+            return response()->json(['message' => __('Sign in to your account.')], 401);
         }
 
         $request->attributes->set('storeCustomerToken', $signIn);

@@ -72,14 +72,18 @@ class LoyaltyPointSales
         }
 
         $programme = $membership->programme;
-        $name      = $programme->points_name ?: 'points';
+        // Doc 21 Phase G3e: at the online store, said to the shopper themself - in their language (Doc 19 section 19.4).
+        $store     = $family === 'ecommerce';
+        $name      = $programme->points_name ?: __('points');
 
         if ($programme->redeem_minimum && $points < $programme->redeem_minimum) {
-            return ['refused' => 'At least '.number_format($programme->redeem_minimum)." {$name} are redeemed at once."];
+            return ['refused' => __('At least :points :name are redeemed at once.', ['points' => number_format($programme->redeem_minimum), 'name' => $name])];
         }
 
         if ($points > $membership->available_points) {
-            return ['refused' => 'The customer has '.number_format($membership->available_points)." {$name} available."];
+            $has = number_format($membership->available_points);
+
+            return ['refused' => $store ? __('You have :points :name available.', ['points' => $has, 'name' => $name]) : "The customer has {$has} {$name} available."];
         }
 
         $rate   = (string) ($header['exchange_rate'] ?? '1');
@@ -92,7 +96,7 @@ class LoyaltyPointSales
         $priced = Decimal::sum(array_column(array_filter($sold, fn (array $row) => empty($row['gift_card'])), 'amount'));
 
         if (Decimal::isZero($priced) && ! Decimal::isZero($all)) {
-            return ['refused' => "{$this->title($name)} do not pay for gift cards."];
+            return ['refused' => __(':Name do not pay for gift cards.', ['name' => $name])];
         }
 
         $left   = Decimal::max('0.00', bcsub($priced, Decimal::isZero($all) ? '0.00' : Decimal::round(bcdiv(bcmul((string) $totals['discount_total'], $priced, self::SCALE), $all, self::SCALE)), 2));
@@ -100,10 +104,17 @@ class LoyaltyPointSales
 
         if (bccomp($amount, $most, 2) > 0) {
             $fewer = (int) bcdiv(bcmul(bcmul($most, $rate, self::SCALE), (string) $programme->redeem_points, self::SCALE), (string) $programme->redeem_value, 0);
+            $part  = $programme->redeem_max_percent && $programme->redeem_max_percent < 100 ? $programme->redeem_max_percent : null;
 
-            return ['refused' => ($programme->redeem_max_percent && $programme->redeem_max_percent < 100
-                ? "{$this->title($name)} pay at most {$programme->redeem_max_percent}% of a sale"
-                : "{$this->title($name)} pay no more than the sale comes to").' - '.number_format($fewer)." {$name} on this one."];
+            if ($store) {
+                $with = ['points' => number_format($fewer), 'name' => $name, 'percent' => $part];
+
+                return ['refused' => $part !== null
+                    ? __(':Name pay at most :percent% of an order - :points :name on this one.', $with)
+                    : __(':Name pay no more than the order comes to - :points :name on this one.', $with)];
+            }
+
+            return ['refused' => ($part !== null ? "{$this->title($name)} pay at most {$part}% of a sale" : "{$this->title($name)} pay no more than the sale comes to").' - '.number_format($fewer)." {$name} on this one."];
         }
 
         return ['points' => $points, 'amount' => $amount, 'base' => $base, 'membership' => $membership];
@@ -124,7 +135,7 @@ class LoyaltyPointSales
 
         $membership = $this->redeeming($workspace, $contactId, $family, $locationId, false);
 
-        return $membership ? ['available' => (int) $membership->available_points, 'name' => $membership->programme->points_name ?: 'points'] : null;
+        return $membership ? ['available' => (int) $membership->available_points, 'name' => $membership->programme->points_name ?: __('points')] : null;
     }
 
     /** $taken refused at the form's points field. */

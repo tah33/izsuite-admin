@@ -76,22 +76,24 @@ class StorefrontCatalogService
         protected StoreVisitor $visitor,
         // Doc 21 Phase D2b: the attribution period, for how long a campaign a link brought is kept.
         protected MarketingAttributionRepository $attribution,
+        protected StorefrontLanguages $languages,
     ) {}
 
     /**
      * The store: whether it is open, and - open - its price terms, its menu,
      * the brands of what it shows (while the business keeps brands), and its
-     * theme (Phase C4a): the draft for a $previewer.
+     * theme (Phase C4a): the draft for a $previewer. Open or not, the language
+     * its visitor reads it in.
      *
-     * @return array{storefront: Storefront, open: bool, preview?: bool, terms?: array, menu?: \Illuminate\Support\Collection, brands?: ?\Illuminate\Support\Collection, theme?: array}
+     * @return array{storefront: Storefront, open: bool, language: string, languages?: list<string>, preview?: bool, terms?: array, menu?: \Illuminate\Support\Collection, brands?: ?\Illuminate\Support\Collection, theme?: array}
      */
     public function store(string $code, ?User $previewer = null): array
     {
-        $storefront = $this->catalog->findStore($code) ?? abort(404, 'There is no such store.');
+        $storefront = $this->catalog->findStore($code) ?? abort(404, __('There is no such store.'));
         $previewing = $this->previews($storefront, $previewer);
 
         if (! $previewing && ! $this->isOpen($storefront)) {
-            return ['storefront' => $storefront, 'open' => false];
+            return ['storefront' => $storefront, 'open' => false, 'language' => $this->languages->current($storefront)];
         }
 
         $today = $this->today($storefront);
@@ -99,6 +101,9 @@ class StorefrontCatalogService
         return [
             'storefront' => $storefront,
             'open'       => true,
+            // Doc 19 section 19.4: the one its visitor reads it in, among those it speaks.
+            'language'   => $this->languages->current($storefront),
+            'languages'  => $this->languages->of($storefront),
             'preview'    => $previewing,
             // Whether its customers see it open too: a preview may open it before it is.
             'customers'  => ! $previewing || $this->isOpen($storefront),
@@ -183,7 +188,7 @@ class StorefrontCatalogService
     /** Phase C2: an online category's page, by its link. */
     public function category(string $code, string $slug, ?User $previewer = null): CatalogCategory
     {
-        return $this->taxonomy->category($this->open($code, $previewer), $slug) ?? abort(404, 'There is no such category in this store.');
+        return $this->taxonomy->category($this->open($code, $previewer), $slug) ?? abort(404, __('There is no such category in this store.'));
     }
 
     /** Phase C2: the collections it shows - active, within their days - in their places. */
@@ -223,7 +228,7 @@ class StorefrontCatalogService
 
     private function shownCollection(Storefront $storefront, string $slug, string $today): CatalogCollection
     {
-        return $this->taxonomy->collection($storefront, $slug, $today) ?? abort(404, 'There is no such collection in this store.');
+        return $this->taxonomy->collection($storefront, $slug, $today) ?? abort(404, __('There is no such collection in this store.'));
     }
 
     /**
@@ -238,7 +243,7 @@ class StorefrontCatalogService
     {
         $storefront = $this->open($code, $previewer);
         $today      = $this->today($storefront);
-        $product    = $this->catalog->product($storefront, $slug, $today) ?? abort(404, 'There is no such product in this store.');
+        $product    = $this->catalog->product($storefront, $slug, $today) ?? abort(404, __('There is no such product in this store.'));
         $customer   = $this->visitor->customer();
 
         return [
@@ -283,7 +288,7 @@ class StorefrontCatalogService
     {
         $storefront = $this->catalog->findStore($code);
 
-        return $storefront && ($this->isOpen($storefront) || $this->previews($storefront, $previewer)) ? $storefront : abort(404, 'This store is not open.');
+        return $storefront && ($this->isOpen($storefront) || $this->previews($storefront, $previewer)) ? $storefront : abort(404, __('This store is not open.'));
     }
 
     /**
@@ -297,7 +302,7 @@ class StorefrontCatalogService
     {
         $storefront = $this->open($code, $previewer);
         $previewing = $this->previews($storefront, $previewer);
-        $page       = $this->pages->atLink($storefront, $slug, $previewing) ?? abort(404, 'There is no such page in this store.');
+        $page       = $this->pages->atLink($storefront, $slug, $previewing) ?? abort(404, __('There is no such page in this store.'));
         $theme      = $page->kind === StorefrontPage::CONTACT ? $this->themeOf($storefront, $previewing) : null;
 
         return [

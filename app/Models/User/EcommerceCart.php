@@ -53,6 +53,8 @@ class EcommerceCart extends Model
         'token_hash',
         'status',
         'currency',
+        // Doc 19 section 19.4: the language its visitor reads the store in.
+        'language',
         'subtotal',
         'tax_total',
         'grand_total',

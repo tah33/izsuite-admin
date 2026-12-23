@@ -67,7 +67,7 @@ class FileLimits
         $words = array_map('strtoupper', $extensions);
         $last  = array_pop($words);
 
-        return $words ? implode(', ', $words).' or '.$last : (string) $last;
+        return $words ? implode(', ', $words).' '.__('or').' '.$last : (string) $last;
     }
 
     /** "pdf, JPG ,png" as the extensions it lists: lowercase, trimmed, no repeats. */

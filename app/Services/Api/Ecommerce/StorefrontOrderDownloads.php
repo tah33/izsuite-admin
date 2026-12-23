@@ -52,11 +52,11 @@ class StorefrontOrderDownloads
      */
     public function byKey(string $code, string $key, int $deliveryId, int $fileId, array $from): array
     {
-        $storefront = $this->catalog->findStore($code) ?? abort(404, 'There is no such store.');
-        $order      = $this->orders->forCustomer($storefront, hash('sha256', $key)) ?? abort(404, 'There is no such order. Check the link you were sent.');
+        $storefront = $this->catalog->findStore($code) ?? abort(404, __('There is no such store.'));
+        $order      = $this->orders->forCustomer($storefront, hash('sha256', $key)) ?? abort(404, __('There is no such order. Check the link you were sent.'));
 
         if ($this->settings->forWorkspace($order->workspace)->downloads_need_account) {
-            abort(403, 'Sign in to your account to download it - with the e-mail you ordered with.');
+            abort(403, __('Sign in to your account to download it - with the e-mail you ordered with.'));
         }
 
         return $this->download($order, $deliveryId, $fileId, null, $from);
@@ -69,7 +69,7 @@ class StorefrontOrderDownloads
      */
     public function ofAccount(StorefrontCustomer $customer, int $orderId, int $deliveryId, int $fileId, array $from): array
     {
-        $order = $this->orders->findOfAccount($customer, $orderId) ?? abort(404, 'There is no such order in your account.');
+        $order = $this->orders->findOfAccount($customer, $orderId) ?? abort(404, __('There is no such order in your account.'));
 
         return $this->download($order, $deliveryId, $fileId, $customer, $from);
     }
@@ -84,27 +84,27 @@ class StorefrontOrderDownloads
             $line     = $delivery ? $order->lines->firstWhere('id', $delivery->ecommerce_order_line_id) : null;
 
             if (! $delivery || ! $line || $delivery->method !== EcommerceOrderDelivery::DOWNLOAD) {
-                abort(404, 'There is no such download.');
+                abort(404, __('There is no such download.'));
             }
 
             if ($delivery->status !== EcommerceOrderDelivery::DELIVERED) {
-                $this->refuse("{$line->title} is not available to download.");
+                $this->refuse(__(':product is not available to download.', ['product' => $line->title]));
             }
 
             if ($delivery->expires_at?->isPast()) {
-                $this->refuse("Your downloads of {$line->title} ended on {$this->lastDay($order, $delivery)}: ask the store for more.");
+                $this->refuse(__('Your downloads of :product ended on :date: ask the store for more.', ['product' => $line->title, 'date' => $this->lastDay($order, $delivery)]));
             }
 
             $file = $line->item ? $this->files->findInCollection($line->item, FileCollection::DigitalFiles, $fileId) : null;
 
             if (! $file) {
-                abort(404, "{$line->title} has no such file.");
+                abort(404, __(':product has no such file.', ['product' => $line->title]));
             }
 
             $used = $this->downloads->countOf($delivery, $file->id);
 
             if ($delivery->download_limit !== null && $used >= $delivery->download_limit) {
-                $this->refuse("You have downloaded {$file->name} ".($used === 1 ? 'once' : "{$used} times").', as often as it allows: ask the store for more.');
+                $this->refuse(trans_choice('You have downloaded :file once, as often as it allows: ask the store for more.|You have downloaded :file :count times, as often as it allows: ask the store for more.', $used, ['file' => $file->name]));
             }
 
             $this->downloads->record($delivery, $file, $customer, $from);
@@ -116,9 +116,7 @@ class StorefrontOrderDownloads
     /** The last day $delivery's downloads worked, where the business is, as it writes dates. */
     private function lastDay(EcommerceOrder $order, EcommerceOrderDelivery $delivery): string
     {
-        $workspace = $order->workspace;
-
-        return (new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot'))
-            ->date($delivery->expires_at->copy()->setTimezone($this->calendar->timezone($workspace))->toDateString());
+        return DocumentFormat::spoken($order->workspace)
+            ->date($delivery->expires_at->copy()->setTimezone($this->calendar->timezone($order->workspace))->toDateString());
     }
 }

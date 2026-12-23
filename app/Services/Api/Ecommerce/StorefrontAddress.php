@@ -26,10 +26,18 @@ class StorefrontAddress
         protected Features $features,
     ) {}
 
-    /** The address of $storefront's page $path: "/orders/…", "?ref=…", or none for its home. */
-    public function to(Storefront $storefront, string $path = ''): string
+    /**
+     * The address of $storefront's page $path: "/orders/…", "?ref=…", or none
+     * for its home - in an e-mail to a customer, read in $language where that
+     * is not its default one (Doc 19 section 19.4).
+     */
+    public function to(Storefront $storefront, string $path = '', ?string $language = null): string
     {
         $own = $this->own($storefront);
+
+        if ($language !== null && $language !== $storefront->default_language) {
+            $path .= (str_contains($path, '?') ? '&' : '?')."lang={$language}";
+        }
 
         if ($own === null) {
             return rtrim((string) config('app.frontend_url'), '/').'/store/'.$storefront->code.$path;
@@ -41,7 +49,7 @@ class StorefrontAddress
     /** $order's page in its customer's account - null for one ordered without an account. */
     public function accountOrder(EcommerceOrder $order): ?string
     {
-        return $order->storefront_customer_id === null ? null : $this->to($order->storefront, "/account/orders/{$order->id}");
+        return $order->storefront_customer_id === null ? null : $this->to($order->storefront, "/account/orders/{$order->id}", $order->language);
     }
 
     /** $storefront's own address, "https://shop.example.com" - null while it is on izSuite's own site. */

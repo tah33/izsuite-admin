@@ -75,7 +75,7 @@ class StorefrontDiscounts
         $uses      = $this->discounts->usesOf(array_values(array_filter([...$automatic->pluck('id')->all(), $given?->id])), $email, $lock);
         $who       = $this->who($workspace, $account, $automatic->concat(array_filter([$given])));
         $cart      = $this->cart($rows, $read);
-        $format    = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
+        $format    = DocumentFormat::spoken($workspace);
         $check     = fn (EcommerceDiscount $discount) => $this->fit($discount, $cart, $terms, $parcel, $today, $email, $who, $uses[$discount->id] ?? ['all' => 0, 'customer' => 0], $format);
         $problem   = null;
         $fits      = [];
@@ -83,7 +83,7 @@ class StorefrontDiscounts
         if ($code !== '') {
             // Doc 21 Phase G2e: a code none of the store's discounts has may be a loyalty coupon's.
             $coupon  = $given ? null : $this->coupons->fit($workspace, $code, $this->sold($rows), $cart['shipping'], $terms, $today, $account, $lock);
-            $fit     = $coupon ?? ($given ? $check($given) : ['problem' => 'This discount code is not valid.', 'off' => null]);
+            $fit     = $coupon ?? ($given ? $check($given) : ['problem' => __('This discount code is not valid.'), 'off' => null]);
             $given ??= $coupon['coupon'] ?? null;
             $problem = $fit['problem'];
 
@@ -103,7 +103,7 @@ class StorefrontDiscounts
         ['taken' => $taken, 'blocker' => $blocker] = $this->together($fits, $given);
 
         if ($blocker !== null) {
-            $problem = "This code does not go with {$blocker->name}, already on your order.";
+            $problem = __('This code does not go with :name, already on your order.', ['name' => $blocker->name]);
         }
 
         $taken = $this->capped($taken, $cart);
@@ -128,40 +128,40 @@ class StorefrontDiscounts
         $refuse = fn (string $problem) => ['problem' => $problem, 'off' => null];
 
         if (! $discount->is_active) {
-            return $refuse('This discount code is not valid.');
+            return $refuse(__('This discount code is not valid.'));
         }
 
         if ($discount->starts_on !== null && $discount->starts_on->toDateString() > $today) {
-            return $refuse('This code works from '.$format->date($discount->starts_on->toDateString()).'.');
+            return $refuse(__('This code works from :date.', ['date' => $format->date($discount->starts_on->toDateString())]));
         }
 
         if ($discount->ends_on !== null && $discount->ends_on->toDateString() < $today) {
-            return $refuse('This code ended on '.$format->date($discount->ends_on->toDateString()).'.');
+            return $refuse(__('This code ended on :date.', ['date' => $format->date($discount->ends_on->toDateString())]));
         }
 
         // Phase H2b: whom it is for - those signed in to their account, or chosen contacts signed in to theirs, its e-mail verified.
         if ($discount->customers !== EcommerceDiscount::EVERYONE && ! $who['signed_in']) {
-            return $refuse('Sign in to your account to use this code.');
+            return $refuse(__('Sign in to your account to use this code.'));
         }
 
         if ($discount->customers === EcommerceDiscount::CONTACTS && ! $who['verified']) {
-            return $refuse("Verify your account's e-mail to use this code.");
+            return $refuse(__("Verify your account's e-mail to use this code."));
         }
 
         if ($discount->customers === EcommerceDiscount::CONTACTS && ! in_array($who['contact'], $discount->contacts->pluck('id')->all(), true)) {
-            return $refuse('This code is not for your account.');
+            return $refuse(__('This code is not for your account.'));
         }
 
         if ($discount->minimum !== null && bccomp($parcel['subtotal'], (string) $discount->minimum, 2) < 0) {
-            return $refuse('This code is for orders of '.$format->money($this->pricing->inCurrency((string) $discount->minimum, $terms), $terms['currency']).' or more.');
+            return $refuse(__('This code is for orders of :amount or more.', ['amount' => $format->money($this->pricing->inCurrency((string) $discount->minimum, $terms), $terms['currency'])]));
         }
 
         if ($discount->usage_limit !== null && $uses['all'] >= $discount->usage_limit) {
-            return $refuse('This code has been used as often as it may be.');
+            return $refuse(__('This code has been used as often as it may be.'));
         }
 
         if ($email && $discount->per_customer_limit !== null && $uses['customer'] >= $discount->per_customer_limit) {
-            return $refuse('You have used this code as often as it may be.');
+            return $refuse(__('You have used this code as often as it may be.'));
         }
 
         // The products it is for: any, the listings chosen, or (Phase H2b) those in the categories chosen.
@@ -172,7 +172,7 @@ class StorefrontDiscounts
         };
 
         if ($eligible === []) {
-            return $refuse($cart['gift_cards'] && $cart['products'] === [] ? 'Discount codes take nothing off gift cards.' : 'This code is for products not in your cart.');
+            return $refuse($cart['gift_cards'] && $cart['products'] === [] ? __('Discount codes take nothing off gift cards.') : __('This code is for products not in your cart.'));
         }
 
         $base = Decimal::sum(array_column($eligible, 'base'));
