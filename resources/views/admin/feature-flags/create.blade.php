@@ -4,7 +4,7 @@
 @section('content')
     <div class="mb-6">
         <h1 class="page-title">{{ __('New Feature Flag') }}</h1>
-        <p class="page-subtitle">{{ __('A feature the code asks about by its key, on for the audience chosen.') }}</p>
+        <p class="page-subtitle">{{ __('Who has this feature, and between which days.') }}</p>
     </div>
 
     @if($errors->any())

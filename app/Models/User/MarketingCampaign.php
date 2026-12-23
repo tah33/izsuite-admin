@@ -62,6 +62,9 @@ class MarketingCampaign extends Model
 
     public const MAX_REASON = 500;
 
+    /** Why one is paused while izSuite has campaigns off for the business (Doc 15 section 15.12). */
+    public const HELD_BACK = 'Campaigns are not available for your business right now. Resume it once they are.';
+
     /** How far ahead a campaign is scheduled, at the least - time to look it over, and to stop it. */
     public const LEAD_MINUTES = 5;
 

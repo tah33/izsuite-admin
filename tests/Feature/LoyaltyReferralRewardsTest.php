@@ -16,10 +16,12 @@ use App\Models\User\SalesDocument;
 use App\Models\User\SalesPayment;
 use App\Models\User\User;
 use App\Models\User\WorkspaceMember;
+use App\Support\FeatureCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\ChecksOutAStore;
+use Tests\Concerns\HoldsFeaturesBack;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\RefersCustomers;
 use Tests\Concerns\RunsAStorefront;
@@ -40,6 +42,7 @@ use Tests\TestCase;
 class LoyaltyReferralRewardsTest extends TestCase
 {
     use ChecksOutAStore;
+    use HoldsFeaturesBack;
     use OffersSalesLite;
     use RefersCustomers;
     use RefreshDatabase;
@@ -298,6 +301,38 @@ class LoyaltyReferralRewardsTest extends TestCase
         $this->getJson(self::REFERRALS.'/999')->assertNotFound();
         $this->refund($first->fresh(), 1, '8.00');
         $this->assertSame('rewarded', LoyaltyReferral::find($ids[0])->status);
+    }
+
+    public function test_held_back_by_izsuite_none_is_given_taken_or_rewarded_and_those_waiting_are_once_it_is_back(): void
+    {
+        $this->reprogrammed(['waiting_days' => 0, 'referred_reward' => 'none', 'referred_coupon_id' => null, 'referred_valid_days' => null]);
+        $karim = $this->verifiedCustomer();
+        $code  = $this->codeOf($karim);
+        $order = $this->referredOrder($code, 'Salma Begum');
+        $nadia = $this->verifiedCustomer('nadia@example.test', 'Nadia Islam');
+
+        // Paid while it is off: the sale goes on, its referral waits.
+        $this->holdBack(FeatureCatalog::REFERRALS);
+        $this->paid($order);
+        $this->settles(0);
+        $this->assertSame(['pending', null], $this->standing());
+
+        // In the store: no code made or taken, its field gone; the order goes on without one. The business's pages are closed.
+        $this->asCustomer($nadia)->postJson(self::STORE.'/account/referral')->assertUnprocessable()->assertJsonValidationErrors(['code' => 'Referral codes are not being given just now.']);
+        $this->asCustomer(null);
+        $this->quote($this->cartWith(['ceramic-mug' => 1]), ['referral_code' => $code])->assertOk()
+            ->assertJsonPath('data.checkout.referrals', false)->assertJsonPath('data.referral.problem', 'Referral codes are not being taken just now.');
+        $this->referredOrder($code, 'Rina Akter', 1, '203.0.113.6');
+        $this->assertSame(1, LoyaltyReferral::count());
+        foreach ([self::REFERRALS, self::PROGRAMMES, '/api/v1/loyalty/referrers'] as $page) {
+            $this->admin()->getJson($page)->assertForbidden()->assertJsonPath('message', FeatureCatalog::CLOSED);
+        }
+        $this->getJson('/api/v1/loyalty/coupons')->assertOk();
+
+        $this->giveBack(FeatureCatalog::REFERRALS);
+        $this->settles(1);
+        $this->assertSame(['rewarded', null], $this->standing());
+        $this->codeOf($nadia);
     }
 
     public function test_with_no_days_to_wait_it_is_settled_as_it_is_paid_and_not_while_loyalty_is_off(): void

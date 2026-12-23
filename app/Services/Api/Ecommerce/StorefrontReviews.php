@@ -143,16 +143,15 @@ class StorefrontReviews
     private function reviewed(string $code, string $slug, ?User $previewer = null): array
     {
         ['storefront' => $storefront, 'today' => $today] = $this->stores->openStore($code, $previewer);
-        $settings = $this->settings->forWorkspace($storefront->workspace);
 
-        if ($settings->product_reviews === EcommerceSetting::REVIEWS_OFF) {
+        if (! $this->stores->takesReviews($storefront)) {
             abort(404, 'This store takes no reviews.');
         }
 
         return [
             'storefront' => $storefront,
             'product'    => $this->catalog->product($storefront, $slug, $today) ?? abort(404, 'There is no such product in this store.'),
-            'settings'   => $settings,
+            'settings'   => $this->settings->forWorkspace($storefront->workspace),
         ];
     }
 

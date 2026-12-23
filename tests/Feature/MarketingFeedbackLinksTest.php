@@ -9,11 +9,13 @@ use App\Models\User\FeedbackLink;
 use App\Models\User\FeedbackTemplate;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Support\FeatureCatalog;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\AsksForFeedback;
+use Tests\Concerns\HoldsFeaturesBack;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
@@ -28,6 +30,7 @@ use Tests\TestCase;
 class MarketingFeedbackLinksTest extends TestCase
 {
     use AsksForFeedback;
+    use HoldsFeaturesBack;
     use OffersSalesLite;
     use RefreshDatabase;
     use SignsIntoBusinesses;
@@ -222,7 +225,7 @@ class MarketingFeedbackLinksTest extends TestCase
         $this->assertSame([4], FeedbackAnswer::query()->pluck('rating')->all());
         $this->defaultCookies = [];
 
-        // Closed while the link, its template or Marketing is off - what is sent then is not kept.
+        // Closed while the link, its template, feedback or Marketing is off - what is sent then is not kept.
         $closed = function () use ($path) {
             $this->get($path)->assertStatus(410)->assertHeader('X-Robots-Tag', 'noindex, nofollow')->assertDontSee('Rahman Shop');
             $this->post($path, ['rating' => '1'])->assertStatus(410);
@@ -234,6 +237,9 @@ class MarketingFeedbackLinksTest extends TestCase
         $this->putJson(self::TEMPLATES."/{$this->template}", $this->templateFields(['is_active' => false]))->assertOk();
         $closed();
         $this->putJson(self::TEMPLATES."/{$this->template}", $this->templateFields())->assertOk();
+        $this->holdBack(FeatureCatalog::FEEDBACK);
+        $closed();
+        $this->giveBack(FeatureCatalog::FEEDBACK);
         $this->get($path)->assertOk();
         $this->postJson('/api/v1/apps/marketing/deactivate')->assertOk();
         $closed();

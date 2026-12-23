@@ -110,7 +110,7 @@ Route::middleware(['auth', 'admin', 'permission'])->prefix('admin')->name('admin
     Route::delete('/service-health/jobs/{uuid}', [ServiceHealthController::class, 'forget'])->whereUuid('uuid')->name('service-health.forget');
     // Feature flags: features on for an audience between days, with an emergency off switch (Doc 15 Phase E1).
     Route::resource('feature-flags', FeatureFlagController::class)->except(['show'])->parameters(['feature-flags' => 'id'])->whereNumber('id');
-    Route::post('/feature-flags/{id}/switch', [FeatureFlagController::class, 'switch'])->whereNumber('id')->name('feature-flags.switch');
+    Route::post('/feature-flags/{key}/switch', [FeatureFlagController::class, 'switch'])->where('key', '[a-z][a-z0-9_.-]+')->name('feature-flags.switch');
     // Platform announcements: banners for businesses, or for izSuite's admins, between their days (Doc 15 Phase F1).
     Route::resource('announcements', AnnouncementController::class)->except(['show'])->parameters(['announcements' => 'id'])->whereNumber('id');
     Route::post('/announcements/{id}/dismiss', [AnnouncementController::class, 'dismiss'])->whereNumber('id')->name('announcements.dismiss');

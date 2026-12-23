@@ -14,9 +14,11 @@ use App\Repositories\User\CustomerSubscriptionSettingRepository;
 use App\Repositories\User\WorkspaceRepository;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Shared\BusinessCalendar;
+use App\Services\Shared\Features;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\WorkspaceApps;
 use App\Support\BusinessStatus;
+use App\Support\FeatureCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -320,16 +322,21 @@ class CustomerSubscriptionBilling
         return $this->periods->loadShown($this->reckon->sent($workspace, [$period], 'Invoiced again')[0]);
     }
 
-    /** Whether the schedule makes $workspace's invoices: Subscriptions on, and the business neither shut nor read-only. */
+    /** Whether the schedule makes $workspace's invoices: Subscriptions on, recurring invoices not held back by izSuite (Doc 15 section 15.12), and the business neither shut nor read-only. */
     private function bills(Workspace $workspace): bool
     {
         return WorkspaceApps::for($workspace)->has('subscriptions')
+            && Features::enabled(FeatureCatalog::RECURRING_INVOICES, $workspace)
             && ! BusinessStatus::isShut((string) $workspace->status)
             && ! BusinessStatus::isReadOnly((string) $workspace->status);
     }
 
     private function checkBills(Workspace $workspace): void
     {
+        if (! Features::enabled(FeatureCatalog::RECURRING_INVOICES, $workspace)) {
+            $this->refuse('Recurring invoices are not available for your business right now. Those missed are made once they are.');
+        }
+
         if (! $this->bills($workspace)) {
             $this->refuse('Invoices are not made while Subscriptions is off or the business cannot be changed.');
         }

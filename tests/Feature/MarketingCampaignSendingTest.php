@@ -18,6 +18,7 @@ use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Models\User\WorkspaceMember;
 use App\Services\Api\Marketing\MarketingCampaignSending;
+use App\Support\FeatureCatalog;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -30,6 +31,7 @@ use Laravel\Sanctum\Sanctum;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
+use Tests\Concerns\HoldsFeaturesBack;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
@@ -44,6 +46,7 @@ use Tests\TestCase;
  */
 class MarketingCampaignSendingTest extends TestCase
 {
+    use HoldsFeaturesBack;
     use OffersSalesLite;
     use RefreshDatabase;
     use SignsIntoBusinesses;
@@ -434,6 +437,36 @@ class MarketingCampaignSendingTest extends TestCase
         $this->assertSame('sent', MarketingCampaign::query()->find($winter)->status);
         $this->assertContains('Paused campaign Winter: Marketing was turned off.', $this->logged());
         $this->assertContains('Resumed campaign Winter: it goes out at its time', $this->logged());
+    }
+
+    public function test_held_back_by_izsuite_none_goes_out_and_each_waits_for_someone_to_resume_it(): void
+    {
+        Queue::fake([SendMarketingCampaign::class]);
+        $spring = $this->ready('Spring Sale', ['asha@example.test']);
+        $this->postJson(self::CAMPAIGNS."/{$spring}/send")->assertOk();
+        $winter = $this->ready('Winter', ['rumi@example.test']);
+        $this->postJson(self::CAMPAIGNS."/{$winter}/schedule", ['send_on' => '2026-11-21', 'send_time' => '10:00'])->assertOk();
+
+        // One on its way stops where it is, one whose time comes is not started: both say why. Their pages are closed.
+        $this->holdBack(FeatureCatalog::CAMPAIGNS);
+        $this->deliver($spring);
+        $this->travelTo(Carbon::parse('2026-11-21 04:00:00', 'UTC'));
+        $this->artisan('marketing:send-scheduled')->expectsOutput('Started 0 campaigns.')->assertSuccessful();
+        foreach ([$spring, $winter] as $id) {
+            $this->assertSame(['paused', MarketingCampaign::HELD_BACK], [MarketingCampaign::query()->find($id)->status, MarketingCampaign::query()->find($id)->failure_reason]);
+        }
+        $this->assertCount(0, $this->mails());
+        $this->getJson(self::CAMPAIGNS)->assertForbidden()->assertJsonPath('message', FeatureCatalog::CLOSED);
+        $this->postJson(self::CAMPAIGNS."/{$spring}/resume")->assertForbidden()->assertJsonPath('message', FeatureCatalog::CLOSED);
+
+        // On again, each is resumed as it was, and goes to its recipient once.
+        $this->giveBack(FeatureCatalog::CAMPAIGNS);
+        foreach ([$spring, $winter] as $id) {
+            $this->postJson(self::CAMPAIGNS."/{$id}/resume")->assertOk()->assertJsonPath('data.failure_reason', null);
+            $this->deliver($id);
+            $this->assertSame(['sent', ['sent']], [MarketingCampaign::query()->find($id)->status, $this->messages($id)->pluck('status')->all()]);
+        }
+        $this->assertCount(2, $this->mails());
     }
 
     public function test_a_run_that_finds_another_under_way_waits_and_one_that_died_is_sent_on(): void

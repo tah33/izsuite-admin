@@ -10,7 +10,9 @@ use App\Repositories\User\MarketingCampaignRepository;
 use App\Repositories\User\MarketingEngagementRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
+use App\Services\Shared\Features;
 use App\Services\User\Apps\WorkspaceApps;
+use App\Support\FeatureCatalog;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -50,6 +52,12 @@ class MarketingRecurringCampaigns
         foreach ($this->campaigns->recurringDue(self::DUE_PER_RUN) as $recurring) {
             if (! WorkspaceApps::for($recurring->workspace)->has('marketing')) {
                 $this->halt($recurring, 'Marketing was turned off when it was to go out.');
+
+                continue;
+            }
+
+            if (! Features::enabled(FeatureCatalog::CAMPAIGNS, $recurring->workspace)) {
+                $this->halt($recurring, MarketingCampaign::HELD_BACK);
 
                 continue;
             }

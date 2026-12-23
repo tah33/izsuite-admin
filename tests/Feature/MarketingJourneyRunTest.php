@@ -9,6 +9,7 @@ use App\Models\User\Contact;
 use App\Models\User\MarketingCampaignMessage;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Support\FeatureCatalog;
 use Carbon\CarbonInterface;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -16,6 +17,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Mailer\SentMessage;
+use Tests\Concerns\HoldsFeaturesBack;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
@@ -29,6 +31,7 @@ use Tests\TestCase;
  */
 class MarketingJourneyRunTest extends TestCase
 {
+    use HoldsFeaturesBack;
     use OffersSalesLite;
     use RefreshDatabase;
     use SignsIntoBusinesses;
@@ -288,6 +291,29 @@ class MarketingJourneyRunTest extends TestCase
     }
 
     /** Doc 21 Phase J5b: the sales made to a copy stay with it once it is merged, and are the kept one's to a journey. */
+    public function test_held_back_by_izsuite_its_contacts_wait_where_they_are_and_go_on_from_there(): void
+    {
+        $id = $this->journey('Welcome Series', 'new_contact', [$this->email(), $this->wait(1), $this->email()]);
+        $this->travel(1)->minutes();
+        $asha = $this->contact('Asha Rahman', 'asha@example.test');
+        $this->assertSame(['asha@example.test'], array_keys($this->runJourneys()));
+        $before = $this->enrolments($id);
+
+        // Asha's day passes and Bina is added: nobody moves, enters or is e-mailed.
+        $this->holdBack(FeatureCatalog::JOURNEYS);
+        $bina = $this->contact('Bina Roy', 'bina@example.test');
+        $this->travel(2)->days();
+        $this->assertSame([], $this->runJourneys());
+        $this->assertSame($before, $this->enrolments($id));
+        $this->getJson(self::JOURNEYS."/{$id}")->assertForbidden()->assertJsonPath('message', FeatureCatalog::CLOSED);
+
+        // Active as before, with nobody resuming it: Asha goes on to her second e-mail, Bina gets her first.
+        $this->giveBack(FeatureCatalog::JOURNEYS);
+        $this->assertEqualsCanonicalizing(['asha@example.test', 'bina@example.test'], array_keys($this->runJourneys()));
+        $this->assertSame([[$asha, 'completed'], [$bina, 'active']], array_map(fn (array $row) => array_slice($row, 0, 2), $this->enrolments($id)));
+        $this->getJson(self::JOURNEYS."/{$id}")->assertOk()->assertJsonPath('data.status', 'active');
+    }
+
     public function test_what_a_copy_bought_before_it_was_merged_counts_as_the_kept_ones(): void
     {
         [$cara, $dina, $eva, $fay, $gita] = array_map(fn (string $name) => $this->contact("{$name} Khan", strtolower($name).'@example.test'), ['Cara', 'Dina', 'Eva', 'Fay', 'Gita']);

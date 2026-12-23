@@ -8,7 +8,9 @@ use App\Models\User\MarketingJourneyEnrolment;
 use App\Repositories\User\MarketingJourneyEnrolmentRepository;
 use App\Repositories\User\MarketingJourneyRepository;
 use App\Services\Shared\BusinessCalendar;
+use App\Services\Shared\Features;
 use App\Services\User\Apps\WorkspaceApps;
+use App\Support\FeatureCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 
@@ -83,6 +85,11 @@ class MarketingJourneyRunner
         $apps = WorkspaceApps::for($journey->workspace);
 
         if (! $apps->has('marketing') || (($app = $journey->triggerApp()) !== null && ! $apps->has($app))) {
+            return false;
+        }
+
+        // Held back by izSuite: its contacts wait where they are.
+        if (! Features::enabled(FeatureCatalog::JOURNEYS, $journey->workspace)) {
             return false;
         }
 

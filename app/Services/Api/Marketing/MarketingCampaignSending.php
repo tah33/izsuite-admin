@@ -13,8 +13,10 @@ use App\Repositories\User\MarketingCampaignMessageRepository;
 use App\Repositories\User\MarketingCampaignRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
+use App\Services\Shared\Features;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\WorkspaceApps;
+use App\Support\FeatureCatalog;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -151,6 +153,12 @@ class MarketingCampaignSending
 
             if (! WorkspaceApps::for($workspace)->has('marketing')) {
                 $this->halt($campaign, MarketingCampaign::PAUSED, 'Marketing was turned off when it was to go out.');
+
+                continue;
+            }
+
+            if (! Features::enabled(FeatureCatalog::CAMPAIGNS, $workspace)) {
+                $this->halt($campaign, MarketingCampaign::PAUSED, MarketingCampaign::HELD_BACK);
 
                 continue;
             }
@@ -429,6 +437,12 @@ class MarketingCampaignSending
 
         if (! WorkspaceApps::for($workspace)->has('marketing')) {
             $this->halt($campaign, MarketingCampaign::PAUSED, 'Marketing was turned off while it was going out.');
+
+            return null;
+        }
+
+        if (! Features::enabled(FeatureCatalog::CAMPAIGNS, $workspace)) {
+            $this->halt($campaign, MarketingCampaign::PAUSED, MarketingCampaign::HELD_BACK);
 
             return null;
         }

@@ -8,7 +8,9 @@ use App\Models\User\Workspace;
 use App\Repositories\User\ContactRepository;
 use App\Repositories\User\LoyaltyReferralProgrammeRepository;
 use App\Repositories\User\LoyaltyReferralRepository;
+use App\Services\Shared\Features;
 use App\Services\User\Apps\WorkspaceApps;
+use App\Support\FeatureCatalog;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -112,6 +114,7 @@ class LoyaltyReferralIntake
     /** Whether a programme takes referrals on $day, while Loyalty is on. */
     private function taking(Workspace $workspace, string $day): bool
     {
-        return WorkspaceApps::for($workspace)->has('loyalty') && $this->programmes->taking((int) $workspace->id, $day) !== null;
+        return WorkspaceApps::for($workspace)->has('loyalty') && Features::enabled(FeatureCatalog::REFERRALS, $workspace)
+            && $this->programmes->taking((int) $workspace->id, $day) !== null;
     }
 }

@@ -8,7 +8,9 @@ use App\Repositories\User\CustomerSubscriptionPeriodRepository;
 use App\Repositories\User\CustomerSubscriptionRepository;
 use App\Services\Documents\DocumentLinks;
 use App\Services\Documents\DocumentPdf;
+use App\Services\Shared\Features;
 use App\Services\User\Apps\WorkspaceApps;
+use App\Support\FeatureCatalog;
 
 /**
  * What a customer's portal link opens (Doc 20 Phase H1, section 20.28) -
@@ -63,11 +65,12 @@ class CustomerPortal
         return $subscription ? $this->documentPdf->subscription($link->workspace, $this->subscriptions->loadForDocument($subscription)) : null;
     }
 
-    /** The link of $token while it works - none: revoked, its customer gone, or the Subscriptions app off. */
+    /** The link of $token while it works - none: revoked, its customer gone, or the Subscriptions app, or its portal, off. */
     public function link(string $token): ?CustomerPortalLink
     {
         $link = $this->links->findByToken($token);
 
-        return $link && ! $link->revoked_at && $link->contact && WorkspaceApps::for($link->workspace)->has('subscriptions') ? $link : null;
+        return $link && ! $link->revoked_at && $link->contact && WorkspaceApps::for($link->workspace)->has('subscriptions')
+            && Features::enabled(FeatureCatalog::CUSTOMER_PORTAL, $link->workspace) ? $link : null;
     }
 }

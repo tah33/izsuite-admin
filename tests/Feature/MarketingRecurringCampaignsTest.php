@@ -13,12 +13,14 @@ use App\Models\User\MarketingCampaignMessage;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Models\User\WorkspaceMember;
+use App\Support\FeatureCatalog;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\HoldsFeaturesBack;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
@@ -32,6 +34,7 @@ use Tests\TestCase;
  */
 class MarketingRecurringCampaignsTest extends TestCase
 {
+    use HoldsFeaturesBack;
     use OffersSalesLite;
     use RefreshDatabase;
     use SignsIntoBusinesses;
@@ -247,6 +250,23 @@ class MarketingRecurringCampaignsTest extends TestCase
         $this->assertContains('Resumed recurring campaign Month End: the next goes out on 30 Apr 2027, 09:00', $logged);
         $this->assertContains('Recurring campaign Month End made Month End #3, its last: it is completed', $logged);
         $this->assertContains('Resumed recurring campaign Daily Deal: its times had all passed, so it is completed', $logged);
+    }
+
+    public function test_held_back_by_izsuite_it_is_paused_and_resumed_goes_on_from_its_next_time(): void
+    {
+        Mail::fake();
+        [$deal] = $this->ready('Daily Deal', ['asha@example.test']);
+        $this->schedule($deal, ['send_on' => '2026-11-21', 'send_time' => '10:00', 'repeat_unit' => 'day', 'repeat_every' => 1, 'repeat_until' => '2026-11-30'])->assertOk();
+
+        $this->holdBack(FeatureCatalog::CAMPAIGNS);
+        $this->runAt('2026-11-21 04:00:10', 0);
+        $this->assertSame(['paused', MarketingCampaign::HELD_BACK, []], [MarketingCampaign::query()->find($deal)->status, MarketingCampaign::query()->find($deal)->failure_reason, $this->made($deal)]);
+
+        $this->giveBack(FeatureCatalog::CAMPAIGNS);
+        $this->runAt('2026-11-21 05:00:00', 0);
+        $this->postJson(self::CAMPAIGNS."/{$deal}/resume")->assertOk()->assertJsonPath('data.scheduled_for', '2026-11-22T04:00:00+00:00')->assertJsonPath('data.failure_reason', null);
+        $this->runAt('2026-11-22 04:00:10', 1);
+        $this->assertSame(['asha@example.test'], $this->sentTo($this->made($deal)[0]->id));
     }
 
     public function test_how_often_and_till_when_approval_and_what_one_that_made_campaigns_keeps(): void

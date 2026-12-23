@@ -16,6 +16,7 @@ use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\Features;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Workspaces\BusinessStatusService;
+use App\Support\FeatureCatalog;
 use App\Support\Permissions;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -97,10 +98,24 @@ class NavigationBuilder
             $navigation['workspace']['status'] = $this->statuses->forNavigation($workspace, $user);
         }
 
-        // The features on for it (Doc 15 section 15.12), fresh: a flag switched off counts at once.
+        // The features on for it (Doc 15 section 15.12), fresh: a flag switched off counts at once, and takes its pages out of the menu.
         $navigation['features'] = $workspace ? $this->features->for($workspace) : [];
+        $navigation['menu']     = $this->withoutPages($navigation['menu'], $workspace ? FeatureCatalog::closedPages($navigation['features']) : []);
 
         return $navigation;
+    }
+
+    /** $menu's items - at any depth - less those that open one of $closed. */
+    private function withoutPages(array $items, array $closed): array
+    {
+        if ($closed === []) {
+            return $items;
+        }
+
+        $kept = array_filter($items, fn ($item) => ! is_array($item) || ! in_array($item['route'] ?? null, $closed, true));
+        $kept = array_map(fn ($item) => is_array($item) ? $this->withoutPages($item, $closed) : $item, $kept);
+
+        return array_is_list($items) ? array_values($kept) : $kept;
     }
 
     private function logoUrl(Workspace $workspace): ?string

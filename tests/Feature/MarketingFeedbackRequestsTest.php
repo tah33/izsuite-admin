@@ -14,12 +14,14 @@ use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\FeedbackRequestRepository;
 use App\Services\Api\Marketing\FeedbackDelivery;
+use App\Support\FeatureCatalog;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\AsksForFeedback;
+use Tests\Concerns\HoldsFeaturesBack;
 use Tests\Concerns\MakesSalesDocuments;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\SignsIntoBusinesses;
@@ -34,6 +36,7 @@ use Tests\TestCase;
 class MarketingFeedbackRequestsTest extends TestCase
 {
     use AsksForFeedback;
+    use HoldsFeaturesBack;
     use MakesSalesDocuments;
     use OffersSalesLite;
     use RefreshDatabase;
@@ -273,6 +276,31 @@ class MarketingFeedbackRequestsTest extends TestCase
         $this->assertSame('Marketing was turned off before it went.', $status($mina)['reason']);
         $deliver(999);
         Mail::assertSentCount(1);
+    }
+
+    public function test_held_back_by_izsuite_none_goes_out_and_one_sent_already_is_still_answered(): void
+    {
+        $this->ask($this->template, $this->karim)->assertCreated();
+        $link = $this->link();
+        Queue::fake();
+        $rina = $this->ask($this->template, $this->person('Rina Akter'))->assertCreated()->json('data.id');
+
+        $this->holdBack(FeatureCatalog::FEEDBACK);
+        app(FeedbackDelivery::class)->deliver($rina);
+        Mail::assertSentCount(1);
+        $this->ask($this->template, $this->person('Mina Khan'))->assertForbidden()->assertJsonPath('message', FeatureCatalog::CLOSED);
+        foreach ([self::REQUESTS, self::TEMPLATES, "/api/v1/marketing/contacts/{$this->karim}/feedback-options"] as $page) {
+            $this->getJson($page)->assertForbidden()->assertJsonPath('message', FeatureCatalog::CLOSED);
+        }
+        $this->get($link)->assertOk()->assertSee('How would you rate it?');
+
+        // On again: the one that did not go says why, and is sent.
+        $this->giveBack(FeatureCatalog::FEEDBACK);
+        $waiting = collect($this->getJson(self::REQUESTS)->assertOk()->json('data'))->firstWhere('id', $rina);
+        $this->assertSame(['not_sent', 'Feedback was not available for your business when it was to go.', true], [$waiting['status'], $waiting['reason'], $waiting['can_send_again']]);
+        $this->postJson(self::REQUESTS."/{$rina}/send-again")->assertOk();
+        app(FeedbackDelivery::class)->deliver($rina);
+        Mail::assertSentCount(2);
     }
 
     public function test_a_request_is_sent_again_a_day_later_three_times_at_most_or_cancelled(): void

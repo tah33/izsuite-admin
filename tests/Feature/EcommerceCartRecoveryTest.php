@@ -2,17 +2,21 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendStoreCartRecoveryEmail;
 use App\Mail\StoreCartRecoveryMail;
 use App\Models\User\EcommerceCart;
 use App\Models\User\MarketingSuppression;
 use App\Models\User\User;
 use App\Models\User\WorkspaceMember;
 use App\Services\Api\Ecommerce\EcommerceCartRecovery;
+use App\Support\FeatureCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\ChecksOutAStore;
+use Tests\Concerns\HoldsFeaturesBack;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\RunsAStorefront;
 use Tests\Concerns\SignsInStoreCustomers;
@@ -29,6 +33,7 @@ use Tests\TestCase;
 class EcommerceCartRecoveryTest extends TestCase
 {
     use ChecksOutAStore;
+    use HoldsFeaturesBack;
     use OffersSalesLite;
     use RefreshDatabase;
     use RunsAStorefront;
@@ -138,6 +143,32 @@ class EcommerceCartRecoveryTest extends TestCase
         $this->postJson(self::CARTS.'/999/recovery')->assertForbidden();
         Sanctum::actingAs($this->member(['ecommerce.orders.confirm']));
         $this->postJson(self::CARTS.'/999/recovery')->assertNotFound();
+    }
+
+    public function test_held_back_by_izsuite_it_is_not_sent_and_may_be_once_it_is_back(): void
+    {
+        $sent = $this->cartOf($this->abandoned(['name' => 'Rafi Ahmed', 'email' => 'rafi@example.test', 'marketing' => true]));
+        $this->send($sent)->assertOk();
+        $link = $this->linkSentTo('rafi@example.test');
+        $cart = $this->cartOf($this->abandoned(['name' => 'Karim Rahman', 'email' => 'karim@example.test', 'marketing' => true]));
+        Queue::fake([SendStoreCartRecoveryEmail::class]);
+        $this->send($cart)->assertOk();
+
+        // The one still in the queue does not go, and its cart is as if it was never sent for.
+        $this->holdBack(FeatureCatalog::CART_RECOVERY);
+        Queue::pushed(SendStoreCartRecoveryEmail::class)->sole()->handle(app(EcommerceCartRecovery::class));
+        Mail::assertSentCount(1);
+        $this->assertSame([null, null, null], [$cart->refresh()->recovery_sent_at, $cart->recovery_token_hash, $cart->recovery_sent_by]);
+        $this->send($cart)->assertForbidden()->assertJsonPath('message', FeatureCatalog::CLOSED);
+        $this->getJson(self::CARTS)->assertOk()->assertJsonPath('data.0.recovery', null);
+        // A link sent before still opens its cart.
+        $this->recover($link)->assertOk();
+
+        $this->giveBack(FeatureCatalog::CART_RECOVERY);
+        Sanctum::actingAs($this->user);
+        $this->send($cart)->assertOk();
+        Queue::pushed(SendStoreCartRecoveryEmail::class)->last()->handle(app(EcommerceCartRecovery::class));
+        Mail::assertSentCount(2);
     }
 
     public function test_its_unsubscribe_link_takes_the_customer_off_the_stores_marketing_emails(): void

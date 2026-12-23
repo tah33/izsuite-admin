@@ -1,34 +1,34 @@
-{{-- A feature flag's fields, for adding and editing one (Doc 15 section 15.12). Its key is fixed once made: the code asks by it. --}}
+{{-- A feature flag's fields, for making and editing one (Doc 15 section 15.12): the feature it is for ($key, $feature, $released) stays as it is. --}}
 @php
     $hint   = 'text-xs mt-1 text-[var(--text-muted)]';
     $picked = fn (string $list) => (array) (session()->hasOldInput() ? old($list, []) : ($flag->{$list} ?? []));
 @endphp
 
 <div class="card mb-6">
-    <h3 class="section-title mb-4">{{ __('The Feature') }}</h3>
+    <h3 class="section-title mb-1">{{ $feature['name'] ?? $flag->name }} <code class="text-xs font-normal text-[var(--text-muted)]">{{ $key }}</code></h3>
+    <p class="text-sm mb-4 text-[var(--text-muted)]">
+        {{ $feature ? __('While it is off: :what', ['what' => $feature['off']]) : __('Nothing in the app asks about it.') }}
+        @if(! isset($flag) && $released)
+            {{ __('Every business has it now. Once this flag is saved, only those it reaches do.') }}
+        @endif
+    </p>
+    @unless(isset($flag))
+        <input type="hidden" name="key" value="{{ $key }}">
+    @endunless
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div>
-            <label class="form-label" for="key">{{ __('Key') }}</label>
-            @if(isset($flag))
-                <input type="text" id="key" class="form-input" value="{{ $flag->key }}" disabled>
-            @else
-                <input type="text" name="key" id="key" class="form-input" value="{{ old('key') }}" required maxlength="60" placeholder="{{ __('e.g. new_reports') }}">
-            @endif
-            <p class="{{ $hint }}">{{ __('What the code asks by: Features::enabled(\'key\'). Fixed once made.') }}</p>
-        </div>
-        <div>
+        <div class="md:col-span-2">
             <label class="form-label" for="name">{{ __('Name') }}</label>
-            <input type="text" name="name" id="name" class="form-input" value="{{ old('name', $flag->name ?? '') }}" required maxlength="100">
+            <input type="text" name="name" id="name" class="form-input" value="{{ old('name', $flag->name ?? $feature['name'] ?? '') }}" required maxlength="100">
         </div>
         <div class="md:col-span-2">
             <label class="form-label" for="description">{{ __('Description') }}</label>
-            <textarea name="description" id="description" rows="2" class="form-input" maxlength="2000">{{ old('description', $flag->description ?? '') }}</textarea>
+            <textarea name="description" id="description" rows="2" class="form-input" maxlength="2000" placeholder="{{ __('Why it is held back, for the other admins') }}">{{ old('description', $flag->description ?? '') }}</textarea>
         </div>
         <div>
             <label class="form-label" for="status">{{ __('Switch') }}</label>
             <select name="status" id="status" class="form-select">
-                <option value="off" @selected(old('status', $flag->status ?? 'off') === 'off')>{{ __('Off') }}</option>
-                <option value="on" @selected(old('status', $flag->status ?? 'off') === 'on')>{{ __('On') }}</option>
+                <option value="off" @selected(old('status', $flag->status ?? ($released ? 'on' : 'off')) === 'off')>{{ __('Off') }}</option>
+                <option value="on" @selected(old('status', $flag->status ?? ($released ? 'on' : 'off')) === 'on')>{{ __('On') }}</option>
             </select>
             <p class="{{ $hint }}">{{ __('Off overrides everything: the emergency switch.') }}</p>
         </div>
@@ -75,7 +75,7 @@
         </div>
         <div>
             <label class="form-label" for="percentage">{{ __('Share (%)') }}</label>
-            <input type="number" name="percentage" id="percentage" class="form-input" min="0" max="100" step="1" value="{{ old('percentage', $flag->percentage ?? 0) }}" required>
+            <input type="number" name="percentage" id="percentage" class="form-input" min="0" max="100" step="1" value="{{ old('percentage', $flag->percentage ?? ($released ? 100 : 0)) }}" required>
             <p class="{{ $hint }}">{{ __('100: all of them. A business in 10% stays in at 20%.') }}</p>
         </div>
     </div>

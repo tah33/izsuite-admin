@@ -17,6 +17,7 @@ use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Models\User\WorkspaceMember;
 use App\Services\Shared\BusinessCalendar;
+use App\Support\FeatureCatalog;
 use App\Support\Permissions;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
@@ -24,6 +25,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\HoldsFeaturesBack;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
@@ -39,6 +41,7 @@ use Tests\TestCase;
  */
 class CustomerSubscriptionInvoicesTest extends TestCase
 {
+    use HoldsFeaturesBack;
     use OffersSalesLite;
     use RefreshDatabase;
     use SignsIntoBusinesses;
@@ -322,6 +325,22 @@ class CustomerSubscriptionInvoicesTest extends TestCase
         $this->assertSame('Made as a draft for review: its day was missed.', $periods[1]->note);
         $this->assertSame([1, 1, 1, 1], $periods->map(fn ($period) => SalesDocument::query()->whereKey($period->sales_document_id)->count())->all());
         $this->getJson(self::RECURRING.'?late=1')->assertOk()->assertJsonCount(4, 'data');
+    }
+
+    public function test_held_back_by_izsuite_none_is_made_and_those_missed_are_once_it_is_back(): void
+    {
+        $subscription = $this->subscribe(['addons' => []]);
+        $this->holdBack(FeatureCatalog::RECURRING_INVOICES);
+        $this->runSchedule('Billed 0 periods.');
+        $this->postJson(self::SUBSCRIPTIONS."/{$subscription['id']}/invoice-now")->assertStatus(409)
+            ->assertJsonPath('message', 'Recurring invoices are not available for your business right now. Those missed are made once they are.');
+        $this->getJson(self::RECURRING)->assertOk()->assertJsonCount(0, 'data');
+
+        $this->travel(3)->days();
+        $this->giveBack(FeatureCatalog::RECURRING_INVOICES);
+        $this->runSchedule('Billed 1 period.');
+        $this->assertSame([true], CustomerSubscriptionPeriod::query()->where('customer_subscription_id', $subscription['id'])->pluck('late')->all());
+        $this->assertNotNull($this->invoiceOf($subscription, 1));
     }
 
     public function test_invoices_made_by_hand_under_generate_invoices(): void

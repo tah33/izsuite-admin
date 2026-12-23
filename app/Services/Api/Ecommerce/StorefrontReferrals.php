@@ -18,7 +18,9 @@ use App\Services\Api\Loyalty\LoyaltyReferralRewards;
 use App\Services\Documents\DocumentFormat;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
+use App\Services\Shared\Features;
 use App\Services\User\Apps\WorkspaceApps;
+use App\Support\FeatureCatalog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -175,7 +177,7 @@ class StorefrontReferrals
     {
         $workspace = $storefront->workspace;
 
-        return WorkspaceApps::for($workspace)->has('loyalty')
+        return WorkspaceApps::for($workspace)->has('loyalty') && Features::enabled(FeatureCatalog::REFERRALS, $workspace)
             ? $this->programmes->taking((int) $workspace->id, $this->calendar->today($workspace)->toDateString())
             : null;
     }

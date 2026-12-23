@@ -18,6 +18,7 @@ use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Models\User\WorkspaceMember;
 use App\Services\Shared\BusinessCalendar;
+use App\Support\FeatureCatalog;
 use App\Support\Permissions;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
@@ -25,6 +26,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\HoldsFeaturesBack;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
@@ -37,6 +39,7 @@ use Tests\TestCase;
  */
 class CustomerPortalTest extends TestCase
 {
+    use HoldsFeaturesBack;
     use OffersSalesLite;
     use RefreshDatabase;
     use SignsIntoBusinesses;
@@ -198,6 +201,15 @@ class CustomerPortalTest extends TestCase
         $again = $this->postJson(self::SUBSCRIPTIONS."/{$gold['id']}/portal-link")->assertOk()->json('data.link.url');
         $this->assertNotSame($url, $again);
         $this->get($this->path($again))->assertOk()->assertSeeText($gold['number']);
+
+        // Held back by izSuite: none opens or is sent, the subscription still shown; back, it opens as before.
+        $this->holdBack(FeatureCatalog::CUSTOMER_PORTAL);
+        $this->get($this->path($again))->assertStatus(410);
+        $this->getJson(self::SUBSCRIPTIONS."/{$gold['id']}/portal-link")->assertForbidden()->assertJsonPath('message', FeatureCatalog::CLOSED);
+        $this->postJson(self::SUBSCRIPTIONS."/{$gold['id']}/portal-link")->assertForbidden();
+        $this->getJson(self::SUBSCRIPTIONS."/{$gold['id']}")->assertOk();
+        $this->giveBack(FeatureCatalog::CUSTOMER_PORTAL);
+        $this->get($this->path($again))->assertOk();
 
         // The Subscriptions app switched off: none opens.
         $this->postJson('/api/v1/apps/subscriptions/deactivate')->assertOk();

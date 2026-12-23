@@ -4,6 +4,8 @@ namespace App\Jobs;
 
 use App\Models\User\Import;
 use App\Services\Api\Transfer\ImportService;
+use App\Services\Shared\Features;
+use App\Support\FeatureCatalog;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -25,6 +27,13 @@ class RunImportRows implements ShouldQueue
         $import = $imports->findById($this->importId);
 
         if ($import?->status !== Import::IMPORTING) {
+            return;
+        }
+
+        // Held back by izSuite meanwhile (Doc 15 section 15.12): it stops where it is.
+        if (! Features::enabled(FeatureCatalog::IMPORTS, $import->workspace)) {
+            $this->failed(null);
+
             return;
         }
 

@@ -8,12 +8,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * A feature flag (Doc 15 section 15.12 - Phase E1): a feature the code asks
- * about by its key (Features::enabled()). Switched on, it is on for its
- * audience between its days: the businesses chosen, always; and businesses
- * in the countries and plans chosen (none chosen: all), a share of them at
- * a time - the same ones each time. Off, it is off everywhere, and nothing
- * made while it was on is removed.
+ * A feature flag (Doc 15 section 15.12 - Phase E1): what decides who has a
+ * feature the app asks about (FeatureCatalog), by its key. Switched on, the
+ * feature is on for its audience between its days: the businesses chosen,
+ * always; and businesses in the countries and plans chosen (none chosen:
+ * all), a share of them at a time - the same ones each time. Off, it is off
+ * everywhere, and nothing made while it was on is removed.
  */
 class FeatureFlag extends Model
 {
@@ -21,12 +21,14 @@ class FeatureFlag extends Model
 
     public const OFF = 'off';
 
-    /** Where a flag stands, as the admin reads it. */
+    /** Where a flag stands, as the admin reads it - or a feature without one: on for everyone, or not released yet. */
     public const STATES = [
         'off'       => 'Off',
         'scheduled' => 'Scheduled',
         'live'      => 'Live',
         'ended'     => 'Ended',
+        'everyone'  => 'On for Everyone',
+        'unreleased' => 'Not Released',
     ];
 
     protected $fillable = [

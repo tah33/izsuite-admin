@@ -18,9 +18,11 @@ use App\Repositories\User\StorefrontTaxonomyRepository;
 use App\Repositories\User\StorefrontThemeRepository;
 use App\Repositories\User\MarketingAttributionRepository;
 use App\Services\Shared\BusinessCalendar;
+use App\Services\Shared\Features;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\WorkspaceApps;
 use App\Support\BusinessStatus;
+use App\Support\FeatureCatalog;
 use App\Support\StorefrontTheme;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
@@ -107,6 +109,7 @@ class StorefrontCatalogService
             'pages'      => $this->footerPages($storefront),
             // Phase C6b: whether its visitors are shown a cookie notice, its words, and whether it has a privacy policy published to link to.
             'settings'   => $this->settings->forWorkspace($storefront->workspace),
+            'reviews'    => $this->takesReviews($storefront),
             'privacy'    => $this->pages->atLink($storefront, StorefrontPage::STANDARD['privacy'][1], false) !== null,
             // Doc 21 Phase D2b: how many days the store keeps the campaign e-mail a link brought - Settings → Marketing's attribution period.
             'campaign_days' => $this->attribution->days((int) $storefront->workspace_id),
@@ -247,10 +250,11 @@ class StorefrontCatalogService
         ];
     }
 
-    /** Doc 19 Phase I4a: whether $storefront's business takes product reviews - Settings → eCommerce's. */
-    private function takesReviews(Storefront $storefront): bool
+    /** Doc 19 Phase I4a: whether $storefront's business takes product reviews - Settings → eCommerce's, while izSuite has them on for it. */
+    public function takesReviews(Storefront $storefront): bool
     {
-        return $this->settings->forWorkspace($storefront->workspace)->product_reviews !== EcommerceSetting::REVIEWS_OFF;
+        return $this->settings->forWorkspace($storefront->workspace)->product_reviews !== EcommerceSetting::REVIEWS_OFF
+            && Features::enabled(FeatureCatalog::REVIEWS, $storefront->workspace);
     }
 
     /**

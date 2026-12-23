@@ -2,17 +2,22 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\RunImportRows;
 use App\Models\Admin\Currency;
 use App\Models\Admin\Language;
 use App\Models\Shared\ActivityLog;
 use App\Models\User\Contact;
 use App\Models\User\Import;
 use App\Models\User\User;
+use App\Services\Api\Transfer\ImportService;
+use App\Support\FeatureCatalog;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\HoldsFeaturesBack;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
 
@@ -23,6 +28,7 @@ use Tests\TestCase;
  */
 class ContactImportExportTest extends TestCase
 {
+    use HoldsFeaturesBack;
     use RefreshDatabase;
     use SignsIntoBusinesses;
 
@@ -277,6 +283,25 @@ class ContactImportExportTest extends TestCase
 
         $this->getJson("/api/v1/imports/{$other['id']}")->assertNotFound()->assertJsonPath('message', 'Import not found.');
         $this->deleteJson("/api/v1/imports/{$other['id']}")->assertNotFound();
+    }
+
+    public function test_held_back_by_izsuite_no_file_is_taken_and_one_on_its_way_stops_where_it_is(): void
+    {
+        Queue::fake([RunImportRows::class]);
+        $import = $this->upload("Name\nUddin\n")->json('data');
+        $this->putJson("/api/v1/imports/{$import['id']}/mapping", ['mapping' => $import['mapping']])->assertOk();
+        $this->postJson("/api/v1/imports/{$import['id']}/run")->assertOk();
+
+        $this->holdBack(FeatureCatalog::IMPORTS);
+        (new RunImportRows($import['id']))->handle(app(ImportService::class));
+        $this->assertSame([Import::FAILED, 0], [Import::find($import['id'])->status, Contact::count()]);
+        $this->upload("Name\nKarim\n")->assertForbidden()->assertJsonPath('message', FeatureCatalog::CLOSED);
+        // The list and its export stay open.
+        $this->getJson('/api/v1/contacts')->assertOk();
+        $this->get('/api/v1/contacts/export')->assertOk();
+
+        $this->giveBack(FeatureCatalog::IMPORTS);
+        $this->upload("Name\nKarim\n")->assertCreated();
     }
 
     public function test_an_import_is_dropped_with_its_file(): void

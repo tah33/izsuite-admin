@@ -10,7 +10,9 @@ use App\Repositories\User\LoyaltyReferralCodeRepository;
 use App\Repositories\User\LoyaltyReferralProgrammeRepository;
 use App\Repositories\User\LoyaltyReferralRepository;
 use App\Services\Api\Contacts\ContactDuplicates;
+use App\Services\Shared\Features;
 use App\Services\User\Apps\WorkspaceApps;
+use App\Support\FeatureCatalog;
 use Illuminate\Support\Str;
 
 /**
@@ -54,13 +56,14 @@ class LoyaltyReferralChecks
 
         $refused   = fn (string $problem) => ['code' => $code, 'programme' => null, 'referral_code' => null, 'problem' => $problem];
         $on        = WorkspaceApps::for($workspace)->has('loyalty');
-        $programme = $on ? $this->programmes->taking((int) $workspace->id, $today, $lock) : null;
+        $open      = Features::enabled(FeatureCatalog::REFERRALS, $workspace);
+        $programme = $on && $open ? $this->programmes->taking((int) $workspace->id, $today, $lock) : null;
 
         if ($programme === null) {
             return $refused(match (true) {
-                ! $staff => 'Referral codes are not being taken just now.',
-                ! $on    => 'Referral codes need the Loyalty app: turn it on in the Apps Center first.',
-                default  => 'No referral programme takes codes on this date.',
+                ! $staff || ($on && ! $open) => 'Referral codes are not being taken just now.',
+                ! $on                        => 'Referral codes need the Loyalty app: turn it on in the Apps Center first.',
+                default                      => 'No referral programme takes codes on this date.',
             });
         }
 

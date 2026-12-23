@@ -16,10 +16,12 @@ use App\Models\User\PosPaymentMethod;
 use App\Models\User\SalesDocument;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Support\FeatureCatalog;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\HoldsFeaturesBack;
 use Tests\Concerns\MakesSalesDocuments;
 use Tests\Concerns\OffersLoyalty;
 use Tests\Concerns\SignsIntoBusinesses;
@@ -33,6 +35,7 @@ use Tests\TestCase;
  */
 class LoyaltyReferralStaffTest extends TestCase
 {
+    use HoldsFeaturesBack;
     use MakesSalesDocuments;
     use OffersLoyalty;
     use RefreshDatabase;
@@ -196,8 +199,16 @@ class LoyaltyReferralStaffTest extends TestCase
             ->assertJsonValidationErrors(['referral_code' => "Referral code {$this->code} cannot be taken now: ".lcfirst($off).' Take it off the invoice to issue it.']);
         $this->assertSame(0, LoyaltyReferral::count());
 
-        // On again, it is.
+        // Held back by izSuite: the same, saying so.
         $this->postJson('/api/v1/apps/loyalty/activate')->assertOk();
+        $this->holdBack(FeatureCatalog::REFERRALS);
+        $held = 'Referral codes are not being taken just now.';
+        $this->asked($this->code, 'Rafi')->assertJsonPath('data.referral_offered', false)->assertJsonPath('data.referral_refused', $held);
+        $this->postJson(self::INVOICES."/{$sale}/issue")->assertUnprocessable()
+            ->assertJsonValidationErrors(['referral_code' => "Referral code {$this->code} cannot be taken now: ".lcfirst($held).' Take it off the invoice to issue it.']);
+
+        // On again, it is.
+        $this->giveBack(FeatureCatalog::REFERRALS);
         $this->postJson(self::INVOICES."/{$sale}/issue")->assertOk();
         $this->assertSame('pending', LoyaltyReferral::sole()->status);
     }

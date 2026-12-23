@@ -165,6 +165,12 @@ class EcommerceCartRepository
             ->find($id);
     }
 
+    /** $cart as before its recovery e-mail was sent for: it may be sent again. */
+    public function unsendRecovery(EcommerceCart $cart): void
+    {
+        $cart->update(['recovery_token_hash' => null, 'recovery_sent_at' => null, 'recovery_sent_by' => null]);
+    }
+
     /** Doc 21 Phase E3a: $storefront's cart $id, whatever its status - or none. */
     public function findOn(Storefront $storefront, int $id): ?EcommerceCart
     {

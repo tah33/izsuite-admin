@@ -1,38 +1,31 @@
 @extends('layouts.admin')
 @section('title', __('Feature Flags'))
 
-{{-- Doc 15 section 15.12: features the code asks about by key, on for an audience between days, with an emergency off switch. --}}
+{{-- Doc 15 section 15.12: the features the app asks about, each on for everyone or for those its flag reaches, with an emergency off switch. --}}
 @php
     $role   = auth()->user()->role;
     $may    = fn (string $route) => (bool) $role?->hasPermission($route);
-    $now    = now();
-    $badges = ['off' => 'badge-inactive', 'scheduled' => 'badge-warning', 'live' => 'badge-success', 'ended' => 'badge-inactive'];
+    $badges = ['off' => 'badge-inactive', 'scheduled' => 'badge-warning', 'live' => 'badge-success', 'ended' => 'badge-inactive', 'everyone' => 'badge-success', 'unreleased' => 'badge-inactive'];
 @endphp
 
 @section('content')
-    <div class="flex flex-wrap items-center gap-3 mb-4">
-        <div class="flex-1 min-w-0">
-            <h1 class="page-title">{{ __('Feature Flags') }}</h1>
-            <p class="page-subtitle">{{ __('A feature on for the businesses chosen, and a share of those in the countries and plans chosen, between its days. Switching one off counts at once and removes nothing made with it.') }}</p>
-        </div>
-        @if($may('admin.feature-flags.create'))
-            <a href="{{ route('admin.feature-flags.create') }}" class="btn btn-primary"><i data-lucide="plus" class="w-4 h-4"></i>{{ __('Add Flag') }}</a>
-        @endif
+    <div class="mb-4">
+        <h1 class="page-title">{{ __('Feature Flags') }}</h1>
+        <p class="page-subtitle">{{ __('The features izSuite can hold back. Each is on for every business until its flag says who has it: the businesses you name, and a share of those in the countries and plans you choose, between its days. A change counts at once, and nothing made with a feature is removed.') }}</p>
     </div>
 
     <form action="{{ route('admin.feature-flags.index') }}" method="GET" class="flex flex-wrap items-center gap-2 mb-4">
         <div class="search-input-wrapper flex-1 min-w-[220px]">
             <i data-lucide="search" class="search-icon"></i>
-            <input type="text" name="search" value="{{ request('search') }}" placeholder="{{ __('Name or key...') }}" class="form-input search-input w-full">
+            <input type="text" name="search" value="{{ request('search') }}" placeholder="{{ __('Feature, app or key...') }}" class="form-input search-input w-full">
         </div>
-        <div class="w-36 shrink-0">
-            <select name="status" class="form-select" aria-label="{{ __('Switch') }}">
-                <option value="">{{ __('On or off') }}</option>
-                <option value="on" @selected(request('status') === 'on')>{{ __('On') }}</option>
-                <option value="off" @selected(request('status') === 'off')>{{ __('Off') }}</option>
+        <div class="w-44 shrink-0">
+            <select name="flag" class="form-select" aria-label="{{ __('Flag') }}">
+                <option value="">{{ __('With or without a flag') }}</option>
+                <option value="with" @selected(request('flag') === 'with')>{{ __('With a flag') }}</option>
+                <option value="without" @selected(request('flag') === 'without')>{{ __('Without one') }}</option>
             </select>
         </div>
-        <x-per-page-select />
         <button type="submit" class="btn btn-secondary"><i data-lucide="search" class="w-4 h-4"></i>{{ __('Filter') }}</button>
         <a href="{{ route('admin.feature-flags.index') }}" class="btn btn-secondary self-stretch" title="{{ __('Reset') }}"><i data-lucide="x" class="w-4 h-4"></i></a>
     </form>
@@ -46,31 +39,27 @@
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>{{ __('Flag') }}</th>
+                        <th>{{ __('Feature') }}</th>
                         <th>{{ __('State') }}</th>
-                        <th>{{ __('Audience') }}</th>
+                        <th>{{ __('Who Has It') }}</th>
                         <th>{{ __('Days') }}</th>
                         <th>{{ __('Responsible') }}</th>
                         <th class="text-end">{{ __('Actions') }}</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($flags as $flag)
-                        @include('admin.feature-flags._row')
+                    @forelse($rows as $row)
+                        @include('admin.feature-flags._row', ['flag' => $row['flag'], 'state' => $row['state']])
                     @empty
                         <tr>
                             <td colspan="6" class="text-center py-8 text-[var(--text-muted)]">
                                 <i data-lucide="flag" class="w-8 h-8 mx-auto mb-2 opacity-40"></i>
-                                <p>{{ __('No feature flags yet.') }}</p>
+                                <p>{{ __('No feature matches.') }}</p>
                             </td>
                         </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-
-        @if($flags->hasPages())
-            <div class="p-4 border-t border-[var(--card-border)]">{{ $flags->links() }}</div>
-        @endif
     </div>
 @endsection

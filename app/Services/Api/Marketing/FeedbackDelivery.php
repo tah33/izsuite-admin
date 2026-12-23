@@ -14,7 +14,9 @@ use App\Repositories\User\MarketingConsentRepository;
 use App\Repositories\User\MarketingSuppressionRepository;
 use App\Services\Documents\DocumentFormat;
 use App\Services\Shared\BusinessCalendar;
+use App\Services\Shared\Features;
 use App\Services\User\Apps\WorkspaceApps;
+use App\Support\FeatureCatalog;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
@@ -81,7 +83,11 @@ class FeedbackDelivery
         }
 
         $workspace = $request->workspace;
-        $why       = WorkspaceApps::for($workspace)->has('marketing') ? $this->obstacle($workspace, $request->template, $request->contact) : 'Marketing was turned off before it went.';
+        $why       = match (true) {
+            ! WorkspaceApps::for($workspace)->has('marketing')          => 'Marketing was turned off before it went.',
+            ! Features::enabled(FeatureCatalog::FEEDBACK, $workspace) => 'Feedback was not available for your business when it was to go.',
+            default                                                     => $this->obstacle($workspace, $request->template, $request->contact),
+        };
 
         if ($why !== null) {
             $this->notSent($request, $why);

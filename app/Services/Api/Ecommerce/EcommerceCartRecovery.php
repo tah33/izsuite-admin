@@ -16,7 +16,9 @@ use App\Services\Api\Marketing\MarketingOptInConfirmations;
 use App\Services\Api\Marketing\MarketingUnsubscribeLinks;
 use App\Services\Documents\DocumentFormat;
 use App\Services\Shared\ActivityLogService;
+use App\Services\Shared\Features;
 use App\Services\Shared\WorkspaceAccess;
+use App\Support\FeatureCatalog;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -90,6 +92,13 @@ class EcommerceCartRecovery
 
         $storefront = $cart->storefront;
         $workspace  = $storefront->workspace;
+
+        // Held back by izSuite since (Doc 15 section 15.12): not e-mailed, and may be again.
+        if (! Features::enabled(FeatureCatalog::CART_RECOVERY, $workspace)) {
+            $this->carts->unsendRecovery($cart);
+
+            return;
+        }
 
         // Put on the suppression list since it was sent for (Doc 21 Phase A2a): not e-mailed.
         if ($this->blocked($workspace, $cart)) {

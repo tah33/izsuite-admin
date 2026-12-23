@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\Shared\ActivityLog;
 use App\Models\User\EcommerceReview;
+use App\Support\FeatureCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\ChecksOutAStore;
+use Tests\Concerns\HoldsFeaturesBack;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\RunsAStorefront;
 use Tests\Concerns\SignsInStoreCustomers;
@@ -26,6 +28,7 @@ use Tests\TestCase;
 class EcommerceReviewsTest extends TestCase
 {
     use ChecksOutAStore;
+    use HoldsFeaturesBack;
     use OffersSalesLite;
     use RefreshDatabase;
     use RunsAStorefront;
@@ -95,6 +98,28 @@ class EcommerceReviewsTest extends TestCase
         $nadia = $this->signUpCustomer('nadia@example.test', 'Nadia Islam')->json('data.token');
         $this->assertNotNull($nadia);
         $this->review($nadia)->assertUnprocessable()->assertJsonValidationErrors(['review' => 'Verify your e-mail address to write a review.']);
+    }
+
+    public function test_held_back_by_izsuite_the_store_shows_and_takes_none_and_they_are_all_back_with_it(): void
+    {
+        $this->reviewsAre('immediate');
+        $karim = $this->verifiedCustomer();
+        $this->review($karim)->assertCreated();
+        $this->getJson(self::STORE)->assertOk()->assertJsonPath('data.reviews', true);
+
+        $this->holdBack(FeatureCatalog::REVIEWS);
+        $this->getJson(self::STORE)->assertOk()->assertJsonPath('data.reviews', false);
+        $this->productPage($karim)->assertOk()->assertJsonPath('data.reviews', null);
+        $this->published()->assertNotFound()->assertJsonPath('message', 'This store takes no reviews.');
+        $this->review($karim, 'tea-towel')->assertNotFound();
+        Sanctum::actingAs($this->user);
+        $this->getJson('/api/v1/ecommerce/reviews')->assertForbidden()->assertJsonPath('message', FeatureCatalog::CLOSED);
+        // The business's own choice stays as it set it.
+        $this->getJson(self::SETTINGS)->assertOk()->assertJsonPath('data.product_reviews', 'immediate');
+
+        $this->giveBack(FeatureCatalog::REVIEWS);
+        $this->getJson('/api/v1/ecommerce/reviews')->assertOk()->assertJsonCount(1, 'data');
+        $this->published()->assertOk()->assertJsonPath('pagination.total', 1);
     }
 
     public function test_published_at_once_unless_a_link_or_a_held_word_holds_it_and_listed_with_verified_purchase(): void

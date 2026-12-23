@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Shared\Features;
 use App\Services\Shared\LocationAccess;
 use App\Services\Shared\WorkspaceAccess;
 use App\Support\Permissions;
@@ -17,8 +18,9 @@ use Symfony\Component\HttpFoundation\Response;
  * The route's permission comes from RoutePermissions. The owner and a role
  * with full access pass every route; anyone else needs what the route needs,
  * and is refused a route that is not listed. MEMBER routes are open to anyone
- * `workspace` let in. Then a route's record at a location the user may not
- * use is refused, whatever the role (LocationAccess).
+ * `workspace` let in. Then a route of a feature izSuite has off for the
+ * business is refused (Features, Doc 15 section 15.12), and a route's record
+ * at a location the user may not use (LocationAccess), whatever the role.
  *
  * Runs after `workspace`, which picks the business and lets in only its
  * owner and its active members, and after `app`.
@@ -28,6 +30,7 @@ class EnsurePermission
     public function __construct(
         protected WorkspaceAccess $access,
         protected LocationAccess $locationAccess,
+        protected Features $features,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -51,6 +54,7 @@ class EnsurePermission
             );
         }
 
+        $this->features->authorizeRoute($request, $workspace);
         $this->locationAccess->authorizeRoute($request, $workspace);
 
         return $next($request);

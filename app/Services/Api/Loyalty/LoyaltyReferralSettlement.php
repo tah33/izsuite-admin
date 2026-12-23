@@ -14,8 +14,10 @@ use App\Repositories\User\SalesDocumentRepository;
 use App\Services\Documents\DocumentFormat;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
+use App\Services\Shared\Features;
 use App\Services\User\Apps\WorkspaceApps;
 use App\Support\Decimal;
+use App\Support\FeatureCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -226,8 +228,9 @@ class LoyaltyReferralSettlement
         return $this->calendar->today($workspace)->toDateString();
     }
 
+    /** Whether Loyalty is on, and its referrals: until they are, those due wait. */
     private function loyaltyOn(Workspace $workspace): bool
     {
-        return WorkspaceApps::for($workspace)->has('loyalty');
+        return WorkspaceApps::for($workspace)->has('loyalty') && Features::enabled(FeatureCatalog::REFERRALS, $workspace);
     }
 }

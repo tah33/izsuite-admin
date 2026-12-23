@@ -11,7 +11,9 @@ use App\Repositories\User\FeedbackAnswerRepository;
 use App\Repositories\User\FeedbackLinkRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
+use App\Services\Shared\Features;
 use App\Services\User\Apps\WorkspaceApps;
+use App\Support\FeatureCatalog;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -72,12 +74,13 @@ class FeedbackLinkPages
         return $this->shown($link, true, false);
     }
 
-    /** The link with $code while it works: on, its template too, and Marketing on for its business. */
+    /** The link with $code while it works: on, its template too, and Marketing - and feedback - on for its business. */
     private function working(string $code): ?FeedbackLink
     {
         $link = $this->links->findByCode($code);
 
-        return $link?->is_active && $link->template->is_active && WorkspaceApps::for($link->workspace)->has('marketing') ? $link : null;
+        return $link?->is_active && $link->template->is_active && WorkspaceApps::for($link->workspace)->has('marketing')
+            && Features::enabled(FeatureCatalog::FEEDBACK, $link->workspace) ? $link : null;
     }
 
     /** $given kept as an answer through $link, with its mood and who they say they are; without a name or a way to reach them, only its day. */
