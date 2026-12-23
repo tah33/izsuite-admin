@@ -6,6 +6,7 @@ use App\Models\User\Contact;
 use App\Models\User\LoyaltyReferralCode;
 use App\Models\User\Storefront;
 use App\Repositories\User\LoyaltyReferralCodeRepository;
+use App\Services\Api\Ecommerce\StorefrontAddress;
 use Illuminate\Support\Str;
 
 /**
@@ -23,6 +24,7 @@ class LoyaltyReferralCodes
 
     public function __construct(
         protected LoyaltyReferralCodeRepository $codes,
+        protected StorefrontAddress $address,
     ) {}
 
     /** $contact's code, made now by $source - its user's, when the business makes it. */
@@ -38,9 +40,9 @@ class LoyaltyReferralCodes
     }
 
     /** $code's link at $storefront: "https://izsuite.com/store/rahman-online?ref=KARIM-7Q4M". */
-    public static function linkOf(Storefront $storefront, string $code): string
+    public function linkOf(Storefront $storefront, string $code): string
     {
-        return rtrim((string) config('app.frontend_url'), '/').'/store/'.$storefront->code.'?ref='.rawurlencode($code);
+        return $this->address->to($storefront, '?ref='.rawurlencode($code));
     }
 
     /** A code no other referrer of $workspaceId has, from $name. */

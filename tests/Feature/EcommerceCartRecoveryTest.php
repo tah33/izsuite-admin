@@ -145,6 +145,16 @@ class EcommerceCartRecoveryTest extends TestCase
         $this->postJson(self::CARTS.'/999/recovery')->assertNotFound();
     }
 
+    public function test_its_links_lead_to_the_stores_own_address_once_it_is_there(): void
+    {
+        config(['ecommerce.own_addresses' => true, 'ecommerce.storefront_domain' => 'store.izsuite.test', 'app.frontend_url' => 'https://izsuite.test']);
+
+        $this->send($this->cartOf($this->abandoned(['name' => 'Karim Rahman', 'email' => 'karim@example.test', 'marketing' => true])))->assertOk();
+
+        Mail::assertSent(StoreCartRecoveryMail::class, fn (StoreCartRecoveryMail $mail) => str_starts_with($mail->cart['link'], 'https://rahman-shop.store.izsuite.test/cart?recover='));
+        $this->recover($this->linkSentTo('karim@example.test'))->assertOk();
+    }
+
     public function test_held_back_by_izsuite_it_is_not_sent_and_may_be_once_it_is_back(): void
     {
         $sent = $this->cartOf($this->abandoned(['name' => 'Rafi Ahmed', 'email' => 'rafi@example.test', 'marketing' => true]));

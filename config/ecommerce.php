@@ -17,6 +17,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Whether the stores are at their own addresses
+    |--------------------------------------------------------------------------
+    |
+    | On once the server answers for every name under the domain above and for
+    | the businesses' own domains, each with its certificate (see README.md,
+    | "The stores' own addresses"). A store's links then lead to its primary
+    | domain, else to its izSuite address, and its other addresses redirect
+    | there. Off, every store is at FRONTEND_URL/store/{code}.
+    |
+    */
+
+    'own_addresses' => (bool) env('ECOMMERCE_OWN_ADDRESSES', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | A business's own domain
     |--------------------------------------------------------------------------
     |

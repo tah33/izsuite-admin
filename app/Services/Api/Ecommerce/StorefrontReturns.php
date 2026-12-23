@@ -35,6 +35,7 @@ class StorefrontReturns
         protected EcommerceReturnPolicy $policy,
         protected WorkspaceSequence $sequence,
         protected StoreOrderMailer $mailer,
+        protected StorefrontAddress $address,
     ) {}
 
     /** $data as SubmitStoreReturnRequest takes it, for the order whose link carries $key. */
@@ -42,7 +43,7 @@ class StorefrontReturns
     {
         $order = $this->orderPage->show($code, $key);
 
-        return $this->ask($order, $data, null, StorefrontOrderPlacement::linkOf($order->storefront, $key));
+        return $this->ask($order, $data, null, $this->address->to($order->storefront, "/orders/{$key}"));
     }
 
     /** $data likewise, for $customer's order $id, signed in to their account. */
@@ -50,7 +51,7 @@ class StorefrontReturns
     {
         $order = $this->accountOrders->show($customer, $id);
 
-        return $this->ask($order, $data, $customer, self::accountLinkOf($order));
+        return $this->ask($order, $data, $customer, $this->address->accountOrder($order));
     }
 
     /**
@@ -64,7 +65,7 @@ class StorefrontReturns
     {
         $order = $this->orderPage->show($code, $key);
 
-        return $this->withdraw($order, $number, StorefrontOrderPlacement::linkOf($order->storefront, $key));
+        return $this->withdraw($order, $number, $this->address->to($order->storefront, "/orders/{$key}"));
     }
 
     /**
@@ -76,13 +77,7 @@ class StorefrontReturns
     {
         $order = $this->accountOrders->show($customer, $id);
 
-        return $this->withdraw($order, $number, self::accountLinkOf($order));
-    }
-
-    /** $order's page in its customer's account, where it has one - for the e-mails sent without its link's key. */
-    public static function accountLinkOf(EcommerceOrder $order): ?string
-    {
-        return $order->storefront_customer_id === null ? null : rtrim((string) config('app.frontend_url'), '/').'/store/'.$order->storefront->code.'/account/orders/'.$order->id;
+        return $this->withdraw($order, $number, $this->address->accountOrder($order));
     }
 
     private function ask(EcommerceOrder $order, array $data, ?StorefrontCustomer $account, ?string $link): EcommerceReturn

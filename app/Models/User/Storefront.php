@@ -8,6 +8,7 @@ use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
@@ -97,6 +98,12 @@ class Storefront extends Model
     public function priceList(): BelongsTo
     {
         return $this->belongsTo(PriceList::class);
+    }
+
+    /** Phase A3: the verified domain of the business's own it is reached at - none: its izSuite address. */
+    public function primaryDomain(): HasOne
+    {
+        return $this->hasOne(StorefrontDomain::class)->where('is_primary', true);
     }
 
     /** Phase C4a: its own pictures - its theme's logo and favicon among them - oldest first. */

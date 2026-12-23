@@ -11,8 +11,9 @@ use Illuminate\Http\JsonResponse;
 /**
  * Whether izSuite answers for a name (Doc 19 Phase A3): a storefront's
  * izSuite address or a verified domain - asked by the server before it
- * issues a certificate, and by the storefront for where it is reached. No
- * sign-in: it tells only a storefront's code, status and primary host.
+ * issues a certificate, and by the frontend for which store it opens there
+ * and where that store is reached. No sign-in: it tells only a storefront's
+ * code and address.
  */
 class StorefrontHostController extends Controller
 {
@@ -23,7 +24,7 @@ class StorefrontHostController extends Controller
     public function show(FindStorefrontHostRequest $request): JsonResponse
     {
         try {
-            $found = $this->domainService->answersFor($request->validated('domain'));
+            $found = $this->domainService->find($request->validated());
 
             return $found
                 ? response()->json(['data' => new StorefrontHostResource($found)])

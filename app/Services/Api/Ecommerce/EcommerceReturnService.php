@@ -39,6 +39,7 @@ class EcommerceReturnService
         protected WorkspaceAccess $access,
         protected BusinessCalendar $calendar,
         protected StoreOrderMailer $mailer,
+        protected StorefrontAddress $address,
     ) {}
 
     /** $filters: status, storefront_id and search. */
@@ -179,7 +180,7 @@ class EcommerceReturnService
             [$kind, $done] = $change($return);
             $order         = $return->order;
 
-            $this->mailer->queue($order, $kind, StorefrontReturns::accountLinkOf($order), ['return' => $return->id]);
+            $this->mailer->queue($order, $kind, $this->address->accountOrder($order), ['return' => $return->id]);
             ActivityLogService::record('updated', "{$done} the return {$return->number} of the order {$order->number}", $order, ['source' => 'api']);
         });
 

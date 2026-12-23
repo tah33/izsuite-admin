@@ -33,6 +33,8 @@ final class FeatureCatalog
 
     public const CART_RECOVERY = 'cart_recovery';
 
+    public const STORE_DOMAINS = 'store_domains';
+
     public const RECURRING_INVOICES = 'recurring_invoices';
 
     public const CUSTOMER_PORTAL = 'customer_portal';
@@ -87,6 +89,13 @@ final class FeatureCatalog
             'off'    => 'No abandoned cart is e-mailed. The links already sent still open their carts.',
             'pages'  => [],
             'routes' => ['api.ecommerce.abandoned-carts.recovery'],
+        ],
+        self::STORE_DOMAINS => [
+            'name'   => 'Stores\' own addresses',
+            'part'   => 'eCommerce',
+            'off'    => 'Stores open on izSuite\'s own site only, and no domain is added. The domains already there lead to it.',
+            'pages'  => [],
+            'routes' => ['api.ecommerce.domains.'],
         ],
         self::RECURRING_INVOICES => [
             'name'   => 'Recurring invoices',

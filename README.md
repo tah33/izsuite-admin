@@ -126,6 +126,7 @@ Important `.env` values:
 | `APP_PORT` | `8000` | Host port bound to `127.0.0.1` |
 | `APP_URL` | `https://admin.example.com` | Public backend/admin URL |
 | `FRONTEND_URL` | `https://example.com` | Public frontend URL |
+| `ECOMMERCE_OWN_ADDRESSES` | `false` | Whether online stores open at their own addresses (see below) |
 | `DB_DATABASE` | `izsuite` | MySQL database name |
 | `DB_USERNAME` | `izsuite` | MySQL app user |
 | `DB_PASSWORD` | strong password | MySQL app user password |
@@ -255,6 +256,84 @@ SANCTUM_STATEFUL_DOMAINS=example.com,admin.example.com
 
 Set database passwords before the first production `up`. If MySQL already
 initialized its volume, changing `.env` later will not update those users.
+
+## The stores' own addresses
+
+An online store opens at `FRONTEND_URL/store/{code}` until its own address is
+turned on. Then it opens at its izSuite address, `{code}.store.izsuite.com`, or
+at the business's own domain once that is verified and made the primary one. Its
+other addresses redirect there.
+
+The proxy in front of izSuite has to answer for those names first:
+
+1. **DNS.** A wildcard record `*.store.izsuite.com` leading to the server. It
+   covers `domains.store.izsuite.com` too, where businesses point their own
+   domains with a CNAME record.
+2. **Certificates.** One wildcard certificate for `*.store.izsuite.com`, and one
+   for each verified domain, made as it is first asked for. Before making one,
+   the proxy asks `GET /api/v1/storefront-hosts?domain=shop.example.com`: 200 for
+   a name izSuite answers for, 404 for any other.
+3. **Routes**, the same for every one of these names: `/api/_nuxt_icon/*` to the
+   frontend, the rest of `/api/*` and `/storage/*` to this API, and everything
+   else to the frontend. `Host` is passed on as the visitor sent it, as the
+   frontend finds the store by it, and `X-Forwarded-For` and
+   `X-Forwarded-Proto` say where the visitor came from and whether by https.
+
+With [Caddy](https://caddyserver.com), which makes the certificates itself:
+
+```caddyfile
+{
+    on_demand_tls {
+        ask http://127.0.0.1:8000/api/v1/storefront-hosts
+    }
+}
+
+(store) {
+    @api {
+        path /api/* /storage/*
+        not path /api/_nuxt_icon/*
+    }
+    handle @api {
+        reverse_proxy 127.0.0.1:8000
+    }
+    handle {
+        reverse_proxy 127.0.0.1:8080
+    }
+}
+
+*.store.izsuite.com {
+    tls {
+        # The wildcard certificate needs the DNS provider's plugin and its key.
+        dns <provider> <key>
+    }
+    import store
+}
+
+# Any other name: a business's own domain.
+https:// {
+    tls {
+        on_demand
+    }
+    import store
+}
+```
+
+Then set, and restart:
+
+| Where | Variable | Value |
+|---|---|---|
+| This API | `ECOMMERCE_STOREFRONT_DOMAIN` | `store.izsuite.com` |
+| This API | `ECOMMERCE_CNAME_TARGET` | `domains.store.izsuite.com` |
+| This API | `ECOMMERCE_OWN_ADDRESSES` | `true` |
+| The frontend | `NUXT_SITE_HOSTS` | `izsuite.com,www.izsuite.com` |
+| The frontend | `NUXT_PUBLIC_API_BASE` | empty, so each name's own `/api` is used, or the API's public address |
+
+Before turning it on, check the domains made primary while it was off: each has
+to lead to the server already, as its store moves there at once. A customer's
+cart and sign-in stay behind at the old address.
+
+One store, or all of them, can be put back on izSuite's own site without a
+deployment: Admin > Feature Flags > Stores' own addresses.
 
 ## Deployment
 

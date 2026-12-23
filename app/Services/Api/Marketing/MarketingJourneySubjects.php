@@ -78,7 +78,7 @@ class MarketingJourneySubjects
             $cart = $this->enrolments->cart($journey->workspace_id, $enrolment->subject_id, true);
 
             return $this->open($cart) ? view('emails.marketing-journey-subject', [
-                'cart' => [...$this->recovery->summary($cart, $format), 'link' => EcommerceCartRecovery::journeyLink($cart)],
+                'cart' => [...$this->recovery->summary($cart, $format), 'link' => $this->recovery->journeyLink($cart)],
             ])->render() : '';
         }
 

@@ -43,6 +43,7 @@ class EcommerceCartRecovery
         protected MarketingSuppressionRepository $suppressions,
         protected MarketingUnsubscribeLinks $unsubscribes,
         protected MarketingOptInConfirmations $optIn,
+        protected StorefrontAddress $address,
     ) {}
 
     /** $workspace's abandoned cart $id e-mailed its recovery by $user: the cart, as the page shows it. */
@@ -74,7 +75,7 @@ class EcommerceCartRecovery
         $token = Str::random(48);
 
         $this->carts->update($cart, ['recovery_token_hash' => hash('sha256', $token), 'recovery_sent_at' => now(), 'recovery_sent_by' => $user->id]);
-        SendStoreCartRecoveryEmail::dispatch($cart->id, self::url($cart->storefront, $token))->afterCommit();
+        SendStoreCartRecoveryEmail::dispatch($cart->id, $this->url($cart->storefront, $token))->afterCommit();
 
         ActivityLogService::record('updated', "Sent a recovery e-mail for the abandoned cart of {$this->who($cart)} on {$cart->storefront->name}", $cart, ['source' => 'api']);
 
@@ -113,7 +114,7 @@ class EcommerceCartRecovery
                 'name'    => $cart->customer_name,
                 ...$this->summary($cart, new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot')),
                 'link'    => $link,
-                'account' => $cart->storefront_customer_id ? rtrim((string) config('app.frontend_url'), '/').'/store/'.$storefront->code.'/account' : null,
+                'account' => $cart->storefront_customer_id ? $this->address->to($storefront, '/account') : null,
                 // Doc 21 Phase A2b: one click off the business's marketing e-mails.
                 'unsubscribe' => $this->unsubscribes->make($workspace, $cart->customer_email, $cart->account?->contact_id, $storefront->name, 'cart_recovery'),
             ],
@@ -142,9 +143,9 @@ class EcommerceCartRecovery
     }
 
     /** The link back to a cart: its store's cart page, opening the cart in the browser by $token. */
-    public static function url(Storefront $storefront, string $token): string
+    public function url(Storefront $storefront, string $token): string
     {
-        return rtrim((string) config('app.frontend_url'), '/').'/store/'.$storefront->code.'/cart?recover='.$token;
+        return $this->address->to($storefront, "/cart?recover={$token}");
     }
 
     /**
@@ -153,9 +154,9 @@ class EcommerceCartRecovery
      * token signed with the app's key rather than kept: the cart's id, then
      * its signature.
      */
-    public static function journeyLink(EcommerceCart $cart): string
+    public function journeyLink(EcommerceCart $cart): string
     {
-        return self::url($cart->storefront, $cart->id.'-'.self::signature($cart->id));
+        return $this->url($cart->storefront, $cart->id.'-'.self::signature($cart->id));
     }
 
     /** Doc 21 Phase E3a: the cart a journey's link names by $token, if its signature holds. */

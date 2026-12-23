@@ -70,6 +70,7 @@ class StorefrontOrderPlacement
         protected StorefrontGiftCards $giftCards,
         protected StorefrontReferrals $referrals,
         protected LoyaltyReferralSales $referralSales,
+        protected StorefrontAddress $address,
     ) {}
 
     /**
@@ -229,16 +230,10 @@ class StorefrontOrderPlacement
             $this->holds->holdAsPlaced($storefront->workspace, $order, $settings);
 
             // Phase D5: the order received, e-mailed once the order is saved, with its own page's link.
-            $this->mailer->queue($order, EcommerceOrderEmail::ORDER_RECEIVED, self::linkOf($storefront, $key));
+            $this->mailer->queue($order, EcommerceOrderEmail::ORDER_RECEIVED, $this->address->to($storefront, "/orders/{$key}"));
 
             return ['order' => $order, 'key' => $key, 'created' => true];
         });
-    }
-
-    /** Phase D5: an order's own page, by its key: at the store's address on izSuite's frontend. */
-    public static function linkOf(Storefront $storefront, string $key): string
-    {
-        return rtrim((string) config('app.frontend_url'), '/').'/store/'.$storefront->code.'/orders/'.$key;
     }
 
     /**

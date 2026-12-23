@@ -81,6 +81,7 @@ class EcommerceOrderRefunds
         protected EcommerceOrderDeliveries $deliveries,
         protected WorkspaceSequence $sequence,
         protected StorefrontGiftCards $giftCards,
+        protected StorefrontAddress $address,
     ) {}
 
     /**
@@ -214,7 +215,7 @@ class EcommerceOrderRefunds
             // Phase I2b: a digital product whose whole line is now credited loses its access.
             $revoked = $this->deliveries->revokeRefunded($order, $user, $this->creditedInFull($order, $invoice, $data['lines']));
 
-            $this->mailer->queue($order, EcommerceOrderEmail::REFUND_COMPLETED, StorefrontReturns::accountLinkOf($order), ['refund' => $refund->id]);
+            $this->mailer->queue($order, EcommerceOrderEmail::REFUND_COMPLETED, $this->address->accountOrder($order), ['refund' => $refund->id]);
             ActivityLogService::record('updated', $this->described($order, $refund, $note, $return, $revoked), $order, ['source' => 'api']);
 
             return [$refund, $revoked];

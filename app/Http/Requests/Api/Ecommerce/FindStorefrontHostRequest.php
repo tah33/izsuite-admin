@@ -4,7 +4,7 @@ namespace App\Http\Requests\Api\Ecommerce;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-/** The name a request reached izSuite at (Doc 19 Phase A3), asked about by the server. */
+/** The name a request reached izSuite at (Doc 19 Phase A3), asked about by the server - or a store's code, for where that store is. */
 class FindStorefrontHostRequest extends FormRequest
 {
     public function authorize(): bool
@@ -15,7 +15,8 @@ class FindStorefrontHostRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'domain' => ['required', 'string', 'max:253'],
+            'domain' => ['required_without:store', 'string', 'max:253'],
+            'store'  => ['required_without:domain', 'string', 'max:100'],
         ];
     }
 }

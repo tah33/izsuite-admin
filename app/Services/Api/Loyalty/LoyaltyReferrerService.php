@@ -41,7 +41,7 @@ class LoyaltyReferrerService
     {
         $code = $this->codes->findFor($workspace, $id) ?? abort(404, 'Referrer not found.');
         $code->links = $this->storefronts->liveFor($workspace)
-            ->map(fn ($storefront) => ['store' => $storefront->name, 'link' => LoyaltyReferralCodes::linkOf($storefront, $code->code)])
+            ->map(fn ($storefront) => ['store' => $storefront->name, 'link' => $this->maker->linkOf($storefront, $code->code)])
             ->values()
             ->all();
 

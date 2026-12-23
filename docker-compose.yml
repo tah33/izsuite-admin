@@ -18,6 +18,12 @@ x-app-env: &app-env
   APP_URL: "${APP_URL:-http://localhost:8000}"
   FRONTEND_URL: "${FRONTEND_URL:-https://izsuite.com}"
 
+  # The online stores' own addresses: see README.md, "The stores' own
+  # addresses", before turning them on.
+  ECOMMERCE_STOREFRONT_DOMAIN: "${ECOMMERCE_STOREFRONT_DOMAIN:-store.izsuite.com}"
+  ECOMMERCE_CNAME_TARGET: "${ECOMMERCE_CNAME_TARGET:-domains.store.izsuite.com}"
+  ECOMMERCE_OWN_ADDRESSES: "${ECOMMERCE_OWN_ADDRESSES:-false}"
+
   # Octane server. Defaults to frankenphp because that is the only Octane
   # runtime installed in the image — the config's own default of roadrunner
   # would crash-loop in production, where no .env exists inside the image to

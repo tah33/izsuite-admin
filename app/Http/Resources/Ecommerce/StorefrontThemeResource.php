@@ -27,7 +27,7 @@ class StorefrontThemeResource extends JsonResource
         $storage    = app(FileStorage::class);
 
         return [
-            'storefront'   => ['id' => $storefront->id, 'name' => $storefront->name, 'code' => $storefront->code, 'status' => $storefront->status],
+            'storefront'   => ['id' => $storefront->id, 'name' => $storefront->name, 'code' => $storefront->code, 'status' => $storefront->status, 'url' => $this->resource['url']],
             'draft'        => $draft,
             'published'    => $published,
             'published_at' => $storefront->theme_published_at?->toIso8601String(),

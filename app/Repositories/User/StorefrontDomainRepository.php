@@ -32,12 +32,6 @@ class StorefrontDomainRepository
         return StorefrontDomain::query()->where('host', $host)->whereNotNull('verified_at')->with('storefront')->first();
     }
 
-    /** The storefront's primary domain, if it has one. */
-    public function primaryOf(Storefront $storefront): ?StorefrontDomain
-    {
-        return StorefrontDomain::query()->where('storefront_id', $storefront->id)->where('is_primary', true)->first();
-    }
-
     /** Made for the storefront, so its business and storefront are never read from $data. */
     public function create(Storefront $storefront, array $data): StorefrontDomain
     {

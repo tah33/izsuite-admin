@@ -6,7 +6,6 @@ use App\Models\User\EcommerceOrder;
 use App\Models\User\EcommerceOrderEmail;
 use App\Models\User\EcommercePaymentLink;
 use App\Models\User\EcommercePaymentMethod;
-use App\Models\User\Storefront;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\EcommerceOrderRepository;
@@ -58,6 +57,7 @@ class EcommercePaymentLinks
         protected EcommerceSettingRepository $settings,
         protected StoreOrderMailer $mailer,
         protected BusinessCalendar $calendar,
+        protected StorefrontAddress $address,
     ) {}
 
     /**
@@ -129,7 +129,7 @@ class EcommercePaymentLinks
                 'created_by'      => $user->id,
             ]);
 
-            $this->mailer->queue($order, EcommerceOrderEmail::PAYMENT_LINK, self::url($order->storefront, $token), [
+            $this->mailer->queue($order, EcommerceOrderEmail::PAYMENT_LINK, $this->address->to($order->storefront, "/pay/{$token}"), [
                 'amount'  => (string) $link->amount,
                 'expires' => $link->expires_at->toIso8601String(),
                 'methods' => $chosen->pluck('name')->all(),
@@ -197,11 +197,5 @@ class EcommercePaymentLinks
         return $offered->filter(fn (EcommercePaymentMethod $method) => in_array($method->type, EcommercePaymentLink::METHOD_TYPES, true))
             ->sortBy(fn (EcommercePaymentMethod $method) => $method->id === $order->ecommerce_payment_method_id ? 0 : 1)
             ->values();
-    }
-
-    /** A link's page on its order's store, on izSuite's frontend - as an order's own page is (StorefrontOrderPlacement::linkOf()). */
-    public static function url(Storefront $storefront, string $token): string
-    {
-        return rtrim((string) config('app.frontend_url'), '/').'/store/'.$storefront->code.'/pay/'.$token;
     }
 }

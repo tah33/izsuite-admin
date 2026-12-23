@@ -7,14 +7,19 @@ use App\Models\Billing\Package;
 use App\Models\Frontend\Application;
 use App\Models\Shared\ActivityLog;
 use App\Models\User\Location;
+use App\Models\User\Storefront;
+use App\Models\User\StorefrontDomain;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Models\User\WorkspaceMember;
+use App\Services\Api\Ecommerce\StorefrontAddress;
 use App\Services\Shared\DomainDns;
+use App\Support\FeatureCatalog;
 use App\Support\Permissions;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\HoldsFeaturesBack;
 use Tests\Concerns\OffersSalesLite;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
@@ -23,10 +28,12 @@ use Tests\TestCase;
  * Doc 19 Phase A3: a storefront's domains (section 19.5) - its izSuite
  * address, and domains of the business's own, added waiting, verified by
  * their TXT record, one verified the primary one - and the names izSuite
- * answers for, asked without signing in.
+ * answers for, asked without signing in. Once izSuite's server answers for
+ * them, the stores are at their own addresses: every link leads there.
  */
 class EcommerceDomainsTest extends TestCase
 {
+    use HoldsFeaturesBack;
     use OffersSalesLite;
     use RefreshDatabase;
     use SignsIntoBusinesses;
@@ -41,7 +48,7 @@ class EcommerceDomainsTest extends TestCase
 
     private Location $chattogram;
 
-    /** The DNS the tests speak for: name => its TXT records. */
+    /** The DNS the tests speak for: name => its TXT records, and the names that lead to izSuite. */
     private DomainDns $dns;
 
     private string $domains;
@@ -57,14 +64,21 @@ class EcommerceDomainsTest extends TestCase
         $ecommerce->packages()->attach(Package::pluck('id'));
         Language::create(['name' => 'English', 'code' => 'en', 'native_name' => 'English', 'is_default' => true, 'is_active' => true]);
 
-        config(['ecommerce.storefront_domain' => 'store.izsuite.test', 'ecommerce.cname_target' => 'domains.store.izsuite.test']);
+        config(['ecommerce.storefront_domain' => 'store.izsuite.test', 'ecommerce.cname_target' => 'domains.store.izsuite.test', 'app.frontend_url' => 'https://izsuite.test/']);
         $this->dns = new class extends DomainDns
         {
             public array $records = [];
 
+            public array $leading = [];
+
             public function txt(string $name): array
             {
                 return $this->records[$name] ?? [];
+            }
+
+            public function leadsTo(string $name, string $target): bool
+            {
+                return $target === 'domains.store.izsuite.test' && in_array($name, $this->leading, true);
             }
         };
         $this->app->instance(DomainDns::class, $this->dns);
@@ -98,7 +112,8 @@ class EcommerceDomainsTest extends TestCase
     public function test_a_domain_is_added_waiting_and_verified_by_its_txt_record(): void
     {
         $this->getJson($this->domains)->assertOk()->assertExactJson(['data' => [
-            'address' => 'rahman-online.store.izsuite.test', 'primary_host' => 'rahman-online.store.izsuite.test', 'cname_target' => 'domains.store.izsuite.test', 'domains' => [],
+            'address' => 'rahman-online.store.izsuite.test', 'primary_host' => 'rahman-online.store.izsuite.test', 'url' => 'https://izsuite.test/store/rahman-online',
+            'cname_target' => 'domains.store.izsuite.test', 'domains' => [],
         ]]);
 
         $domain = $this->postJson($this->domains, ['host' => 'Shop.Rahman.Test.'])->assertCreated()
@@ -148,8 +163,8 @@ class EcommerceDomainsTest extends TestCase
         // Without signing in: its izSuite address and its verified domain - not a waiting one, nor a name under another.
         $this->app['auth']->forgetGuards();
         $ask = fn (string $name) => $this->getJson('/api/v1/storefront-hosts?domain='.urlencode($name));
-        $ask('shop.rahman.test')->assertOk()->assertExactJson(['data' => ['code' => 'rahman-online', 'status' => 'draft', 'primary_host' => 'shop.rahman.test']]);
-        $ask('Rahman-Online.store.izsuite.test.')->assertOk()->assertJsonPath('data.primary_host', 'shop.rahman.test');
+        $ask('shop.rahman.test')->assertOk()->assertExactJson(['data' => ['code' => 'rahman-online', 'url' => 'https://izsuite.test/store/rahman-online']]);
+        $ask('Rahman-Online.store.izsuite.test.')->assertOk()->assertJsonPath('data.code', 'rahman-online');
         $ask('www.rahman.test')->assertNotFound()->assertJsonPath('message', 'izSuite has no storefront at this name.');
         $ask('a.rahman-online.store.izsuite.test')->assertNotFound();
         $ask('nobody.store.izsuite.test')->assertNotFound();
@@ -160,6 +175,62 @@ class EcommerceDomainsTest extends TestCase
         $this->getJson($this->domains)->assertJsonPath('data.primary_host', 'rahman-online.store.izsuite.test')->assertJsonCount(1, 'data.domains');
         $this->postJson("{$this->domains}/primary", ['domain_id' => null])->assertOk()->assertJsonPath('data.primary_host', 'rahman-online.store.izsuite.test');
         $this->assertTrue(ActivityLog::query()->where('description', 'Removed the domain shop.rahman.test from the storefront "Rahman Online" (rahman-online)')->exists());
+    }
+
+    public function test_once_the_server_answers_for_them_the_stores_are_at_their_own_addresses(): void
+    {
+        $store = Storefront::sole();
+        $to    = fn (string $path = '') => app(StorefrontAddress::class)->to($store->fresh(), $path);
+        $where = fn (string $asked) => $this->getJson("/api/v1/storefront-hosts?{$asked}")->assertOk()->json('data.url');
+        $shop  = $this->postJson($this->domains, ['host' => 'shop.rahman.test'])->assertCreated()->json('data');
+        $this->dns->records[$shop['record']['name']] = [$shop['record']['value']];
+        $this->postJson("{$this->domains}/{$shop['id']}/verify")->assertOk();
+
+        // Until then, on izSuite's own site, whatever its domains.
+        $this->assertSame(['https://izsuite.test/store/rahman-online', 'https://izsuite.test/store/rahman-online/cart?recover=abc', 'https://izsuite.test/store/rahman-online?ref=RAH-4K2P'], [$to(), $to('/cart?recover=abc'), $to('?ref=RAH-4K2P')]);
+
+        // At its izSuite address - by its scheme, and the port of a developer's machine.
+        config(['ecommerce.own_addresses' => true]);
+        $this->assertSame(['https://rahman-online.store.izsuite.test', 'https://rahman-online.store.izsuite.test/cart?recover=abc', 'https://rahman-online.store.izsuite.test/?ref=RAH-4K2P'], [$to(), $to('/cart?recover=abc'), $to('?ref=RAH-4K2P')]);
+        $this->assertSame('https://rahman-online.store.izsuite.test', $where('domain=shop.rahman.test'));
+        config(['app.frontend_url' => 'http://localhost:3000']);
+        $this->assertSame('http://rahman-online.store.izsuite.test:3000/shop', $to('/shop'));
+        config(['app.frontend_url' => 'https://izsuite.test/']);
+
+        // At its own domain, once that leads to izSuite and is the primary one: asked by any of its names, or its code.
+        $this->postJson("{$this->domains}/primary", ['domain_id' => $shop['id']])->assertStatus(409)
+            ->assertJsonPath('message', 'shop.rahman.test does not lead to izSuite yet: point it at domains.store.izsuite.test first, or your customers would not find the store. A DNS change can take some hours to reach everywhere - try again later.');
+        $this->assertSame('https://rahman-online.store.izsuite.test', $to());
+        $this->dns->leading = ['shop.rahman.test'];
+        $this->postJson("{$this->domains}/primary", ['domain_id' => $shop['id']])->assertOk()->assertJsonPath('data.url', 'https://shop.rahman.test');
+        $this->assertSame('https://shop.rahman.test/orders/1', $to('/orders/1'));
+        $this->assertSame(array_fill(0, 3, 'https://shop.rahman.test'), [$where('domain=shop.rahman.test'), $where('domain=rahman-online.store.izsuite.test'), $where('store=rahman-online')]);
+        $this->getJson('/api/v1/storefront-hosts?store=nobody')->assertNotFound();
+        $this->getJson('/api/v1/storefront-hosts')->assertUnprocessable()->assertJsonValidationErrors(['domain', 'store']);
+
+        // Its izSuite address the primary one again: nothing to look up.
+        $this->dns->leading = [];
+        $this->postJson("{$this->domains}/primary", ['domain_id' => null])->assertOk()->assertJsonPath('data.url', 'https://rahman-online.store.izsuite.test');
+    }
+
+    public function test_held_back_by_izsuite_a_store_is_on_izsuites_own_site(): void
+    {
+        config(['ecommerce.own_addresses' => true]);
+        $store = Storefront::sole();
+        $shop  = new StorefrontDomain(['host' => 'shop.rahman.test', 'token' => 'x', 'verified_at' => now(), 'is_primary' => true]);
+        $shop->forceFill(['workspace_id' => $store->workspace_id, 'storefront_id' => $store->id])->save();
+        $where = fn () => $this->getJson('/api/v1/storefront-hosts?domain=shop.rahman.test')->assertOk()->json('data.url');
+        $this->assertSame('https://shop.rahman.test', $where());
+
+        // Its domains still known to izSuite, so they lead to it.
+        $this->holdBack(FeatureCatalog::STORE_DOMAINS);
+        $this->assertSame('https://izsuite.test/store/rahman-online', $where());
+        $this->getJson($this->domains)->assertForbidden()->assertJsonPath('message', FeatureCatalog::CLOSED);
+        $this->postJson($this->domains, ['host' => 'www.rahman.test'])->assertForbidden();
+
+        $this->giveBack(FeatureCatalog::STORE_DOMAINS);
+        $this->assertSame('https://shop.rahman.test', $where());
+        $this->getJson($this->domains)->assertOk()->assertJsonCount(1, 'data.domains');
     }
 
     public function test_domains_are_seen_with_the_storefront_and_changed_under_manage_domains(): void

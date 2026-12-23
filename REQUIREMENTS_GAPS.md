@@ -10,9 +10,9 @@ Checked on 2026-12-22: Docs 01 to 21 of the requirements PDF against the code (b
 
 ## 1. Broken, or against a rule in the documents
 
-Fixed on 2026-12-22 and 23 and out of this list: e-mailing a sales order, deleting a customer who paid an advance, opening old records of Sales, Purchases and Expenses once they are off, an advance's link in an account's history, the logo and signature of issued documents, Point of Sale sales counted before their payment is confirmed, opening old records of Point of Sale, eCommerce, CRM and Subscriptions once they are off, item categories and brands deleted while in use, the missing permissions for exact duplicates, exchange rates and taxes, a location's time zone that nothing used, and the admin's feature flags that nothing checked.
+Fixed on 2026-12-22 and 23 and out of this list: e-mailing a sales order, deleting a customer who paid an advance, opening old records of Sales, Purchases and Expenses once they are off, an advance's link in an account's history, the logo and signature of issued documents, Point of Sale sales counted before their payment is confirmed, opening old records of Point of Sale, eCommerce, CRM and Subscriptions once they are off, item categories and brands deleted while in use, the missing permissions for exact duplicates, exchange rates and taxes, a location's time zone that nothing used, the admin's feature flags that nothing checked, and the online store's own domain, which nothing opened.
 
-- ✓ **Online store, settings that do nothing:** its own domain, its languages and its currencies can be set, but the store opens only at `/store/{code}`, in English, in one currency (19.4, 19.5).
+- ✓ **Online store, settings that do nothing:** its languages and its currencies can be set, but the store is in English, in one currency (19.4).
 
 ## 2. Missing or half built, by document
 

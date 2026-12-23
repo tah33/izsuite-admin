@@ -41,13 +41,15 @@ class StorefrontThemeService
         protected RecordFileService $recordFiles,
         protected FileStorage $fileStorage,
         protected WorkspaceAccess $access,
+        protected StorefrontAddress $address,
     ) {}
 
     /**
-     * Its theme, its pictures, whether "Powered by izSuite" shows - and, from
-     * Phase C4b, the categories and collections its home's sections may name.
+     * Its theme, where it is reached, its pictures, whether "Powered by
+     * izSuite" shows - and, from Phase C4b, the categories and collections
+     * its home's sections may name.
      *
-     * @return array{storefront: Storefront, pictures: \Illuminate\Database\Eloquent\Collection, powered_by: bool, categories: \Illuminate\Database\Eloquent\Collection, collections: \Illuminate\Database\Eloquent\Collection}
+     * @return array{storefront: Storefront, url: string, pictures: \Illuminate\Database\Eloquent\Collection, powered_by: bool, categories: \Illuminate\Database\Eloquent\Collection, collections: \Illuminate\Database\Eloquent\Collection}
      */
     public function show(Workspace $workspace, int $id): array
     {
@@ -55,6 +57,7 @@ class StorefrontThemeService
 
         return [
             'storefront'  => $storefront,
+            'url'         => $this->address->to($storefront),
             'pictures'    => $this->themes->pictures($storefront),
             'powered_by'  => ! $workspace->terms()?->removes_branding,
             'categories'  => $this->themes->categories($workspace),

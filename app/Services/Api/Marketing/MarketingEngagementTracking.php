@@ -90,7 +90,7 @@ class MarketingEngagementTracking
 
         $store = $host === Str::lower($frontend['host'] ?? '') && ($link['port'] ?? null) === ($frontend['port'] ?? null)
             ? (preg_match('#^'.preg_quote($base, '#').'/store/([^/]+)#', $link['path'] ?? '', $match) ? $this->storefronts->findByCode($match[1]) : null)
-            : ($this->domains->answersFor($host)['storefront'] ?? null);
+            : $this->domains->answersFor($host);
 
         return $store !== null && (int) $store->workspace_id === (int) $message->workspace_id;
     }

@@ -24,7 +24,7 @@ class StorefrontPageResource extends JsonResource
         $page = $this->resource['page'];
 
         return [
-            'storefront' => ['id' => $storefront->id, 'name' => $storefront->name, 'code' => $storefront->code],
+            'storefront' => ['id' => $storefront->id, 'name' => $storefront->name, 'code' => $storefront->code, 'url' => $this->resource['url']],
             'page'       => [
                 'id'              => $page->exists ? $page->id : null,
                 'kind'            => $page->kind,

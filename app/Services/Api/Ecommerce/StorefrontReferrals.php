@@ -111,7 +111,7 @@ class StorefrontReferrals
                 'ends_on'      => $programme->ends_on?->toDateString(),
             ],
             'code'      => $code?->code,
-            'link'      => $code && ! $code->isBlocked() ? LoyaltyReferralCodes::linkOf($storefront, $code->code) : null,
+            'link'      => $code && ! $code->isBlocked() ? $this->maker->linkOf($storefront, $code->code) : null,
             'blocked'   => (bool) $code?->isBlocked(),
             'referred'  => (int) ($code->referrals_count ?? 0),
             'rewarded'  => (int) ($code->rewarded_count ?? 0),

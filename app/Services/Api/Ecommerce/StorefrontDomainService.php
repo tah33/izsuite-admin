@@ -11,6 +11,7 @@ use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\DomainDns;
 use App\Services\Shared\WorkspaceAccess;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -23,12 +24,14 @@ use Illuminate\Validation\ValidationException;
  *   it, and one domain no other storefront of izSuite has;
  * - verified once its DNS shows that record - looked up when asked;
  * - one verified domain is the primary one, the address the others redirect
- *   to; with none, the izSuite address is;
+ *   to; with none, the izSuite address is. Once the stores are at their own
+ *   addresses (StorefrontAddress), it must lead to izSuite first, or no one
+ *   would find the store;
  * - removed at any time, its orders and customers untouched.
  *
  * Seen by whoever may view the storefront; changed under Manage Domains. Each
  * change is logged. Which names izSuite answers for - the server asks before
- * it issues a certificate - is answersFor().
+ * it issues a certificate - is answersFor(), and where a store is, find().
  */
 class StorefrontDomainService
 {
@@ -39,20 +42,15 @@ class StorefrontDomainService
         protected StorefrontDomainRepository $domains,
         protected WorkspaceAccess $access,
         protected DomainDns $dns,
+        protected StorefrontAddress $address,
     ) {}
 
-    /** "rahman-online.store.izsuite.com". */
-    public static function addressOf(Storefront $storefront): string
-    {
-        return $storefront->code.'.'.self::izsuiteDomain();
-    }
-
-    /** @return array{storefront: Storefront, domains: \Illuminate\Database\Eloquent\Collection} */
+    /** The storefront's domains, and where it is reached now. @return array{storefront: Storefront, domains: Collection, url: string} */
     public function list(Workspace $workspace, int $storefrontId): array
     {
         $storefront = $this->storefront($workspace, $storefrontId);
 
-        return ['storefront' => $storefront, 'domains' => $this->domains->forStorefront($storefront)];
+        return ['storefront' => $storefront, 'domains' => $this->domains->forStorefront($storefront), 'url' => $this->address->to($storefront)];
     }
 
     /** $host is validated (see SaveStorefrontDomainRequest). */
@@ -61,7 +59,7 @@ class StorefrontDomainService
         $storefront = $this->storefront($workspace, $storefrontId);
         $host       = rtrim(Str::lower(trim($host)), '.');
 
-        if ($host === self::izsuiteDomain() || str_ends_with($host, '.'.self::izsuiteDomain())) {
+        if ($host === StorefrontAddress::izsuiteDomain() || str_ends_with($host, '.'.StorefrontAddress::izsuiteDomain())) {
             throw ValidationException::withMessages(['host' => 'This is under izSuite\'s own domain: the storefront has its izSuite address already.']);
         }
 
@@ -109,9 +107,15 @@ class StorefrontDomainService
             $this->refuse("Verify {$domain->host} first: only a verified domain becomes the primary one.");
         }
 
+        $target = (string) config('ecommerce.cname_target');
+
+        if ($domain && config('ecommerce.own_addresses') && ! $this->dns->leadsTo($domain->host, $target)) {
+            $this->refuse("{$domain->host} does not lead to izSuite yet: point it at {$target} first, or your customers would not find the store. A DNS change can take some hours to reach everywhere - try again later.");
+        }
+
         $this->domains->makePrimary($storefront, $domain);
 
-        ActivityLogService::record('updated', 'Made '.($domain?->host ?? self::addressOf($storefront))." the primary domain of the storefront {$this->quoted($storefront)}", $storefront, ['source' => 'api']);
+        ActivityLogService::record('updated', 'Made '.($domain?->host ?? StorefrontAddress::underIzsuite($storefront))." the primary domain of the storefront {$this->quoted($storefront)}", $storefront, ['source' => 'api']);
     }
 
     /** Removed: the primary one's place goes back to the izSuite address. */
@@ -128,22 +132,28 @@ class StorefrontDomainService
     }
 
     /**
-     * The storefront izSuite answers for $host as - a storefront's izSuite
-     * address, or a verified domain - with the host it is to be reached at;
-     * null for a name izSuite does not answer for.
+     * The storefront $asked for by a name it may be reached at (domain) or by
+     * its code (store), and where it is reached - its other addresses
+     * redirect there; null for none.
      *
-     * @return array{storefront: Storefront, primary_host: string}|null
+     * @return array{storefront: Storefront, url: string}|null
      */
-    public function answersFor(string $host): ?array
+    public function find(array $asked): ?array
+    {
+        $storefront = isset($asked['domain']) ? $this->answersFor($asked['domain']) : $this->storefronts->findByCode($asked['store']);
+
+        return $storefront ? ['storefront' => $storefront, 'url' => $this->address->to($storefront)] : null;
+    }
+
+    /** The storefront izSuite answers for $host as - a storefront's izSuite address, or a verified domain; null for any other name. */
+    public function answersFor(string $host): ?Storefront
     {
         $host   = rtrim(Str::lower(trim($host)), '.');
-        $suffix = '.'.self::izsuiteDomain();
+        $suffix = '.'.StorefrontAddress::izsuiteDomain();
 
-        $storefront = str_ends_with($host, $suffix) && ! str_contains(Str::beforeLast($host, $suffix), '.')
+        return str_ends_with($host, $suffix) && ! str_contains(Str::beforeLast($host, $suffix), '.')
             ? $this->storefronts->findByCode(Str::beforeLast($host, $suffix))
             : $this->domains->verifiedHost($host)?->storefront;
-
-        return $storefront ? ['storefront' => $storefront, 'primary_host' => $this->domains->primaryOf($storefront)?->host ?? self::addressOf($storefront)] : null;
     }
 
     private function storefront(Workspace $workspace, int $id): Storefront
@@ -154,11 +164,6 @@ class StorefrontDomainService
     private function domain(Storefront $storefront, int $id): StorefrontDomain
     {
         return $this->domains->find($storefront, $id) ?? abort(404, 'There is no such domain for this storefront.');
-    }
-
-    private static function izsuiteDomain(): string
-    {
-        return Str::lower((string) config('ecommerce.storefront_domain'));
     }
 
     /** '"Main Shop" (main-shop)'. */

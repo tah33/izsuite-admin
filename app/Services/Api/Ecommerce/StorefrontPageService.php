@@ -39,13 +39,14 @@ class StorefrontPageService
         protected StorefrontPageRepository $pages,
         protected PlanLimits $planLimits,
         protected WorkspaceAccess $access,
+        protected StorefrontAddress $address,
     ) {}
 
     /**
      * Its standard pages - each as kept, or as it starts - in the footer's
      * order; from Phase C5b, its own pages and how many the plan allows.
      *
-     * @return array{storefront: Storefront, pages: Collection, own: Collection, limit: ?int}
+     * @return array{storefront: Storefront, url: string, pages: Collection, own: Collection, limit: ?int}
      */
     public function index(Workspace $workspace, int $id): array
     {
@@ -54,18 +55,19 @@ class StorefrontPageService
 
         return [
             'storefront' => $storefront,
+            'url'        => $this->address->to($storefront),
             'pages'      => collect(array_keys(StorefrontPage::STANDARD))->map(fn (string $kind) => $kept->get($kind) ?? $this->unwritten($storefront, $kind)),
             'own'        => $this->pages->own($storefront),
             'limit'      => $this->planLimits->storefrontPageLimit($workspace),
         ];
     }
 
-    /** @return array{storefront: Storefront, page: StorefrontPage} its page $page - a kind, as kept or as it starts, or the id of one of its own */
+    /** @return array{storefront: Storefront, url: string, page: StorefrontPage} its page $page - a kind, as kept or as it starts, or the id of one of its own */
     public function show(Workspace $workspace, int $id, string $page): array
     {
         $storefront = $this->storefront($workspace, $id);
 
-        return ['storefront' => $storefront, 'page' => $this->find($storefront, $page)];
+        return ['storefront' => $storefront, 'url' => $this->address->to($storefront), 'page' => $this->find($storefront, $page)];
     }
 
     /**
@@ -197,7 +199,7 @@ class StorefrontPageService
             ActivityLogService::record($was === null ? 'created' : 'updated', "{$done} the page {$this->quoted($page->title)} of the storefront {$this->quoted($storefront->name)}", $page, ['source' => 'api']);
         }
 
-        return ['storefront' => $storefront, 'page' => $page];
+        return ['storefront' => $storefront, 'url' => $this->address->to($storefront), 'page' => $page];
     }
 
     /** Its page $page: one of its kinds - as kept, or unwritten - or, from Phase C5b, one of its own by its id. */
