@@ -121,9 +121,9 @@ class StorefrontSubscriptionsTest extends TestCase
         // The store shows its plan: a period's price, how often, and its one-time charges.
         $this->getJson(self::STORE.'/products/gold-membership')->assertOk()
             ->assertJsonPath('data.sales_method', 'subscription')
-            ->assertJsonPath('data.plan', ['name' => 'Gold', 'price' => '150.00', 'interval_count' => 1, 'interval_unit' => 'month', 'usage' => false, 'one_time' => '25.00']);
+            ->assertJsonPath('data.plan', ['name' => 'Gold', 'price' => '150.00', 'currency' => 'USD', 'interval_count' => 1, 'interval_unit' => 'month', 'usage' => false, 'one_time' => '25.00']);
         $card = collect($this->getJson(self::STORE.'/products')->assertOk()->json('data'))->firstWhere('slug', 'gold-membership');
-        $this->assertSame(['price' => '150.00', 'interval_count' => 1, 'interval_unit' => 'month', 'usage' => false], $card['plan']);
+        $this->assertSame(['price' => '150.00', 'currency' => 'USD', 'interval_count' => 1, 'interval_unit' => 'month', 'usage' => false], $card['plan']);
 
         // Bought once a cart, at its first payment: a month and its set-up fee.
         $added = $this->postJson(self::STORE.'/cart/lines', ['product' => 'gold-membership', 'quantity' => 1])->assertCreated()
@@ -238,5 +238,41 @@ class StorefrontSubscriptionsTest extends TestCase
         $this->assertSame(0, CustomerSubscription::count());
         $this->assertSame(EcommerceOrder::PENDING, $order->fresh()->status);
         $this->assertSame(1, EcommerceOrderLine::whereNotNull('plan_version')->count());
+    }
+
+    /** Doc 19 section 19.4: a store that sells in euros too still sells a plan in dollars alone, as it is billed in them. */
+    public function test_a_plan_sells_in_its_own_currency_whichever_the_visitor_chose(): void
+    {
+        $this->sell('Gold Membership')->assertOk();
+        $this->sell('Ceramic Mug', ['sales_method' => 'fixed_price', 'customer_plan_id' => null])->assertOk();
+        $this->business->forceFill(['additional_currencies' => ['EUR']])->save();
+        $this->store->update(['currencies' => ['USD', 'EUR']]);
+        $this->business->exchangeRates()->create(['base_currency' => 'USD', 'currency' => 'EUR', 'rate' => '1.25', 'effective_date' => '2026-01-01']);
+        $euros = $this->business->paymentAccounts()->create(['name' => 'Euro Bank', 'type' => 'bank', 'currency' => 'EUR']);
+        $this->postJson('/api/v1/business-settings/ecommerce/payment-methods', ['name' => 'Euro Transfer', 'type' => 'bank_transfer', 'payment_account_id' => $euros->id, 'instructions' => 'Pay into the account.'])->assertCreated();
+
+        // Seen in euros, it says its own price and currency, and is not bought until dollars are chosen.
+        $this->withHeaders(['X-Store-Currency' => 'EUR'])->getJson(self::STORE.'/products/gold-membership')->assertOk()
+            ->assertJsonPath('data.plan.price', '150.00')
+            ->assertJsonPath('data.plan.currency', 'USD');
+        $this->postJson(self::STORE.'/cart/lines', ['product' => 'gold-membership', 'quantity' => 1])->assertUnprocessable()
+            ->assertJsonValidationErrors(['product' => 'This subscription is sold in USD: choose that currency first.']);
+
+        // In a cart of dollars it is bought; the cart turned to euros keeps it, and waits.
+        $token = $this->withHeaders(['X-Store-Currency' => 'USD'])->cartWith(['gold-membership' => 1, 'ceramic-mug' => 1]);
+        $cart  = fn (string $currency) => $this->withHeaders(['X-Store-Currency' => $currency, 'X-Cart-Token' => $token])->getJson(self::STORE.'/cart')->assertOk();
+        $cart('EUR')
+            ->assertJsonPath('data.lines.0.problem', 'other_currency')
+            ->assertJsonPath('data.lines.0.unit_price', null)
+            ->assertJsonPath('data.lines.0.plan.currency', 'USD')
+            ->assertJsonPath('data.lines.1.unit_price', '6.40')
+            ->assertJsonPath('data.grand_total', '6.40')
+            ->assertJsonPath('data.ready', false);
+        $cart('USD')->assertJsonPath('data.lines.0.problem', null)->assertJsonPath('data.grand_total', '183.00')->assertJsonPath('data.ready', true);
+
+        // Once the store no longer sells in its currency, it is not sold.
+        $this->store->update(['currency' => 'EUR', 'currencies' => ['EUR']]);
+        $cart('EUR')->assertJsonPath('data.lines.0.problem', 'unavailable')->assertJsonPath('data.lines.0.plan', null);
+        $this->getJson(self::STORE.'/products/gold-membership')->assertJsonPath('data.plan', null);
     }
 }

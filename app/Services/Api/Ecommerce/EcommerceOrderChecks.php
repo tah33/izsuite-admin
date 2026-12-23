@@ -161,15 +161,15 @@ class EcommerceOrderChecks
     /**
      * Each product the store sells now at another price than the order's -
      * for its customer as they were priced (signed in, their own price lists
-     * first: Phase E3) - with both prices as the store shows them. None while
-     * the store sells in another currency than the order's.
+     * first: Phase E3), in the order's currency - with both prices as the
+     * store shows them. None while the store does not sell in it now.
      */
     private function prices(Workspace $workspace, EcommerceOrder $order, Collection $products, Collection $items, string $today): array
     {
         $this->visitor->signIn($order->customerAccount);
 
         try {
-            $terms = $this->pricing->terms($workspace, $order->storefront, $today);
+            $terms = $this->pricing->terms($workspace, $order->storefront, $today, $order->currency);
         } finally {
             $this->visitor->signIn(null);
         }

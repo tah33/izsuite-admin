@@ -115,7 +115,7 @@ class LoyaltyReferralRewardsTest extends TestCase
         $this->admin()->getJson(self::REFERRALS."/{$referral->id}")->assertOk()
             ->assertJsonPath('data.due_on', null)
             ->assertJsonPath('data.sides.referrer', ['promised' => null, 'obstacle' => null, 'code' => ['id' => $theirs('referrer')->id, 'code' => $theirs('referrer')->code, 'ends_on' => '2027-02-02', 'used' => false], 'points' => null, 'note' => null]);
-        $mine = ['code' => $theirs('referrer')->code, 'gives' => '10% off', 'minimum' => null, 'until' => '2027-02-02', 'state' => 'ready'];
+        $mine = ['code' => $theirs('referrer')->code, 'gives' => '10% off', 'minimum' => null, 'currency' => 'USD', 'until' => '2027-02-02', 'state' => 'ready'];
         $this->asCustomer($karim)->getJson(self::STORE.'/account/referral')->assertOk()
             ->assertJsonPath('data.referred', 1)->assertJsonPath('data.rewarded', 1)->assertJsonPath('data.rewards', [$mine]);
         $this->place($this->cartWith(['ceramic-mug' => 1]), $this->order('12.20', ['discount_code' => $mine['code']]))->assertCreated();

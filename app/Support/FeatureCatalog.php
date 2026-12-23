@@ -35,6 +35,8 @@ final class FeatureCatalog
 
     public const STORE_DOMAINS = 'store_domains';
 
+    public const STORE_CURRENCIES = 'store_currencies';
+
     public const RECURRING_INVOICES = 'recurring_invoices';
 
     public const CUSTOMER_PORTAL = 'customer_portal';
@@ -96,6 +98,13 @@ final class FeatureCatalog
             'off'    => 'Stores open on izSuite\'s own site only, and no domain is added. The domains already there lead to it.',
             'pages'  => [],
             'routes' => ['api.ecommerce.domains.'],
+        ],
+        self::STORE_CURRENCIES => [
+            'name'   => 'Stores in several currencies',
+            'part'   => 'eCommerce',
+            'off'    => 'Stores sell in their default currency alone, and a cart in another is priced in it again. The orders placed keep theirs.',
+            'pages'  => [],
+            'routes' => [],
         ],
         self::RECURRING_INVOICES => [
             'name'   => 'Recurring invoices',

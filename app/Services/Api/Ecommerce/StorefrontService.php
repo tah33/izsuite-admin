@@ -11,6 +11,7 @@ use App\Repositories\User\LocationRepository;
 use App\Repositories\User\PriceListRepository;
 use App\Repositories\User\StorefrontRepository;
 use App\Services\Shared\ActivityLogService;
+use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\WorkspaceApps;
 use App\Services\User\Workspaces\PlanLimits;
@@ -45,6 +46,8 @@ class StorefrontService
         protected BusinessSettingRepository $businessSettings,
         protected PriceListRepository $priceLists,
         protected EcommerceOrderRepository $orders,
+        protected StorefrontCurrencies $currencies,
+        protected BusinessCalendar $calendar,
     ) {}
 
     /** The storefronts whose location the user may use, by name. */
@@ -55,14 +58,16 @@ class StorefrontService
 
     /**
      * What a storefront's form starts from that only the business knows: its
-     * currencies, the base one first, and its own country - a new
-     * storefront's first, when the business profile has one. Phase D3: with
-     * full Sales, its active price lists - none without.
+     * currencies, the base one first, with what each waits for before a
+     * storefront sells in it (StorefrontCurrencies), and its own country - a
+     * new storefront's first, when the business profile has one. Phase D3:
+     * with full Sales, its active price lists - none without.
      */
     public function options(Workspace $workspace): array
     {
         return [
             'currencies'  => $workspace->currencyCodes(),
+            'waiting'     => $this->currencies->waiting($workspace, $this->calendar->today($workspace)->toDateString()),
             'country'     => $this->businessSettings->findFor($workspace)?->country ?: null,
             'price_lists' => $this->sellsWithPriceLists($workspace) ? $this->priceLists->activeFor($workspace) : null,
         ];

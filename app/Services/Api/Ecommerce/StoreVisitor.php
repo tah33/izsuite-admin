@@ -19,11 +19,15 @@ use App\Models\User\StorefrontCustomer;
  *   groups show to a customer whose contact is in one of them now, and are
  *   not there for anyone else (StorefrontTaxonomyRepository too);
  * - with full Sales, a customer's own price lists come before the store's
- *   (StorefrontPricing).
+ *   (StorefrontPricing);
+ * - (Doc 19 section 19.4) its prices are in the currency they chose, while
+ *   the store sells in it: set by the store.choices middleware.
  */
 class StoreVisitor
 {
     private ?StorefrontCustomer $customer = null;
+
+    private ?string $currency = null;
 
     public function signIn(?StorefrontCustomer $customer): void
     {
@@ -33,6 +37,17 @@ class StoreVisitor
     public function customer(): ?StorefrontCustomer
     {
         return $this->customer;
+    }
+
+    /** $currency as they chose it, whether the store sells in it or not - none for its default one. */
+    public function chooseCurrency(?string $currency): void
+    {
+        $this->currency = $currency;
+    }
+
+    public function currency(): ?string
+    {
+        return $this->currency;
     }
 
     /** Doc 21 Phase K2: the contact whose customer groups count - none for a visitor, nor for an account not verified yet. */

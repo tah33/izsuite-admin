@@ -52,7 +52,7 @@ class StoreProductResource extends JsonResource
             'stock_quantity'    => $this->stock_quantity,
             'price'             => $pricing->priceOf($item, $this->terms),
             // Doc 20 Phase I4a: sold By Subscription, its plan as the store shows it - none while it is not sold.
-            'plan'              => ($plan = app(StorefrontPlans::class)->sold($this->resource, $this->terms)) ? new StorePlanResource($plan, $item, $this->terms) : null,
+            'plan'              => ($plan = app(StorefrontPlans::class)->shown($this->resource, $this->terms)) ? new StorePlanResource($plan, $item, $this->terms) : null,
             'images'            => collect([$item->image])->merge($this->pictures)->filter()->map(fn (WorkspaceFile $file) => $this->image($file))->values(),
             'video_urls'        => $this->video_urls ?? [],
             'attributes'        => $this->custom_attributes ?? [],

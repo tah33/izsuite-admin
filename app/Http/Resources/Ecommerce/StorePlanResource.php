@@ -33,6 +33,8 @@ class StorePlanResource extends JsonResource
         return [
             ...($this->full ? ['name' => $this->name] : []),
             'price'          => $pricing->shownPrice((string) $this->amount, $tax, $this->terms),
+            // Doc 19 section 19.4: its own, whichever the visitor chose - it is sold in no other.
+            'currency'       => $this->currency,
             'interval_count' => (int) $this->interval_count,
             'interval_unit'  => $this->interval_unit,
             'usage'          => app(CatalogPlans::class)->usage($this->resource),

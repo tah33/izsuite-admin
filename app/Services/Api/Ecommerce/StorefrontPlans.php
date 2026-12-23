@@ -21,12 +21,24 @@ class StorefrontPlans
         protected CatalogPlans $catalogPlans,
     ) {}
 
-    /** $product's plan - loaded, with its lines - while the store sells it at $terms; else none. As the store shows it: StorePlanResource. */
+    /** $product's plan - loaded, with its lines - while the store sells it at $terms: in the currency they are in; else none. */
     public function sold(CatalogProduct $product, array $terms): ?CustomerPlan
+    {
+        $plan = $this->shown($product, $terms);
+
+        return $plan?->currency === $terms['currency'] ? $plan : null;
+    }
+
+    /**
+     * $product's plan while the store sells it in its own currency - the one
+     * $terms are in, or (Doc 19 section 19.4) another its visitor may choose;
+     * else none. As the store shows it: StorePlanResource.
+     */
+    public function shown(CatalogProduct $product, array $terms): ?CustomerPlan
     {
         $plan = $product->sellsSubscription() ? $product->plan : null;
 
-        return $plan !== null && ($terms['plans'] ?? false) && $plan->currency === $terms['currency'] && $this->catalogPlans->refusal($plan) === null
+        return $plan !== null && ($terms['plans'] ?? false) && in_array($plan->currency, $terms['currencies'], true) && $this->catalogPlans->refusal($plan) === null
             ? $plan
             : null;
     }

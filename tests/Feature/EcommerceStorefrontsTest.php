@@ -135,7 +135,7 @@ class EcommerceStorefrontsTest extends TestCase
     {
         $this->postJson('/api/v1/apps/ecommerce/activate')->assertOk();
         $this->getJson(self::STOREFRONTS)->assertOk()->assertExactJson(['data' => []]);
-        $this->getJson(self::STOREFRONTS.'/options')->assertOk()->assertExactJson(['data' => ['currencies' => ['USD', 'EUR', 'BDT'], 'country' => null, 'price_lists' => null]]);
+        $this->getJson(self::STOREFRONTS.'/options')->assertOk()->assertExactJson(['data' => ['currencies' => ['USD', 'EUR', 'BDT'], 'waiting' => ['USD' => 'payment', 'EUR' => 'rate', 'BDT' => 'rate'], 'country' => null, 'price_lists' => null]]);
         // A new storefront's first country is the business's own.
         $this->business->businessSetting()->create([
             'user_id' => $this->user->id, 'business_name' => 'Rahman Traders', 'language' => 'en', 'country' => 'BD', 'state' => 'Dhaka',

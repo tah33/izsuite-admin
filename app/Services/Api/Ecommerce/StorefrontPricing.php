@@ -13,7 +13,6 @@ use App\Models\User\Workspace;
 use App\Repositories\User\EcommerceSettingRepository;
 use App\Repositories\User\PriceListRepository;
 use App\Repositories\User\TaxRateRepository;
-use App\Services\Api\BusinessSetup\ExchangeRateService;
 use App\Services\Api\Sales\PriceListPricing;
 use App\Services\User\Apps\WorkspaceApps;
 
@@ -23,9 +22,9 @@ use App\Services\User\Apps\WorkspaceApps;
  * quantity breaks - and, before it, a signed-in customer's own lists (Phase
  * E3: those naming their contact - or, Doc 21 Phase K1, a customer group
  * they are in - by priority); else each item's sales
- * price, a combo priced as its components' sum theirs, in the storefront's
- * currency at the day's rate (in the base currency while the business has no
- * rate for it).
+ * price, a combo priced as its components' sum theirs, in the currency its
+ * visitor chose among those it sells in, else its default one
+ * (StorefrontCurrencies), at the day's rate.
  *
  * Shown, a price has its tax added or taken out as Settings → eCommerce shows
  * prices; sold (the cart, Phase D3), it is kept as the business keeps prices,
@@ -47,48 +46,59 @@ class StorefrontPricing
     public function __construct(
         protected EcommerceSettingRepository $settings,
         protected TaxRateRepository $taxRates,
-        protected ExchangeRateService $exchangeRates,
+        protected StorefrontCurrencies $currencies,
         protected PriceListRepository $priceLists,
         protected PriceListPricing $listPricing,
         protected StoreVisitor $visitor,
     ) {}
 
     /**
-     * How $storefront prices on $date: its currency and that currency's rate
+     * How $storefront prices on $date: its currency - $currency, an order's
+     * own, else the one its visitor chose, while it sells in it
+     * (StorefrontCurrencies), else its default one - and that currency's rate
      * (the base currency per unit), whether its prices are shown with tax -
      * null while the business has taxes off - the rate of each tax a price
      * may take, by id, with the default one, and (Phase D3) the price lists it
      * sells at, in their order - with full Sales, each while it is active, in
-     * its currency and within its days: the signed-in customer's own (Phase
-     * E3), for the store's location, then the store's.
+     * this currency or the store's default one, and within its days: the
+     * signed-in customer's own (Phase E3), for the store's location, then the
+     * store's.
      *
      * Doc 20 Phase I4a: and whether its products sold By Subscription sell -
      * while Subscriptions is on.
      *
-     * @return array{currency: string, rate: string, with_tax: ?bool, inclusive: bool, rates: array<int, string>, default: ?int, date: string, lists: list<\App\Models\User\PriceList>, plans: bool}
+     * Doc 19 section 19.4: and all the currencies it sells in, its default one
+     * first, with that one's rate.
+     *
+     * @return array{currency: string, rate: string, currencies: list<string>, own_rate: string, with_tax: ?bool, inclusive: bool, rates: array<int, string>, default: ?int, date: string, lists: list<\App\Models\User\PriceList>, plans: bool}
      */
-    public function terms(Workspace $workspace, Storefront $storefront, string $date): array
+    public function terms(Workspace $workspace, Storefront $storefront, string $date, ?string $currency = null): array
     {
-        $rate     = $storefront->currency ? $this->exchangeRates->rateOn($workspace, $storefront->currency, $date) : null;
-        $currency = $rate !== null && bccomp($rate, '0', 10) > 0 ? $storefront->currency : $workspace->base_currency;
+        $sold     = $this->currencies->of($workspace, $storefront, $date);
+        $own      = array_key_first($sold);
+        $wanted   = $currency ?? $this->visitor->currency() ?? $own;
+        $currency = isset($sold[$wanted]) ? $wanted : $own;
+        $listed   = array_values(array_unique([$currency, $own]));
         $taxed    = $workspace->usesTaxes();
         $usable   = $taxed ? $this->taxRates->getFor($workspace)->filter(fn (TaxRate $tax) => $this->usable($tax, $date)) : collect();
         $default  = $taxed ? $this->taxRates->defaultFor($workspace, TaxRate::SALES) : null;
         $full     = WorkspaceApps::for($workspace)->has('sales', Edition::Full);
-        $store    = $full && $storefront->price_list_id !== null ? $this->priceLists->fallback($workspace, $storefront->price_list_id, $currency, $date) : null;
+        $store    = $full && $storefront->price_list_id !== null ? $this->priceLists->fallback($workspace, $storefront->price_list_id, $listed, $date) : null;
         $contact  = $full ? $this->visitor->customer()?->contact_id : null;
-        $own      = $contact ? $this->priceLists->eligible($workspace, $currency, $date, $contact, $storefront->location_id)->where('all_customers', false) : collect();
+        $theirs   = $contact ? $this->priceLists->eligible($workspace, $listed, $date, $contact, $storefront->location_id)->where('all_customers', false) : collect();
 
         return [
-            'currency'  => $currency,
-            'rate'      => $currency === $workspace->base_currency ? '1' : (string) $rate,
-            'with_tax'  => $taxed ? $this->settings->forWorkspace($workspace)->price_display === EcommerceSetting::WITH_TAX : null,
-            'inclusive' => $workspace->price_tax_mode === 'inclusive',
-            'rates'     => $usable->mapWithKeys(fn (TaxRate $tax) => [(int) $tax->id => (string) $tax->rate])->all(),
-            'default'   => $default && $usable->contains('id', $default->id) ? (int) $default->id : null,
-            'date'      => $date,
-            'lists'     => $own->push($store)->filter()->unique('id')->values()->all(),
-            'plans'     => WorkspaceApps::for($workspace)->has('subscriptions'),
+            'currency'   => $currency,
+            'rate'       => $sold[$currency],
+            'currencies' => array_keys($sold),
+            'own_rate'   => $sold[$own],
+            'with_tax'   => $taxed ? $this->settings->forWorkspace($workspace)->price_display === EcommerceSetting::WITH_TAX : null,
+            'inclusive'  => $workspace->price_tax_mode === 'inclusive',
+            'rates'      => $usable->mapWithKeys(fn (TaxRate $tax) => [(int) $tax->id => (string) $tax->rate])->all(),
+            'default'    => $default && $usable->contains('id', $default->id) ? (int) $default->id : null,
+            'date'       => $date,
+            'lists'      => $theirs->push($store)->filter()->unique('id')->values()->all(),
+            'plans'      => WorkspaceApps::for($workspace)->has('subscriptions'),
         ];
     }
 
@@ -110,7 +120,7 @@ class StorefrontPricing
             $price  = $terms['with_tax'] ? bcmul($price, $factor, 10) : bcdiv($price, $factor, 10);
         }
 
-        // A list's price is in the storefront's currency already.
+        // A list's price is in the currency shown already: listed().
         if ($listed === null && $terms['rate'] !== '1') {
             $price = bcdiv($price, $terms['rate'], 10);
         }
@@ -233,12 +243,20 @@ class StorefrontPricing
         ];
     }
 
-    /** The first of $terms' lists that prices $quantity of $item: its price in its currency, its rule and the list - null when none does. */
+    /**
+     * The first of $terms' lists that prices $quantity of $item: its price,
+     * its rule and the list - null when none does. A list in the store's
+     * default currency prices another by the day's rates, so its prices are
+     * the same in each.
+     */
     private function listed(Item $item, array $terms, string $quantity): ?array
     {
         foreach ($terms['lists'] ?? [] as $list) {
-            if ($price = $this->listPricing->listPrice($list, $item, $quantity, $terms['date'], $terms['rate'])) {
-                return [...$price, 'list' => $list];
+            $same  = $list->currency === $terms['currency'];
+            $price = $this->listPricing->listPrice($list, $item, $quantity, $terms['date'], $same ? $terms['rate'] : $terms['own_rate']);
+
+            if ($price) {
+                return [...$price, 'unit_price' => $same ? $price['unit_price'] : $this->cents(bcdiv(bcmul($price['unit_price'], $terms['own_rate'], 10), $terms['rate'], 10)), 'list' => $list];
             }
         }
 

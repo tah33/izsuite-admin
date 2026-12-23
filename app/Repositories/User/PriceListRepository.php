@@ -118,17 +118,19 @@ class PriceListRepository
     }
 
     /**
-     * The active lists that hold for a line on $date in $currency - for
-     * $contactId's customer, named or in one of its groups now (Doc 21 Phase
-     * K1), and at $locationId when they are chosen ones - lowest priority
-     * number first, with their rules.
+     * The active lists that hold for a line on $date in $currency - or in one
+     * of several - for $contactId's customer, named or in one of its groups
+     * now (Doc 21 Phase K1), and at $locationId when they are chosen ones -
+     * lowest priority number first, with their rules.
+     *
+     * @param  string|list<string>  $currency
      */
-    public function eligible(Workspace $workspace, string $currency, string $date, ?int $contactId, ?int $locationId): Collection
+    public function eligible(Workspace $workspace, string|array $currency, string $date, ?int $contactId, ?int $locationId): Collection
     {
         return PriceList::query()
             ->where('workspace_id', $workspace->id)
             ->where('is_active', true)
-            ->where('currency', $currency)
+            ->whereIn('currency', (array) $currency)
             ->where(fn (Builder $query) => $query->whereNull('valid_from')->orWhere('valid_from', '<=', $date))
             ->where(fn (Builder $query) => $query->whereNull('valid_to')->orWhere('valid_to', '>=', $date))
             ->where(fn (Builder $query) => $query->where('all_customers', true)
@@ -143,10 +145,12 @@ class PriceListRepository
 
     /**
      * The business's default list (Doc 16 Phase H1), $id, while it holds -
-     * active, in $currency, on $date - for any customer and location: tried
-     * after the eligible ones. Null without one.
+     * active, in $currency or in one of several, on $date - for any customer
+     * and location: tried after the eligible ones. Null without one.
+     *
+     * @param  string|list<string>  $currency
      */
-    public function fallback(Workspace $workspace, ?int $id, string $currency, string $date): ?PriceList
+    public function fallback(Workspace $workspace, ?int $id, string|array $currency, string $date): ?PriceList
     {
         if (! $id) {
             return null;
@@ -156,7 +160,7 @@ class PriceListRepository
             ->where('workspace_id', $workspace->id)
             ->whereKey($id)
             ->where('is_active', true)
-            ->where('currency', $currency)
+            ->whereIn('currency', (array) $currency)
             ->where(fn (Builder $query) => $query->whereNull('valid_from')->orWhere('valid_from', '<=', $date))
             ->where(fn (Builder $query) => $query->whereNull('valid_to')->orWhere('valid_to', '>=', $date))
             ->with('rules')

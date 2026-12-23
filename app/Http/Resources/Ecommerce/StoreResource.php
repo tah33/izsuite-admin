@@ -47,6 +47,8 @@ class StoreResource extends JsonResource
             'open_to_customers'  => $this->resource['customers'],
             'theme'              => (new StoreThemeResource($this->resource['theme']))->resolve($request),
             'currency'           => $terms['currency'],
+            // Doc 19 section 19.4: those its visitor may choose among, its default one first.
+            'currencies'         => $terms['currencies'],
             'prices_include_tax' => $terms['with_tax'],
             'support'            => ['email' => $storefront->support_email, 'phone' => $storefront->support_phone],
             'menu'               => $this->resource['menu']->map(fn (CatalogCategory $online) => ['name' => $online->category->name, 'slug' => $online->slug])->values(),

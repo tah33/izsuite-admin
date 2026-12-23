@@ -13,6 +13,7 @@ use App\Http\Middleware\EnsureSalesKindEdition;
 use App\Http\Middleware\EnsureStoreCustomer;
 use App\Http\Middleware\LogApiWriteActivity;
 use App\Http\Middleware\PermissionCheckMiddleware;
+use App\Http\Middleware\ReadStoreChoices;
 use App\Http\Middleware\ResolveWorkspace;
 use App\Http\Middleware\SetSessionLocale;
 use App\Http\Middleware\SetUserTimezone;
@@ -65,6 +66,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'crm.leads'  => EnsureCrmUsesLeads::class,
             // A storefront customer's own routes, by their own sign-in (Doc 19 Phase E1).
             'store.customer' => EnsureStoreCustomer::class,
+            // What a store's visitor chose in its header: the currency of its prices (Doc 19 section 19.4).
+            'store.choices'  => ReadStoreChoices::class,
         ]);
 
         // Doc 21 Phase A2b: mail providers' one-click unsubscribe (RFC 8058) posts with no CSRF token; the link's own token is the secret.

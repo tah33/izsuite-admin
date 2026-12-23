@@ -20,6 +20,8 @@ class StorefrontOptionsResource extends JsonResource
     {
         return [
             'currencies'  => array_values($this->resource['currencies']),
+            // What some of them wait for before a storefront sells in them - rate or payment - by their code.
+            'waiting'     => (object) $this->resource['waiting'],
             'country'     => $this->resource['country'],
             'price_lists' => $this->resource['price_lists']?->map(fn (PriceList $list) => [
                 'id'           => $list->id,

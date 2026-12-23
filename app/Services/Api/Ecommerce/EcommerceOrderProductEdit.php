@@ -200,16 +200,16 @@ class EcommerceOrderProductEdit
 
     /**
      * The lines $added as the order's storefront sells them now to its
-     * customer - at its price now, with its tax now - each refused, under its
-     * place, when it cannot be: none while the store sells in another
-     * currency than the order's.
+     * customer - at its price now, in the order's currency, with its tax now -
+     * each refused, under its place, when it cannot be: none while the store
+     * does not sell in that currency now.
      */
     private function added(Workspace $workspace, EcommerceOrder $order, Collection $products, array $kept, array $added, string $today): array
     {
         $terms = $this->sellingTerms($workspace, $order, $today);
 
         if ($terms['currency'] !== $order->currency) {
-            $this->refuse("{$order->storefront->name} sells in {$terms['currency']} now, and order {$order->number} is in {$order->currency}: its products' quantities can change, or some be taken off, but none be added.");
+            $this->refuse("{$order->storefront->name} does not sell in {$order->currency} now, which order {$order->number} is in: its products' quantities can change, or some be taken off, but none be added.");
         }
 
         $shown = $this->catalog->shownAmong($order->storefront, array_values(array_unique(array_map(fn (array $given) => (int) $given['catalog_product_id'], $added))), $today);
@@ -393,7 +393,7 @@ class EcommerceOrderProductEdit
      */
     private function sellingTerms(Workspace $workspace, EcommerceOrder $order, string $today): array
     {
-        return [...$this->pricing->terms($workspace, $order->storefront, $today), 'with_tax' => $order->prices_include_tax, 'inclusive' => $order->price_tax_mode === 'inclusive'];
+        return [...$this->pricing->terms($workspace, $order->storefront, $today, $order->currency), 'with_tax' => $order->prices_include_tax, 'inclusive' => $order->price_tax_mode === 'inclusive'];
     }
 
     /** $work done as the store serves the order's customer: signed in, as themselves (Phase E3) - else as a visitor. */

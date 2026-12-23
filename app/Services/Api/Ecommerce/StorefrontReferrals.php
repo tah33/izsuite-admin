@@ -151,7 +151,7 @@ class StorefrontReferrals
      * first: what each takes off, the least order it is for in the business's
      * currency, its last day, and whether it is ready to use, used or expired.
      *
-     * @return list<array{code: string, gives: string, minimum: ?string, until: ?string, state: string}>
+     * @return list<array{code: string, gives: string, minimum: ?string, currency: string, until: ?string, state: string}>
      */
     private function given(Workspace $workspace, int $contactId): array
     {
@@ -160,11 +160,12 @@ class StorefrontReferrals
         $format   = new DocumentFormat($workspace->date_format ?? 'd M Y', $workspace->number_format ?? 'comma_dot');
 
         return $this->referrals->codesGivenTo((int) $workspace->id, $contactId)->map(fn (LoyaltyCoupon $code) => [
-            'code'    => $code->code,
-            'gives'   => LoyaltyCouponIssue::offer($code, $format, $currency),
-            'minimum' => $code->minimum,
-            'until'   => $code->ends_on?->toDateString(),
-            'state'   => match (true) {
+            'code'     => $code->code,
+            'gives'    => LoyaltyCouponIssue::offer($code, $format, $currency),
+            'minimum'  => $code->minimum,
+            'currency' => $currency,
+            'until'    => $code->ends_on?->toDateString(),
+            'state'    => match (true) {
                 (bool) $code->used                              => 'used',
                 $code->stateOn($today) === LoyaltyCoupon::ACTIVE => 'ready',
                 default                                         => 'expired',

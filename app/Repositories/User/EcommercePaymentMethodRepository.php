@@ -38,6 +38,18 @@ class EcommercePaymentMethodRepository
             ->get();
     }
 
+    /** The currencies its methods take - on, into an account that is active and takes customer payments: those of usableIn(). */
+    public function currencies(Workspace $workspace): array
+    {
+        return $workspace->ecommercePaymentMethods()
+            ->where('is_active', true)
+            ->whereHas('paymentAccount', fn (Builder $account) => $account->where('is_active', true)->where('allow_customer_payments', true))
+            ->with('paymentAccount:id,currency')
+            ->get(['id', 'payment_account_id'])
+            ->pluck('paymentAccount.currency')
+            ->unique()->values()->all();
+    }
+
     public function find(Workspace $workspace, int $id): ?EcommercePaymentMethod
     {
         return $workspace->ecommercePaymentMethods()->with(self::WITH)->find($id);

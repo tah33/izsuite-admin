@@ -49,6 +49,7 @@ class StorefrontCartService
         protected StorefrontPricing $pricing,
         protected StorefrontCartLines $cartLines,
         protected StorefrontPlans $plans,
+        protected StoreVisitor $visitor,
     ) {}
 
     /**
@@ -78,7 +79,14 @@ class StorefrontCartService
         $plan    = $product->sellsSubscription();
 
         if (($plan ? $this->plans->price($product, $terms) : $this->pricing->unitPrice($item, $terms, '1'))['price'] === null) {
-            throw ValidationException::withMessages(['product' => $plan ? 'This subscription is not sold here now: ask the store about it.' : 'This product has no price yet: ask the store about it.']);
+            // Doc 19 section 19.4: a subscription is sold in its plan's currency alone.
+            $sold = $plan ? $this->plans->shown($product, $terms) : null;
+
+            throw ValidationException::withMessages(['product' => match (true) {
+                $sold !== null => "This subscription is sold in {$sold->currency}: choose that currency first.",
+                $plan          => 'This subscription is not sold here now: ask the store about it.',
+                default        => 'This product has no price yet: ask the store about it.',
+            }]);
         }
 
         $cart     = $token ? $this->carts->findActive($storefront, $this->hash($token)) : null;
@@ -167,7 +175,8 @@ class StorefrontCartService
      * from Doc 21 Phase E3a, a journey's e-mail's - opened in this browser.
      * While its visitor may use it and its days are not over, it is given a
      * new token - this browser's from now on, the old one no longer working -
-     * and is used now, so Active again. Converted or expired, it says so.
+     * and is used now, so Active again. Converted or expired, it says so. It
+     * stays in the currency its customer had, whichever this browser chose.
      */
     public function recover(string $code, string $token, ?User $previewer = null): array
     {
@@ -191,6 +200,7 @@ class StorefrontCartService
         $fresh = Str::random(48);
         $this->carts->update($cart, ['token_hash' => $this->hash($fresh), ...($byHand ? ['recovery_opened_at' => now()] : [])]);
         $cart->load(['lines', 'lines.product:id,title,slug,options', 'lines.variant:id,option_values', 'lines.item:id,name']);
+        $this->visitor->chooseCurrency($cart->currency);
 
         return $this->answer($storefront, $cart, $today, $fresh);
     }

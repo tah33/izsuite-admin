@@ -36,6 +36,9 @@ class StorefrontCartLines
 
     public const LIMITED = 'limited';
 
+    /** Doc 19 section 19.4: a subscription, sold in its plan's currency alone, in a cart in another. */
+    public const OTHER_CURRENCY = 'other_currency';
+
     private const TOTALS = ['subtotal', 'discount_total', 'tax_total', 'grand_total', 'net_total', 'base_grand_total', 'base_tax_total', 'base_net_total', 'taxes'];
 
     public function __construct(
@@ -56,7 +59,9 @@ class StorefrontCartLines
     public function read(Storefront $storefront, EcommerceCart $cart, array $terms, string $today): array
     {
         $shown = $this->catalog->shownAmong($storefront, $cart->lines->pluck('catalog_product_id')->unique()->values()->all(), $today);
-        $lines = $cart->lines->map(fn (EcommerceCartLine $line) => $this->line($line, $shown->get($line->catalog_product_id), $terms))->all();
+        // Doc 19 section 19.4: a price shown before is told only against one in the same currency.
+        $same  = $cart->currency === $terms['currency'];
+        $lines = $cart->lines->map(fn (EcommerceCartLine $line) => $this->line($line, $shown->get($line->catalog_product_id), $terms, $same))->all();
 
         $buyable = array_values(array_filter($lines, fn (array $line) => $line['problem'] === null));
         $rows    = $buyable === [] ? [] : $this->salesLines->rows($storefront->workspace, array_map(fn (array $line) => [
@@ -94,7 +99,7 @@ class StorefrontCartLines
     }
 
     /** A line as the store sells it now: what it is, whether it can be bought - and how much is left, when not all of it - and its prices. */
-    private function line(EcommerceCartLine $line, ?CatalogProduct $product, array $terms): array
+    private function line(EcommerceCartLine $line, ?CatalogProduct $product, array $terms, bool $same): array
     {
         $variant  = $product?->variants->firstWhere('id', $line->catalog_product_variant_id);
         // Doc 20 Phase I4a: or a plan's subscription, at its first payment (StorefrontPlans).
@@ -111,7 +116,10 @@ class StorefrontCartLines
         $stock    = $variant ?? $product;
         $left     = $stock?->availability === CatalogProduct::LIMITED ? (string) ($stock->stock_quantity ?? '0') : null;
 
+        // Its plan, while the store sells it - in this currency or in another.
+        $sold    = $plan && $item !== null ? $this->plans->shown($product, $terms) : null;
         $problem = match (true) {
+            $sold !== null && $price['price'] === null                                   => self::OTHER_CURRENCY,
             $item === null, $price['price'] === null                                    => self::UNAVAILABLE,
             $stock->availability === 'out_of_stock', $left !== null && bccomp($left, '0', 3) <= 0 => self::OUT_OF_STOCK,
             $left !== null && bccomp($quantity, $left, 3) > 0                            => self::LIMITED,
@@ -119,9 +127,9 @@ class StorefrontCartLines
         };
 
         $unit = match (true) {
-            $problem === self::UNAVAILABLE => null,
-            $plan                          => $this->pricing->shownPrice($price['price'], $this->pricing->taxIdOf($item, $terms), $terms),
-            default                        => $this->pricing->priceOf($item, $terms, $quantity),
+            $problem === self::UNAVAILABLE, $problem === self::OTHER_CURRENCY => null,
+            $plan                                                             => $this->pricing->shownPrice($price['price'], $this->pricing->taxIdOf($item, $terms), $terms),
+            default                                                           => $this->pricing->priceOf($item, $terms, $quantity),
         };
 
         return [
@@ -134,9 +142,9 @@ class StorefrontCartLines
             'price'     => $price,
             'unit'      => $unit,
             'amount'    => null,
-            'price_was' => $unit !== null && $line->unit_price !== null && bccomp((string) $line->unit_price, $unit, 2) !== 0 ? (string) $line->unit_price : null,
+            'price_was' => $same && $unit !== null && $line->unit_price !== null && bccomp((string) $line->unit_price, $unit, 2) !== 0 ? (string) $line->unit_price : null,
             // Doc 20 Phase I4a: the plan its subscription is to - none for a product.
-            'plan'      => $plan && $problem !== self::UNAVAILABLE ? $this->plans->sold($product, $terms) : null,
+            'plan'      => $problem !== self::UNAVAILABLE ? $sold : null,
         ];
     }
 
