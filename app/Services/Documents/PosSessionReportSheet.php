@@ -32,7 +32,8 @@ class PosSessionReportSheet
         $money = fn ($amount) => $format->money((string) ($amount ?? '0'), $session->currency);
         // What takes cash away, with its minus - none on nothing.
         $less  = fn ($amount) => (Decimal::isZero((string) ($amount ?? '0')) ? '' : '−').$money($amount);
-        $zone  = $this->calendar->timezone($workspace);
+        // By the clock where the register stands.
+        $zone  = $this->calendar->timezoneAt($workspace, $session->register->location);
         $when  = fn (?CarbonInterface $at) => $at ? $format->date($at->copy()->setTimezone($zone)->toDateString()).' '.$at->copy()->setTimezone($zone)->format('H:i') : null;
 
         return [

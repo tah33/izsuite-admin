@@ -38,6 +38,8 @@ class SalesDefaultsResource extends JsonResource
             // What this user may discount and price (Doc 16 Phase F2).
             'max_discount'       => $this->resource['max_discount'] ?? null,
             'prices_by_hand'     => $this->resource['prices_by_hand'] ?? true,
+            'rate_by_hand'       => $this->resource['rate_by_hand'],
+            'taxes_by_hand'      => $this->resource['taxes_by_hand'],
             'default_tax_id'     => $this->resource['default_tax_id'],
             'customer_treatment' => $this->resource['customer_treatment'],
             'customer_tax_id'    => $this->resource['customer_tax_id'],

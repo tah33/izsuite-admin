@@ -52,7 +52,7 @@ class ItemLabelController extends Controller
     public function update(SaveItemLabelRequest $request, ItemLabel $label, int $id): JsonResponse
     {
         try {
-            $row = $this->itemLabelService->update($this->currentWorkspace($request), $label, $id, $request->validated('name'));
+            $row = $this->itemLabelService->update($this->currentWorkspace($request), $label, $id, $request->validated());
 
             return response()->json([
                 'message' => "{$label->label()} updated successfully.",

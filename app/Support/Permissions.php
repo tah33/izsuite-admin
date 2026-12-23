@@ -53,6 +53,8 @@ final class Permissions
         'documents'        => ['Documents', null, ['view' => self::VIEW, 'export' => 'Export', 'number' => 'Enter Numbers by Hand']],
         'reports'          => ['Reports', null, ['view' => 'View Reports', 'export' => 'Export']],
         'taxes'            => ['Tax Information', null, ['view' => 'View Tax Information']],
+        // Another rate or tax than a sale, a purchase or an expense starts with (Doc 11 sections 7 and 11; TransactionOverrides).
+        'transactions'     => ['Exchange Rates and Taxes', null, ['rate' => 'Change Exchange Rates', 'tax' => 'Change Taxes on Lines']],
         'settings'         => ['Settings', null, [
             'view'         => self::VIEW,
             'business'     => 'Manage Business Settings',
@@ -97,13 +99,13 @@ final class Permissions
         'sales.values'       => ['Sales Values', 'sales', ['view' => 'View Sales Values']],
         'sales.settings'     => ['Sales Settings', 'sales', self::APP_SETTINGS],
 
-        'purchases.purchases'   => ['Purchases', 'purchases', [...self::DRAFTS, 'record' => 'Record', 'void' => 'Void', 'delete' => 'Delete Draft', 'export' => 'Export']],
+        'purchases.purchases'   => ['Purchases', 'purchases', [...self::DRAFTS, 'record' => 'Record', 'duplicate' => 'Record Exact Duplicates', 'void' => 'Void', 'delete' => 'Delete Draft', 'export' => 'Export']],
         'purchases.payments'    => ['Supplier Payments', 'purchases', self::PAYMENTS],
         'purchases.attachments' => ['Purchase Attachments', 'purchases', self::ATTACHMENTS],
         'purchases.values'      => ['Purchase Values', 'purchases', ['view' => 'View Purchase Values']],
         'purchases.settings'    => ['Purchase Settings', 'purchases', self::APP_SETTINGS],
 
-        'expenses.expenses'    => ['Expenses', 'expenses', [...self::DRAFTS, 'record' => 'Record', 'void' => 'Void', 'delete' => 'Delete Draft', 'export' => 'Export']],
+        'expenses.expenses'    => ['Expenses', 'expenses', [...self::DRAFTS, 'record' => 'Record', 'duplicate' => 'Record Exact Duplicates', 'void' => 'Void', 'delete' => 'Delete Draft', 'export' => 'Export']],
         'expenses.categories'  => ['Expense Categories', 'expenses', ['view' => self::VIEW, 'manage' => 'Add or Change']],
         'expenses.payments'    => ['Expense Payments', 'expenses', self::PAYMENTS],
         'expenses.attachments' => ['Receipt Attachments', 'expenses', self::ATTACHMENTS],
@@ -408,10 +410,12 @@ final class Permissions
         'loyalty.reports.view'         => ['reports.view', 'loyalty.loyalty.view'],
         'loyalty.reports.export'       => ['reports.export'],
         'purchases.purchases.create' => ['contacts.view', 'items.view'],
+        'purchases.purchases.duplicate' => ['purchases.purchases.record'],
         'purchases.payments.record'  => ['purchases.purchases.view', 'payment_accounts.view'],
         'purchases.payments.reverse' => ['payment_accounts.view'],
         'purchases.settings.manage'  => ['settings.view'],
         'expenses.expenses.create'   => ['contacts.view', 'expenses.categories.view'],
+        'expenses.expenses.duplicate' => ['expenses.expenses.record'],
         'expenses.payments.record'   => ['expenses.expenses.view', 'payment_accounts.view'],
         'expenses.payments.reverse'  => ['payment_accounts.view'],
         'expenses.settings.manage'   => ['settings.view'],

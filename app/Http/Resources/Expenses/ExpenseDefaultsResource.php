@@ -33,6 +33,8 @@ class ExpenseDefaultsResource extends JsonResource
             'taxes_enabled'      => $this->resource['taxes_enabled'],
             'line_discounts'     => false,
             'document_discounts' => false,
+            'rate_by_hand'       => $this->resource['rate_by_hand'],
+            'taxes_by_hand'      => $this->resource['taxes_by_hand'],
             'default_tax_id'     => $this->resource['default_tax_id'],
             'payee_treatment'    => $this->resource['payee_treatment'],
             'payee_tax_id'       => $this->resource['payee_tax_id'],

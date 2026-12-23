@@ -107,14 +107,14 @@ class PosDeviceService
     /** @return array{0: string, 1: string} a receipt printer's test page: its file name and the PDF */
     public function testPage(Workspace $workspace, int $registerId, int $deviceId): array
     {
-        $register = $this->register($workspace, $registerId);
+        $register = $this->registers->loadLocation($this->register($workspace, $registerId));
         $device   = $this->device($register, $deviceId);
 
         if ($device->type !== PosDevice::RECEIPT_PRINTER) {
             $this->refuse("A test page is a receipt printer's: {$device->name} is a {$device->kind()}.");
         }
 
-        $now = now($this->calendar->timezone($workspace));
+        $now = now($this->calendar->timezoneAt($workspace, $register->location));
 
         return $this->documentPdf->posDeviceTest($workspace, $register, $device, $now->format(($workspace->date_format ?: 'd M Y').' H:i'));
     }

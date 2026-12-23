@@ -108,6 +108,12 @@ class LocationRepository
         return $location;
     }
 
+    /** Puts the business's locations on $from's clock on $to's. */
+    public function moveTimezone(Workspace $workspace, string $from, string $to): int
+    {
+        return $workspace->locations()->where('timezone', $from)->update(['timezone' => $to]);
+    }
+
     /**
      * Made through the business, so its workspace and owner are always the
      * business's own - never read from $data.

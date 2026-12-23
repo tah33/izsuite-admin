@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests\Api\Items;
 
+use App\Enums\ItemLabel;
 use App\Models\User\Item;
 use App\Models\User\LoyaltyGiftCard;
 use App\Models\User\TaxRate;
+use App\Repositories\User\ItemLabelRepository;
 use App\Repositories\User\ItemRepository;
 use App\Repositories\User\SalesDocumentRepository;
 use App\Repositories\User\TaxRateRepository;
@@ -106,12 +108,31 @@ class SaveItemRequest extends FormRequest
                 return;
             }
 
+            $this->checkLabels($validator, $edited);
             $this->checkComponents($validator, $edited);
             $this->checkUseInCombos($validator, $edited);
             $this->checkTaxes($validator, $edited);
             $this->checkBarcode($validator, $edited);
             $this->checkGiftCard($validator, $edited);
         }];
+    }
+
+    /** A category or brand switched off stays on the item that has it, and is given to no other (Doc 11 section 18). */
+    private function checkLabels(Validator $validator, ?Item $edited): void
+    {
+        foreach (['category_id' => ItemLabel::Category, 'brand_id' => ItemLabel::Brand] as $key => $label) {
+            $id = $this->input($key);
+
+            if (! is_numeric($id) || $validator->errors()->has($key) || (int) $id === $edited?->{$key}) {
+                continue;
+            }
+
+            $row = app(ItemLabelRepository::class)->findFor($this->attributes->get('workspace'), $label, (int) $id);
+
+            if ($row && ! $row->is_active) {
+                $validator->errors()->add($key, "{$row->name} is switched off.");
+            }
+        }
     }
 
     /**

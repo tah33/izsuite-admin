@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Shared\ActivityLog;
+use App\Models\User\Audience;
 use App\Models\User\Item;
 use App\Models\User\ItemBrand;
 use App\Models\User\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
@@ -78,17 +80,17 @@ class ItemLabelsApiTest extends TestCase
             ->assertJsonPath('message', 'Category added successfully.')
             ->json('data');
 
-        $this->assertSame(['name' => 'Chairs', 'items_count' => 0], array_diff_key($added, ['id' => true]));
+        $this->assertSame(['name' => 'Chairs', 'items_count' => 0, 'is_active' => true, 'in_use' => false], array_diff_key($added, ['id' => true]));
 
         $id    = $added['id'];
         $other = $this->postJson('/api/v1/item-categories', ['name' => 'Accessories'])->assertCreated()->json('data.id');
-        $this->itemOf($user, ['category_id' => $id]);
+        $item  = $this->itemOf($user, ['category_id' => $id]);
 
         $this->getJson('/api/v1/item-categories')
             ->assertOk()
             ->assertExactJson(['data' => [
-                ['id' => $other, 'name' => 'Accessories', 'items_count' => 0],
-                ['id' => $id, 'name' => 'Chairs', 'items_count' => 1],
+                ['id' => $other, 'name' => 'Accessories', 'items_count' => 0, 'is_active' => true, 'in_use' => false],
+                ['id' => $id, 'name' => 'Chairs', 'items_count' => 1, 'is_active' => true, 'in_use' => true],
             ]]);
 
         $this->putJson("/api/v1/item-categories/{$id}", ['name' => 'Seating'])
@@ -100,6 +102,7 @@ class ItemLabelsApiTest extends TestCase
         // The new name is what its items show.
         $this->getJson('/api/v1/items')->assertJsonPath('data.0.category', ['id' => $id, 'name' => 'Seating']);
 
+        $item->update(['category_id' => null]);
         $this->deleteJson("/api/v1/item-categories/{$id}")
             ->assertOk()
             ->assertJsonPath('message', 'Category deleted successfully.');
@@ -135,18 +138,82 @@ class ItemLabelsApiTest extends TestCase
             ->assertJsonValidationErrors('name');
     }
 
-    public function test_deleting_one_keeps_its_items_without_it(): void
+    public function test_one_in_use_is_not_deleted(): void
     {
         $user     = $this->signIn();
         $business = $this->businessOf($user);
         $category = $business->itemCategories()->create(['name' => 'Chairs']);
         $brand    = $business->itemBrands()->create(['name' => 'Ergo']);
         $item     = $this->itemOf($user, ['category_id' => $category->id, 'brand_id' => $brand->id]);
+        $this->itemOf($user, ['name' => 'Stool', 'category_id' => $category->id, 'is_active' => false]);
 
-        $this->deleteJson("/api/v1/item-categories/{$category->id}")->assertOk();
-        $this->deleteJson("/api/v1/item-brands/{$brand->id}")->assertOk();
+        $this->deleteJson("/api/v1/item-categories/{$category->id}")->assertConflict()
+            ->assertJsonPath('message', '"Chairs" is used by 2 items, so it cannot be deleted. Switch it off instead.');
+        $this->deleteJson("/api/v1/item-brands/{$brand->id}")->assertConflict()
+            ->assertJsonPath('message', '"Ergo" is used by 1 item, so it cannot be deleted. Switch it off instead.');
+        $this->assertSame([$category->id, $brand->id], [$item->fresh()->category_id, $item->fresh()->brand_id]);
+    }
 
-        $this->assertSame([null, null], [$item->fresh()->category_id, $item->fresh()->brand_id]);
+    public function test_one_chosen_anywhere_else_is_not_deleted_either(): void
+    {
+        $user       = $this->signIn();
+        $business   = $this->businessOf($user);
+        $category   = $business->itemCategories()->create(['name' => 'Chairs']);
+        $brand      = $business->itemBrands()->create(['name' => 'Ergo']);
+        $other      = $this->businessOf(User::factory()->create());
+        $theirs     = $other->itemCategories()->create(['name' => 'Chairs']);
+        $own        = ['workspace_id' => $business->id, 'name' => 'Trade'];
+        $inUse      = fn () => array_column($this->getJson('/api/v1/item-categories')->json('data'), 'in_use');
+
+        $this->assertSame([false], $inUse());
+
+        DB::table('price_list_rules')->insert(['price_list_id' => DB::table('price_lists')->insertGetId([...$own, 'currency' => 'USD']), 'target' => 'category', 'item_category_id' => $category->id, 'method' => 'discount', 'value' => '5']);
+        DB::table('loyalty_programme_exclusions')->insert(['programme_id' => DB::table('loyalty_programmes')->insertGetId([...$own, 'points_name' => 'Points', 'channels' => '[]']), 'item_category_id' => $category->id]);
+        DB::table('loyalty_coupon_items')->insert(['coupon_id' => DB::table('loyalty_coupons')->insertGetId([...$own, 'code' => 'TRADE', 'discount_type' => 'percentage', 'channels' => '[]']), 'item_category_id' => $category->id]);
+        DB::table('ecommerce_discount_categories')->insert(['ecommerce_discount_id' => DB::table('ecommerce_discounts')->insertGetId([...$own, 'kind' => 'percent']), 'item_category_id' => $category->id]);
+        DB::table('shipping_methods')->insert([...$own, 'shipping_zone_id' => DB::table('shipping_zones')->insertGetId([...$own, 'countries' => '[]']), 'kind' => 'flat', 'category_ids' => json_encode([$category->id])]);
+        Audience::query()->create([...$own, 'type' => Audience::DYNAMIC, 'filters' => ['bought_category_ids' => [$category->id], 'bought_brand_ids' => [$brand->id]]]);
+
+        $this->assertSame([true], $inUse());
+        $this->deleteJson("/api/v1/item-categories/{$category->id}")->assertConflict()
+            ->assertJsonPath('message', '"Chairs" is used by a price list, a loyalty programme, a coupon, an online discount, a shipping method and an audience, so it cannot be deleted. Switch it off instead.');
+        $this->deleteJson("/api/v1/item-brands/{$brand->id}")->assertConflict()
+            ->assertJsonPath('message', '"Ergo" is used by an audience, so it cannot be deleted. Switch it off instead.');
+
+        // Another business's of the same name is its own.
+        $this->assertSame(1, $other->itemCategories()->count());
+        $this->assertNotNull($theirs->fresh());
+    }
+
+    public function test_one_switched_off_stays_on_its_items_and_is_given_to_no_other(): void
+    {
+        $user     = $this->signIn();
+        $business = $this->businessOf($user);
+        $business->forceFill(['brands_enabled' => true])->save();
+        $category = $business->itemCategories()->create(['name' => 'Chairs']);
+        $brand    = $business->itemBrands()->create(['name' => 'Ergo']);
+        $item     = $this->itemOf($user, ['category_id' => $category->id, 'brand_id' => $brand->id]);
+        $fields   = ['type' => 'physical', 'usage' => 'both', 'name' => 'Desk', 'unit' => 'Piece'];
+
+        $this->putJson("/api/v1/item-categories/{$category->id}", ['name' => 'Chairs', 'is_active' => false])->assertOk()
+            ->assertJsonPath('data.is_active', false)->assertJsonPath('data.in_use', true);
+        $this->putJson("/api/v1/item-brands/{$brand->id}", ['name' => 'Ergo', 'is_active' => 'no'])->assertUnprocessable()->assertJsonValidationErrors('is_active');
+        $this->putJson("/api/v1/item-brands/{$brand->id}", ['name' => 'Ergo', 'is_active' => false])->assertOk();
+
+        $this->postJson('/api/v1/items', [...$fields, 'category_id' => $category->id, 'brand_id' => $brand->id])->assertUnprocessable()
+            ->assertJsonValidationErrors(['category_id' => 'Chairs is switched off.', 'brand_id' => 'Ergo is switched off.']);
+        $this->putJson("/api/v1/items/{$item->id}", [...$fields, 'category_id' => $category->id, 'brand_id' => $brand->id])->assertOk();
+        $this->assertSame([$category->id, $brand->id], [$item->fresh()->category_id, $item->fresh()->brand_id]);
+
+        // On again, as before; renamed alone, it stays as it was.
+        $this->putJson("/api/v1/item-categories/{$category->id}", ['name' => 'Chairs', 'is_active' => true])->assertOk();
+        $this->putJson("/api/v1/item-categories/{$category->id}", ['name' => 'Seating'])->assertOk()->assertJsonPath('data.is_active', true);
+        $this->postJson('/api/v1/items', [...$fields, 'category_id' => $category->id])->assertCreated();
+
+        $this->assertSame(
+            ['Switched off item category "Chairs"', 'Switched off item brand "Ergo"', 'Switched on item category "Chairs"', 'Updated item category "Seating"'],
+            ActivityLog::where('user_id', $user->id)->where('description', 'like', '% item % "%')->orderBy('id')->pluck('description')->reject(fn (string $text) => str_contains($text, 'Added item'))->values()->all(),
+        );
     }
 
     public function test_another_business_category_or_brand_is_not_found(): void
@@ -187,7 +254,6 @@ class ItemLabelsApiTest extends TestCase
         $user = $this->signIn();
 
         $id = $this->postJson('/api/v1/item-categories', ['name' => 'Chairs'])->json('data.id');
-        $this->itemOf($user, ['category_id' => $id]);
         $this->putJson("/api/v1/item-categories/{$id}", ['name' => 'Seating'])->assertOk();
         $this->deleteJson("/api/v1/item-categories/{$id}")->assertOk();
         $this->postJson('/api/v1/item-brands', ['name' => 'Ergo'])->assertCreated();
@@ -201,7 +267,6 @@ class ItemLabelsApiTest extends TestCase
             'Added item brand "Ergo"',
         ], $logs->pluck('description')->all());
         $this->assertSame(['name'], $logs[1]->properties['fields']);
-        $this->assertSame(1, $logs[2]->properties['items']);
     }
 
     /* ---------------------------------------------------------- Brand Management */

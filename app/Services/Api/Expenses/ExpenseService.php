@@ -8,11 +8,13 @@ use App\Enums\ExpenseStatus;
 use App\Models\User\Expense;
 use App\Models\User\ExpenseLine;
 use App\Models\User\User;
+use App\Models\User\TaxRate;
 use App\Models\User\Workspace;
 use App\Repositories\User\ContactRepository;
 use App\Repositories\User\ExpenseRepository;
 use App\Repositories\User\ExpenseSettingRepository;
 use App\Services\Api\Sales\RefusesConflicts;
+use App\Services\Api\Taxes\TransactionOverrides;
 use App\Services\Api\Sales\SalesLines;
 use App\Services\Expenses\ExpenseRules;
 use App\Services\Sales\SalesCalculator;
@@ -55,6 +57,7 @@ class ExpenseService
         protected BusinessCalendar $businessCalendar,
         protected WorkspaceAccess $access,
         protected ExchangeRateService $exchangeRateService,
+        protected TransactionOverrides $transactionOverrides,
     ) {}
 
     /** The business's today, which overdue is measured by: "2026-10-28". */
@@ -86,7 +89,10 @@ class ExpenseService
                 'updated_by'     => $user->id,
             ];
 
-            [$totals, $rows] = $this->totals($header, $this->expenseLines->rows($workspace, $data['lines']));
+            $lines = $this->expenseLines->rows($workspace, $data['lines']);
+            $this->transactionOverrides->check($workspace, TaxRate::EXPENSES, $header, $lines);
+
+            [$totals, $rows] = $this->totals($header, $lines);
 
             $expense = $this->expenseRepository->create($workspace, [...$header, ...$totals]);
             $this->expenseRepository->replaceLines($expense, $rows);
@@ -117,7 +123,10 @@ class ExpenseService
         DB::transaction(function () use ($workspace, $user, $data, $expense) {
             $header = [...$this->header($workspace, $data), 'updated_by' => $user->id];
 
-            [$totals, $rows] = $this->totals([...$header, ...$expense->only(['price_tax_mode', 'tax_rounding'])], $this->expenseLines->rows($workspace, $data['lines']));
+            $lines = $this->expenseLines->rows($workspace, $data['lines']);
+            $this->transactionOverrides->check($workspace, TaxRate::EXPENSES, $header, $lines, [$expense]);
+
+            [$totals, $rows] = $this->totals([...$header, ...$expense->only(['price_tax_mode', 'tax_rounding'])], $lines);
 
             $this->expenseRepository->update($expense, [...$header, ...$totals]);
             $this->expenseRepository->replaceLines($expense, $rows);

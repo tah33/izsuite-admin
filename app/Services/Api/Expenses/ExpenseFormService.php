@@ -8,6 +8,7 @@ use App\Repositories\User\ContactRepository;
 use App\Repositories\User\ExpenseSettingRepository;
 use App\Repositories\User\TaxRateRepository;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
+use App\Services\Api\Taxes\TransactionOverrides;
 use App\Services\Shared\LocationAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
@@ -37,6 +38,7 @@ class ExpenseFormService
         protected ExchangeRateService $exchangeRateService,
         protected ExpenseService $expenseService,
         protected ExpenseLines $expenseLines,
+        protected TransactionOverrides $transactionOverrides,
     ) {}
 
     /** $query is validated: an optional payee contact, date and currency. */
@@ -63,6 +65,8 @@ class ExpenseFormService
             'price_tax_mode'  => $workspace->price_tax_mode,
             'tax_rounding'    => $workspace->tax_rounding,
             'taxes_enabled'   => $taxes,
+            'rate_by_hand'    => $this->transactionOverrides->mayChangeRates(),
+            'taxes_by_hand'   => $this->transactionOverrides->mayChangeTaxes(),
             'default_tax_id'  => $default && $this->inEffect($default, $date) ? $default->id : null,
             'payee_treatment' => $treatment?->value,
             'payee_tax_id'    => $treatment ? $this->taxRateRepository->forExpensesWithTreatment($workspace, $treatment, $date)?->id : null,

@@ -354,6 +354,24 @@ class BusinessSettingsApiTest extends TestCase
         }
     }
 
+    public function test_a_location_without_a_time_zone_of_its_own_follows_the_business(): void
+    {
+        $user     = $this->signIn(User::factory()->create(['timezone' => null]));
+        $business = $this->businessOf($user);
+        $main     = $business->locations()->create(['user_id' => $user->id, 'name' => 'Head Office', 'code' => 'HO', 'timezone' => 'UTC']);
+        $branch   = $business->locations()->create(['user_id' => $user->id, 'name' => 'London', 'code' => 'LDN', 'timezone' => 'Europe/London']);
+
+        foreach (['Asia/Dhaka', 'Asia/Karachi'] as $zone) {
+            $this->postJson('/api/v1/business-settings', $this->payload(['timezone' => $zone]))->assertOk();
+            $this->assertSame([$zone, 'Europe/London'], [$main->refresh()->timezone, $branch->refresh()->timezone]);
+        }
+
+        // The ones made before registers printed by their location's clock.
+        $main->update(['timezone' => 'UTC']);
+        (require database_path('migrations/2025_01_01_000339_put_locations_on_their_business_clock.php'))->up();
+        $this->assertSame(['Asia/Karachi', 'Europe/London'], [$main->refresh()->timezone, $branch->refresh()->timezone]);
+    }
+
     public function test_stock_accounting_method_must_be_a_known_one(): void
     {
         $this->signIn(User::factory()->create());

@@ -16,6 +16,7 @@ use App\Services\Documents\DocumentNumbers;
 use App\Services\Documents\DocumentTemplates;
 use App\Services\Purchases\PurchaseRules;
 use App\Services\Shared\ActivityLogService;
+use App\Services\Shared\WorkspaceAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +41,8 @@ class PurchaseFlow
 {
     use RefusesConflicts;
 
+    private const DUPLICATE = 'purchases.purchases.duplicate';
+
     public function __construct(
         protected PurchaseRepository $purchaseRepository,
         protected PurchaseSettingRepository $purchaseSettingRepository,
@@ -48,6 +51,7 @@ class PurchaseFlow
         protected SalesSnapshots $salesSnapshots,
         protected DocumentNumbers $documentNumbers,
         protected DocumentTemplates $documentTemplates,
+        protected WorkspaceAccess $access,
     ) {}
 
     /** $duplicate is validated (see RecordPurchaseRequest): confirmed, and a reason. */
@@ -141,7 +145,8 @@ class PurchaseFlow
     /**
      * A supplier invoice recorded before - when Settings > Purchases checks
      * for one - is refused (a validation error, naming the earlier purchase)
-     * until the duplicate is confirmed, or, for an exact one, given a reason.
+     * until the duplicate is confirmed, or, for an exact one, given a reason
+     * by someone who may record exact duplicates (Doc 09 section 11).
      */
     private function checkDuplicates(Workspace $workspace, Purchase $purchase, array $duplicate): void
     {
@@ -154,10 +159,14 @@ class PurchaseFlow
             && $other->currency === $purchase->currency
             && bccomp((string) $other->grand_total, (string) $purchase->grand_total, 2) === 0);
 
+        $same = $exact ? "{$exact->number} has the same supplier invoice - number {$purchase->supplier_invoice_number}, its date, total and currency." : '';
+
+        if ($exact && ! $this->access->can(self::DUPLICATE)) {
+            $this->refuse("{$same} Only someone who may record exact duplicates can record this one too.");
+        }
+
         if ($exact && empty($duplicate['reason'])) {
-            throw ValidationException::withMessages([
-                'duplicate_reason' => "{$exact->number} has the same supplier invoice - number {$purchase->supplier_invoice_number}, its date, total and currency. Give a reason to record this one too.",
-            ]);
+            throw ValidationException::withMessages(['duplicate_reason' => "{$same} Give a reason to record this one too."]);
         }
 
         if (! $exact && $earlier->isNotEmpty() && empty($duplicate['confirmed']) && empty($duplicate['reason'])) {

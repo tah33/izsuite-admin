@@ -32,6 +32,8 @@ class PurchaseDefaultsResource extends JsonResource
             'taxes_enabled'      => $this->resource['taxes_enabled'],
             'line_discounts'     => true,
             'document_discounts' => true,
+            'rate_by_hand'       => $this->resource['rate_by_hand'],
+            'taxes_by_hand'      => $this->resource['taxes_by_hand'],
             'default_tax_id'     => $this->resource['default_tax_id'],
             'supplier_treatment' => $this->resource['supplier_treatment'],
             'supplier_tax_id'    => $this->resource['supplier_tax_id'],

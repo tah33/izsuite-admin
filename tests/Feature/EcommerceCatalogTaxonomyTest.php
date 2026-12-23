@@ -199,7 +199,7 @@ class EcommerceCatalogTaxonomyTest extends TestCase
         $this->list($item, ['custom_attributes' => [['name' => 'Colour', 'value' => '']]])->assertUnprocessable()->assertJsonValidationErrors(['custom_attributes.0.value' => 'Give the attribute its value.']);
     }
 
-    public function test_a_deleted_item_category_or_item_takes_its_online_pictures_and_a_deleted_brand_leaves_its_collection(): void
+    public function test_a_deleted_item_category_or_item_takes_its_online_pictures_and_a_collection_keeps_its_brand(): void
     {
         $drinks = $this->categories['Drinks']->id;
         $mug    = CatalogProduct::findOrFail($this->listings['Ceramic Mug']);
@@ -209,6 +209,8 @@ class EcommerceCatalogTaxonomyTest extends TestCase
         $stored = WorkspaceFile::query()->get()->flatMap(fn (WorkspaceFile $file) => [$file->path, $file->thumbnail_path])->filter()->values();
         $this->assertCount(4, $stored);
 
+        $this->deleteJson("/api/v1/item-categories/{$drinks}")->assertConflict();
+        $this->business->items()->where('category_id', $drinks)->update(['category_id' => null]);
         $this->deleteJson("/api/v1/item-categories/{$drinks}")->assertOk();
         $this->deleteJson("/api/v1/items/{$mug->item_id}")->assertOk();
 
@@ -217,12 +219,13 @@ class EcommerceCatalogTaxonomyTest extends TestCase
         $this->assertSame(0, CatalogCategory::count());
         $this->assertNull(CatalogProduct::find($mug->id));
 
-        // A brand's collection is kept, without its brand, to be given another or made another kind.
+        // A brand a collection is of is not deleted, though no item has it (Doc 11 section 18).
         $this->business->forceFill(['brands_enabled' => true])->save();
         $brand = $this->business->itemBrands()->sole();
-        $id    = $this->collection(['name' => 'Rahman Teas', 'kind' => 'brand', 'item_brand_id' => $brand->id])->assertCreated()->json('data.id');
-        $this->deleteJson("/api/v1/item-brands/{$brand->id}")->assertOk();
-        $this->getJson('/api/v1/ecommerce/collections')->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.brand', null)->assertJsonPath('data.0.product_count', 0);
+        $this->business->items()->update(['brand_id' => null]);
+        $this->collection(['name' => 'Rahman Teas', 'kind' => 'brand', 'item_brand_id' => $brand->id])->assertCreated();
+        $this->deleteJson("/api/v1/item-brands/{$brand->id}")->assertConflict()
+            ->assertJsonPath('message', "\"{$brand->name}\" is used by an online collection, so it cannot be deleted. Switch it off instead.");
     }
 
     public function test_categories_and_collections_are_seen_with_the_catalog_and_changed_under_their_permission(): void

@@ -8,6 +8,7 @@ use App\Repositories\User\ContactRepository;
 use App\Repositories\User\PurchaseSettingRepository;
 use App\Repositories\User\TaxRateRepository;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
+use App\Services\Api\Taxes\TransactionOverrides;
 use App\Services\Shared\LocationAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
@@ -37,6 +38,7 @@ class PurchaseFormService
         protected ExchangeRateService $exchangeRateService,
         protected PurchaseService $purchaseService,
         protected PurchaseLines $purchaseLines,
+        protected TransactionOverrides $transactionOverrides,
     ) {}
 
     /** $query is validated: an optional supplier, date and currency. */
@@ -63,6 +65,8 @@ class PurchaseFormService
             'price_tax_mode'     => $workspace->price_tax_mode,
             'tax_rounding'       => $workspace->tax_rounding,
             'taxes_enabled'      => $taxes,
+            'rate_by_hand'       => $this->transactionOverrides->mayChangeRates(),
+            'taxes_by_hand'      => $this->transactionOverrides->mayChangeTaxes(),
             'default_tax_id'     => $default && $this->inEffect($default, $date) ? $default->id : null,
             'supplier_treatment' => $treatment?->value,
             'supplier_tax_id'    => $treatment ? $this->taxRateRepository->forPurchasesWithTreatment($workspace, $treatment, $date)?->id : null,

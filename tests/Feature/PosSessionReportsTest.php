@@ -6,6 +6,7 @@ use App\Models\Admin\Currency;
 use App\Models\Billing\Package;
 use App\Models\Frontend\Application;
 use App\Models\Shared\ActivityLog;
+use App\Models\User\PosSession;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Models\User\WorkspaceMember;
@@ -102,6 +103,35 @@ class PosSessionReportsTest extends TestCase
         // No Z report while it is open; no other kind of report.
         $this->getJson(self::SESSIONS."/{$this->session}/z-report")->assertConflict()->assertJsonPath('message', 'Session S-00001 is open: its X report shows it so far.');
         $this->getJson(self::SESSIONS."/{$this->session}/y-report")->assertNotFound();
+    }
+
+    public function test_with_point_of_sale_off_its_records_are_only_read(): void
+    {
+        $page = self::SESSIONS."/{$this->session}";
+        $this->getJson($page)->assertOk()->assertJsonPath('data.closes', true);
+
+        $this->postJson('/api/v1/apps/pos/deactivate')->assertOk();
+
+        // Its session, sales and cash still open, and nothing of them is changed.
+        $this->getJson($page)->assertOk()->assertJsonPath('data.closes', false)->assertJsonPath('data.approves', false)->assertJsonPath('data.reopens', false);
+        foreach (['orders', 'sessions', 'returns', 'cash-movements'] as $list) {
+            $this->getJson("/api/v1/pos/{$list}")->assertOk();
+        }
+        $this->get("{$page}/x-report", ['Accept' => 'application/json'])->assertOk();
+        $this->postJson("{$page}/close", ['counted_cash' => '45'])->assertForbidden();
+        $this->postJson('/api/v1/pos/orders', [])->assertForbidden();
+
+        // On again, all of it is there to go on with.
+        $this->postJson('/api/v1/apps/pos/activate')->assertOk();
+        $this->getJson($page)->assertOk()->assertJsonPath('data.closes', true);
+    }
+
+    public function test_a_report_goes_by_the_clock_where_its_register_stands(): void
+    {
+        PosSession::findOrFail($this->session)->register->location->update(['timezone' => 'America/New_York']);
+
+        $this->get(self::SESSIONS."/{$this->session}/x-report", ['Accept' => 'application/json'])->assertOk();
+        $this->assertStringContainsString('20 Nov 2026 05:00', $this->html());
     }
 
     public function test_a_z_report_shows_how_the_session_closed(): void

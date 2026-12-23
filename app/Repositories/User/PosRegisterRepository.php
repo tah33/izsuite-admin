@@ -75,6 +75,12 @@ class PosRegisterRepository
         $register->delete();
     }
 
+    /** $register with its location whole - its address and its own clock - as its test page prints them. */
+    public function loadLocation(PosRegister $register): PosRegister
+    {
+        return $register->load('location');
+    }
+
     /** Whether a register belongs to $location: it then stays. */
     public function usesLocation(Location $location): bool
     {

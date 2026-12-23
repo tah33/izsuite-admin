@@ -17,6 +17,7 @@ use App\Services\Api\Loyalty\LoyaltyReferralIntake;
 use App\Services\Api\BusinessSetup\ExchangeRateService;
 use App\Services\Crm\OpportunityDocuments;
 use App\Services\Shared\WorkspaceAccess;
+use App\Services\Api\Taxes\TransactionOverrides;
 use App\Services\Shared\LocationAccess;
 use App\Services\User\Apps\WorkspaceApps;
 use Carbon\CarbonImmutable;
@@ -55,6 +56,7 @@ class SalesFormService
         protected WorkspaceAccess $access,
         protected LoyaltyPointSales $loyaltyPointSales,
         protected LoyaltyReferralIntake $loyaltyReferralIntake,
+        protected TransactionOverrides $transactionOverrides,
     ) {}
 
     /**
@@ -96,6 +98,8 @@ class SalesFormService
             'max_discount'       => app(SalesPricingChecks::class)->limit($workspace),
             'prices_by_hand'     => ! WorkspaceApps::for($workspace)->has('sales', Edition::Full) || app(\App\Services\Shared\WorkspaceAccess::class)->can(SalesPricingChecks::OVERRIDE),
             'document_discounts' => $settings->document_discounts,
+            'rate_by_hand'       => $this->transactionOverrides->mayChangeRates(),
+            'taxes_by_hand'      => $this->transactionOverrides->mayChangeTaxes(),
             'default_tax_id'     => $default && $this->inEffect($default, $date) ? $default->id : null,
             'customer_treatment' => $treatment?->value,
             'customer_tax_id'    => $treatment ? $this->taxRateRepository->forSalesWithTreatment($workspace, $treatment, $date)?->id : null,

@@ -16,7 +16,8 @@ class SaveItemLabelRequest extends FormRequest
     /**
      * A category or a brand - whichever list the address names - is a name,
      * used once within the business whatever its case: "Chairs" and "chairs"
-     * are the same category. One being renamed may keep its own.
+     * are the same category. One being renamed may keep its own. One changed
+     * may be switched off, or on again.
      */
     public function rules(): array
     {
@@ -35,6 +36,7 @@ class SaveItemLabelRequest extends FormRequest
                     $fail("This business already has the {$label->noun()} \"{$value}\".");
                 }
             }],
+            ...($this->route('id') ? ['is_active' => ['sometimes', 'boolean']] : []),
         ];
     }
 

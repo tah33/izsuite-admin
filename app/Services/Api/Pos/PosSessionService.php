@@ -14,6 +14,7 @@ use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Documents\DocumentPdf;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\WorkspaceAccess;
+use App\Services\User\Apps\WorkspaceApps;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -140,7 +141,8 @@ class PosSessionService
      * the user may do with it.
      *
      * While it is open, the notes and coins it is counted by - null when it
-     * is counted as one amount.
+     * is counted as one amount. With Point of Sale off it is only read (Doc
+     * 01 section 8).
      *
      * @return array{session: PosSession, totals: ?array, own: bool, closes: bool, approves: bool, reopens: bool, denominations: ?list<string>}
      */
@@ -148,14 +150,15 @@ class PosSessionService
     {
         $session = $this->find($workspace, $id);
         $counted = in_array($session->status, PosSession::COUNTED, true);
+        $on      = WorkspaceApps::for($workspace)->has('pos');
 
         return [
             'session'  => $session,
             'totals'   => $session->isLive() ? $this->totals->of($session) : null,
             'own'      => (int) $session->cashier_id === $this->userId(),
-            'closes'   => $this->closes($session),
-            'approves' => $session->status === PosSession::CLOSING && $this->access->can('pos.sessions.approve'),
-            'reopens'  => $counted && $this->access->can('pos.sessions.reopen'),
+            'closes'   => $on && $this->closes($session),
+            'approves' => $on && $session->status === PosSession::CLOSING && $this->access->can('pos.sessions.approve'),
+            'reopens'  => $on && $counted && $this->access->can('pos.sessions.reopen'),
             'denominations' => $session->status === PosSession::OPEN ? $this->posSettings->countingFor($workspace, $session->currency) : null,
         ];
     }
@@ -279,7 +282,7 @@ class PosSessionService
      */
     public function report(Workspace $workspace, int $id, string $kind): array
     {
-        $session = $this->find($workspace, $id);
+        $session = $this->sessions->loadForReport($this->find($workspace, $id));
         $closing = $session->closing;
 
         if ($kind === 'x') {

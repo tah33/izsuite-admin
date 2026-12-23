@@ -9,13 +9,23 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * One of a business's item categories (Doc 04 section 6): a flat list, a name
- * used once. Deleting one leaves its items without a category.
+ * used once. One in use is switched off rather than deleted (Doc 11 section
+ * 18): its items keep it, and no other item is given it.
  */
 class ItemCategory extends Model
 {
     protected $fillable = [
         'workspace_id',
         'name',
+        'is_active',
+    ];
+
+    protected $attributes = [
+        'is_active' => true,
+    ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
     ];
 
     public function workspace(): BelongsTo

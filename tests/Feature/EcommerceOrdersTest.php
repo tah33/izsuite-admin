@@ -143,6 +143,21 @@ class EcommerceOrdersTest extends TestCase
         $this->getJson(self::ORDERS.'/999/activity')->assertNotFound();
     }
 
+    public function test_with_ecommerce_off_its_orders_are_only_read(): void
+    {
+        $this->placeTwo();
+        $order = $this->getJson(self::ORDERS)->assertOk()->json('data.0.id');
+
+        $this->postJson('/api/v1/apps/ecommerce/deactivate')->assertOk();
+
+        $this->getJson(self::ORDERS)->assertOk()->assertJsonCount(2, 'data');
+        $this->getJson(self::ORDERS."/{$order}")->assertOk()->assertJsonPath('data.number', 'EC-00002');
+        foreach (['returns', 'quote-requests', 'quote-requests?kind=message', 'abandoned-carts', 'reviews'] as $list) {
+            $this->getJson("/api/v1/ecommerce/{$list}")->assertOk();
+        }
+        $this->postJson(self::ORDERS."/{$order}/confirm")->assertForbidden();
+    }
+
     public function test_orders_need_view_orders_and_are_kept_to_the_members_locations(): void
     {
         $this->placeTwo();

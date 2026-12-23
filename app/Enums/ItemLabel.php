@@ -26,12 +26,12 @@ enum ItemLabel: string
         };
     }
 
-    /** The column of items that points at one. */
-    public function itemColumn(): string
+    /** The column of a price list's rule, a coupon's item and the like that points at one. */
+    public function chosenColumn(): string
     {
         return match ($this) {
-            self::Category => 'category_id',
-            self::Brand    => 'brand_id',
+            self::Category => 'item_category_id',
+            self::Brand    => 'item_brand_id',
         };
     }
 

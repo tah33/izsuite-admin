@@ -7,11 +7,13 @@ use App\Services\Shared\EditConflicts;
 use App\Enums\PurchaseStatus;
 use App\Models\User\Purchase;
 use App\Models\User\User;
+use App\Models\User\TaxRate;
 use App\Models\User\Workspace;
 use App\Repositories\User\ContactRepository;
 use App\Repositories\User\PurchaseRepository;
 use App\Repositories\User\PurchaseSettingRepository;
 use App\Services\Api\Sales\RefusesConflicts;
+use App\Services\Api\Taxes\TransactionOverrides;
 use App\Services\Api\Sales\SalesLines;
 use App\Services\Purchases\PurchaseRules;
 use App\Services\Sales\SalesCalculator;
@@ -54,6 +56,7 @@ class PurchaseService
         protected BusinessCalendar $businessCalendar,
         protected WorkspaceAccess $access,
         protected ExchangeRateService $exchangeRateService,
+        protected TransactionOverrides $transactionOverrides,
     ) {}
 
     /** The business's today, which overdue is measured by: "2026-10-28". */
@@ -85,7 +88,10 @@ class PurchaseService
                 'updated_by'     => $user->id,
             ];
 
-            [$totals, $rows] = $this->totals($header, $this->purchaseLines->rows($workspace, $data['lines']));
+            $lines = $this->purchaseLines->rows($workspace, $data['lines']);
+            $this->transactionOverrides->check($workspace, TaxRate::PURCHASES, $header, $lines);
+
+            [$totals, $rows] = $this->totals($header, $lines);
 
             $purchase = $this->purchaseRepository->create($workspace, [...$header, ...$totals]);
             $this->purchaseRepository->replaceLines($purchase, $rows);
@@ -116,7 +122,10 @@ class PurchaseService
         DB::transaction(function () use ($workspace, $user, $data, $purchase) {
             $header = [...$this->header($workspace, $data), 'updated_by' => $user->id];
 
-            [$totals, $rows] = $this->totals([...$header, ...$purchase->only(['price_tax_mode', 'tax_rounding'])], $this->purchaseLines->rows($workspace, $data['lines']));
+            $lines = $this->purchaseLines->rows($workspace, $data['lines']);
+            $this->transactionOverrides->check($workspace, TaxRate::PURCHASES, $header, $lines, [$purchase]);
+
+            [$totals, $rows] = $this->totals([...$header, ...$purchase->only(['price_tax_mode', 'tax_rounding'])], $lines);
 
             $this->purchaseRepository->update($purchase, [...$header, ...$totals]);
             $this->purchaseRepository->replaceLines($purchase, $rows);

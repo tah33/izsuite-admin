@@ -10,14 +10,10 @@ Checked on 2026-12-22: Docs 01 to 21 of the requirements PDF against the code (b
 
 ## 1. Broken, or against a rule in the documents
 
-Fixed on 2026-12-22 and out of this list: e-mailing a sales order, deleting a customer who paid an advance, opening old records of Sales, Purchases and Expenses once they are off, an advance's link in an account's history, the logo and signature of issued documents, and Point of Sale sales counted before their payment is confirmed.
+Fixed on 2026-12-22 and out of this list: e-mailing a sales order, deleting a customer who paid an advance, opening old records of Sales, Purchases and Expenses once they are off, an advance's link in an account's history, the logo and signature of issued documents, Point of Sale sales counted before their payment is confirmed, opening old records of Point of Sale, eCommerce, CRM and Subscriptions once they are off, item categories and brands deleted while in use, the missing permissions for exact duplicates, exchange rates and taxes, and a location's time zone that nothing used.
 
-- ✓ **Other apps turned off:** the records of Point of Sale, eCommerce, CRM and Subscriptions do not open to read once their app is off. A POS return or an online order is still listed in Documents (Doc 01 §8).
-- ✓ **Item categories and brands** in use can be deleted; there is no way to only switch them off (Doc 11 §18).
-- ✓ **Missing permissions:** recording an exact duplicate purchase or expense, changing a transaction's exchange rate, and changing its tax each need a permission of their own. None has one (Doc 09 §11, 10 §11, 11 §7, §11).
 - ✓ **Online store, settings that do nothing:** its own domain, its languages and its currencies can be set, but the store opens only at `/store/{code}`, in English, in one currency (19.4, 19.5).
 - ✓ **Admin portal, feature flags:** they can be made and scheduled, but nothing in the app checks one (15.12).
-- ✓ **Locations:** a location's time zone must be entered, but nothing uses it (Doc 12 §16, §17).
 
 ## 2. Missing or half built, by document
 

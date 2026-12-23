@@ -46,11 +46,7 @@ class OpportunityDocuments
     /** The opportunity $id is, while CRM is on, if $user may view opportunities and sees it. */
     public function seen(Workspace $workspace, User $user, int $id): ?CrmOpportunity
     {
-        if (! WorkspaceApps::for($workspace)->has('crm') || ! $this->access->allows($user, $workspace, 'crm.opportunities.view')) {
-            return null;
-        }
-
-        return $this->opportunities->findFor($workspace, $id, $this->visibility->scopeFor($workspace, $user));
+        return WorkspaceApps::for($workspace)->has('crm') ? $this->read($workspace, $user, $id) : null;
     }
 
     /**
@@ -95,13 +91,14 @@ class OpportunityDocuments
     /**
      * $opportunity's documents the user may see - the kinds their role
      * views, at the locations they may use - the newest first, each with
-     * its status as shown (an offer past its expiry reads expired).
+     * its status as shown (an offer past its expiry reads expired). Read
+     * with CRM off as well.
      *
      * @return Collection<int, SalesDocument>
      */
     public function list(Workspace $workspace, User $user, int $id): Collection
     {
-        $opportunity = $this->seen($workspace, $user, $id) ?? abort(404, 'Opportunity not found.');
+        $opportunity = $this->read($workspace, $user, $id) ?? abort(404, 'Opportunity not found.');
         $today       = $this->calendar->today($workspace)->toDateString();
 
         return $this->madeFor($workspace, ['opportunity_id' => $opportunity->id])
@@ -137,6 +134,14 @@ class OpportunityDocuments
         }
 
         return ['id' => $opportunity->id, 'name' => $opportunity->name];
+    }
+
+    /** The opportunity $id is, CRM on or off - its records are kept to read (Doc 01 section 8) - if $user may view opportunities and sees it. */
+    private function read(Workspace $workspace, User $user, int $id): ?CrmOpportunity
+    {
+        return $this->access->allows($user, $workspace, 'crm.opportunities.view')
+            ? $this->opportunities->findFor($workspace, $id, $this->visibility->scopeFor($workspace, $user))
+            : null;
     }
 
     /** A line for an interested item: its item while it is on - its name, description, unit, price and tax - or the name it was given. */

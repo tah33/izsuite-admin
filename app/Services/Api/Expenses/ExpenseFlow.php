@@ -16,6 +16,7 @@ use App\Services\Documents\DocumentNumbers;
 use App\Services\Documents\DocumentTemplates;
 use App\Services\Expenses\ExpenseRules;
 use App\Services\Shared\ActivityLogService;
+use App\Services\Shared\WorkspaceAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,8 @@ class ExpenseFlow
 {
     use RefusesConflicts;
 
+    private const DUPLICATE = 'expenses.expenses.duplicate';
+
     public function __construct(
         protected ExpenseRepository $expenseRepository,
         protected ExpenseSettingRepository $expenseSettingRepository,
@@ -49,6 +52,7 @@ class ExpenseFlow
         protected SalesSnapshots $salesSnapshots,
         protected DocumentNumbers $documentNumbers,
         protected DocumentTemplates $documentTemplates,
+        protected WorkspaceAccess $access,
     ) {}
 
     /** $duplicate is validated (see RecordExpenseRequest): confirmed, and a reason. */
@@ -143,7 +147,8 @@ class ExpenseFlow
      * A receipt that may have been recorded before - when Settings > Expenses
      * checks for one - is refused (a validation error, naming the earlier
      * expense) until the duplicate is confirmed, or, for an exact one, given a
-     * reason. Two receipts with different numbers are never duplicates.
+     * reason by someone who may record exact duplicates (Doc 10 section 11).
+     * Two receipts with different numbers are never duplicates.
      */
     private function checkDuplicates(Workspace $workspace, Expense $expense, array $duplicate): void
     {
@@ -160,10 +165,14 @@ class ExpenseFlow
             || ((! $receipt || ! $other->receipt_number) && $same($other)))->values();
         $exact = $receipt ? $earlier->first(fn (Expense $other) => $other->receipt_number === $receipt && $same($other)) : null;
 
+        $twice = $exact ? "{$exact->number} has the same receipt from this payee - number {$receipt}, its date, amount and currency." : '';
+
+        if ($exact && ! $this->access->can(self::DUPLICATE)) {
+            $this->refuse("{$twice} Only someone who may record exact duplicates can record this one too.");
+        }
+
         if ($exact && empty($duplicate['reason'])) {
-            throw ValidationException::withMessages([
-                'duplicate_reason' => "{$exact->number} has the same receipt from this payee - number {$receipt}, its date, amount and currency. Give a reason to record this one too.",
-            ]);
+            throw ValidationException::withMessages(['duplicate_reason' => "{$twice} Give a reason to record this one too."]);
         }
 
         if (! $exact && $earlier->isNotEmpty() && empty($duplicate['confirmed']) && empty($duplicate['reason'])) {

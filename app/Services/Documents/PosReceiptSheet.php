@@ -37,7 +37,8 @@ class PosReceiptSheet
     /** @return array{when: string, register: string, cashier: ?string, customer: ?string} */
     public function facts(Workspace $workspace, PosOrder $order, DocumentFormat $format): array
     {
-        $when   = $order->completed_at->setTimezone($this->calendar->timezone($workspace));
+        // By the clock where it was sold.
+        $when   = $order->completed_at->setTimezone($this->calendar->timezoneAt($workspace, $order->invoice->location));
         $walkIn = $this->posSettings->forWorkspace($workspace)->walk_in_contact_id;
 
         return [
@@ -118,7 +119,7 @@ class PosReceiptSheet
     {
         $note   = $return->creditNote;
         $money  = fn ($amount) => $format->money((string) $amount, $return->currency);
-        $when   = $return->created_at->setTimezone($this->calendar->timezone($workspace));
+        $when   = $return->created_at->setTimezone($this->calendar->timezoneAt($workspace, $return->location));
         $walkIn = $this->posSettings->forWorkspace($workspace)->walk_in_contact_id;
         $out    = bccomp((string) $return->refunded, '0', 2) > 0 ? $return->refunded : $return->refund_due;
         $kept   = bcsub(bcsub(bcsub((string) $return->total, (string) $return->refunded, 2), (string) $return->refund_due, 2), (string) $return->gift_card_refunded, 2);

@@ -2,6 +2,7 @@
 
 namespace App\Services\Shared;
 
+use App\Models\User\Location;
 use App\Models\User\Workspace;
 use App\Repositories\User\BusinessSettingRepository;
 use App\Support\Timezone;
@@ -22,6 +23,16 @@ class BusinessCalendar
     public function timezone(Workspace $workspace): string
     {
         return Timezone::resolve($this->businessSettingRepository->findFor($workspace)?->timezone, app_display_timezone());
+    }
+
+    /**
+     * The time zone of $location's own clock (Doc 12 section 17), which what
+     * its registers print goes by; the business's where it has none. Dates -
+     * a sale's, a report's - follow the business everywhere (Doc 01).
+     */
+    public function timezoneAt(Workspace $workspace, ?Location $location): string
+    {
+        return Timezone::resolve($location?->timezone, $this->timezone($workspace));
     }
 
     public function today(Workspace $workspace): CarbonImmutable

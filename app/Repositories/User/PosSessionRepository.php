@@ -21,6 +21,12 @@ class PosSessionRepository
         'closings.closer:id,first_name,last_name', 'closings.approver:id,first_name,last_name', 'closings.reopener:id,first_name,last_name',
     ];
 
+    /** $session with its register's location whole - its address and its own clock - as its X and Z reports print them. */
+    public function loadForReport(PosSession $session): PosSession
+    {
+        return $session->load('register.location');
+    }
+
     /** A page of its sessions at $locationIds - every one, for null - the latest opened first, by status and register. */
     public function paginateFor(Workspace $workspace, ?array $locationIds, array $filters, int $perPage): LengthAwarePaginator
     {

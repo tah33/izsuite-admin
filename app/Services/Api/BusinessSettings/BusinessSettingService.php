@@ -6,6 +6,7 @@ use App\Enums\FileCollection;
 use App\Models\User\BusinessSetting;
 use App\Models\User\Workspace;
 use App\Repositories\User\BusinessSettingRepository;
+use App\Repositories\User\LocationRepository;
 use App\Repositories\User\WorkspaceRepository;
 use App\Services\Files\FileStorage;
 use App\Services\Shared\ActivityLogService;
@@ -21,6 +22,7 @@ class BusinessSettingService
         protected FileStorage $fileStorage,
         protected BusinessActivity $businessActivity,
         protected WorkspaceRepository $workspaceRepository,
+        protected LocationRepository $locationRepository,
     ) {}
 
     public function show(Workspace $workspace): ?BusinessSetting
@@ -64,6 +66,8 @@ class BusinessSettingService
         $settings = $this->businessSettingRepository->save($workspace, $validated);
 
         if ($settings->wasRecentlyCreated || $settings->wasChanged('timezone')) {
+            // Its locations that kept the time zone they started with move with it (Doc 12 section 17; SetUpNewWorkspace gives the first one).
+            $this->locationRepository->moveTimezone($workspace, $before?->timezone ?? ($workspace->user?->timezone ?: 'UTC'), $settings->timezone);
             $this->workspaceRepository->bumpNavVersion($workspace);
         }
 

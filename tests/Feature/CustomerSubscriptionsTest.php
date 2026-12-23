@@ -222,6 +222,22 @@ class CustomerSubscriptionsTest extends TestCase
         $this->assertTrue(ActivityLog::query()->where('description', 'Deleted subscription MEM/00002 for Karim Rahman on Gold (GOLD)')->exists());
     }
 
+    public function test_with_subscriptions_off_its_records_are_only_read(): void
+    {
+        $id = $this->subscribe()->assertCreated()->json('data.id');
+
+        $this->postJson('/api/v1/apps/subscriptions/deactivate')->assertOk();
+
+        $this->getJson(self::SUBSCRIPTIONS)->assertOk()->assertJsonPath('data.0.id', $id);
+        $this->getJson(self::SUBSCRIPTIONS."/{$id}")->assertOk()->assertJsonPath('data.status', 'draft');
+        $this->getJson(self::PLANS."/{$this->gold['id']}")->assertOk()->assertJsonPath('data.code', 'GOLD');
+        foreach (['recurring-invoices', 'usage'] as $list) {
+            $this->getJson("/api/v1/subscriptions/{$list}")->assertOk();
+        }
+        $this->postJson(self::SUBSCRIPTIONS."/{$id}/activate")->assertForbidden();
+        $this->deleteJson(self::SUBSCRIPTIONS."/{$id}")->assertForbidden();
+    }
+
     public function test_what_a_subscription_is_refused(): void
     {
         $supplier = $this->business->contacts()->create(['name' => 'Bay Traders', 'role' => 'supplier']);

@@ -132,9 +132,13 @@ class AllowedActions
         ]);
     }
 
-    /** A lead's (Doc 17 Phase B1): none while the business works with opportunities only, when leads are read but not changed. */
+    /** A lead's (Doc 17 Phase B1): none while the business works with opportunities only, when leads are read but not changed - nor with CRM off. */
     public function lead(array $actions): array
     {
+        if (! $this->isOn('crm')) {
+            return [];
+        }
+
         $workspace = app(Request::class)->attributes->get('workspace');
 
         if ($workspace instanceof Workspace && ! app(CrmSettingRepository::class)->forWorkspace($workspace)->usesLeads()) {
@@ -153,9 +157,13 @@ class AllowedActions
         ]);
     }
 
-    /** An opportunity's (Doc 17 Phases D1 and D2a), in either way of working. */
+    /** An opportunity's (Doc 17 Phases D1 and D2a), in either way of working - none with CRM off. */
     public function opportunity(array $actions): array
     {
+        if (! $this->isOn('crm')) {
+            return [];
+        }
+
         // A won one makes a subscription only while Subscriptions is on (Doc 20 Phase I3).
         if (in_array('create_subscription', $actions, true) && ! $this->isOn('subscriptions')) {
             $actions = array_values(array_diff($actions, ['create_subscription']));

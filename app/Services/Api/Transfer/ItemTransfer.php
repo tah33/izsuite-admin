@@ -315,8 +315,18 @@ class ItemTransfer implements ExportableTransfer
 
     public function errors(Workspace $workspace, array $payload): array
     {
-        // The category and brand are names here, found or made as the row is added.
-        return $this->formErrors(SaveItemRequest::class, array_diff_key($payload, ['category' => true, 'brand' => true]), ['workspace' => $workspace]);
+        // The category and brand are names here, found or made as the row is added - one switched off is given to no new item.
+        $errors = $this->formErrors(SaveItemRequest::class, array_diff_key($payload, ['category' => true, 'brand' => true]), ['workspace' => $workspace]);
+
+        foreach (['category' => ItemLabel::Category, 'brand' => ItemLabel::Brand] as $key => $label) {
+            $row = $payload[$key] ? $this->itemLabelRepository->findNamed($workspace, $label, $payload[$key]) : null;
+
+            if ($row && ! $row->is_active) {
+                $errors[$key] = "{$row->name} is switched off.";
+            }
+        }
+
+        return $errors;
     }
 
     public function keys(array $payload): array

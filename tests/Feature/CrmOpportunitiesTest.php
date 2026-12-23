@@ -133,6 +133,35 @@ class CrmOpportunitiesTest extends TestCase
         $this->add(['contact_id' => $archived->id])->assertJsonValidationErrors(['contact_id' => 'Choose one of your active contacts.']);
     }
 
+    public function test_with_crm_off_its_records_are_only_read(): void
+    {
+        $opportunity = $this->add()->assertCreated()->json('data.id');
+        $source      = $this->getJson('/api/v1/crm/leads/options')->assertOk()->json('data.sources.0.id');
+        $lead        = $this->postJson('/api/v1/crm/leads', ['name' => 'Rahim Uddin', 'email' => 'rahim@example.test', 'source_id' => $source])->assertCreated()->json('data.id');
+        $pages       = ["leads/{$lead}", "opportunities/{$opportunity}"];
+
+        foreach ($pages as $page) {
+            $this->assertNotEmpty($this->getJson("/api/v1/crm/{$page}")->assertOk()->json('data.actions'));
+        }
+
+        $this->postJson('/api/v1/apps/crm/deactivate')->assertOk();
+
+        foreach ($pages as $page) {
+            $this->getJson("/api/v1/crm/{$page}")->assertOk()->assertJsonPath('data.actions', []);
+            $this->putJson("/api/v1/crm/{$page}", [])->assertForbidden();
+            $this->postJson("/api/v1/crm/{$page}/comments", ['body' => 'Too late'])->assertForbidden();
+        }
+
+        // Their lists, and what each page loads besides.
+        $loads = [
+            'leads', 'opportunities', 'activities', "activities?lead_id={$lead}", "leads/{$lead}/duplicates", "leads/{$lead}/consents",
+            "opportunities/{$opportunity}/documents", ...array_merge(...array_map(fn (string $page) => ["{$page}/attachments", "{$page}/activity", "{$page}/comments"], $pages)),
+        ];
+        foreach ($loads as $path) {
+            $this->getJson("/api/v1/crm/{$path}")->assertOk();
+        }
+    }
+
     public function test_moving_between_stages_keeps_each_stage_and_the_time_spent_there(): void
     {
         $id = $this->add()->assertCreated()->json('data.id');

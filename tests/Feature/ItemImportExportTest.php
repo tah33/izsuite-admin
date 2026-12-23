@@ -82,6 +82,21 @@ class ItemImportExportTest extends TestCase
         $this->assertSame('Ergo', $this->row($csv, 2)['Brand']);
     }
 
+    public function test_an_import_gives_no_item_a_category_or_brand_switched_off(): void
+    {
+        $this->businessOf($this->user)->itemCategories()->create(['name' => 'Furniture', 'is_active' => false]);
+        $this->businessOf($this->user)->itemBrands()->create(['name' => 'Ergo', 'is_active' => false]);
+
+        $content = implode("\n", ['Item Name,Item Type,Category,Brand', 'Desk,Physical Product,furniture,Ergo', 'Lamp,Physical Product,Lighting,']);
+        $import  = $this->post('/api/v1/imports', ['kind' => 'items', 'file' => UploadedFile::fake()->createWithContent('items.csv', $content)], ['Accept' => 'application/json'])->assertCreated()->json('data');
+
+        $this->putJson("/api/v1/imports/{$import['id']}/mapping", ['mapping' => $import['mapping']])->assertJsonPath('data.summary', ['rows' => 2, 'ready' => 1, 'duplicates' => 0, 'errors' => 1]);
+        $this->assertSame(
+            ['category' => 'Furniture is switched off.', 'brand' => 'Ergo is switched off.'],
+            $this->getJson("/api/v1/imports/{$import['id']}/rows?show=errors")->json('data.0.errors'),
+        );
+    }
+
     public function test_an_import_reads_types_prices_and_labels_and_keeps_skus_unique(): void
     {
         $this->itemOf(['name' => 'Office Chair', 'sku' => 'OLD-1']);

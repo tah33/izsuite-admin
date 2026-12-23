@@ -11,6 +11,7 @@ use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
 use App\Models\User\SalesDocument;
 use App\Models\User\User;
+use App\Models\User\TaxRate;
 use App\Models\User\Workspace;
 use App\Repositories\User\ContactRepository;
 use App\Repositories\User\SalesDocumentRepository;
@@ -18,6 +19,7 @@ use App\Repositories\User\SalesSettingRepository;
 use App\Services\Sales\SalesCalculator;
 use App\Services\Sales\SalesDocumentRules;
 use App\Services\Sales\SalesOrderProgress;
+use App\Services\Api\Taxes\TransactionOverrides;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\WorkspaceAccess;
@@ -65,6 +67,7 @@ class SalesDocumentService
         protected SalesOrderAmendments $salesOrderAmendments,
         protected SalesOrderDeposits $salesOrderDeposits,
         protected SalesPricingChecks $salesPricingChecks,
+        protected TransactionOverrides $transactionOverrides,
         protected LoyaltyCouponSales $loyaltyCouponSales,
         protected LoyaltyPointSales $loyaltyPointSales,
         protected LoyaltyReferralIntake $loyaltyReferralIntake,
@@ -108,6 +111,7 @@ class SalesDocumentService
 
             // Its prices and discounts, within what the user may give (Doc 16 Phase F2).
             $this->salesPricingChecks->check($workspace, $header, $lines, null);
+            $this->transactionOverrides->check($workspace, TaxRate::SALES, $header, $lines);
 
             // An invoice's coupon, on what it comes to (Doc 21 Phase G2a).
             // Doc 21 Phase G3a: and the loyalty points its customer spends on it.
@@ -161,6 +165,7 @@ class SalesDocumentService
 
             // Its prices and discounts, within what the user may give (Doc 16 Phase F2).
             $this->salesPricingChecks->check($workspace, $header, $lines, $document);
+            $this->transactionOverrides->check($workspace, TaxRate::SALES, $header, $lines, [$document, $document->source]);
 
             // An invoice's coupon - the form's, or the one it has when the form does not say - on what it comes to now (Doc 21 Phase G2a).
             $code = $type !== DocumentType::Invoice ? null

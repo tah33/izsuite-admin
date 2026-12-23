@@ -52,12 +52,12 @@ class DiscountLimitsTest extends TestCase
         $this->postJson('/api/v1/apps/sales/activate')->assertOk();
     }
 
-    /** A member whose role gives discounts up to 10% and holds $extra besides drafting invoices. */
+    /** A member whose role gives discounts up to 10% and holds $extra besides drafting invoices, untaxed as these are. */
     private function member(array $extra = []): WorkspaceRole
     {
         $member = User::factory()->create();
         $role   = $this->business->roles()->create(['name' => 'Counter', 'max_discount' => '10', 'permissions' => [
-            'contacts.view', 'items.view', 'sales.invoices.view', 'sales.invoices.create', 'sales.invoices.edit', 'sales.values.view', ...$extra,
+            'contacts.view', 'items.view', 'sales.invoices.view', 'sales.invoices.create', 'sales.invoices.edit', 'sales.values.view', 'transactions.tax', ...$extra,
         ]]);
         $this->business->members()->create(['user_id' => $member->id, 'status' => 'active', 'role_id' => $role->id]);
         Sanctum::actingAs($member);

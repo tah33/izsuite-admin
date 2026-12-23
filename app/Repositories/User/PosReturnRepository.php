@@ -91,7 +91,7 @@ class PosReturnRepository
     /** With what its refund receipt shows (Phase E2): its credit note's lines, its sale's number, register, cashier and customer. */
     public function loadForReceipt(PosReturn $return): PosReturn
     {
-        return $return->load(['creditNote.lines', 'order:id,number', 'register:id,name,code', 'cashier:id,first_name,last_name', 'contact:id,name']);
+        return $return->load(['creditNote.lines', 'order:id,number', 'register:id,name,code', 'location:id,timezone', 'cashier:id,first_name,last_name', 'contact:id,name']);
     }
 
     /** With what its answer shows: its credit note's number. */

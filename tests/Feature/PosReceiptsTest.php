@@ -201,6 +201,21 @@ class PosReceiptsTest extends TestCase
         $this->get(self::ORDERS."/{$id}/receipt?download=1")->assertOk()->assertHeader('Content-Disposition', 'attachment; filename=Receipt-R1-00001.pdf');
     }
 
+    public function test_the_receipt_goes_by_the_clock_where_it_was_sold(): void
+    {
+        // Sold at 10:00 in UTC, which the business goes by: 16:00 in Dhaka.
+        $this->dhaka->update(['timezone' => 'Asia/Dhaka']);
+        $id = $this->sell();
+        $this->receipt($id)->assertOk();
+        $this->assertStringContainsString('19 Nov 2026 16:00', $this->sent());
+
+        // Where it is the next day already, the receipt says so; the sale keeps the business's day.
+        $this->dhaka->update(['timezone' => 'Pacific/Kiritimati']);
+        $this->receipt($id)->assertOk();
+        $this->assertStringContainsString('20 Nov 2026 00:00', $this->sent());
+        $this->assertSame('2026-11-19', PosOrder::findOrFail($id)->invoice->document_date);
+    }
+
     public function test_a_copy_after_the_first_is_a_reprint_needing_reprint_receipts(): void
     {
         // A cashier who may sell, at their own register: the first copy is theirs, a second is not.
