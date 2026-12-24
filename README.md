@@ -326,7 +326,7 @@ Then set, and restart:
 | This API | `ECOMMERCE_CNAME_TARGET` | `domains.store.izsuite.com` |
 | This API | `ECOMMERCE_OWN_ADDRESSES` | `true` |
 | The frontend | `NUXT_SITE_HOSTS` | `izsuite.com,www.izsuite.com` |
-| The frontend | `NUXT_PUBLIC_API_BASE` | empty, so each name's own `/api` is used, or the API's public address |
+| The frontend | `NUXT_PUBLIC_API_BASE` | the API's public address; left empty, it is `https://api.izsuite.com` |
 
 Before turning it on, check the domains made primary while it was off: each has
 to lead to the server already, as its store moves there at once. A customer's
