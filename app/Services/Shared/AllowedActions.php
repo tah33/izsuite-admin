@@ -63,6 +63,7 @@ class AllowedActions
             'edit'                   => "{$kind}.edit",
             'accept'                 => "{$kind}.edit",
             'reject'                 => "{$kind}.edit",
+            'start_warranty'         => "{$kind}.edit",
             'issue'                  => "{$kind}.issue",
             'send'                   => "{$kind}.send",
             'cancel'                 => "{$kind}.cancel",

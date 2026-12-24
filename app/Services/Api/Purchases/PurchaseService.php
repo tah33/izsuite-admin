@@ -20,8 +20,8 @@ use App\Services\Sales\SalesCalculator;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\WorkspaceAccess;
-use App\Support\Csv;
 use App\Support\Decimal;
+use App\Support\ListFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
@@ -31,7 +31,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Purchases Lite's purchases (Doc 09): the list, one purchase, a draft added,
- * changed or deleted, and the list as CSV. Recording and voiding are
+ * changed or deleted, and the list as a file. Recording and voiding are
  * PurchaseFlow's.
  *
  * Every save works the totals out again from the lines with SalesCalculator -
@@ -173,7 +173,7 @@ class PurchaseService
         return [Arr::only($result, self::TOTALS), $rows];
     }
 
-    /** The list as the page shows it, whole, as CSV (section 10: Export) - logged. */
+    /** The list as the page shows it, whole, in the file format chosen (section 10: Export) - logged. */
     public function export(Workspace $workspace, array $filters): StreamedResponse
     {
         $today = $this->today($workspace);
@@ -195,9 +195,9 @@ class PurchaseService
 
         ActivityLogService::record('exported', 'Exported purchases', $workspace, ['source' => 'api']);
 
-        return Csv::download("purchases-{$today}.csv", [
+        return ListFile::download($filters['format'] ?? null, "purchases-{$today}", [
             'Date', 'Number', 'Supplier Invoice Number', 'Supplier', 'Status', 'Payment Status', 'Overdue', 'Due Date', 'Currency', 'Total', 'Amount Paid', 'Balance Due', 'Location',
-        ], $rows);
+        ], $rows, ['Date' => 'date', 'Due Date' => 'date', 'Total' => 'money', 'Amount Paid' => 'money', 'Balance Due' => 'money']);
     }
 
     /** What the log calls it: "purchase PUR-00001", or "draft purchase from "Karim Stores"". */

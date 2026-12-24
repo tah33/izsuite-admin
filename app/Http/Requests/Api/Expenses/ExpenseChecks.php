@@ -9,6 +9,7 @@ use App\Repositories\User\ContactRepository;
 use App\Repositories\User\ExpenseCategoryRepository;
 use App\Repositories\User\ExpenseRepository;
 use App\Repositories\User\TaxRateRepository;
+use App\Services\Api\Expenses\ExpenseFees;
 use Illuminate\Validation\Validator;
 
 /**
@@ -16,6 +17,8 @@ use Illuminate\Validation\Validator;
  * passed:
  *
  * - a payee contact is a supplier (Doc 10 section 5) and active;
+ * - what it is the fee of, if anything, is one of the business's transfers or
+ *   payments (Doc 05 section 15);
  * - each category is this business's and active (section 7);
  * - each tax is one of the business's expense taxes, active and in effect on
  *   the expense's date.
@@ -33,6 +36,7 @@ class ExpenseChecks
         protected ExpenseCategoryRepository $expenseCategoryRepository,
         protected TaxRateRepository $taxRateRepository,
         protected ExpenseRepository $expenseRepository,
+        protected ExpenseFees $expenseFees,
     ) {}
 
     public function check(Validator $validator, Workspace $workspace, ?int $id, array $input): void
@@ -44,9 +48,23 @@ class ExpenseChecks
         $existing = $id ? $this->expenseRepository->findFor($workspace, $id) : null;
 
         $this->checkPayee($validator, $workspace, $input, $existing);
+        $this->checkFee($validator, $workspace, $input, $existing);
         $this->checkLocation($validator, $workspace, $input['location_id'] ?? null, $existing?->location_id);
         $this->checkCategories($validator, $workspace, $input['lines'], $existing);
         $this->checkTaxes($validator, $workspace, $input['lines'], $input['document_date'], $existing);
+    }
+
+    private function checkFee(Validator $validator, Workspace $workspace, array $input, ?Expense $existing): void
+    {
+        if (empty($input['fee_for_id'])) {
+            return;
+        }
+
+        $kept = $existing?->fee_for_type === $input['fee_for_type'] && $existing->fee_for_id === (int) $input['fee_for_id'];
+
+        if (! $kept && ! $this->expenseFees->source($workspace, $input['fee_for_type'], (int) $input['fee_for_id'])) {
+            $validator->errors()->add('fee_for_id', 'Choose one of this business\'s transfers or payments.');
+        }
     }
 
     private function checkPayee(Validator $validator, Workspace $workspace, array $input, ?Expense $existing): void

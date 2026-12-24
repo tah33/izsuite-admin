@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Purchases Lite's purchases (Doc 09): the list, one purchase whole, a draft
- * added, changed or deleted, and the list as CSV.
+ * added, changed or deleted, and the list as a file.
  */
 class PurchaseController extends Controller
 {

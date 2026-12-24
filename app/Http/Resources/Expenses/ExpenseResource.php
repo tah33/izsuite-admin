@@ -2,11 +2,12 @@
 
 namespace App\Http\Resources\Expenses;
 
-use App\Services\Shared\EditConflicts;
 use App\Http\Resources\Concerns\HidesValues;
+use App\Services\Api\Expenses\ExpenseFees;
 use App\Services\Api\Sales\SalesSnapshots;
 use App\Services\Expenses\ExpenseRules;
 use App\Services\Shared\AllowedActions;
+use App\Services\Shared\EditConflicts;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Arr;
@@ -73,6 +74,7 @@ class ExpenseResource extends JsonResource
             'tax_rounding'       => $this->tax_rounding,
             'receipt_number'     => $this->receipt_number,
             'reference'          => $this->reference,
+            'fee_for'            => app(ExpenseFees::class)->shown($this->resource),
             'lines'              => ExpenseLineResource::collection($this->lines),
             'subtotal'           => $this->subtotal,
             'net_total'          => $this->net_total,

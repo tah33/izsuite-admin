@@ -15,6 +15,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class PaymentAccountRepository
 {
+    /** What the list and an account's page show with it. */
+    private const SHOWN_WITH = ['location:id,name', 'responsibleUser:id,first_name,last_name'];
+
     /**
      * All of them, alphabetical, with their locations: a business has a
      * handful, and the list shows every one - for a user of the locations
@@ -24,7 +27,7 @@ class PaymentAccountRepository
      */
     public function getFor(Workspace $workspace, ?array $locationIds = null): Collection
     {
-        return $workspace->paymentAccounts()->usableAt($locationIds)->with('location:id,name')->orderBy('name')->orderBy('id')->get();
+        return $workspace->paymentAccounts()->usableAt($locationIds)->with(self::SHOWN_WITH)->orderBy('name')->orderBy('id')->get();
     }
 
     /**
@@ -67,7 +70,7 @@ class PaymentAccountRepository
     /** @param  list<int>|null  $locationIds  as for getFor() */
     public function findFor(Workspace $workspace, int $id, ?array $locationIds = null): ?PaymentAccount
     {
-        return $workspace->paymentAccounts()->usableAt($locationIds)->with('location:id,name')->find($id);
+        return $workspace->paymentAccounts()->usableAt($locationIds)->with(self::SHOWN_WITH)->find($id);
     }
 
     /**

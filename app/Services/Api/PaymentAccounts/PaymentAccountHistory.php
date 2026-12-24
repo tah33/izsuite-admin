@@ -8,8 +8,8 @@ use App\Models\User\Workspace;
 use App\Repositories\User\AccountTransactionRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\WorkspaceAccess;
-use App\Support\Csv;
 use App\Support\Decimal;
+use App\Support\ListFile;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * A payment account's history (Doc 05 section 11): each money in or out with
  * its running balance - the opening balance plus every completed row up to
- * and including it - newest first on the page, and as a CSV file oldest
+ * and including it - newest first on the page, and as a file oldest
  * first (section 16, Export Transactions).
  *
  * Rows are only read here. A payment, refund or transfer is changed or
@@ -52,8 +52,9 @@ class PaymentAccountHistory
             'filters' => array_filter($filters, fn ($value) => $value !== null && $value !== ''),
         ]);
 
-        return Csv::download(
-            Str::slug($account->name).'-transactions.csv',
+        return ListFile::download(
+            $filters['format'] ?? null,
+            Str::slug($account->name).'-transactions',
             ['Date', 'Type', 'Reference', 'Contact', 'Source Document', 'Money In', 'Money Out', 'Currency', 'Running Balance', 'Status', 'Location'],
             $rows->map(fn (AccountTransaction $row) => [
                 $row->transaction_date,
@@ -68,6 +69,7 @@ class PaymentAccountHistory
                 Str::headline($row->status),
                 $row->location?->name,
             ]),
+            ['Date' => 'date', 'Money In' => 'money', 'Money Out' => 'money', 'Running Balance' => 'money'],
         );
     }
 

@@ -16,6 +16,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Tests\Concerns\OffersExpensesLite;
+use Tests\Concerns\ReadsWorkbooks;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
 
@@ -34,6 +35,7 @@ use Tests\TestCase;
 class ExpensesLiteTest extends TestCase
 {
     use OffersExpensesLite;
+    use ReadsWorkbooks;
     use RefreshDatabase;
     use SignsIntoBusinesses;
 
@@ -259,6 +261,10 @@ class ExpensesLiteTest extends TestCase
         $csv = $this->get('/api/v1/expenses/export?status=recorded')->assertOk()->streamedContent();
         $this->assertStringContainsString('Date,Number,"Receipt Number",Payee,Categories,Status', $csv);
         $this->assertStringContainsString('2026-09-01,EXP-00001,R-0900,"City Power",Rent,Recorded,Unpaid,Overdue,2026-09-16,USD,500.00,0.00,500.00', $csv);
+
+        // The same as an Excel workbook: its dates are days, its amounts numbers.
+        $sheet = collect($this->workbook($this->get('/api/v1/expenses/export?status=recorded&format=xlsx')->assertOk()));
+        $this->assertSame(['46266', 'EXP-00001', 'R-0900', 'City Power', 'Rent', 'Recorded', 'Unpaid', 'Overdue', '46281', 'USD', '500.00', '0.00', '500.00'], $sheet->firstWhere(1, 'EXP-00001'));
     }
 
     public function test_another_business_s_expense_is_not_found(): void

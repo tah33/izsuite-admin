@@ -15,7 +15,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A combo whose display shows its components keeps them (components), and a
  * physical product its warranty (warranty: period, unit, start_rule, terms),
  * as they were (Doc 04 sections 11, 14 and 15). A combo's warranty is a list
- * instead: one entry for each component with a warranty, its name added. A
+ * instead: one entry for each component with a warranty, its name added. One
+ * whose start_rule is manual_activation takes the day it was activated as
+ * activated_on, once the invoice is issued (SalesWarrantyService). A
  * credit note's line points at the invoice line it credits (source_line_id),
  * whose tax it reverses; a converted document's line at the one it came from
  * (Doc 16 Phase B). A sales order's line counts what was delivered, invoiced,
@@ -118,6 +120,14 @@ class SalesDocumentLine extends Model
     public function taxRate(): BelongsTo
     {
         return $this->belongsTo(TaxRate::class);
+    }
+
+    /** Whether a warranty on it starts on a day that is entered: its item's start rule is Manual Activation Date. */
+    public function startsWarrantyByHand(): bool
+    {
+        $warranties = array_is_list($this->warranty ?? []) ? $this->warranty ?? [] : [$this->warranty];
+
+        return in_array(Item::WARRANTY_BY_HAND, array_column($warranties, 'start_rule'), true);
     }
 
     /** The tax as SalesCalculator takes it - null for a line without one. */

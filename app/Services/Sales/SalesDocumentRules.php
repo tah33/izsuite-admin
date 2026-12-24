@@ -5,6 +5,7 @@ namespace App\Services\Sales;
 use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
 use App\Models\User\SalesDocument;
+use App\Models\User\SalesDocumentLine;
 use App\Support\Decimal;
 
 /**
@@ -204,6 +205,8 @@ final class SalesDocumentRules
             $creditable ? 'credit_note' : null,
             $this->positive($cash) && ($creditable || $this->positive($leftOver)) ? 'refund' : null,
             Decimal::isZero($settledBy) ? 'void' : null,
+            // A warranty whose start its item leaves to be entered (Doc 04 section 15) - on the invoice's page: a list does not read lines.
+            $invoice->relationLoaded('lines') && $invoice->lines->contains(fn (SalesDocumentLine $line) => $line->startsWarrantyByHand()) ? 'start_warranty' : null,
         ]));
     }
 

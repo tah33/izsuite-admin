@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User\Workspace;
+use App\Support\Xlsx;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -43,7 +44,7 @@ abstract class Controller
         $fallback = (string) preg_replace('/[^\x20-\x7E]|[%"]/', '_', Str::ascii($filename));
 
         return response($bytes, 200, [
-            'Content-Type'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Type'        => Xlsx::MIME,
             'Content-Disposition' => HeaderUtils::makeDisposition('attachment', $filename, $fallback ?: 'report.xlsx'),
             'Cache-Control'       => 'private, no-store',
         ]);

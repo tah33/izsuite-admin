@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Expenses\ExpenseDefaultsRequest;
 use App\Http\Requests\Api\Sales\CalculateSalesRequest;
-use App\Http\Requests\Api\Sales\SalesDefaultsRequest;
 use App\Http\Resources\Expenses\ExpenseDefaultsResource;
 use App\Http\Resources\Sales\SalesTotalsResource;
 use App\Services\Api\Expenses\ExpenseFormService;
@@ -21,7 +21,7 @@ class ExpenseFormController extends Controller
         protected ExpenseFormService $expenseFormService,
     ) {}
 
-    public function defaults(SalesDefaultsRequest $request): JsonResponse
+    public function defaults(ExpenseDefaultsRequest $request): JsonResponse
     {
         try {
             return response()->json([

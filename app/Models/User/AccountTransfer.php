@@ -2,6 +2,7 @@
 
 namespace App\Models\User;
 
+use App\Models\Concerns\HasFees;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -14,10 +15,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * account and `amount_received` what reached the To account; the exchange
  * rate is the one that made it. A draft can be changed or deleted; a
  * completed transfer is voided instead, which takes it out of both balances.
+ * Its fee, in the From account's currency, is recorded as an expense when it
+ * is completed (fee_expense_id; TransferFees).
  * transfer_date is the "2026-10-28" string the column holds.
  */
 class AccountTransfer extends Model
 {
+    use HasFees;
+
     public const DRAFT = 'draft';
 
     public const COMPLETED = 'completed';
@@ -32,6 +37,8 @@ class AccountTransfer extends Model
         'amount_received',
         'exchange_rate',
         'base_amount',
+        'fee',
+        'fee_expense_id',
         'reference',
         'notes',
         'status',
@@ -52,6 +59,8 @@ class AccountTransfer extends Model
         'amount_received' => 'decimal:2',
         'exchange_rate'   => 'decimal:8',
         'base_amount'     => 'decimal:2',
+        'fee'             => 'decimal:2',
+        'fee_expense_id'  => 'integer',
         'voided_at'       => 'datetime',
     ];
 

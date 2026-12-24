@@ -3,6 +3,7 @@
 namespace App\Models\User;
 
 use App\Models\Concerns\AtLocation;
+use App\Models\Concerns\HasFees;
 use App\Models\Concerns\HasFiles;
 use App\Models\Concerns\MadeByApp;
 use Illuminate\Database\Eloquent\Model;
@@ -27,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class SupplierPayment extends Model
 {
     use AtLocation;
+    use HasFees;
     use HasFiles;
     use MadeByApp;
 

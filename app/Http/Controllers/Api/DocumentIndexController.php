@@ -11,7 +11,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The Documents page (Doc 06 sections 4 and 9): the business's transaction
- * documents as one list, a page at a time, and the same list as CSV.
+ * documents as one list, a page at a time, and the same list as a file.
  */
 class DocumentIndexController extends Controller
 {

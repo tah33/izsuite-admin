@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\ContactMessageController;
 use App\Http\Controllers\Api\CountryController;
 use App\Http\Controllers\Api\SalesOverviewController;
 use App\Http\Controllers\Api\SalesTeamController;
+use App\Http\Controllers\Api\SalesWarrantyController;
 use App\Http\Controllers\Api\CreditNoteController;
 use App\Http\Controllers\Api\CrmLeadAttachmentController;
 use App\Http\Controllers\Api\CrmLeadController;
@@ -914,6 +915,7 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/payment-accounts', [PaymentAccountController::class, 'index'])->name('api.payment-accounts.index');
         Route::post('/payment-accounts', [PaymentAccountController::class, 'store'])->middleware('idempotent')->name('api.payment-accounts.store');
+        Route::get('/payment-accounts/people', [PaymentAccountController::class, 'people'])->name('api.payment-accounts.people');
         Route::get('/payment-accounts/{id}', [PaymentAccountController::class, 'show'])->whereNumber('id')->name('api.payment-accounts.show');
         Route::put('/payment-accounts/{id}', [PaymentAccountController::class, 'update'])->whereNumber('id')->name('api.payment-accounts.update');
         Route::delete('/payment-accounts/{id}', [PaymentAccountController::class, 'destroy'])->whereNumber('id')->name('api.payment-accounts.destroy');
@@ -1069,6 +1071,8 @@ Route::prefix('v1')->group(function () {
         // Doc 21 Phase H2a: gift cards taken as a payment, while Loyalty is on, and given back.
         Route::post('/invoices/{id}/gift-card-payments', [SalesGiftCardPaymentController::class, 'store'])->whereNumber('id')->middleware(['idempotent', 'throttle:30,1,gift-card-check'])->name('api.sales.invoices.gift-card-payments.store');
         Route::post('/invoices/{id}/gift-card-payments/{payment}/give-back', [SalesGiftCardPaymentController::class, 'giveBack'])->whereNumber(['id', 'payment'])->name('api.sales.invoices.gift-card-payments.give-back');
+        // The day a warranty on an invoice starts, where that is entered by hand (Doc 04 section 15).
+        Route::put('/invoices/{id}/lines/{lineId}/warranty', [SalesWarrantyController::class, 'update'])->whereNumber(['id', 'lineId'])->name('api.sales.invoices.warranty');
         Route::get('/invoices/{id}/credit-note-defaults', [CreditNoteController::class, 'defaults'])->whereNumber('id')->name('api.sales.credit-notes.defaults');
         Route::post('/invoices/{id}/credit-notes/calculate', [CreditNoteController::class, 'calculate'])->whereNumber('id')->middleware('unlogged')->name('api.sales.credit-notes.calculate');
         Route::post('/invoices/{id}/credit-notes', [CreditNoteController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.sales.credit-notes.store');

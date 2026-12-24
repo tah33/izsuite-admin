@@ -7,6 +7,7 @@ use App\Http\Requests\Api\PaymentAccounts\DeactivatePaymentAccountRequest;
 use App\Http\Requests\Api\PaymentAccounts\SavePaymentAccountRequest;
 use App\Http\Requests\Api\PaymentAccounts\SetDefaultAccountRequest;
 use App\Http\Resources\PaymentAccounts\PaymentAccountResource;
+use App\Http\Resources\Sales\TeamPersonResource;
 use App\Services\Api\PaymentAccounts\PaymentAccountService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,6 +24,20 @@ class PaymentAccountController extends Controller
         try {
             return response()->json([
                 'data' => PaymentAccountResource::collection($this->paymentAccountService->list($this->currentWorkspace($request))),
+            ]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** The people who can be responsible for a cash account, for its form. */
+    public function people(Request $request): JsonResponse
+    {
+        try {
+            return response()->json([
+                'data' => TeamPersonResource::collection($this->paymentAccountService->people($this->currentWorkspace($request))),
             ]);
 
         } catch (\Throwable $e) {

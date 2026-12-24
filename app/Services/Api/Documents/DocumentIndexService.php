@@ -21,7 +21,7 @@ use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\WorkspaceApps;
-use App\Support\Csv;
+use App\Support\ListFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -77,7 +77,7 @@ class DocumentIndexService
         ];
     }
 
-    /** The list as the page shows it, whole, as CSV (Doc 06 section 9: Export List). */
+    /** The list as the page shows it, whole, in the file format chosen (Doc 06 section 9: Export List). */
     public function export(Workspace $workspace, array $filters): StreamedResponse
     {
         $today    = $this->today($workspace);
@@ -97,7 +97,9 @@ class DocumentIndexService
             }
         })();
 
-        return Csv::download('documents-'.$today.'.csv', ['Date', 'Number', 'Type', 'Contact', 'Source Application', 'Status', 'Payment Status', 'Total', 'Currency', 'Balance Due', 'Location'], $rows);
+        return ListFile::download($filters['format'] ?? null, "documents-{$today}", [
+            'Date', 'Number', 'Type', 'Contact', 'Source Application', 'Status', 'Payment Status', 'Total', 'Currency', 'Balance Due', 'Location',
+        ], $rows, ['Date' => 'date', 'Total' => 'money', 'Balance Due' => 'money']);
     }
 
     /**

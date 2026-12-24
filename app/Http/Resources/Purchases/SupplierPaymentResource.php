@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Purchases;
 
 use App\Http\Resources\Concerns\HidesValues;
+use App\Http\Resources\Expenses\ExpenseFeeResource;
 use App\Services\Shared\AllowedActions;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -43,6 +44,8 @@ class SupplierPaymentResource extends JsonResource
                 'amount' => $this->withholding_amount,
             ], ['amount']) : null,
             'balance_after'   => $this->balance_after,
+            // What it cost, recorded as an expense (Doc 05 section 15)
+            'fees'            => ExpenseFeeResource::of($this->resource),
             'recorded_by'     => $this->creator ? trim("{$this->creator->first_name} {$this->creator->last_name}") : null,
             // The app that made it (Doc 14 section 14.5)
             'made_in'         => $this->whenLoaded('sourceApp', fn () => $this->sourceApp?->name),

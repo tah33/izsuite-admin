@@ -6,6 +6,7 @@ use App\Http\Requests\Api\Concerns\ChecksLocation;
 use App\Models\User\Location;
 use App\Models\User\PaymentAccount;
 use App\Repositories\User\PaymentAccountRepository;
+use App\Repositories\User\SalesTeamRepository;
 use App\Support\Countries;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -55,6 +56,8 @@ class SavePaymentAccountRequest extends FormRequest
             'name'                     => ['required', 'string', 'max:255', Rule::unique(PaymentAccount::class, 'name')->where('workspace_id', $workspace?->id)->ignore($this->route('id'))],
             'currency'                 => ['required', 'string', Rule::in($currencies)],
             'location_id'              => ['nullable', 'integer', Rule::exists(Location::class, 'id')->where('workspace_id', $workspace?->id)],
+            // Who looks after a cash account (section 7.1), checked below.
+            'responsible_user_id'      => ['nullable', 'integer'],
             'bank_name'                => ['nullable', 'string', 'max:255'],
             'holder_name'              => ['nullable', 'string', 'max:255'],
             'account_number'           => ['nullable', 'string', 'max:50'],
@@ -92,9 +95,15 @@ class SavePaymentAccountRequest extends FormRequest
             // user may use, or to the whole business.
             function (Validator $validator) {
                 $workspace = $this->attributes->get('workspace');
-                $current   = $this->route('id') ? app(PaymentAccountRepository::class)->findFor($workspace, (int) $this->route('id'))?->location_id : null;
+                $account   = $this->route('id') ? app(PaymentAccountRepository::class)->findFor($workspace, (int) $this->route('id')) : null;
+                $person    = (int) $this->input('responsible_user_id');
 
-                $this->checkLocation($validator, $workspace, $this->input('location_id'), $current, shared: true);
+                $this->checkLocation($validator, $workspace, $this->input('location_id'), $account?->location_id, shared: true);
+
+                // One of the business's people - or whoever it was already.
+                if ($person && $person !== $account?->responsible_user_id && ! app(SalesTeamRepository::class)->isMember($workspace, $person)) {
+                    $validator->errors()->add('responsible_user_id', 'Choose a member of this business.');
+                }
             },
         ];
     }

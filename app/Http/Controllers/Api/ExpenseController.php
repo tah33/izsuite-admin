@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Expenses Lite's expenses (Doc 10): the list, one expense whole, a draft
- * added, changed or deleted, and the list as CSV.
+ * added, changed or deleted, and the list as a file.
  */
 class ExpenseController extends Controller
 {

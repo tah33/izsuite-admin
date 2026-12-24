@@ -4,6 +4,7 @@ namespace App\Http\Requests\Api\Sales;
 
 use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
+use App\Support\ListFile;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -32,6 +33,8 @@ class ListSalesDocumentsRequest extends FormRequest
 
         return [
             'search'         => ['nullable', 'string', 'max:100'],
+            // The file format an export of the list was chosen in.
+            'format'         => ['nullable', Rule::in(ListFile::FORMATS)],
             'status'         => ['nullable', Rule::in(SalesDocumentStatus::filtersFor($type))],
             'payment_status' => ['nullable', Rule::in($settled)],
             'overdue'        => ['nullable', 'boolean'],

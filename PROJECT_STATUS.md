@@ -29,7 +29,7 @@ Update this file at the end of every phase and commit it with that phase.
    docker compose restart
    ```
 
-   Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). The latest is 000341, of the requirements check's everyday documents: the permission to export sales data, given to the roles that could export documents already. The one before, 000340, is of its stores' languages: the language of an online order and of a cart. The one before, 000339, is of the requirements check's second six: the time zones of locations. The one before, 000338, gives the existing roles the new permissions for exact duplicates, exchange rates and taxes, and 000337 lets item categories and brands be switched off. The one before, 000336, is the last of the check's first six: Point of Sale sales waiting for their payment. The one before, 000335, is Doc 21 Phase K2's: the customer groups of an online product and of a collection. The one before, 000334, is K1's: the online store accounts of contacts merged before moved to the contact kept. Of the phases, Doc 21's B3a, B3c, B4b, C1b, C2b, C3b, C4b, D1b, D2b, D3b, E2, E3b, E3d, F1b, F2b, F2c, F2d, F3b, G1b, G2b, G2c, G2d, G3b, G3c, G3d, G3f, G4b, G4d, H1b, H2b, H2d, H2f, H2h, H2j, H2k, H3b, H3d, H3f and I1b and Doc 20's F3, G1, G3b, H3, I2a, I4b, J1, J2a, J2b, J3a, J3b, J4 and J5 have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
+   Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). The latest is 000343, of the requirements check's Contacts, Items and Payment Accounts: who looks after a cash account, a transfer's fee, and what an expense is the fee of. The one before, 000342, gives the roles that could edit an account the permission to archive and restore one. The one before, 000341, is of its everyday documents: the permission to export sales data, given to the roles that could export documents already. The one before, 000340, is of its stores' languages: the language of an online order and of a cart. The one before, 000339, is of the requirements check's second six: the time zones of locations. The one before, 000338, gives the existing roles the new permissions for exact duplicates, exchange rates and taxes, and 000337 lets item categories and brands be switched off. The one before, 000336, is the last of the check's first six: Point of Sale sales waiting for their payment. The one before, 000335, is Doc 21 Phase K2's: the customer groups of an online product and of a collection. The one before, 000334, is K1's: the online store accounts of contacts merged before moved to the contact kept. Of the phases, Doc 21's B3a, B3c, B4b, C1b, C2b, C3b, C4b, D1b, D2b, D3b, E2, E3b, E3d, F1b, F2b, F2c, F2d, F3b, G1b, G2b, G2c, G2d, G3b, G3c, G3d, G3f, G4b, G4d, H1b, H2b, H2d, H2f, H2h, H2j, H2k, H3b, H3d, H3f and I1b and Doc 20's F3, G1, G3b, H3, I2a, I4b, J1, J2a, J2b, J3a, J3b, J4 and J5 have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
 2. Open `izsuite-admin` in Claude Code and say:
 
    > Read PROJECT_STATUS.md, then start Doc 22 (once its requirements are written).
@@ -47,7 +47,7 @@ The requirements are numbered documents. Doc 00 sets the order: Docs 01 to 15 fi
 | 02 | Billing Starter Dashboard | Done |
 | 03 | Contacts | Done |
 | 04 | Items | Done |
-| 05 | Payment Accounts | Done, two small fields left (see [Small things left](#small-things-left)) |
+| 05 | Payment Accounts | Done |
 | 06 | Documents | Done |
 | 07 | Basic Reports | Done |
 | 08 | Sales Lite | Done |
@@ -7272,6 +7272,30 @@ The sixth, the online store's own domain, currencies and languages (19.4, 19.5),
   - Not checked: browsers other than Chromium. The revision on the printed page and on the customer's link comes from the PDF's own view and was not looked at there.
   - Every file touched checked against CLAUDE.md. The dev data was put back.
 
+"Continue with the next gaps in the requirements list" (2026-12-24): the gaps of Contacts, Items and Payment Accounts, Docs 03 to 05, are closed, all but those that need rules by country (migrations 000342 and 000343):
+
+- **Exports** (Doc 03 §15): Export asks for CSV or Excel, on the lists of contacts, items, documents, sales, purchases and expenses, an account's history, the users and Settings → Data Management. Both hold the same rows; in Excel, dates are dates and amounts are numbers.
+- **Warranties** (Doc 04 §15): an invoice says when each warranty starts and what its terms are, on its page, on paper and by its link. Where an item leaves the start to be entered, the issued invoice's line has Enter Activation Date.
+- **Payment accounts** (Doc 05 §7.1, §13, §15, §18):
+  - A cash account names its Responsible Person, one of the business's users.
+  - A transfer between two currencies takes the rate or what arrived, and works out the other.
+  - A transfer takes a fee. It is recorded as an expense under Bank Charges, paid from the account the money left, and voided with the transfer.
+  - The page of a payment - received, to a supplier or for an expense - lists its fees. Record a Fee opens a new expense filled in from it, and the expense says what it is the fee of.
+  - Archiving and restoring an account has a permission of its own, Payment Accounts → Archive and Restore.
+- **Defaults chosen:**
+  - An activation date is entered on an issued invoice alone, not before the invoice's own date, and can be changed or taken off. It takes the permission to edit invoices.
+  - A fee needs the Expenses app, and a role that may record and pay expenses. Its payee is the account's bank, or the account's name without one.
+  - A fee's expense is not asked about as a duplicate: two transfers of one day may well cost the same.
+  - Roles that could edit an account have the new permission.
+- **Left:** a country's own rules for a contact's tax treatment, for tax defaults and for a combo's tax. They wait for the countries' tax templates and legal rules (Doc 15 §19), which are not built.
+- **Checked** (2026-12-25):
+  - The whole backend suite, 1,980 tests, in nine parts at once: all but `SalesSettingsApiTest`'s known one passed.
+  - Both migrations on MySQL.
+  - In Chromium, 24 steps, all passed: a cash account and its person; a transfer with a rate and a fee, its expense and back, voided, and a draft of one; every export as CSV and as Excel, read back and compared; a fee recorded from a payment to the money paid; a warranty's date entered, changed and taken off, on an item and inside a combo; a role without the new permission; each on a phone. An invoice's PDF was read.
+  - The frontend was built for production.
+  - Not checked: browsers other than Chromium, and the workbooks in Excel itself: they were read as files.
+  - Every file touched checked against CLAUDE.md. The dev data was put back.
+
 ## Testing checklist
 
 Manual tests for each phase, to work through one by one once a doc is finished, ticking each off. Every phase adds its own here as it is built (from Doc 17 on). Earlier docs were checked as they were built: see each phase's "Checked in the browser" notes above.
@@ -7548,6 +7572,17 @@ Use a test business. Some tests need a second person with a limited role: in Set
 | The requirements check: the stores' languages | 000340 |
 | The Activity Log without raw lines | none |
 | The requirements check: the everyday documents | 000341 |
+| The requirements check: Contacts, Items and Payment Accounts | 000342, 000343 |
+
+### The requirements check: Contacts, Items and Payment Accounts (2026-12-25)
+
+- [ ] Contacts → Export → Excel, then CSV: the same rows. Open the Excel file: dates sort as dates and amounts add up. Try Documents, an account's history, Settings → Users & Roles and Settings → Data Management too.
+- [ ] Payment Accounts → New → Cash: choose a Responsible Person. Their name is on the account's page.
+- [ ] An account → Transfer Money, to one in another currency: type the rate and see what arrives, then type what arrived and see the rate. Enter a fee too. The account goes down by both, and Expenses has the fee under Bank Charges, paid.
+- [ ] Open that transfer from the account's history → Void Transfer: the fee's expense is voided, and the balance is as before.
+- [ ] Sales → Payments Received → a payment → Record a Fee: the expense is filled in from the payment. Enter the amount → Pay Now. The payment's page lists the fee, and the expense says which payment it is the fee of.
+- [ ] Give an item a warranty that starts on its activation, and issue an invoice with it → Enter Activation Date on its line. The page and the PDF say "Warranty: 12 months from" that day, with its terms.
+- [ ] Settings → Users & Roles: take Payment Accounts → Archive and Restore from a role. Its members may edit an account, not archive it.
 
 ### The requirements check: the everyday documents (2026-12-24)
 
@@ -10776,7 +10811,9 @@ The full detail of each phase is in its commit message: `git log -1 --format=%B 
 | The requirements check's second six, the sixth, third part: the stores' languages | `b41e3f5` | `56a05b1` | 000340 |
 | The Activity Log without raw lines | `c7f2601` | none | none |
 | The website's and the app's new look, "Ink on paper" (its rules are in CLAUDE.md, `153d84a`) | none | `6cfffce` | none |
-| The requirements check: eleven gaps of the everyday documents | the commit after `7bc8ef4` | the commit after `f712207` | 000341 |
+| The requirements check: eleven gaps of the everyday documents | `b2404b2` | `d0ca22a` | 000341 |
+| The API's address given to the live website | `a587d2c` | `2818ec9` | none |
+| The requirements check: the gaps of Contacts, Items and Payment Accounts | the commit after `a587d2c` | the commit after `2818ec9` | 000342, 000343 |
 
 Admin Clients and Login as came from shuvo (`1c91dbc`, frontend `b4abf92` and `04ebe7b`). Between I1 and I2, shuvo added rich text for payment instructions and the Sales settings' notes and terms (`a5e46cb` and `9bf4525`, with no frontend commit yet). After F5b, shuvo added an item's attachments (above), a local Gotenberg script for running the API without Docker (`a9c753c`, "issue fixed"), admin profile pictures (`03080c0`, "image issue") and purchases fixes (frontend `bbfdd94`, "fixed some issue"). After G3a, shuvo fixed the admin's app and package access checkboxes (`c2f8bee`, merged in `7479c50`) and added an invoice's create button and item list to the sales form (frontend `95a1eb4`, merged in `8dee396`); they have no migration, and were pulled before G3b's commit - `AdminAppSystemTest` and the 231 eCommerce, store and item tests passing on the two together.
 
@@ -12048,6 +12085,10 @@ These are easy to undo by mistake.
   - `app/Services/Reports/Subscriptions`: `SubscriptionPaymentFailuresReport`, `SubscriptionCreditsReport` (Credits and Refunds), `SubscriptionPausesReport` (Paused Subscriptions) and `SubscriptionUsageReport` (Usage Summary). Their queries: `SubscriptionReportRepository::failedPaymentNotes()`, `reversedPayments()`, `unreceivedPayments()`, `creditNotes()`, `creditOrigins()`, `pauses()`, `usage()` and `usageLines()`.
   - A reversed payment is a failure only with a `payment_failed` event naming its receipt; a credit note's reason comes from the subscription records pointing at it, else Made in Sales; a usage record's Invoiced is worked out as its Usage card works it out, not stored.
   - Frontend: `useReports.ts`'s Credits and Refunds groupings (month, week, customer, reason; month by default) and Usage Summary's (metric, customer, subscription; metric by default).
+- The gaps of Contacts, Items and Payment Accounts (Docs 03 to 05; the requirements check, migrations 000342 and 000343):
+  - `ListFile::download()` writes a list's export as CSV or as Excel. A new export uses it, takes `format` in its request (`ListFile::FORMATS`) and says which headings hold dates and amounts. In the frontend it is `useListExport()` with an Export menu.
+  - A fee is an expense of its own: `expenses.fee_for_type` and `fee_for_id` name the transfer or payment it was charged on (`Expense::FEE_FOR`), and `HasFees` gives such a record its fees. `ExpenseFees` finds what a fee is for, only at a location the member may use, and what its expense starts with. `TransferFees` records a transfer's own fee as it is completed, and voids it with it.
+  - A line keeps its warranty (`sales_document_lines.warranty`), a combo's as a list with one for each part. `PUT /sales/invoices/{id}/lines/{lineId}/warranty` adds `activated_on` to it. Its words are written twice: `DocumentSheet::warranties()` for paper, `warrantyNotes()` in the frontend's `utils/salesDocuments.ts` for the screen. Change both.
 - The everyday documents' gaps (Docs 02 and 06 to 10; the requirements check, migration 000341):
   - `SalesReportRepository::advancesReceived()` is the advances of a period, for every figure and report of money received. A new one adds it to `moneyMoved()`'s payments, or money paid ahead is missing from it.
   - `GET /sales/{kind}/export` (`SalesDocumentExport`) reads the list's own query (`SalesDocumentRepository::listOf()`), so a filter added to the list is in the file too. `RoutePermissions` asks for `sales.data.export` and the kind's View.
@@ -12838,11 +12879,10 @@ These are easy to undo by mistake.
 - A POS cart is kept in the browser that made it, for its session, until it is sold or cancelled: another browser or device does not see it, and nothing of it is on the server before Phase C2. Holding orders comes with Phase D (Doc 18 Phase C1).
 - An item has one unit, so the selling screen sells in it: choosing another waits for items with more than one. Every item takes quantities to 3 decimals, as sales lines do (Doc 18 Phase C1).
 - A register sells by the customer's own price list or its own - never by the business's other lists for every customer, nor Settings → Sales's default one (Doc 18 Phase C1).
-- **Doc 05:** the optional Responsible User on a payment account, and the Transfer Fee on a transfer, were never built.
+- Files are imported as CSV alone: an Excel export is saved as CSV first to be read back.
 - A disabled Settings section also disables its "Try again" button. Reloading the page works.
 - Purchase and expense duplicate warnings can name document numbers from other locations, because that check covers the whole business.
 - Documents keep the logo and signature they were issued with since 2026-12-22. One replaced before then is gone: documents issued with it show none.
-- Point of Sale, eCommerce, CRM and Subscriptions turned off: their records do not open to read yet, as those of Sales, Purchases, Expenses, Marketing and Loyalty do. A POS return or an online order listed in Documents then goes to the Apps Center.
 - Menu Builder has no "Preview sidebar" yet.
 - Country localization shows as none.
 - On Contacts opened from Sales → Customers, picking another role in the filter leaves Customers highlighted, as the address keeps `role=customer`.
@@ -13736,6 +13776,9 @@ Each of these is yours to settle.
   - The confirmation page is on the API's address (APP_URL), as the unsubscribe page is: `/email/confirm/` must reach Laravel as `/email/unsubscribe/` does. Its POST keeps the CSRF check, so Laravel's session cookie must work at that address, as for `/d/`.
   - Restart the queue workers: the confirmation e-mail goes from the queue (`SendMarketingOptInConfirmation`).
   - No permission; the rule is off until a business ticks it. Deploy the frontend with it: the rule in Settings, the Overview's Pending column, the consent card's Pending Confirmation, the store account's note.
+- The requirements check's Contacts, Items and Payment Accounts (2026-12-25):
+  - Migration 000342 gives the new permission `payment_accounts.activate` to the roles that could edit an account; its rollback takes it back. Migration 000343 adds who looks after an account, a transfer's fee, and what an expense is the fee of. Its rollback drops them: the fees' expenses stay, no longer linked.
+  - No setting, job or e-mail. Deploy the frontend with it, and restart the queue workers: the PDFs that go with e-mails are made there.
 - The requirements check's everyday documents (2026-12-24):
   - Migration 000341 gives the new permission `sales.data.export` to the roles that could export documents, see sales amounts and view a kind of sales document. Its rollback takes it back.
   - No setting, job or e-mail. Deploy the frontend with it, and restart the queue workers: the PDFs that go with e-mails are made there.

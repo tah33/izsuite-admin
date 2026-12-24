@@ -4,6 +4,7 @@ namespace App\Http\Requests\Api\Expenses;
 
 use App\Http\Requests\Api\Concerns\RoundsExchangeRates;
 use App\Models\User\Contact;
+use App\Models\User\Expense;
 use App\Models\User\Location;
 use App\Repositories\User\LocationRepository;
 use Illuminate\Foundation\Http\FormRequest;
@@ -71,6 +72,9 @@ class SaveExpenseRequest extends FormRequest
             'exchange_rate'               => [Rule::requiredIf($foreign), 'nullable', 'numeric', 'decimal:0,8', 'gt:0', 'max:9999999999'],
             'receipt_number'              => ['nullable', 'string', 'max:100'],
             'reference'                   => ['nullable', 'string', 'max:100'],
+            // The transfer or payment it is the fee of, if it is one (Doc 05 section 15).
+            'fee_for_type'                => ['nullable', 'required_with:fee_for_id', Rule::in(array_keys(Expense::FEE_FOR))],
+            'fee_for_id'                  => ['nullable', 'required_with:fee_for_type', 'integer'],
             'notes'                       => ['nullable', 'string', 'max:5000'],
             'internal_notes'              => ['nullable', 'string', 'max:5000'],
             'lines'                       => ['required', 'array', 'min:1', 'max:200'],

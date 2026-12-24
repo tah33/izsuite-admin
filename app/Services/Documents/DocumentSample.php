@@ -37,7 +37,7 @@ class DocumentSample
     private const LINES = [
         ['Website design', 'Home page and five inner pages', '1', null, '1200.00', '0.00', null, []],
         ['Hosting', 'Business plan, billed monthly', '12', 'months', '25.00', '30.00', null, []],
-        ['Laptop', '14-inch, 16 GB memory', '1', 'pcs', '950.00', '0.00', ['period' => 12, 'unit' => 'months'], [['name' => 'Charger', 'quantity' => 1], ['name' => 'Carry case', 'quantity' => 1]]],
+        ['Laptop', '14-inch, 16 GB memory', '1', 'pcs', '950.00', '0.00', ['period' => 12, 'unit' => 'months', 'start_rule' => 'invoice_date'], [['name' => 'Charger', 'quantity' => 1], ['name' => 'Carry case', 'quantity' => 1]]],
     ];
 
     private const TAX_RATE = '10';

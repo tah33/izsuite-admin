@@ -10,7 +10,7 @@ use App\Repositories\User\SalesDocumentRepository;
 use App\Services\Sales\SalesDocumentRules;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\WorkspaceAccess;
-use App\Support\Csv;
+use App\Support\ListFile;
 use Closure;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -23,6 +23,17 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class SalesDocumentExport
 {
+    /** The headings over dates and amounts, for an Excel file. */
+    private const TYPES = [
+        'Date'        => 'date',
+        'Expires'     => 'date',
+        'Due Date'    => 'date',
+        'Total'       => 'money',
+        'Amount Paid' => 'money',
+        'Balance Due' => 'money',
+        'Credit Left' => 'money',
+    ];
+
     public function __construct(
         protected SalesDocumentRepository $salesDocumentRepository,
         protected SalesDocumentService $salesDocumentService,
@@ -40,7 +51,7 @@ class SalesDocumentExport
 
         ActivityLogService::record('exported', 'Exported '.Str::lower(Str::plural($type->label())), $workspace, ['source' => 'api']);
 
-        return Csv::download("{$type->kind()}-{$today}.csv", array_keys($columns), $rows);
+        return ListFile::download($filters['format'] ?? null, "{$type->kind()}-{$today}", array_keys($columns), $rows, self::TYPES);
     }
 
     /**

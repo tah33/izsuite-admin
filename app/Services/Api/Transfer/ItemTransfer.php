@@ -212,6 +212,11 @@ class ItemTransfer implements ExportableTransfer
         ];
     }
 
+    public function exportTypes(): array
+    {
+        return ['Sales Price' => 'money', 'Purchase Price' => 'money'];
+    }
+
     public function exportCount(Workspace $workspace, array $filters): int
     {
         return $this->itemRepository->countFor($workspace, $filters, (bool) $workspace->brands_enabled);

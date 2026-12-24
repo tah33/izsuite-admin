@@ -17,6 +17,8 @@ use ZipArchive;
  */
 final class Xlsx
 {
+    public const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
     /** The styles a cell takes, as styles.xml lists them. */
     private const PLAIN = 0;
 
@@ -70,13 +72,29 @@ final class Xlsx
      * The workbook's bytes: one sheet named after $title, $columns' labels
      * over $rows - the last of them bold when it holds the $totals.
      *
-     * @param  list<array{key: string, label: string, type: string}>  $columns
-     * @param  list<array<string, mixed>>  $rows
+     * @param  list<array{key: string|int, label: string, type: string}>  $columns
+     * @param  iterable<array<string|int, mixed>>  $rows
      */
-    public static function make(string $title, array $columns, array $rows, bool $totals = false): string
+    public static function make(string $title, array $columns, iterable $rows, bool $totals = false): string
     {
-        $path = (string) tempnam(sys_get_temp_dir(), 'xlsx');
-        $zip  = new ZipArchive;
+        $path  = self::file($title, $columns, $rows, $totals);
+        $bytes = (string) file_get_contents($path);
+
+        unlink($path);
+
+        return $bytes;
+    }
+
+    /**
+     * The same workbook as a temporary file, which is the caller's to remove.
+     * Its rows are written as they come, so a list of thousands is never held
+     * whole.
+     */
+    public static function file(string $title, array $columns, iterable $rows, bool $totals = false): string
+    {
+        $path  = (string) tempnam(sys_get_temp_dir(), 'xlsx');
+        $sheet = self::sheet(array_values($columns), $rows, $totals);
+        $zip   = new ZipArchive;
 
         if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             throw new RuntimeException('The workbook could not be made.');
@@ -87,14 +105,13 @@ final class Xlsx
         $zip->addFromString('xl/workbook.xml', self::workbook($title));
         $zip->addFromString('xl/_rels/workbook.xml.rels', self::WORKBOOK_RELS);
         $zip->addFromString('xl/styles.xml', self::STYLES);
-        $zip->addFromString('xl/worksheets/sheet1.xml', self::sheet(array_values($columns), array_values($rows), $totals));
+        $zip->addFile($sheet, 'xl/worksheets/sheet1.xml');
         $zip->close();
 
-        $bytes = (string) file_get_contents($path);
+        // The sheet is read as the workbook is closed, so it goes only now.
+        unlink($sheet);
 
-        unlink($path);
-
-        return $bytes;
+        return $path;
     }
 
     /** A sheet name may hold none of \ / ? * [ ] : nor start or end with an apostrophe, and has 31 characters at most. */
@@ -108,8 +125,11 @@ final class Xlsx
             .'</workbook>';
     }
 
-    private static function sheet(array $columns, array $rows, bool $totals): string
+    /** The sheet as a temporary file: its rows are written first, to know how wide each column is, and then follow the columns. */
+    private static function sheet(array $columns, iterable $rows, bool $totals): string
     {
+        [$body, $widths] = self::rows($columns, $rows, $totals);
+
         $xml = new XMLWriter;
 
         $xml->openMemory();
@@ -132,11 +152,11 @@ final class Xlsx
 
         $xml->startElement('cols');
 
-        foreach ($columns as $index => $column) {
+        foreach (array_keys($columns) as $index) {
             $xml->startElement('col');
             $xml->writeAttribute('min', (string) ($index + 1));
             $xml->writeAttribute('max', (string) ($index + 1));
-            $xml->writeAttribute('width', (string) self::width($column, $rows));
+            $xml->writeAttribute('width', (string) $widths[$index]);
             $xml->writeAttribute('customWidth', '1');
             $xml->endElement();
         }
@@ -146,17 +166,65 @@ final class Xlsx
 
         self::row($xml, 1, array_map(fn (array $column) => [$column['label'], false, self::BOLD], $columns));
 
-        foreach ($rows as $index => $row) {
-            $bold = $totals && $index === count($rows) - 1;
+        $path = (string) tempnam(sys_get_temp_dir(), 'xlsx');
+        $out  = fopen($path, 'w');
+        $in   = fopen($body, 'r');
 
-            self::row($xml, $index + 2, array_map(fn (array $column) => self::cell($row[$column['key']] ?? null, $column['type'], $bold), $columns));
-        }
+        fwrite($out, $xml->outputMemory());
+        stream_copy_to_stream($in, $out);
+        fclose($in);
+        unlink($body);
 
         $xml->endElement();
         $xml->endElement();
         $xml->endDocument();
 
-        return $xml->outputMemory();
+        fwrite($out, $xml->outputMemory());
+        fclose($out);
+
+        return $path;
+    }
+
+    /** @return array{0: string, 1: list<int>} $rows written to a temporary file, from the sheet's second row on, and each column's width */
+    private static function rows(array $columns, iterable $rows, bool $totals): array
+    {
+        $path   = (string) tempnam(sys_get_temp_dir(), 'xlsx');
+        $out    = fopen($path, 'w');
+        $xml    = new XMLWriter;
+        $widths = array_map(fn (array $column) => mb_strlen($column['label']), $columns);
+        $number = 1;
+
+        $xml->openMemory();
+
+        $write = function (array $row, bool $bold) use ($columns, $xml, $out, &$widths, &$number) {
+            self::row($xml, ++$number, array_map(fn (array $column) => self::cell($row[$column['key']] ?? null, $column['type'], $bold), $columns));
+
+            foreach ($columns as $index => $column) {
+                $widths[$index] = max($widths[$index], mb_strlen((string) ($row[$column['key']] ?? '')));
+            }
+
+            fwrite($out, $xml->flush());
+        };
+
+        // One row behind, as only the end tells which row is the last.
+        $held = null;
+
+        foreach ($rows as $row) {
+            if ($held !== null) {
+                $write($held, false);
+            }
+
+            $held = $row;
+        }
+
+        if ($held !== null) {
+            $write($held, $totals);
+        }
+
+        fclose($out);
+
+        // Wide enough for the column's label and its longest value, within reason.
+        return [$path, array_map(fn (int $longest) => min(max($longest + 2, 8), 50), $widths)];
     }
 
     /** @param  list<array{0: ?string, 1: bool, 2: int}>  $cells  each cell's value, whether it is a number, and its style */
@@ -184,7 +252,7 @@ final class Xlsx
                 $xml->startElement('is');
                 $xml->startElement('t');
                 $xml->writeAttribute('xml:space', 'preserve');
-                $xml->text($value);
+                $xml->text(self::text($value));
                 $xml->endElement();
                 $xml->endElement();
             }
@@ -212,6 +280,12 @@ final class Xlsx
         };
     }
 
+    /** Text as a cell can hold it: without the control characters a workbook may not have, and 32,767 characters at most. */
+    private static function text(string $value): string
+    {
+        return mb_substr((string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $value), 0, 32767);
+    }
+
     /** Days since 30 Dec 1899 - how a spreadsheet counts a date. */
     private static function serial(string $date): int
     {
@@ -230,17 +304,5 @@ final class Xlsx
         }
 
         return $name;
-    }
-
-    /** Wide enough for the column's label and its longest value, within reason. */
-    private static function width(array $column, array $rows): int
-    {
-        $longest = mb_strlen($column['label']);
-
-        foreach ($rows as $row) {
-            $longest = max($longest, mb_strlen((string) ($row[$column['key']] ?? '')));
-        }
-
-        return min(max($longest + 2, 8), 50);
     }
 }

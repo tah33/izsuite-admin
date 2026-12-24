@@ -2,19 +2,21 @@
 
 namespace App\Services\Api\PaymentAccounts;
 
-use App\Services\Shared\EditConflicts;
 use App\Models\User\PaymentAccount;
 use App\Models\User\Workspace;
 use App\Repositories\Shared\RecordAuthorRepository;
 use App\Repositories\User\AccountTransactionRepository;
 use App\Repositories\User\PaymentAccountRepository;
+use App\Repositories\User\SalesTeamRepository;
 use App\Services\Shared\ActivityLogService;
+use App\Services\Shared\EditConflicts;
 use App\Services\Shared\WorkspaceAccess;
 use App\Support\Decimal;
 use App\Support\RichText;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -46,6 +48,7 @@ class PaymentAccountService
         protected AccountTransactionRepository $accountTransactionRepository,
         protected WorkspaceAccess $access,
         protected RecordAuthorRepository $recordAuthorRepository,
+        protected SalesTeamRepository $salesTeamRepository,
     ) {}
 
     /** Every account, each with its recorded balance and whether money has moved through it. */
@@ -56,6 +59,12 @@ class PaymentAccountService
 
         return $this->paymentAccountRepository->getFor($workspace, $this->access->locations())
             ->each(fn (PaymentAccount $account) => $this->withBalance($account, $net[$account->id] ?? null, isset($used[$account->id])));
+    }
+
+    /** Who can be responsible for one (Doc 05 section 7.1): the business's owner and active members, by name. */
+    public function people(Workspace $workspace): SupportCollection
+    {
+        return $this->salesTeamRepository->salespeople($workspace);
     }
 
     /** One account, with its recorded balance. Another business's answers like one that does not exist. */
@@ -85,6 +94,7 @@ class PaymentAccountService
 
         // Changed by someone else since it was opened: refused (Doc 14 section 22).
         EditConflicts::ensureUnchanged($account, 'this account');
+        $this->checkMayChangeActive($account, $data);
         $replacement = Arr::only($data, self::REPLACEMENTS);
         $data        = $this->withOpeningBalance($this->withCleanInstructions(Arr::except($data, self::REPLACEMENTS)));
 
@@ -237,6 +247,16 @@ class PaymentAccountService
         }
 
         return $kept;
+    }
+
+    /** Archiving or restoring an account as it is edited takes the permission its own buttons take (section 18). */
+    private function checkMayChangeActive(PaymentAccount $account, array $data): void
+    {
+        $changes = array_key_exists('is_active', $data) && $this->turnsOff($data, 'is_active') === $account->is_active;
+
+        if ($changes && ! $this->access->can('payment_accounts.activate')) {
+            throw ValidationException::withMessages(['is_active' => 'Your role does not allow archiving or restoring a payment account.']);
+        }
     }
 
     /** Whether $data switches $flag off - sent as false, 0 or "0". */

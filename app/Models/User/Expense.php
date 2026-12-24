@@ -46,6 +46,14 @@ class Expense extends Model
 
     public const PAYMENT_PAID = 'paid';
 
+    /** What an expense can be the fee of (Doc 05 section 15): fee_for_type => its model, the types as an account's history names them. */
+    public const FEE_FOR = [
+        'transfer'         => AccountTransfer::class,
+        'payment'          => SalesPayment::class,
+        'supplier_payment' => SupplierPayment::class,
+        'expense_payment'  => ExpensePayment::class,
+    ];
+
     /** Everything the form or a status change sets; totals are SalesCalculator's. */
     protected $fillable = [
         'number',
@@ -65,6 +73,8 @@ class Expense extends Model
         'tax_rounding',
         'receipt_number',
         'reference',
+        'fee_for_type',
+        'fee_for_id',
         'subtotal',
         'tax_total',
         'grand_total',

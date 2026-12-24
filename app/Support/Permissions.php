@@ -47,7 +47,7 @@ final class Permissions
         'contacts'         => ['Contacts', null, ['view' => self::VIEW, 'create' => 'Create', 'edit' => 'Edit', 'delete' => 'Delete', 'import' => 'Import', 'export' => 'Export', 'merge' => 'Merge']],
         'items'            => ['Items', null, ['view' => self::VIEW, 'create' => 'Create', 'edit' => 'Edit', 'delete' => 'Delete', 'import' => 'Import', 'export' => 'Export', 'costs' => 'View Purchase Prices or Costs']],
         'payment_accounts' => ['Payment Accounts', null, [
-            'view' => self::VIEW, 'create' => 'Create', 'edit' => 'Edit', 'delete' => 'Delete', 'transfer' => 'Transfer Money', 'export' => 'Export',
+            'view' => self::VIEW, 'create' => 'Create', 'edit' => 'Edit', 'activate' => 'Archive and Restore', 'delete' => 'Delete', 'transfer' => 'Transfer Money', 'export' => 'Export',
             'balances' => 'View Balances', 'details' => 'View Full Account Details',
         ]],
         'documents'        => ['Documents', null, ['view' => self::VIEW, 'export' => 'Export', 'number' => 'Enter Numbers by Hand']],
@@ -575,7 +575,7 @@ final class Permissions
 
             'finance_user' => [
                 'dashboard.view', 'contacts.view', 'documents.view', 'reports.view', 'reports.export', 'taxes.view',
-                ...self::actionsOf('payment_accounts', ['view', 'create', 'edit', 'transfer', 'export', 'balances', 'details']),
+                ...self::actionsOf('payment_accounts', ['view', 'create', 'edit', 'activate', 'transfer', 'export', 'balances', 'details']),
                 'sales.invoices.view', 'sales.credit_notes.view', 'sales.payments.view', 'sales.payments.record', 'sales.payments.reverse', 'sales.refunds.record',
                 ...self::actionsOf('sales.advances', ['view', 'record', 'apply', 'reverse']),
                 // Credit control is finance's (Doc 16 Phase G1).

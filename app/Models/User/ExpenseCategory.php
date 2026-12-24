@@ -15,8 +15,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class ExpenseCategory extends Model
 {
+    /** Where the fee of a transfer or payment goes (Doc 05 section 15): one of the starter list. */
+    public const FEES = 'Bank Charges';
+
     /** What a business starts with (Doc 10 section 2) - its own to rename, switch off or add to. */
-    public const STARTER = ['Rent', 'Utilities', 'Transport', 'Communication', 'Marketing', 'Office Costs', 'Professional Services', 'Bank Charges', 'Repairs', 'Meals and Travel'];
+    public const STARTER = ['Rent', 'Utilities', 'Transport', 'Communication', 'Marketing', 'Office Costs', 'Professional Services', self::FEES, 'Repairs', 'Meals and Travel'];
 
     protected $fillable = [
         'name',

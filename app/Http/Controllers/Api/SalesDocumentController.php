@@ -46,7 +46,7 @@ class SalesDocumentController extends Controller
         }
     }
 
-    /** The list as it shows, its search and filters applied, as a CSV file. */
+    /** The list as it shows, its search and filters applied, as a file - CSV or Excel. */
     public function export(ListSalesDocumentsRequest $request, string $kind): StreamedResponse
     {
         try {

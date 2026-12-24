@@ -25,7 +25,9 @@ use Illuminate\Validation\ValidationException;
  *
  * Between accounts in different currencies, what arrived is entered too, and
  * the rate between the two is kept with a value in the base currency
- * (section 14). Fees are recorded as expenses, not here (section 15).
+ * (section 14); or the rate is entered, and what arrived worked out from it.
+ * What the transfer cost is recorded with it, as an expense (section 15; see
+ * TransferFees).
  */
 class AccountTransferService
 {
@@ -35,6 +37,7 @@ class AccountTransferService
         protected AccountTransferRepository $accountTransferRepository,
         protected PaymentAccountRepository $paymentAccountRepository,
         protected AccountLedger $accountLedger,
+        protected TransferFees $transferFees,
         protected BusinessCalendar $businessCalendar,
         protected WorkspaceAccess $access,
     ) {}
@@ -60,6 +63,10 @@ class AccountTransferService
             ]);
 
             $this->accountLedger->recordTransfer($workspace, $transfer);
+
+            if ($complete) {
+                $this->transferFees->record($workspace, $transfer, $user);
+            }
 
             return $transfer;
         });
@@ -91,11 +98,12 @@ class AccountTransferService
     {
         $transfer = $this->draft($workspace, $id, 'Only a draft transfer can be completed.');
 
-        $this->columns($workspace, $transfer->only(['from_account_id', 'to_account_id', 'transfer_date', 'amount', 'amount_received']), true);
+        $this->columns($workspace, $transfer->only(['from_account_id', 'to_account_id', 'transfer_date', 'amount', 'amount_received', 'fee']), true);
 
-        DB::transaction(function () use ($user, $transfer) {
+        DB::transaction(function () use ($workspace, $user, $transfer) {
             $this->accountTransferRepository->update($transfer, ['status' => AccountTransfer::COMPLETED, 'updated_by' => $user->id]);
             $this->accountLedger->setStatus($transfer, AccountTransfer::COMPLETED);
+            $this->transferFees->record($workspace, $transfer, $user);
         });
 
         ActivityLogService::record('updated', 'Transferred '.$this->describe($transfer), $transfer, ['source' => 'api']);
@@ -103,7 +111,7 @@ class AccountTransferService
         return $this->accountTransferRepository->loadShown($transfer);
     }
 
-    /** A completed transfer taken back: both its rows stay in the histories, marked void. */
+    /** A completed transfer taken back, its fee with it: both its rows stay in the histories, marked void. */
     public function void(Workspace $workspace, int $id, User $user, ?string $reason): AccountTransfer
     {
         $transfer = $this->find($workspace, $id);
@@ -112,9 +120,10 @@ class AccountTransferService
             $this->refuse('Only a completed transfer can be voided. A draft is deleted instead.');
         }
 
-        DB::transaction(function () use ($user, $reason, $transfer) {
+        DB::transaction(function () use ($workspace, $user, $reason, $transfer) {
             $this->accountTransferRepository->update($transfer, ['status' => AccountTransfer::VOID, 'void_reason' => $reason, 'voided_at' => now(), 'updated_by' => $user->id]);
             $this->accountLedger->setStatus($transfer, AccountTransfer::VOID);
+            $this->transferFees->void($workspace, $transfer, $user);
         });
 
         ActivityLogService::record('updated', 'Voided the transfer of '.$this->describe($transfer), $transfer, ['source' => 'api']);
@@ -135,9 +144,9 @@ class AccountTransferService
     }
 
     /**
-     * The transfer's columns as the table holds them: what arrived - the same
-     * amount between accounts in one currency - the rate between the two, and
-     * the value in the base currency. $complete checks the money may move now.
+     * The transfer's columns as the table holds them: what arrived, the rate
+     * between the two, the value in the base currency and the fee. $complete
+     * checks the money may move now.
      */
     private function columns(Workspace $workspace, array $data, bool $complete): array
     {
@@ -151,12 +160,11 @@ class AccountTransferService
             $this->accountLedger->checkMove($to, $data['transfer_date'], $today, 'transfer_date');
         }
 
-        $amount   = Decimal::round((string) $data['amount']);
-        $received = $from->currency === $to->currency ? $amount : (empty($data['amount_received']) ? null : Decimal::round((string) $data['amount_received']));
+        $amount            = Decimal::round((string) $data['amount']);
+        [$received, $rate] = $this->received($from, $to, $amount, $data);
+        $fee               = empty($data['fee']) ? null : Decimal::round((string) $data['fee']);
 
-        if ($received === null) {
-            throw ValidationException::withMessages(['amount_received' => "Enter what arrived in {$to->name}, in {$to->currency}."]);
-        }
+        $this->transferFees->check($workspace, $fee);
 
         $base = $this->accountLedger->baseAmount($workspace, $amount, $from->currency, $received, $to->currency, $data['transfer_date']);
 
@@ -170,10 +178,45 @@ class AccountTransferService
             'transfer_date'   => $data['transfer_date'],
             'amount'          => $amount,
             'amount_received' => $received,
-            'exchange_rate'   => bcdiv($received, $amount, 8),
+            'exchange_rate'   => $rate,
             'base_amount'     => $base,
+            'fee'             => $fee,
             ...array_intersect_key($data, ['reference' => true, 'notes' => true]),
         ];
+    }
+
+    /**
+     * What arrived and the rate between the two currencies: the same amount
+     * between accounts in one; else what was entered as received, or $amount
+     * at the rate that was entered. An entered rate stays as it is wherever it
+     * gives what arrived, to the cent.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function received(PaymentAccount $from, PaymentAccount $to, string $amount, array $data): array
+    {
+        if ($from->currency === $to->currency) {
+            return [$amount, '1'];
+        }
+
+        $entered = empty($data['exchange_rate']) ? null : bcadd((string) $data['exchange_rate'], '0', 8);
+        $atRate  = $entered ? Decimal::round(bcmul($amount, $entered, 10)) : null;
+
+        if (! empty($data['amount_received'])) {
+            $received = Decimal::round((string) $data['amount_received']);
+
+            return [$received, $received === $atRate ? $entered : bcdiv($received, $amount, 8)];
+        }
+
+        if ($atRate === null) {
+            throw ValidationException::withMessages(['amount_received' => "Enter what arrived in {$to->name}, in {$to->currency}, or the exchange rate."]);
+        }
+
+        if (bccomp($atRate, '0', 2) <= 0) {
+            throw ValidationException::withMessages(['exchange_rate' => 'At that rate nothing would arrive.']);
+        }
+
+        return [$atRate, $entered];
     }
 
     private function account(Workspace $workspace, int $id, string $field): PaymentAccount

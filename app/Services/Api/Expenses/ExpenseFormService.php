@@ -39,15 +39,18 @@ class ExpenseFormService
         protected ExpenseService $expenseService,
         protected ExpenseLines $expenseLines,
         protected TransactionOverrides $transactionOverrides,
+        protected ExpenseFees $expenseFees,
     ) {}
 
-    /** $query is validated: an optional payee contact, date and currency. */
+    /** $query is validated: an optional payee contact, date and currency, and the transfer or payment it is the fee of. */
     public function defaults(Workspace $workspace, array $query): array
     {
-        $date     = $query['document_date'] ?? $this->expenseService->today($workspace);
+        $source   = isset($query['fee_for_id']) ? $this->expenseFees->source($workspace, $query['fee_for_type'], (int) $query['fee_for_id']) : null;
+        $fee      = $source ? $this->expenseFees->defaults($workspace, $source) : null;
+        $date     = $query['document_date'] ?? $fee['document_date'] ?? $this->expenseService->today($workspace);
         $settings = $this->expenseSettingRepository->forWorkspace($workspace);
         $contact  = isset($query['contact_id']) ? $this->contactRepository->findFor($workspace, (int) $query['contact_id']) : null;
-        $currency = $query['currency'] ?? (in_array($contact?->purchase_currency, $workspace->currencyCodes(), true) ? $contact->purchase_currency : $workspace->base_currency);
+        $currency = $query['currency'] ?? $fee['currency'] ?? (in_array($contact?->purchase_currency, $workspace->currencyCodes(), true) ? $contact->purchase_currency : $workspace->base_currency);
         $terms    = $contact?->supplier_payment_terms ?? $settings->payment_terms;
 
         $taxes     = $workspace->usesTaxes();
@@ -60,7 +63,7 @@ class ExpenseFormService
             'payment_terms'   => $terms,
             'currency'        => $currency,
             'exchange_rate'   => $this->exchangeRateService->rateOn($workspace, $currency, $date),
-            'location_id'     => $this->locationAccess->defaultFor($workspace),
+            'location_id'     => $fee['location_id'] ?? $this->locationAccess->defaultFor($workspace),
             'notes'           => $settings->notes,
             'price_tax_mode'  => $workspace->price_tax_mode,
             'tax_rounding'    => $workspace->tax_rounding,
@@ -72,6 +75,8 @@ class ExpenseFormService
             'payee_tax_id'    => $treatment ? $this->taxRateRepository->forExpensesWithTreatment($workspace, $treatment, $date)?->id : null,
             // The payee an expense started from their profile is paid to - while they can still be chosen.
             'payee'           => $contact && $contact->is_active && $contact->isSupplier() ? $contact : null,
+            // What a transfer's or a payment's fee starts with besides (Doc 05 section 15).
+            'fee'             => $fee ? [...$this->expenseFees->link($query['fee_for_type'], $source), ...Arr::only($fee, ['payee_name', 'reference', 'category_id', 'description'])] : null,
         ];
     }
 

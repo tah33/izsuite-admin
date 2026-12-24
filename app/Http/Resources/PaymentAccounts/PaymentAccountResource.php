@@ -23,7 +23,7 @@ class PaymentAccountResource extends JsonResource
      * ("1500.00"), never as floats: the opening balance as the column holds
      * it, and the recorded balance PaymentAccountService worked out.
      * has_transactions says money has moved through it - which fixes its
-     * currency and opening balance. Expects location loaded.
+     * currency and opening balance. Expects location and responsibleUser loaded.
      */
     public function toArray(Request $request): array
     {
@@ -36,6 +36,7 @@ class PaymentAccountResource extends JsonResource
             'currency'                => $this->currency,
             'location_id'             => $this->location_id,
             'location'                => $this->location?->name,
+            'responsible'             => $this->responsibleUser ? ['id' => $this->responsibleUser->id, 'name' => $this->responsibleUser->name] : null,
             'bank_name'               => $this->bank_name,
             'holder_name'             => $this->holder_name,
             'account_number'          => $this->account_number,

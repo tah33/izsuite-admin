@@ -29,21 +29,10 @@ What is in part 1 is not repeated.
 
 - Tax Treatment choices do not follow the country (§8).
 - A country cannot override a contact's or an item's tax defaults (§8, Doc 04 §10).
-- ✓ Export is CSV only, with no file format to choose (§15).
 
 ### Doc 04, Items
 
 - The country cannot decide whether a combo's tax is on the combo or its parts (§14).
-- ✓ An invoice shows a warranty's length only, not its terms or when it starts (§15).
-- A warranty can start on a "Manual Activation Date", but there is nowhere to enter that date (§15).
-
-### Doc 05, Payment Accounts
-
-- ✓ No fee on a transfer (§13) (optional).
-- The exchange rate of a transfer cannot be typed; it is worked out (§13) (optional).
-- ✓ No responsible user on a cash account (§7.1) (optional).
-- An expense for a fee is not linked to its transfer or payment (§15) (optional).
-- ✓ Activating or deactivating an account has no permission of its own (§18).
 
 ### Doc 06, Documents
 

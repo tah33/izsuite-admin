@@ -39,6 +39,8 @@ class ExpenseDefaultsResource extends JsonResource
             'payee_treatment'    => $this->resource['payee_treatment'],
             'payee_tax_id'       => $this->resource['payee_tax_id'],
             'payee'              => $this->resource['payee'] ? ['id' => $this->resource['payee']->id, 'name' => $this->resource['payee']->name] : null,
+            // The transfer or payment it is the fee of, and what that fills in - or null
+            'fee'                => $this->resource['fee'],
         ];
     }
 }

@@ -55,7 +55,10 @@ class Item extends Model
 
     public const WARRANTY_UNITS = ['days', 'months', 'years'];
 
-    public const WARRANTY_START_RULES = ['invoice_date', 'delivery_date', 'manual_activation'];
+    /** The start rule that leaves the day to be entered on the invoice. */
+    public const WARRANTY_BY_HAND = 'manual_activation';
+
+    public const WARRANTY_START_RULES = ['invoice_date', 'delivery_date', self::WARRANTY_BY_HAND];
 
     /** A combo's price: one of its own, or what its components add up to. */
     public const COMBO_PRICING = ['fixed', 'sum'];

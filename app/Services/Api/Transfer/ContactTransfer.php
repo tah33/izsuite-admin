@@ -163,6 +163,11 @@ class ContactTransfer implements ExportableTransfer
         ];
     }
 
+    public function exportTypes(): array
+    {
+        return [];
+    }
+
     public function exportCount(Workspace $workspace, array $filters): int
     {
         return $this->contactRepository->countFor($workspace, $filters, $workspace->usesTaxes());

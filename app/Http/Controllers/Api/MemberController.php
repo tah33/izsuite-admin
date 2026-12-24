@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Members\ExportMembersRequest;
 use App\Http\Requests\Api\Members\InviteMemberRequest;
 use App\Http\Requests\Api\Members\TransferOwnershipRequest;
 use App\Http\Requests\Api\Members\UpdateMemberRequest;
@@ -39,10 +40,10 @@ class MemberController extends Controller
         }
     }
 
-    public function export(Request $request): StreamedResponse
+    public function export(ExportMembersRequest $request): StreamedResponse
     {
         try {
-            return $this->memberService->export($this->currentWorkspace($request));
+            return $this->memberService->export($this->currentWorkspace($request), $request->validated('format'));
 
         } catch (\Throwable $e) {
             report($e);

@@ -121,7 +121,7 @@ class PaymentAccountHistoryApiTest extends TestCase
         $cash  = $this->account(['opening_balance' => '500', 'opening_balance_date' => '2026-10-01'])->id;
         $dhaka = $this->account(['name' => 'Dhaka Bank', 'type' => 'bank', 'currency' => 'BDT'])->id;
 
-        $this->transfer($cash, $dhaka, '100')->assertJsonValidationErrors(['amount_received' => 'Enter what arrived in Dhaka Bank, in BDT.']);
+        $this->transfer($cash, $dhaka, '100')->assertJsonValidationErrors(['amount_received' => 'Enter what arrived in Dhaka Bank, in BDT, or the exchange rate.']);
 
         $this->transfer($cash, $dhaka, '100', ['amount_received' => '12000'])
             ->assertCreated()

@@ -15,7 +15,7 @@ use App\Repositories\User\WorkspaceRoleRepository;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Shared\ActivityLogService;
 use App\Services\User\Workspaces\PlanLimits;
-use App\Support\Csv;
+use App\Support\ListFile;
 use App\Support\SettingChanges;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -199,8 +199,8 @@ class MemberService
         ActivityLogService::record('cancelled', "Cancelled the invitation to {$this->quoted($member)}", $member, ['source' => 'api']);
     }
 
-    /** The list as a CSV file (Doc 12 section 8, "Export User List"). */
-    public function export(Workspace $workspace): StreamedResponse
+    /** The list as a file, in the format chosen (Doc 12 section 8, "Export User List"). */
+    public function export(Workspace $workspace, ?string $format): StreamedResponse
     {
         $locations = $this->locationRepository->getFor($workspace)->pluck('name', 'id');
 
@@ -216,7 +216,7 @@ class MemberService
 
         ActivityLogService::record('exported', 'Exported the user list', $workspace, ['source' => 'api']);
 
-        return Csv::download('users-'.now()->toDateString().'.csv', ['Name', 'Email', 'Role', 'Status', 'Location Access', 'Default Location', 'Last Login'], $rows);
+        return ListFile::download($format, 'users-'.now()->toDateString(), ['Name', 'Email', 'Role', 'Status', 'Location Access', 'Default Location', 'Last Login'], $rows);
     }
 
     /** An active role of the business - never Business Owner, which only moves with the business. */

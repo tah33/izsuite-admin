@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\PaymentAccounts;
 
+use App\Http\Resources\Expenses\ExpenseFeeResource;
 use App\Models\User\AccountTransfer;
 use App\Services\Shared\AllowedActions;
 use Illuminate\Http\Request;
@@ -10,8 +11,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /**
  * A transfer between two payment accounts, for its dialog: the accounts, the
  * date, what was sent and what arrived - each in its account's currency -
- * the reference and notes, why it was voided, and what it can do now.
- * Expects fromAccount and toAccount loaded.
+ * what it cost, the reference and notes, why it was voided, and what it can
+ * do now. Expects fromAccount, toAccount and feeExpenses loaded.
  */
 class AccountTransferResource extends JsonResource
 {
@@ -26,6 +27,9 @@ class AccountTransferResource extends JsonResource
             'amount'          => $this->amount,
             'amount_received' => $this->amount_received,
             'exchange_rate'   => $this->exchange_rate,
+            'fee'             => $this->fee,
+            // The expense the fee was recorded as, and any other linked to the transfer.
+            'fees'            => ExpenseFeeResource::of($this->resource),
             'reference'       => $this->reference,
             'notes'           => $this->notes,
             'void_reason'     => $this->void_reason,

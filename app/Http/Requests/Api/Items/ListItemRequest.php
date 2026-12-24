@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\Items;
 
 use App\Models\User\Item;
+use App\Support\ListFile;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -23,6 +24,8 @@ class ListItemRequest extends FormRequest
     {
         return [
             'search'       => ['nullable', 'string', 'max:255'],
+            // The file format an export of the list was chosen in.
+            'format'       => ['nullable', Rule::in(ListFile::FORMATS)],
             'type'         => ['nullable', Rule::in(Item::TYPES)],
             'usage'        => ['nullable', Rule::in(Item::USAGES)],
             'category_id'  => ['nullable', 'integer'],

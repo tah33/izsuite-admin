@@ -4,6 +4,7 @@ namespace App\Services\Documents;
 
 use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
+use App\Models\User\Item;
 use App\Models\User\Purchase;
 use App\Models\User\PurchaseLine;
 use App\Models\User\SalesDocument;
@@ -91,7 +92,7 @@ class DocumentSheet
             'notes'      => array_values(array_filter([
                 in_array('descriptions', $visible, true) ? $line->description : null,
                 ...(in_array('components', $visible, true) ? array_map(fn (array $part) => $format->quantity((string) $part['quantity']).' × '.$part['name'], $line->components ?? []) : []),
-                ...(in_array('warranty', $visible, true) ? $this->warranties($line->warranty) : []),
+                ...(in_array('warranty', $visible, true) ? $this->warranties($line->warranty, $format) : []),
             ])),
             'quantity'   => trim($format->quantity((string) $line->quantity).' '.($line->unit ?? '')),
             'unit_price' => $money($line->unit_price),
@@ -101,18 +102,38 @@ class DocumentSheet
         ])->all();
     }
 
-    /** "Warranty: 12 months" for a product; for a combo, one such line for each component that has one, by name. */
-    private function warranties(?array $warranty): array
+    /**
+     * "Warranty: 12 months from the invoice date" for a product, and its terms
+     * (Doc 04 section 15); for a combo, the same for each component that has
+     * one, by name.
+     */
+    private function warranties(?array $warranty, DocumentFormat $format): array
     {
-        if (! $warranty) {
-            return [];
+        $notes = [];
+
+        foreach (array_is_list($warranty ?? []) ? $warranty ?? [] : [$warranty] as $part) {
+            $name    = isset($part['name']) ? "{$part['name']}, " : '';
+            $unit    = (int) $part['period'] === 1 ? Str::singular($part['unit']) : $part['unit'];
+            $notes[] = "Warranty: {$name}{$part['period']} {$unit}{$this->warrantyStart($part, $format)}";
+            $notes[] = empty($part['terms']) ? null : 'Warranty terms'.($name ? " for {$part['name']}" : '').": {$part['terms']}";
         }
 
-        if (! array_is_list($warranty)) {
-            return ["Warranty: {$warranty['period']} {$warranty['unit']}"];
+        return $notes;
+    }
+
+    /** When it starts: the day it was activated, once that is entered, else as its item says. */
+    private function warrantyStart(array $warranty, DocumentFormat $format): string
+    {
+        if (! empty($warranty['activated_on'])) {
+            return " from {$format->date($warranty['activated_on'])}";
         }
 
-        return array_map(fn (array $part) => "Warranty: {$part['name']}, {$part['period']} {$part['unit']}", $warranty);
+        return match ($warranty['start_rule'] ?? null) {
+            'invoice_date'         => ' from the invoice date',
+            'delivery_date'        => ' from the delivery date',
+            Item::WARRANTY_BY_HAND => ' from the day it is activated',
+            default                => '',
+        };
     }
 
     /**

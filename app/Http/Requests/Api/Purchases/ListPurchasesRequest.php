@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\Purchases;
 
 use App\Enums\PurchaseStatus;
+use App\Support\ListFile;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -23,6 +24,8 @@ class ListPurchasesRequest extends FormRequest
     {
         return [
             'search'         => ['nullable', 'string', 'max:100'],
+            // The file format an export of the list was chosen in.
+            'format'         => ['nullable', Rule::in(ListFile::FORMATS)],
             'status'         => ['nullable', Rule::enum(PurchaseStatus::class)],
             'payment_status' => ['nullable', Rule::in(['outstanding', 'unpaid', 'partially_paid', 'paid'])],
             'overdue'        => ['nullable', 'boolean'],

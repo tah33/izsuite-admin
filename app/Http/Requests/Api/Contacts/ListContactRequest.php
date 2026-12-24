@@ -4,6 +4,7 @@ namespace App\Http\Requests\Api\Contacts;
 
 use App\Enums\TaxTreatment;
 use App\Models\User\Contact;
+use App\Support\ListFile;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -27,6 +28,8 @@ class ListContactRequest extends FormRequest
     {
         return [
             'search'        => ['nullable', 'string', 'max:255'],
+            // The file format an export of the list was chosen in.
+            'format'        => ['nullable', Rule::in(ListFile::FORMATS)],
             'role'          => ['nullable', Rule::in(Contact::ROLES)],
             'type'          => ['nullable', Rule::in(Contact::TYPES)],
             'status'        => ['nullable', Rule::in(['active', 'inactive'])],

@@ -6,6 +6,7 @@ use App\Enums\DocumentType;
 use App\Enums\PurchaseStatus;
 use App\Enums\SalesDocumentStatus;
 use App\Repositories\User\DocumentIndexRepository;
+use App\Support\ListFile;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -30,6 +31,8 @@ class ListDocumentsRequest extends FormRequest
 
         return [
             'search'         => ['nullable', 'string', 'max:100'],
+            // The file format an export of the list was chosen in.
+            'format'         => ['nullable', Rule::in(ListFile::FORMATS)],
             'source'         => ['nullable', Rule::in(DocumentIndexRepository::SOURCES)],
             'type'           => ['nullable', Rule::in([...array_map(fn (DocumentType $type) => $type->value, DocumentType::KINDS), DocumentType::Purchase->value, DocumentType::Expense->value])],
             'status'         => ['nullable', Rule::in($statuses)],

@@ -12,6 +12,7 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\Concerns\OffersPurchasesLite;
+use Tests\Concerns\ReadsWorkbooks;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
 
@@ -29,6 +30,7 @@ use Tests\TestCase;
 class PurchasesLiteTest extends TestCase
 {
     use OffersPurchasesLite;
+    use ReadsWorkbooks;
     use RefreshDatabase;
     use SignsIntoBusinesses;
 
@@ -232,6 +234,10 @@ class PurchasesLiteTest extends TestCase
         $csv = $this->get('/api/v1/purchases/export?status=recorded')->assertOk()->streamedContent();
         $this->assertStringContainsString('Date,Number,"Supplier Invoice Number",Supplier,Status', $csv);
         $this->assertStringContainsString('2026-09-01,PUR-00001,KS-0900,"Karim Stores",Recorded,Unpaid,Overdue,2026-09-16,USD,69.50,0.00,69.50', $csv);
+
+        // The same as an Excel workbook: its dates are days, its amounts numbers.
+        $sheet = collect($this->workbook($this->get('/api/v1/purchases/export?status=recorded&format=xlsx')->assertOk()));
+        $this->assertSame(['46266', 'PUR-00001', 'KS-0900', 'Karim Stores', 'Recorded', 'Unpaid', 'Overdue', '46281', 'USD', '69.50', '0.00', '69.50'], $sheet->firstWhere(1, 'PUR-00001'));
     }
 
     public function test_another_business_s_purchase_is_not_found(): void

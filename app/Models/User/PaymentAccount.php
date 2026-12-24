@@ -44,6 +44,7 @@ class PaymentAccount extends Model
         'name',
         'currency',
         'location_id',
+        'responsible_user_id',
         'bank_name',
         'holder_name',
         'account_number',
@@ -78,6 +79,7 @@ class PaymentAccount extends Model
 
     protected $casts = [
         'location_id'             => 'integer',
+        'responsible_user_id'     => 'integer',
         'opening_balance'         => 'decimal:2',
         'show_on_documents'       => 'boolean',
         'allow_customer_payments' => 'boolean',
@@ -119,6 +121,12 @@ class PaymentAccount extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
+    }
+
+    /** Who looks after it: a cash account's cashier or keyholder, if one was named (Doc 05 section 7.1). */
+    public function responsibleUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'responsible_user_id');
     }
 
     /** Its history: each money in or out, whatever its status. */

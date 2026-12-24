@@ -12,7 +12,7 @@ use App\Models\User\Workspace;
 class AccountTransferRepository
 {
     /** What a transfer's dialog shows with it. */
-    private const SHOWN_WITH = ['fromAccount:id,name,currency', 'toAccount:id,name,currency'];
+    private const SHOWN_WITH = ['fromAccount:id,name,currency,bank_name,location_id', 'toAccount:id,name,currency', 'feeExpenses:id,number,status,currency,grand_total,fee_for_type,fee_for_id'];
 
     public function findFor(Workspace $workspace, int $id): ?AccountTransfer
     {
