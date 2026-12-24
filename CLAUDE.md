@@ -58,3 +58,23 @@ calling a task done, check every file you touched against them.
   - `{ data, pagination }` for a page of a list.
 - A bare `{ message }`, such as an error or a delete confirmation, needs no
   Resource. Neither do validation errors.
+
+## 5. Frontend pages have the same look: "Ink on paper"
+
+This is for the frontend's website and signed-in app. The admin panel keeps its
+own look. The colours, sizes and shared classes are in the frontend's
+`assets/css/main.css`. Build new pages from them, after a page of the same
+kind, and keep to these rules:
+
+- **Words, not icons.** The only pictures are the app tiles, the payment ring,
+  the search glass and small arrows.
+- **Blue is for doing:** links, and the main action, one to a screen.
+- **Red is for late, and for what cannot be undone.** Ochre is for what needs a
+  look.
+- **Two statuses side by side:** what a document is, and whether it is paid.
+- **Lines, not boxes.** No cards, shadows, gradients or coloured pills.
+- **Neat and compact:** tight rows, and no figure or claim made up to fill a
+  page.
+- The online stores' shopper pages (`pages/store`) keep the look of their own
+  themes. They share controls with the app, so a new colour, font or shared
+  control also needs its store value under `.store-shell` in `main.css`.
