@@ -39,6 +39,10 @@ class LocationUserService
 
         $changes = $this->changes($location, $actor, array_map('intval', $memberIds), $this->memberRepository->withChosenLocations($workspace));
 
+        if ($changes === []) {
+            ActivityLogService::skipForThisRequest();
+        }
+
         DB::transaction(function () use ($changes, $location) {
             foreach ($changes as [$member, $gets]) {
                 $this->memberRepository->toggleLocation($member, $location->id, $gets);

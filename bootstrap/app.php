@@ -17,6 +17,7 @@ use App\Http\Middleware\ReadStoreChoices;
 use App\Http\Middleware\ResolveWorkspace;
 use App\Http\Middleware\SetSessionLocale;
 use App\Http\Middleware\SetUserTimezone;
+use App\Http\Middleware\SkipActivityLog;
 use App\Http\Middleware\SupportSessionGuard;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -63,6 +64,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'sales.kind' => EnsureSalesKindEdition::class,
             // A create sent twice makes one record (Doc 14 Phase A).
             'idempotent' => EnsureIdempotent::class,
+            // A POST that changes nothing in the business - totals, a quote, a preview: no Activity Log entry.
+            'unlogged'   => SkipActivityLog::class,
             // Leads change only while Settings > CRM works with them (Doc 17 Phase B1).
             'crm.leads'  => EnsureCrmUsesLeads::class,
             // A storefront customer's own routes, by their own sign-in (Doc 19 Phase E1).

@@ -171,6 +171,8 @@ class MarketingTemplatesTest extends TestCase
             'Made template Spring Sale 2027 Inactive',
             'Deleted template Spring Sale 2027',
         ], $this->logged());
+        // Saved the same again, it leaves no raw line either.
+        $this->assertFalse(ActivityLog::query()->where('description', 'like', 'PUT api/%')->exists());
     }
 
     public function test_the_preview_fills_the_variables_and_carries_the_footer(): void

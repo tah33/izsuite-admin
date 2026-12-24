@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Shared\ActivityLog;
 use App\Models\User\Contact;
 use App\Models\User\SalesDocument;
 use App\Models\User\SalesPayment;
@@ -74,6 +75,9 @@ class SafeSavingTest extends TestCase
 
         $this->assertSame(1, SalesPayment::count());
         $this->assertSame('235.50', (string) SalesDocument::findOrFail($id)->balance_due);
+        // Told once in the Activity Log: sent again it did nothing, so leaves no raw line either.
+        $this->assertSame(1, ActivityLog::where('description', 'like', '%RCT-00001%')->count());
+        $this->assertFalse(ActivityLog::where('description', 'like', 'POST api/%')->exists());
     }
 
     public function test_a_save_over_someone_elses_change_is_refused(): void

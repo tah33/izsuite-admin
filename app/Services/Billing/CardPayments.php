@@ -207,6 +207,8 @@ class CardPayments
 
             // Reported before - unless it was still processing then.
             if ($known && ! in_array($known->status, [SubscriptionPayment::PROCESSING, SubscriptionPayment::ACTION_REQUIRED], true)) {
+                ActivityLogService::skipForThisRequest();
+
                 return $invoice?->isPaid() ? "Invoice {$invoice->number} is paid. Thank you." : 'This payment is recorded already.';
             }
 
@@ -240,6 +242,8 @@ class CardPayments
 
             if ($why) {
                 report(new CardPaymentError("Card payment {$outcome->paymentRef} was not applied: {$why}"));
+
+                ActivityLogService::record('updated', "A card payment of {$outcome->currency} {$amount} ({$label}) was not applied: {$why}", $workspace, ['source' => 'system']);
 
                 return 'Your card payment arrived, but could not pay this invoice. izSuite will refund it.';
             }
@@ -277,6 +281,8 @@ class CardPayments
         $before = $this->cards->for($workspace);
 
         if ($before?->card_id === $card['id']) {
+            ActivityLogService::skipForThisRequest();
+
             return $label;
         }
 

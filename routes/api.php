@@ -675,7 +675,7 @@ Route::prefix('v1')->group(function () {
         // drawn with settings not saved yet.
         Route::get('/templates', [DocumentTemplateController::class, 'index'])->name('api.business-settings.templates.index');
         Route::put('/templates/{type}', [DocumentTemplateController::class, 'update'])->name('api.business-settings.templates.update');
-        Route::post('/templates/{type}/preview', [DocumentTemplateController::class, 'preview'])->middleware('throttle:30,1')->name('api.business-settings.templates.preview');
+        Route::post('/templates/{type}/preview', [DocumentTemplateController::class, 'preview'])->middleware(['unlogged', 'throttle:30,1'])->name('api.business-settings.templates.preview');
         Route::post('/templates/{type}/signature', [DocumentSignatureController::class, 'store'])->name('api.business-settings.templates.signature.store');
         Route::delete('/templates/{type}/signature', [DocumentSignatureController::class, 'destroy'])->name('api.business-settings.templates.signature.destroy');
 
@@ -740,8 +740,8 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'workspace:required', 'access'])->prefix('notifications')->group(function () {
         Route::get('/', [NotificationController::class, 'index'])->name('api.notifications.index');
         Route::get('/unread', [NotificationController::class, 'unread'])->name('api.notifications.unread');
-        Route::post('/read', [NotificationController::class, 'readAll'])->name('api.notifications.read-all');
-        Route::post('/{id}/read', [NotificationController::class, 'read'])->whereNumber('id')->name('api.notifications.read');
+        Route::post('/read', [NotificationController::class, 'readAll'])->middleware('unlogged')->name('api.notifications.read-all');
+        Route::post('/{id}/read', [NotificationController::class, 'read'])->whereNumber('id')->middleware('unlogged')->name('api.notifications.read');
     });
 
     // Platform announcements (Doc 15 section 15.21): izSuite's banners for the business's people, each dismissed for oneself.
@@ -776,10 +776,10 @@ Route::prefix('v1')->group(function () {
         Route::put('/invoices/{id}/reference', [SubscriptionInvoiceController::class, 'reference'])->whereNumber('id')->name('api.subscription.invoices.reference');
         Route::get('/invoices/{id}/pdf', [SubscriptionInvoiceController::class, 'pdf'])->whereNumber('id')->name('api.subscription.invoices.pdf');
         // Paying by card on Stripe's page, and the saved card (Doc 13 Phase D2).
-        Route::post('/invoices/{id}/card-checkout', [SubscriptionCardController::class, 'checkout'])->whereNumber('id')->middleware('throttle:10,1')->name('api.subscription.card.checkout');
+        Route::post('/invoices/{id}/card-checkout', [SubscriptionCardController::class, 'checkout'])->whereNumber('id')->middleware(['unlogged', 'throttle:10,1'])->name('api.subscription.card.checkout');
         Route::post('/card-checkout', [SubscriptionCardController::class, 'complete'])->middleware('throttle:20,1')->name('api.subscription.card.complete');
         Route::post('/invoices/{id}/charge', [SubscriptionCardController::class, 'charge'])->whereNumber('id')->middleware('throttle:10,1')->name('api.subscription.card.charge');
-        Route::post('/card', [SubscriptionCardController::class, 'setup'])->middleware('throttle:10,1')->name('api.subscription.card.setup');
+        Route::post('/card', [SubscriptionCardController::class, 'setup'])->middleware(['unlogged', 'throttle:10,1'])->name('api.subscription.card.setup');
         Route::delete('/card', [SubscriptionCardController::class, 'remove'])->name('api.subscription.card.remove');
     });
 
@@ -979,7 +979,7 @@ Route::prefix('v1')->group(function () {
      | receipt has its PDF and email.
      | -------------------------------------------------------- */
     Route::middleware(['auth:sanctum', 'workspace:required', 'app:sales', 'access'])->prefix('sales')->group(function () {
-        Route::post('/calculate', [SalesFormController::class, 'calculate'])->name('api.sales.calculate');
+        Route::post('/calculate', [SalesFormController::class, 'calculate'])->middleware('unlogged')->name('api.sales.calculate');
 
         // Deliveries (Doc 16 Phase C): a sales order's delivery notes, the full Sales app's - read on Sales Lite once made, as all here (16.2).
         Route::middleware('app:sales,full,records')->group(function () {
@@ -1010,7 +1010,7 @@ Route::prefix('v1')->group(function () {
                 Route::put('/{id}', [PriceListController::class, 'update'])->whereNumber('id')->name('api.sales.price-lists.update');
                 Route::delete('/{id}', [PriceListController::class, 'destroy'])->whereNumber('id')->name('api.sales.price-lists.destroy');
             });
-            Route::post('/prices', [PriceListController::class, 'quote'])->name('api.sales.prices');
+            Route::post('/prices', [PriceListController::class, 'quote'])->middleware('unlogged')->name('api.sales.prices');
 
             // Customer returns of an order's delivered goods (Doc 16 Phase E).
             Route::post('/orders/{id}/returns', [SalesReturnController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.sales.returns.store');
@@ -1070,7 +1070,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/invoices/{id}/gift-card-payments', [SalesGiftCardPaymentController::class, 'store'])->whereNumber('id')->middleware(['idempotent', 'throttle:30,1,gift-card-check'])->name('api.sales.invoices.gift-card-payments.store');
         Route::post('/invoices/{id}/gift-card-payments/{payment}/give-back', [SalesGiftCardPaymentController::class, 'giveBack'])->whereNumber(['id', 'payment'])->name('api.sales.invoices.gift-card-payments.give-back');
         Route::get('/invoices/{id}/credit-note-defaults', [CreditNoteController::class, 'defaults'])->whereNumber('id')->name('api.sales.credit-notes.defaults');
-        Route::post('/invoices/{id}/credit-notes/calculate', [CreditNoteController::class, 'calculate'])->whereNumber('id')->name('api.sales.credit-notes.calculate');
+        Route::post('/invoices/{id}/credit-notes/calculate', [CreditNoteController::class, 'calculate'])->whereNumber('id')->middleware('unlogged')->name('api.sales.credit-notes.calculate');
         Route::post('/invoices/{id}/credit-notes', [CreditNoteController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.sales.credit-notes.store');
         Route::put('/credit-notes/{id}', [CreditNoteController::class, 'update'])->whereNumber('id')->name('api.sales.credit-notes.update');
         Route::post('/credit-notes/{id}/refunds', [SalesRefundController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.sales.credit-notes.refunds.store');
@@ -1142,7 +1142,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/', [PurchaseController::class, 'index'])->name('api.purchases.index');
         Route::post('/', [PurchaseController::class, 'store'])->middleware('idempotent')->name('api.purchases.store');
         Route::get('/defaults', [PurchaseFormController::class, 'defaults'])->name('api.purchases.defaults');
-        Route::post('/calculate', [PurchaseFormController::class, 'calculate'])->name('api.purchases.calculate');
+        Route::post('/calculate', [PurchaseFormController::class, 'calculate'])->middleware('unlogged')->name('api.purchases.calculate');
         Route::get('/export', [PurchaseController::class, 'export'])->name('api.purchases.export');
         Route::get('/{id}', [PurchaseController::class, 'show'])->whereNumber('id')->name('api.purchases.show');
         Route::put('/{id}', [PurchaseController::class, 'update'])->whereNumber('id')->name('api.purchases.update');
@@ -1191,7 +1191,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/', [ExpenseController::class, 'index'])->name('api.expenses.index');
             Route::post('/', [ExpenseController::class, 'store'])->middleware('idempotent')->name('api.expenses.store');
             Route::get('/defaults', [ExpenseFormController::class, 'defaults'])->name('api.expenses.defaults');
-            Route::post('/calculate', [ExpenseFormController::class, 'calculate'])->name('api.expenses.calculate');
+            Route::post('/calculate', [ExpenseFormController::class, 'calculate'])->middleware('unlogged')->name('api.expenses.calculate');
             Route::get('/export', [ExpenseController::class, 'export'])->name('api.expenses.export');
             Route::get('/{id}', [ExpenseController::class, 'show'])->whereNumber('id')->name('api.expenses.show');
             Route::put('/{id}', [ExpenseController::class, 'update'])->whereNumber('id')->name('api.expenses.update');
@@ -1502,7 +1502,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/{id}/cancel', [EcommerceOrderStatusController::class, 'cancel'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.orders.cancel');
         // Phase F5a: edited before payment - its customer's details, and its addresses and delivery (with what an address would offer).
         Route::put('/{id}/customer', [EcommerceOrderEditController::class, 'customer'])->whereNumber('id')->name('api.ecommerce.orders.customer');
-        Route::post('/{id}/delivery/quote', [EcommerceOrderEditController::class, 'quote'])->whereNumber('id')->name('api.ecommerce.orders.delivery.quote');
+        Route::post('/{id}/delivery/quote', [EcommerceOrderEditController::class, 'quote'])->whereNumber('id')->middleware('unlogged')->name('api.ecommerce.orders.delivery.quote');
         Route::put('/{id}/delivery', [EcommerceOrderEditController::class, 'delivery'])->whereNumber('id')->name('api.ecommerce.orders.delivery');
         // Phase F5b: its products - with what its customer could be sold - and its discount.
         Route::get('/{id}/products/offered', [EcommerceOrderEditController::class, 'offered'])->whereNumber('id')->name('api.ecommerce.orders.products.offered');
@@ -1529,7 +1529,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/{id}/lines/{line}/renew', [EcommerceOrderDeliveryController::class, 'renew'])->whereNumber(['id', 'line'])->middleware('idempotent')->name('api.ecommerce.orders.lines.renew');
         // Phase I2a: its refund - where one starts (from a received return, if given), what it would credit, and making it.
         Route::get('/{id}/refund', [EcommerceRefundController::class, 'show'])->whereNumber('id')->name('api.ecommerce.orders.refund');
-        Route::post('/{id}/refund/quote', [EcommerceRefundController::class, 'quote'])->whereNumber('id')->name('api.ecommerce.orders.refund.quote');
+        Route::post('/{id}/refund/quote', [EcommerceRefundController::class, 'quote'])->whereNumber('id')->middleware('unlogged')->name('api.ecommerce.orders.refund.quote');
         Route::post('/{id}/refunds', [EcommerceRefundController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.ecommerce.orders.refunds.store');
         // Phase J2c: a refund's receipt, for one that paid something back.
         Route::get('/{id}/refunds/{refund}/pdf', [EcommerceRefundController::class, 'receipt'])->whereNumber(['id', 'refund'])->name('api.ecommerce.orders.refunds.pdf');
@@ -1691,7 +1691,7 @@ Route::prefix('v1')->group(function () {
         Route::delete('/templates/{id}/languages/{language}', [MarketingTemplateController::class, 'removeLanguage'])->whereNumber('id')->where('language', '[a-z]{2,3}(-[A-Za-z]{2,4})?')->name('api.marketing.templates.languages.destroy');
         Route::get('/templates/{id}/versions', [MarketingTemplateController::class, 'versions'])->whereNumber('id')->name('api.marketing.templates.versions.index');
         Route::get('/templates/{id}/versions/{versionId}', [MarketingTemplateController::class, 'version'])->whereNumber(['id', 'versionId'])->name('api.marketing.templates.versions.show');
-        Route::post('/templates/{id}/preview', [MarketingTemplateController::class, 'preview'])->whereNumber('id')->name('api.marketing.templates.preview');
+        Route::post('/templates/{id}/preview', [MarketingTemplateController::class, 'preview'])->whereNumber('id')->middleware('unlogged')->name('api.marketing.templates.preview');
 
         // Phase C2a: campaigns - drafts scheduled, awaiting approval where Settings ask for it, sent back, taken back to a draft or cancelled.
         Route::get('/campaigns', [MarketingCampaignController::class, 'index'])->name('api.marketing.campaigns.index');
@@ -1886,7 +1886,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/{id}/versions/{version}', [CustomerPlanController::class, 'version'])->whereNumber(['id', 'version'])->name('api.subscriptions.plans.versions.show');
         // Phase E4a: its new prices applied to its subscriptions on an earlier version - which, what it comes to first, then scheduled.
         Route::get('/{id}/price-changes', [CustomerPlanPriceChangeController::class, 'index'])->whereNumber('id')->name('api.subscriptions.plans.price-changes.index');
-        Route::post('/{id}/price-changes/preview', [CustomerPlanPriceChangeController::class, 'preview'])->whereNumber('id')->name('api.subscriptions.plans.price-changes.preview');
+        Route::post('/{id}/price-changes/preview', [CustomerPlanPriceChangeController::class, 'preview'])->whereNumber('id')->middleware('unlogged')->name('api.subscriptions.plans.price-changes.preview');
         Route::post('/{id}/price-changes', [CustomerPlanPriceChangeController::class, 'store'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.plans.price-changes.store');
     });
 
@@ -1914,21 +1914,21 @@ Route::prefix('v1')->group(function () {
         // Phase B2: an active subscription's details, and any subscription's attachments.
         Route::put('/{id}/details', [CustomerSubscriptionController::class, 'details'])->whereNumber('id')->name('api.subscriptions.subscriptions.details');
         // Phase D2b: its quantities and add-ons changed - what it comes to first - and a scheduled change cancelled.
-        Route::post('/{id}/changes/preview', [CustomerSubscriptionChangeController::class, 'preview'])->whereNumber('id')->name('api.subscriptions.subscriptions.changes.preview');
+        Route::post('/{id}/changes/preview', [CustomerSubscriptionChangeController::class, 'preview'])->whereNumber('id')->middleware('unlogged')->name('api.subscriptions.subscriptions.changes.preview');
         Route::post('/{id}/changes', [CustomerSubscriptionChangeController::class, 'store'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.subscriptions.changes.store');
         Route::post('/{id}/changes/{changeId}/cancel', [CustomerSubscriptionChangeController::class, 'cancel'])->whereNumber(['id', 'changeId'])->name('api.subscriptions.subscriptions.changes.cancel');
         // Phase E4a: its customer's answer to a price change asking them to accept it.
         Route::post('/{id}/changes/{changeId}/answer', [CustomerPlanPriceChangeController::class, 'answer'])->whereNumber(['id', 'changeId'])->name('api.subscriptions.subscriptions.changes.answer');
         // Phase E3a: moved to another plan - the plans it may take, what it comes to first, then made or scheduled (cancelled as a change is).
         Route::get('/{id}/plan-changes/plans', [CustomerSubscriptionPlanChangeController::class, 'plans'])->whereNumber('id')->name('api.subscriptions.subscriptions.plan-changes.plans');
-        Route::post('/{id}/plan-changes/preview', [CustomerSubscriptionPlanChangeController::class, 'preview'])->whereNumber('id')->name('api.subscriptions.subscriptions.plan-changes.preview');
+        Route::post('/{id}/plan-changes/preview', [CustomerSubscriptionPlanChangeController::class, 'preview'])->whereNumber('id')->middleware('unlogged')->name('api.subscriptions.subscriptions.plan-changes.preview');
         Route::post('/{id}/plan-changes', [CustomerSubscriptionPlanChangeController::class, 'store'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.subscriptions.plan-changes.store');
         // Phase E1: an active one cancelled - what it would do first - and a scheduled cancellation withdrawn.
-        Route::post('/{id}/cancellation/preview', [CustomerSubscriptionCancellationController::class, 'preview'])->whereNumber('id')->name('api.subscriptions.subscriptions.cancellation.preview');
+        Route::post('/{id}/cancellation/preview', [CustomerSubscriptionCancellationController::class, 'preview'])->whereNumber('id')->middleware('unlogged')->name('api.subscriptions.subscriptions.cancellation.preview');
         Route::post('/{id}/cancellation', [CustomerSubscriptionCancellationController::class, 'store'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.subscriptions.cancellation.store');
         Route::delete('/{id}/cancellation', [CustomerSubscriptionCancellationController::class, 'keep'])->whereNumber('id')->name('api.subscriptions.subscriptions.cancellation.keep');
         // Phase E2a: an active one paused - what it would do first - its day to resume changed, and resumed.
-        Route::post('/{id}/pause/preview', [CustomerSubscriptionPauseController::class, 'preview'])->whereNumber('id')->name('api.subscriptions.subscriptions.pause.preview');
+        Route::post('/{id}/pause/preview', [CustomerSubscriptionPauseController::class, 'preview'])->whereNumber('id')->middleware('unlogged')->name('api.subscriptions.subscriptions.pause.preview');
         Route::post('/{id}/pause', [CustomerSubscriptionPauseController::class, 'store'])->middleware('idempotent')->whereNumber('id')->name('api.subscriptions.subscriptions.pause.store');
         Route::patch('/{id}/pause', [CustomerSubscriptionPauseController::class, 'update'])->whereNumber('id')->name('api.subscriptions.subscriptions.pause.update');
         Route::delete('/{id}/pause', [CustomerSubscriptionPauseController::class, 'resume'])->whereNumber('id')->name('api.subscriptions.subscriptions.pause.resume');

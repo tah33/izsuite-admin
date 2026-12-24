@@ -91,9 +91,6 @@ class CustomerSubscriptionPlanChanges
 
         $this->changes->check($workspace, $subscription);
 
-        // A preview changes nothing: no entry - nor LogApiWriteActivity's generic one for its POST.
-        ActivityLogService::skipForThisRequest();
-
         return $this->quotes->quote($workspace, $subscription, $user, $data, $this->today($workspace), $this->changeRows->nextNumberOf($subscription));
     }
 

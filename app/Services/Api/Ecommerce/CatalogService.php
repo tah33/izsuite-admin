@@ -104,6 +104,8 @@ class CatalogService
             ActivityLogService::record('created', "Put the item {$this->quoted($item->name)} in the catalog as {$this->quoted($product->title)}", $product, ['source' => 'api']);
         } elseif (DB::transaction(fn () => $this->catalog->update($product, $fields, $storefrontIds, $groupIds))) {
             ActivityLogService::record('updated', "Updated the online product {$this->quoted($product->title)}", $product, ['source' => 'api', 'changes' => SettingChanges::of($product)]);
+        } else {
+            ActivityLogService::skipForThisRequest();
         }
 
         return $this->show($workspace, $itemId);

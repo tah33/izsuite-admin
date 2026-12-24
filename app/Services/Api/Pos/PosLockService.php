@@ -57,9 +57,15 @@ class PosLockService
     {
         $session = $this->own($workspace);
 
-        if (! $session->locked_at) {
-            $this->sessions->mark($session, ['locked_at' => now()]);
+        if ($session->locked_at) {
+            // Locked already: nothing to log.
+            ActivityLogService::skipForThisRequest();
+
+            return $session;
         }
+
+        $this->sessions->mark($session, ['locked_at' => now()]);
+        $this->log('Locked', $session);
 
         return $session;
     }
@@ -75,9 +81,19 @@ class PosLockService
             throw ValidationException::withMessages($hash ? ['pin' => 'That PIN is not right.'] : ['password' => 'That is not your password.']);
         }
 
+        // Locked by its cashier, or by itself since it was last used; open already, there is nothing to log.
+        $locked = $this->counter->lockOf($workspace, $session)['locked'];
+
         $this->sessions->mark($session, ['locked_at' => null, 'last_active_at' => now()]);
+        $locked ? $this->log('Unlocked', $session) : ActivityLogService::skipForThisRequest();
 
         return $session;
+    }
+
+    /** $did - "Locked" or "Unlocked" - the register of $session: about the register, so at its location. */
+    private function log(string $did, PosSession $session): void
+    {
+        ActivityLogService::record('updated', "{$did} the register \"{$session->register->name}\" ({$session->register->code})", $session->register, ['source' => 'api']);
     }
 
     private function own(Workspace $workspace): PosSession

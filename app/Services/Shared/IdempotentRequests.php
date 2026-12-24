@@ -81,6 +81,9 @@ class IdempotentRequests
             return response()->json(['message' => 'This is being saved already. Please wait a moment.'], 409);
         }
 
+        // Nothing is done again: the Activity Log has the first request's entry.
+        ActivityLogService::skipForThisRequest();
+
         return response($first->response, $first->status_code, ['Content-Type' => 'application/json', 'Idempotent-Replayed' => 'true']);
     }
 }

@@ -7,6 +7,16 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+/**
+ * The safety net under the Activity Log: a write that logged nothing by name
+ * gets a raw line - "POST api/v1/... completed with status 200". A business
+ * reads its log to see who did what, so no route should be left to it:
+ *
+ * - name what the request changed (ActivityLogService::record());
+ * - mark its route `unlogged` when it changes nothing (SkipActivityLog);
+ * - where it found nothing to change - a save of what was there already - say
+ *   so there (ActivityLogService::skipForThisRequest()).
+ */
 class LogApiWriteActivity
 {
     /**

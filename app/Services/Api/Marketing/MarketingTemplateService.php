@@ -111,6 +111,8 @@ class MarketingTemplateService
 
         // Nothing changed: nothing saved, nor logged.
         if ($changed === []) {
+            ActivityLogService::skipForThisRequest();
+
             return $template;
         }
 
@@ -149,6 +151,8 @@ class MarketingTemplateService
         $latest   = $this->templates->latestVersion($template, $language);
 
         if ($latest && $latest->subject === $written['subject'] && $latest->content === $written['content'] && ($latest->fallbacks ?? null) == $written['fallbacks']) {
+            ActivityLogService::skipForThisRequest();
+
             return $template;
         }
 

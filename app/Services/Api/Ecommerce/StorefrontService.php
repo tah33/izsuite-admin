@@ -101,6 +101,8 @@ class StorefrontService
 
         if ($this->storefronts->update($storefront, $fields)) {
             ActivityLogService::record('updated', 'Updated the storefront '.$this->quoted($storefront), $storefront, ['source' => 'api', 'changes' => SettingChanges::of($storefront)]);
+        } else {
+            ActivityLogService::skipForThisRequest();
         }
 
         return $storefront;

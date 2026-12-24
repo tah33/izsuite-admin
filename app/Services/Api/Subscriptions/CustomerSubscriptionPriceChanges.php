@@ -95,9 +95,6 @@ class CustomerSubscriptionPriceChanges
             $rows[] = [$subscription, $this->offered($subscription, $this->quotes->quote($workspace, $subscription, $version, $from))];
         }
 
-        // A preview changes nothing: no entry - nor LogApiWriteActivity's generic one for its POST.
-        ActivityLogService::skipForThisRequest();
-
         return ['plan' => $plan, 'version' => $version, 'needs_answer' => (bool) ($data['needs_answer'] ?? false), 'rows' => $rows];
     }
 

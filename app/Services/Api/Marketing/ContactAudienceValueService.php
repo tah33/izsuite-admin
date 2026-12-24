@@ -103,6 +103,8 @@ class ContactAudienceValueService
             // Each field changed named; a sensitive one's values left out of the log.
             if ($changes !== []) {
                 ActivityLogService::record('updated', "Changed {$contact->name}'s audience fields: ".implode(', ', array_keys($changes)), $contact, ['source' => 'api', 'changes' => array_values(array_filter($changes))]);
+            } else {
+                ActivityLogService::skipForThisRequest();
             }
         });
 

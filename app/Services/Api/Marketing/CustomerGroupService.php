@@ -160,6 +160,9 @@ class CustomerGroupService
             $this->refuse('This contact was merged into another: change that one\'s groups.');
         }
 
+        // Each group is logged by name - none, when they are its groups already.
+        ActivityLogService::skipForThisRequest();
+
         return DB::transaction(function () use ($workspace, $user, $contact, $groupIds) {
             $now    = $this->groups->ofContact($workspace, $contact->id);
             $wanted = $this->groups->among($workspace, $groupIds);
