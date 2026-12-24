@@ -29,7 +29,7 @@ Update this file at the end of every phase and commit it with that phase.
    docker compose restart
    ```
 
-   Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). The latest is 000341, of the requirements check's everyday documents: the permission to export sales data, given to the roles that could export documents already. The one before, 000340, is of its stores' languages: the language of an online order and of a cart. The one before, 000339, is of the requirements check's second six: the time zones of locations. The one before, 000338, gives the existing roles the new permissions for exact duplicates, exchange rates and taxes, and 000337 lets item categories and brands be switched off. The one before, 000336, is the last of the check's first six: Point of Sale sales waiting for their payment. The one before, 000335, is Doc 21 Phase K2's: the customer groups of an online product and of a collection. The one before, 000334, is K1's: the online store accounts of contacts merged before moved to the contact kept. Of the phases, Doc 21's B3a, B3c, B4b, C1b, C2b, C3b, C4b, D1b, D2b, D3b, E2, E3b, E3d, F1b, F2b, F2c, F2d, F3b, G1b, G2b, G2c, G2d, G3b, G3c, G3d, G3f, G4b, G4d, H1b, H2b, H2d, H2f, H2h, H2j, H2k, H3b, H3d, H3f and I1b and Doc 20's F3, G1, G3b, H3, I2a, I4b, J1, J2a, J2b, J3a, J3b, J4 and J5 have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
+   Each phase's migration is in the table under [What is done](#what-is-done), and its deploy note under [Deploying to a server](#deploying-to-a-server). The latest is 000344, which lists the apps not built yet as coming soon. The one before, 000341, is of the requirements check's everyday documents: the permission to export sales data, given to the roles that could export documents already. The one before, 000340, is of its stores' languages: the language of an online order and of a cart. The one before, 000339, is of the requirements check's second six: the time zones of locations. The one before, 000338, gives the existing roles the new permissions for exact duplicates, exchange rates and taxes, and 000337 lets item categories and brands be switched off. The one before, 000336, is the last of the check's first six: Point of Sale sales waiting for their payment. The one before, 000335, is Doc 21 Phase K2's: the customer groups of an online product and of a collection. The one before, 000334, is K1's: the online store accounts of contacts merged before moved to the contact kept. Of the phases, Doc 21's B3a, B3c, B4b, C1b, C2b, C3b, C4b, D1b, D2b, D3b, E2, E3b, E3d, F1b, F2b, F2c, F2d, F3b, G1b, G2b, G2c, G2d, G3b, G3c, G3d, G3f, G4b, G4d, H1b, H2b, H2d, H2f, H2h, H2j, H2k, H3b, H3d, H3f and I1b and Doc 20's F3, G1, G3b, H3, I2a, I4b, J1, J2a, J2b, J3a, J3b, J4 and J5 have none. A new permission is not given to existing custom roles: give it in Settings → Users & Roles.
 2. Open `izsuite-admin` in Claude Code and say:
 
    > Read PROJECT_STATUS.md, then start Doc 22 (once its requirements are written).
@@ -7272,6 +7272,24 @@ The sixth, the online store's own domain, currencies and languages (19.4, 19.5),
   - Not checked: browsers other than Chromium. The revision on the printed page and on the customer's link comes from the PDF's own view and was not looked at there.
   - Every file touched checked against CLAUDE.md. The dev data was put back.
 
+The website's statements (2026-12-25), in a session of its own beside the redesign: the privacy page and the apps list say only what the product does (migration 000344; 000342 and 000343 were taken by work not committed yet):
+
+- **The privacy page** promised a PostgreSQL schema for each business, TLS 1.3, AES-256, hourly backups on AWS, erasure within 24 hours, and GDPR, CCPA and fiscal printer (VFD/EFD) compliance. Nothing in the code or the deployment shows them, so they are gone. It now says how businesses are kept apart, what can be exported and deleted, what izSuite's staff can see, and which cookies are set.
+- **The apps list:** Inventory is coming soon, as its pages say they are not built. So are the Full editions of Purchases and Expenses: all they add is Purchase Orders and Recurring Expenses, which are not built either. eCommerce shares "items, prices and customers", not stock. Nine apps are ready, and 37 are to come.
+- **Six sentences** on the home, Apps and sign-in pages and in the site's own description no longer offer Inventory or HR.
+- **Defaults chosen:**
+  - A business that has one of the three on keeps it. It can turn it off, and not on again until it is built. Purchases and Expenses then go back to Lite.
+  - The migration changes only what is still as the seeder made it. An admin's own words and statuses are kept.
+- **Left out until izSuite's owner confirms them:** where the data is hosted, backups, encryption of the stored data, the lowest TLS version, certificates, the company's legal name and an address for privacy questions.
+- **Checked** (2026-12-25):
+  - The whole backend suite, 1,971 tests, in eight parts at once: all but `SalesSettingsApiTest`'s known one passed. That one fails the same without this change. The migration got its number after it: its own test and the Apps Center's ran again.
+  - Migration 000344 on MySQL, forward, back and forward again, over a catalog filled by the seeder before it.
+  - In the app's browser: the privacy page on a computer and a phone, the home, Apps, Pricing and sign-in pages, and the Apps Center of a business that had Inventory and Purchases on before. Inventory, turned off there, was coming soon.
+  - The frontend was built for production, and its pages opened from the build.
+  - Deleting a business, on MySQL, for the privacy page's own sentence: it fails in the cases under [Small things left](#small-things-left).
+  - Not checked: browsers other than Chromium.
+  - Every file touched checked against CLAUDE.md. The dev data was not used.
+
 ## Testing checklist
 
 Manual tests for each phase, to work through one by one once a doc is finished, ticking each off. Every phase adds its own here as it is built (from Doc 17 on). Earlier docs were checked as they were built: see each phase's "Checked in the browser" notes above.
@@ -7548,6 +7566,14 @@ Use a test business. Some tests need a second person with a limited role: in Set
 | The requirements check: the stores' languages | 000340 |
 | The Activity Log without raw lines | none |
 | The requirements check: the everyday documents | 000341 |
+| The website's statements | 000344 |
+
+### The website's statements (2026-12-25)
+
+- [ ] As izSuite's owner, read izsuite.com/privacy: you stand behind every sentence. Once you know them, add hosting, backups, encryption and certificates, change the date at the top, and tell business owners with a notice (Admin → Announcements).
+- [ ] The Apps page says nine apps are ready, with Inventory coming soon. Pricing has Expenses and Purchases as Lite under every plan.
+- [ ] A business with Inventory on still has it in its sidebar. Turn it off in the Apps Center: it is coming soon, and cannot be turned on again.
+- [ ] An app whose description an admin wrote has those words still.
 
 ### The requirements check: the everyday documents (2026-12-24)
 
@@ -10777,6 +10803,7 @@ The full detail of each phase is in its commit message: `git log -1 --format=%B 
 | The Activity Log without raw lines | `c7f2601` | none | none |
 | The website's and the app's new look, "Ink on paper" (its rules are in CLAUDE.md, `153d84a`) | none | `6cfffce` | none |
 | The requirements check: eleven gaps of the everyday documents | the commit after `7bc8ef4` | the commit after `f712207` | 000341 |
+| The website's statements: the privacy page, and the apps not built yet | the commit after `a587d2c` | the commit after `2818ec9` | 000344 |
 
 Admin Clients and Login as came from shuvo (`1c91dbc`, frontend `b4abf92` and `04ebe7b`). Between I1 and I2, shuvo added rich text for payment instructions and the Sales settings' notes and terms (`a5e46cb` and `9bf4525`, with no frontend commit yet). After F5b, shuvo added an item's attachments (above), a local Gotenberg script for running the API without Docker (`a9c753c`, "issue fixed"), admin profile pictures (`03080c0`, "image issue") and purchases fixes (frontend `bbfdd94`, "fixed some issue"). After G3a, shuvo fixed the admin's app and package access checkboxes (`c2f8bee`, merged in `7479c50`) and added an invoice's create button and item list to the sales form (frontend `95a1eb4`, merged in `8dee396`); they have no migration, and were pulled before G3b's commit - `AdminAppSystemTest` and the 231 eCommerce, store and item tests passing on the two together.
 
@@ -10790,6 +10817,8 @@ These are easy to undo by mistake.
 - All business data carries `workspace_id`. Controllers use `currentWorkspace()`, and every new business table follows the same pattern.
 - The sidebar comes from `/navigation`, cached under the business's `nav_version` and the catalog version. It is never cleared by hand: bump the version instead.
 - Limits live on packages (`business_limit`, `user_limit`, `location_limit`, null means none; Starter is 1/1/1). `business_limit` means how many businesses on that plan one account may own.
+- An app is `available` in `AppCatalogSeeder` only once it is built: the website counts it as ready today. A Full edition with nothing of its own yet is in the seeder's `LITE_ONLY`. The phase that builds it takes it out, and its migration turns it `available` where the catalog is filled already.
+- The website says only what the product does. What the code cannot show - hosting, backups, encryption of the stored data, certificates - goes on its privacy page once izSuite's owner confirms it.
 
 **Contacts, Items, files**
 
@@ -12372,6 +12401,10 @@ These are easy to undo by mistake.
 
 ## Small things left
 
+- **Deleting a business fails on MySQL**, with nothing deleted, once it has an online store, a Point of Sale register, an opportunity, a customer's subscription, a loyalty member, a marketing consent or a sales return. 51 of the 207 tables of a business are held by a foreign key with no delete rule. The tests miss it, as they run on SQLite (found on 2026-12-25). The privacy page says that some records still stop it: take that sentence out with the fix.
+- Sign-up asks to accept the Terms & Conditions and opens the privacy page: there is no page of terms yet.
+- Admin → Data Retention says that a business's activity log is removed with the business. It stays, no longer tied to it.
+- The pricing page's Reports (Basic, Standard, Advanced) and Support (Priority) are words kept on each plan: no report depends on its level, and no support case on its priority support.
 - A member who may see price lists but not items sees no name for a rule's category or brand on a price list's page: its field asks for the business's categories and brands, which need the items' permission. An item's rule says its item (found in Doc 21 Phase K1's check; so since Doc 16 Phase F1).
 - Doc 19 Phase D was checked through the API, its pages as the server renders them, and its main flows in a headless Chromium (19 steps, after D5). The testing checklist's other items - a storefront's price list on full Sales, guest checkout off, mobile money's reference, a digital product alone, the refusals to delete, the Activity Log - and a look in other browsers are still for a person (blocks D1 to D5).
 - Doc 19 Phases E1 to E3 were checked through the API and their main flows in a headless Chromium (9, 7 and 10 steps). Their checklists' other items - E1's Verify Customer E-mail off, a second storefront and another business's, the Activity Log; E2's contact linking in Contacts, the 21st address, reopening; E3's category pages and suggestions signed in, Contacts' view of the language and consent, Verify Customer E-mail off, a second storefront - and a look in other browsers are still for a person (blocks E1 to E3). In browsers without `cookieStore` (Firefox), Nuxt keeps the sign-in's cookie in step by a BroadcastChannel instead: signing in or out there is worth a look.
@@ -13736,6 +13769,10 @@ Each of these is yours to settle.
   - The confirmation page is on the API's address (APP_URL), as the unsubscribe page is: `/email/confirm/` must reach Laravel as `/email/unsubscribe/` does. Its POST keeps the CSRF check, so Laravel's session cookie must work at that address, as for `/d/`.
   - Restart the queue workers: the confirmation e-mail goes from the queue (`SendMarketingOptInConfirmation`).
   - No permission; the rule is off until a business ticks it. Deploy the frontend with it: the rule in Settings, the Overview's Pending column, the consent card's Pending Confirmation, the store account's note.
+- The website's statements (2026-12-25):
+  - Migration 000344 lists Inventory and the Full editions of Purchases and Expenses as coming soon, and changes three descriptions, where they are still as the seeder made them. A business that has one on keeps it. Its rollback puts the old ones back.
+  - The live site's catalog was still empty on 2026-12-25. `php artisan db:seed --class=AppCatalogSeeder --force` fills it with the new words, once this is deployed. Filled before, the migration corrects it.
+  - No setting, job or e-mail. Deploy the frontend with it.
 - The requirements check's everyday documents (2026-12-24):
   - Migration 000341 gives the new permission `sales.data.export` to the roles that could export documents, see sales amounts and view a kind of sales document. Its rollback takes it back.
   - No setting, job or e-mail. Deploy the frontend with it, and restart the queue workers: the PDFs that go with e-mails are made there.
