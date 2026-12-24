@@ -157,6 +157,13 @@ use App\Services\User\Apps\WorkspaceApps;
  */
 class ReportCatalog
 {
+    /**
+     * The document statuses a report narrows to (Doc 07 section 3): expired
+     * quotations' and open orders'. Every other report counts issued or
+     * recorded documents alone, or gives each status figures of its own.
+     */
+    public const STATUSES = ['draft', 'sent', 'confirmed', 'on_hold'];
+
     public const CATEGORIES = [
         'sales'     => 'Sales & Receivables',
         'purchases' => 'Purchases & Payables',
@@ -292,7 +299,7 @@ class ReportCatalog
         'top-items'            => ['Top-Selling Items', 'sales', TopItemsReport::class, ['period', 'location', 'category'], 'What sold most, less what was credited.', 'sales'],
         'top-customers'        => ['Top Customers', 'sales', TopCustomersReport::class, ['period', 'location'], 'Who bought most, what they paid, and what they still owe.', 'sales'],
         'outstanding-invoices' => ['Outstanding Invoices', 'sales', OutstandingInvoicesReport::class, ['as_of', 'location', 'contact', 'currency', 'payment_status'], 'Invoices still to be paid on a day, and how overdue they are.', 'sales'],
-        'payments-received'    => ['Payments Received', 'sales', PaymentsReceivedReport::class, ['period', 'location', 'contact', 'currency', 'payment_account'], 'Customer payments by date, less refunds, with tax withheld apart.', 'sales'],
+        'payments-received'    => ['Payments Received', 'sales', PaymentsReceivedReport::class, ['period', 'location', 'contact', 'currency', 'payment_account'], 'Customer payments and advances by date, less refunds, with tax withheld apart.', 'sales'],
         'credit-notes'         => ['Credit Note Details', 'sales', CreditNotesReport::class, ['period', 'location', 'contact'], 'Credit notes issued, and what became of their credit.', 'sales'],
         // The full Sales app's (Doc 16 Phase H2a): Sales Summary, each grouped one way (GROUPED).
         'sales-by-customer'    => ['Sales by Customer', 'sales', SalesSummaryReport::class, ['period', 'location', 'currency'], 'Invoices less credit notes for a period, before tax, by customer - biggest first.', 'sales_full'],
@@ -306,11 +313,11 @@ class ReportCatalog
         // Phase H3a's, for those who see quotations.
         'quotation-performance' => ['Quotation Performance', 'sales', QuotationPerformanceReport::class, ['period', 'group_by', 'location', 'currency'], 'Quotations that went out in a period - accepted, converted, rejected, expired or still open - by month, customer, salesperson or team.', 'sales_quotes'],
         'quotation-conversion' => ['Quotation Conversion Rate', 'sales', QuotationConversionReport::class, ['period', 'group_by', 'location', 'currency'], 'The share of quotations won - accepted or converted - by number and by value.', 'sales_quotes'],
-        'expired-quotations'   => ['Expired Quotations', 'sales', ExpiredQuotationsReport::class, ['as_of', 'location', 'contact'], 'Draft and sent quotations past their expiry date, to revise, convert or follow up.', 'sales_quotes'],
+        'expired-quotations'   => ['Expired Quotations', 'sales', ExpiredQuotationsReport::class, ['as_of', 'location', 'contact', 'status'], 'Draft and sent quotations past their expiry date, to revise, convert or follow up.', 'sales_quotes'],
         // Phase H3b's: the orders' for those who see orders, Delivery Performance - no values - for those who see deliveries.
-        'order-backlog'        => ['Sales Order Backlog', 'sales', OrderBacklogReport::class, ['group_by', 'location', 'currency'], 'Confirmed and held orders - their value, and what is left to deliver and to invoice - by month, customer, salesperson or team.', 'sales_orders'],
-        'orders-to-deliver'    => ['Orders to Deliver', 'sales', OrdersToDeliverReport::class, ['location', 'contact'], 'Open orders with goods still to deliver, the earliest expected first, and how late each is.', 'sales_orders'],
-        'orders-to-invoice'    => ['Orders to Invoice', 'sales', OrdersToInvoiceReport::class, ['location', 'contact', 'currency'], 'Open orders not invoiced in full, and what is left to invoice.', 'sales_orders'],
+        'order-backlog'        => ['Sales Order Backlog', 'sales', OrderBacklogReport::class, ['group_by', 'location', 'currency', 'status'], 'Confirmed and held orders - their value, and what is left to deliver and to invoice - by month, customer, salesperson or team.', 'sales_orders'],
+        'orders-to-deliver'    => ['Orders to Deliver', 'sales', OrdersToDeliverReport::class, ['location', 'contact', 'status'], 'Open orders with goods still to deliver, the earliest expected first, and how late each is.', 'sales_orders'],
+        'orders-to-invoice'    => ['Orders to Invoice', 'sales', OrdersToInvoiceReport::class, ['location', 'contact', 'currency', 'status'], 'Open orders not invoiced in full, and what is left to invoice.', 'sales_orders'],
         'delivery-performance' => ['Delivery Performance', 'sales', DeliveryPerformanceReport::class, ['period', 'group_by', 'location'], 'Deliveries that arrived in a period, on time or late against the expected day - by month, customer or carrier.', 'sales_deliveries'],
         // Phase H3c's: the money for those who see sales, returns - no values - for those who see returns.
         'invoice-payments'     => ['Invoice and Payment Report', 'sales', InvoicePaymentsReport::class, ['period', 'location', 'contact', 'currency'], 'Invoices of a period and how each was settled - payments, advances, credit and tax withheld - and what is still owed.', 'sales_full'],

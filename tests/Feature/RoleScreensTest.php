@@ -115,7 +115,8 @@ class RoleScreensTest extends TestCase
 
         $pick = $this->member('Glance', ['dashboard.view']);
         $none = $this->getJson('/api/v1/dashboard', $pick)->assertOk()->json('data');
-        $this->assertSame([null, null, null, null, [], null], [$none['sales'], $none['purchases'], $none['expenses'], $none['chart'], $none['recent'], $none['accounts']]);
+        // Nothing it may open: no list of transactions either.
+        $this->assertSame([null, null, null, null, null, null], [$none['sales'], $none['purchases'], $none['expenses'], $none['chart'], $none['recent'], $none['accounts']]);
     }
 
     /** The kinds of record among the Dashboard's newest transactions, A to Z. */

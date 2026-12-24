@@ -47,7 +47,7 @@ class OrderBacklogReport extends OrderReport
 
         return new ReportTable(
             title: 'Sales Order Backlog',
-            period: 'Open on '.$this->day($filters['as_of'], $filters),
+            period: $this->inStatus('Open on '.$this->day($filters['as_of'], $filters), $filters),
             columns: [
                 $this->column('group', self::GROUPS[$group]),
                 $this->column('orders', 'Orders', 'number'),

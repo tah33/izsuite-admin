@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Enums\DocumentType;
 use App\Models\User\Import;
+use App\Services\Shared\WorkspaceAccess;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -360,6 +361,8 @@ final class RoutePermissions
             // The sales form, the Overview's filters and Settings → Sales teams choose from it.
             'api.sales.salespeople'         => [...self::SALES_DRAFTS, 'sales.values.view', 'sales.settings.manage'],
             'api.sales.index'               => 'sales.{kind}.view',
+            // Its Export takes both: the kind's View, and the export's own (Doc 08 section 23).
+            'api.sales.export'              => fn (Request $request) => app(WorkspaceAccess::class)->can('sales.data.export') ? self::fill('sales.{kind}.view', $request) : 'sales.data.export',
             'api.sales.show'                => 'sales.{kind}.view',
             'api.sales.pdf'                 => 'sales.{kind}.view',
             'api.sales.revisions.index'     => 'sales.{kind}.view',

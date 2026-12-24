@@ -33,6 +33,9 @@
     <div class="title">
         <h1>{{ __($label, [], $lang) }}</h1>
         <div class="number">{{ $number ?? __('Draft', [], $lang) }}</div>
+        @if ($revision ?? null)
+            <div class="muted">{{ __('Revision', [], $lang) }} {{ $revision['number'] }}@if ($revision['date']), {{ $revision['date'] }}@endif</div>
+        @endif
     </div>
 </header>
 

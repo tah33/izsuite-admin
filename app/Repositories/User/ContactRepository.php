@@ -69,6 +69,8 @@ class ContactRepository
             ->when(filter_var($filters['for_purchase'] ?? false, FILTER_VALIDATE_BOOLEAN), fn (Builder $query) => $query
                 ->where('role', '!=', Contact::ROLE_CUSTOMER)
                 ->where('is_active', true))
+            ->when(filter_var($filters['customers'] ?? false, FILTER_VALIDATE_BOOLEAN), fn (Builder $query) => $query->where('role', '!=', Contact::ROLE_SUPPLIER))
+            ->when(filter_var($filters['suppliers'] ?? false, FILTER_VALIDATE_BOOLEAN), fn (Builder $query) => $query->where('role', '!=', Contact::ROLE_CUSTOMER))
             ->orderBy('name')
             ->orderBy('id');
     }

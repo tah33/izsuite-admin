@@ -20,7 +20,7 @@ class PurchaseListResource extends JsonResource
     use HidesValues;
 
     /** What a user without Purchase Values does not see (Doc 12 section 14). */
-    private const VALUES = ['grand_total', 'balance_due'];
+    private const VALUES = ['grand_total', 'amount_paid', 'balance_due'];
 
     public function __construct($resource, private string $today)
     {
@@ -44,6 +44,7 @@ class PurchaseListResource extends JsonResource
             'location'                => $this->location?->name,
             'currency'                => $this->currency,
             'grand_total'             => $this->grand_total,
+            'amount_paid'             => $this->amount_paid,
             'balance_due'             => $this->balance_due,
             'actions'                 => app(AllowedActions::class)->record('purchases.purchases', $rules->actions($this->resource)),
         ], self::VALUES);

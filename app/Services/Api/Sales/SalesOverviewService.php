@@ -4,6 +4,7 @@ namespace App\Services\Api\Sales;
 
 use App\Enums\DocumentType;
 use App\Enums\SalesDocumentStatus;
+use App\Models\User\CustomerAdvance;
 use App\Models\User\SalesDocument;
 use App\Models\User\SalesPayment;
 use App\Models\User\Workspace;
@@ -63,6 +64,7 @@ class SalesOverviewService
         $invoices = $this->sales->issued($workspace, DocumentType::Invoice, $from, $to, $filters);
         $notes    = $this->sales->issued($workspace, DocumentType::CreditNote, $from, $to, $filters);
         $money    = $this->sales->moneyMoved($workspace, $from, $to, [...$filters, 'currency' => null, 'document_currency' => $currency]);
+        $advances = $this->sales->advancesReceived($workspace, $from, $to, [...$filters, 'currency' => null, 'document_currency' => $currency]);
         $moved    = fn (string $kind) => Decimal::sum($money->where('kind', $kind)->map(fn (SalesPayment $payment) => Decimal::of($currency ? $payment->applied_amount : $payment->base_amount)));
         $owed     = $this->outstanding->rows($workspace, $asOf, $filters);
         $overdue  = array_filter($owed, fn (array $row) => $row['days_overdue'] > 0);
@@ -81,7 +83,8 @@ class SalesOverviewService
             'orders_to_deliver'   => $figure($open->filter(fn (SalesDocument $order) => in_array($order->delivery_status, ['not_delivered', 'partially_delivered'], true))),
             'orders_to_invoice'   => $figure($open->filter(fn (SalesDocument $order) => $order->invoice_status !== 'invoiced')),
             'sales'               => ['count' => $invoices->count(), 'value' => $total($invoices, 'net_total')],
-            'received'            => bcsub($moved(SalesPayment::PAYMENT), $moved(SalesPayment::REFUND), 2),
+            // Payments and customer advances, less refunds: what came in, on the day it did.
+            'received'            => bcsub(bcadd($moved(SalesPayment::PAYMENT), Decimal::sum($advances->map(fn (CustomerAdvance $advance) => Decimal::of($currency ? $advance->amount : $advance->base_amount))), 2), $moved(SalesPayment::REFUND), 2),
             'outstanding'         => ['count' => count($owed), 'value' => $owedSum($owed)],
             'overdue'             => ['count' => count($overdue), 'value' => $owedSum($overdue)],
             'credit_notes'        => ['count' => $notes->count(), 'value' => $total($notes, 'net_total')],

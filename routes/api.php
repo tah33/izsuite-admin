@@ -1078,6 +1078,7 @@ Route::prefix('v1')->group(function () {
         // Every kind. Sales orders (Doc 16 Phase B) are the full Sales app's: on Sales Lite they are only read (sales.kind).
         Route::prefix('{kind}')->where(['kind' => implode('|', array_keys(DocumentType::KINDS))])->middleware('sales.kind')->group(function () {
             Route::get('/', [SalesDocumentController::class, 'index'])->name('api.sales.index');
+            Route::get('/export', [SalesDocumentController::class, 'export'])->name('api.sales.export');
             Route::get('/{id}', [SalesDocumentController::class, 'show'])->whereNumber('id')->name('api.sales.show');
             Route::delete('/{id}', [SalesDocumentController::class, 'destroy'])->whereNumber('id')->name('api.sales.destroy');
             Route::get('/{id}/pdf', [SalesPdfController::class, 'document'])->whereNumber('id')->name('api.sales.pdf');

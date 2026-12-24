@@ -225,4 +225,25 @@ class OrderReportsTest extends TestCase
         $this->getJson('/api/v1/reports/delivery-performance')
             ->assertJsonPath('data.totals', ['group' => 'Total', 'deliveries' => 3, 'on_time' => 1, 'late' => 1, 'unplanned' => 1, 'rate' => '50.0', 'average_late' => '8.0']);
     }
+
+    public function test_the_open_order_reports_narrow_to_one_status(): void
+    {
+        $this->sell();
+
+        // C is the one on hold (Doc 07 section 3).
+        foreach (['orders-to-deliver', 'orders-to-invoice'] as $report) {
+            $this->getJson("/api/v1/reports/{$report}?status=on_hold")->assertOk()
+                ->assertJsonPath('data.period', 'Open on 28 Oct 2026 · On Hold')
+                ->assertJsonCount(1, 'data.rows')
+                ->assertJsonPath('data.rows.0.link', "/sales/orders/{$this->orders['C']}");
+            $this->assertNotContains('On Hold', array_column($this->rows("{$report}?status=confirmed", ['status']), 0));
+        }
+
+        $all = array_column($this->rows('order-backlog', ['orders']), 0);
+        $this->assertSame([4], $all);
+        $this->assertSame([[1], [3]], [array_column($this->rows('order-backlog?status=on_hold', ['orders']), 0), array_column($this->rows('order-backlog?status=confirmed', ['orders']), 0)]);
+
+        $entries = collect($this->getJson('/api/v1/reports')->assertOk()->json('data'))->keyBy('key');
+        $this->assertSame(['order-backlog', 'orders-to-deliver', 'orders-to-invoice', 'expired-quotations'], array_values(array_intersect(['order-backlog', 'orders-to-deliver', 'orders-to-invoice', 'expired-quotations', 'sales-summary'], $entries->filter(fn ($entry) => in_array('status', $entry['filters'], true))->keys()->all())));
+    }
 }

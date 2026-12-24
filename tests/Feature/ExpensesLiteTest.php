@@ -246,6 +246,8 @@ class ExpensesLiteTest extends TestCase
         $this->assertSame([$draft, $current], $ids('?search=Utilities'));
         $this->assertSame([$draft, $current], $ids("?category_id={$this->utilities->id}"));
         $this->assertSame([$draft, $overdue, $current], $ids("?contact_id={$this->payee->id}"));
+        // By part of the payee's name: one typed in, and a contact's - never what is written elsewhere on it.
+        $this->assertSame([[$typed], [$draft, $overdue, $current], []], [$ids('?payee_name=corner'), $ids('?payee_name=Power'), $ids('?payee_name=bank')]);
         $this->assertSame([$overdue], $ids('?date_to=2026-09-30'));
 
         $rows = collect($this->getJson('/api/v1/expenses')->json('data'))->keyBy('id');

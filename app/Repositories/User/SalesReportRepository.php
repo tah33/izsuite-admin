@@ -169,6 +169,32 @@ class SalesReportRepository
     }
 
     /**
+     * Customer advances that came in from $from to $to, oldest first: money
+     * received ahead of its invoice (Doc 16 section 16.15), on the day it
+     * came - applying one later moves none. $filters are moneyMoved()'s; one
+     * taken at no location counts wherever its customer is seen, as in the
+     * list of advances.
+     */
+    public function advancesReceived(Workspace $workspace, string $from, string $to, array $filters = []): Collection
+    {
+        return CustomerAdvance::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('status', CustomerAdvance::COMPLETED)
+            ->whereBetween('payment_date', [$from, $to])
+            ->when($filters['location_id'] ?? null, fn (Builder $query, $id) => $query->where('location_id', $id))
+            ->when(isset($filters['location_ids']), fn (Builder $query) => $query->where(fn (Builder $query) => $query->whereNull('location_id')->orWhereIn('location_id', $filters['location_ids'])))
+            ->when($filters['contact_id'] ?? null, fn (Builder $query, $id) => $query->where('contact_id', $id))
+            ->when($filters['payment_account_id'] ?? null, fn (Builder $query, $id) => $query->where('payment_account_id', $id))
+            ->when($filters['currency'] ?? null, fn (Builder $query, string $currency) => $query->whereHas('account', fn (Builder $query) => $query->where('currency', $currency)))
+            ->when($filters['document_currency'] ?? null, fn (Builder $query, string $currency) => $query->where('currency', $currency))
+            ->when(($filters['salesperson_id'] ?? null) || ($filters['sales_team_id'] ?? null), fn (Builder $query) => $query->whereHas('document', fn (Builder $document) => $this->bySeller($document, $filters)))
+            ->with(['document:id,type,number', 'contact:id,name', 'account:id,name,currency', 'location:id,name'])
+            ->orderBy('payment_date')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
      * Doc 21 Phase H2a: gift cards taken as payments of invoices, and given
      * back, from $from to $to, oldest first - each with its card's number and
      * its invoice's currency and rate. $filters may keep them to one
@@ -342,6 +368,20 @@ class SalesReportRepository
             ->get(['id', 'kind', 'number', 'status', 'payment_date', 'contact_id', 'payment_account_id', 'amount', 'created_at']);
     }
 
+    /** The newest customer advances, reversed ones too - at $locationId, or where the role works and those taken at no location. */
+    public function latestAdvances(Workspace $workspace, int $limit, ?int $locationId, ?array $locationIds = null): Collection
+    {
+        return CustomerAdvance::query()
+            ->where('workspace_id', $workspace->id)
+            ->when($locationId, fn (Builder $query, int $id) => $query->where('location_id', $id))
+            ->when($locationIds !== null, fn (Builder $query) => $query->where(fn (Builder $query) => $query->whereNull('location_id')->orWhereIn('location_id', $locationIds)))
+            ->with('contact:id,name')
+            ->orderByDesc('payment_date')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get(['id', 'number', 'status', 'payment_date', 'contact_id', 'currency', 'amount', 'created_at']);
+    }
+
     /** $query narrowed to the documents of $filters' salesperson and team. */
     private function bySeller(Builder $query, array $filters): Builder
     {
@@ -413,6 +453,7 @@ class SalesReportRepository
     {
         return $this->overviewDocuments($workspace, DocumentType::Quotation, $filters)
             ->whereIn('status', [SalesDocumentStatus::Draft->value, SalesDocumentStatus::Sent->value])
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
             ->where('document_date', '<=', $asOf)
             ->where('expiry_date', '<', $asOf)
             ->with(['contact:id,name', 'salesperson:id,first_name,last_name'])
@@ -430,6 +471,7 @@ class SalesReportRepository
     {
         return $this->overviewDocuments($workspace, DocumentType::SalesOrder, $filters)
             ->whereIn('status', [SalesDocumentStatus::Confirmed->value, SalesDocumentStatus::OnHold->value])
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
             ->with(['lines' => fn ($lines) => $lines->orderBy('position'), 'lines.item:id,type', 'contact:id,name', 'salesperson:id,first_name,last_name', 'salesTeam:id,name'])
             ->orderBy('document_date')
             ->orderBy('id')

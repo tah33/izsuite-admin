@@ -175,6 +175,7 @@ class ReportService
             'item_id'             => $input['item_id'] ?? null,
             'category_id'         => $input['category_id'] ?? null,
             'expense_category_id' => $input['expense_category_id'] ?? null,
+            'status'              => $input['status'] ?? null,
             'payment_status'      => $input['payment_status'] ?? null,
             'payment_account_id'  => $input['payment_account_id'] ?? null,
             'tax_treatment'       => $input['tax_treatment'] ?? null,

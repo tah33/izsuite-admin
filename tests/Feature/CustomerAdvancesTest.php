@@ -220,6 +220,41 @@ class CustomerAdvancesTest extends TestCase
             ->assertJsonPath('data.rows.0.credit_notes', '60.00');
     }
 
+    /** Doc 02 sections 3.2 and 11, Doc 07 sections 8 and 10: what reached the accounts, on the day it did - an advance too. */
+    public function test_amount_received_counts_advances_on_the_day_they_came_in(): void
+    {
+        $this->full();
+        $invoice = $this->issuedInvoice();
+        $this->pay($invoice, $this->cash, '100.00')->assertCreated();
+
+        $advance  = $this->advance(['amount' => '50.00'])->assertCreated()->json('data.id');
+        $reversed = $this->advance(['amount' => '7.00'])->assertCreated()->json('data.id');
+        $this->postJson("/api/v1/sales/advances/{$reversed}/reverse", ['reason' => 'Entered twice'])->assertOk();
+        $this->advance(['amount' => '30.00', 'payment_date' => '2026-09-15'])->assertCreated();
+
+        $received = fn (string $query = '') => [
+            $this->getJson("/api/v1/dashboard{$query}")->assertOk()->json('data.sales.received'),
+            $this->getJson("/api/v1/sales/overview{$query}")->assertOk()->json('data.received'),
+        ];
+        $this->assertSame(['150.00', '150.00'], $received());
+        $this->assertSame(['30.00', '30.00'], $received('?date_from=2026-09-01&date_to=2026-09-30'));
+
+        // Applying it moves no money.
+        $this->postJson("/api/v1/sales/invoices/{$invoice}/allocations", ['advance_id' => $advance, 'amount' => '50.00'])->assertCreated();
+        $this->assertSame(['150.00', '150.00'], $received());
+
+        // The newest transactions name it, and the reversed one, and open them.
+        $recent = collect($this->getJson('/api/v1/dashboard')->json('data.recent'))->where('type', 'Customer Advance')->values();
+        $this->assertSame([['ADV-00002', 'reversed'], ['ADV-00001', 'completed'], ['ADV-00003', 'completed']], $recent->map(fn (array $row) => [$row['number'], $row['status']])->all());
+        $this->assertSame(["/sales/advances/{$advance}", '50.00', 'USD'], [$recent[1]['link'], $recent[1]['amount'], $recent[1]['currency']]);
+
+        $report = $this->getJson('/api/v1/reports/payments-received?date_from=2026-09-01&date_to=2026-10-31')->assertOk()->json('data');
+        $this->assertSame([['ADV-00003', '30.00'], ['RCT-00001', '100.00'], ['ADV-00001', '50.00']], array_map(fn (array $row) => [$row['number'], $row['amount']], $report['rows']));
+        $this->assertSame([['Received', '180.00'], ['Of Which Advances', '80.00'], ['Refunded', '0.00'], ['Net Received', '180.00']], array_map(fn (array $figure) => [$figure['label'], $figure['value']], $report['summary']));
+
+        $this->getJson('/api/v1/reports/top-customers?date_from=2026-10-01&date_to=2026-10-31')->assertOk()->assertJsonPath('data.rows.0.received', '150.00');
+    }
+
     public function test_a_credit_notes_remaining_credit_is_applied_to_another_invoice(): void
     {
         $this->full();

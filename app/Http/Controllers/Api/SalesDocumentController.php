@@ -9,9 +9,11 @@ use App\Http\Requests\Api\Sales\ListSalesDocumentsRequest;
 use App\Http\Requests\Api\Sales\SaveSalesDocumentRequest;
 use App\Http\Resources\Sales\SalesDocumentListResource;
 use App\Http\Resources\Sales\SalesDocumentResource;
+use App\Services\Api\Sales\SalesDocumentExport;
 use App\Services\Api\Sales\SalesDocumentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Sales Lite's quotations, proforma invoices and invoices (Doc 08), addressed
@@ -22,6 +24,7 @@ class SalesDocumentController extends Controller
 {
     public function __construct(
         protected SalesDocumentService $salesDocumentService,
+        protected SalesDocumentExport $salesDocumentExport,
     ) {}
 
     /** A page of the kind's documents, newest first, searched and filtered. */
@@ -36,6 +39,18 @@ class SalesDocumentController extends Controller
                 'data'       => array_map(fn ($document) => new SalesDocumentListResource($document, $today), $documents->items()),
                 'pagination' => slim_pagination($documents),
             ]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** The list as it shows, its search and filters applied, as a CSV file. */
+    public function export(ListSalesDocumentsRequest $request, string $kind): StreamedResponse
+    {
+        try {
+            return $this->salesDocumentExport->download($this->currentWorkspace($request), DocumentType::fromKind($kind), $request->validated());
 
         } catch (\Throwable $e) {
             report($e);

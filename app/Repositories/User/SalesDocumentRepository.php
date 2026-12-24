@@ -17,6 +17,8 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\LazyCollection;
 
 /**
  * Sales documents belong to one business and are of one type. Every lookup is
@@ -51,6 +53,18 @@ class SalesDocumentRepository
 
     public function paginateFor(Workspace $workspace, DocumentType $type, array $filters, int $perPage, string $today): LengthAwarePaginator
     {
+        return $this->listOf($workspace, $type, $filters, $today)->paginate($perPage);
+    }
+
+    /** Everything the filters let through, read a few hundred at a time - for an export. */
+    public function lazyFor(Workspace $workspace, DocumentType $type, array $filters, string $today): LazyCollection
+    {
+        return $this->listOf($workspace, $type, $filters, $today)->lazy(500);
+    }
+
+    /** The kind's list, searched and filtered, newest first. */
+    private function listOf(Workspace $workspace, DocumentType $type, array $filters, string $today): Builder
+    {
         return SalesDocument::query()
             ->where('workspace_id', $workspace->id)
             ->where('type', $type->value)
@@ -77,8 +91,13 @@ class SalesDocumentRepository
             ->when($filters['date_from'] ?? null, fn (Builder $query, string $date) => $query->where('document_date', '>=', $date))
             ->when($filters['date_to'] ?? null, fn (Builder $query, string $date) => $query->where('document_date', '<=', $date))
             ->orderByDesc('document_date')
-            ->orderByDesc('id')
-            ->paginate($perPage);
+            ->orderByDesc('id');
+    }
+
+    /** When the document became the version it is now: its last earlier version was put away then (Doc 08 section 12). */
+    public function revisedAt(SalesDocument $document): ?Carbon
+    {
+        return $document->revisions()->reorder()->latest('revision')->first(['id', 'created_at'])?->created_at;
     }
 
     public function findFor(Workspace $workspace, DocumentType $type, int $id): ?SalesDocument

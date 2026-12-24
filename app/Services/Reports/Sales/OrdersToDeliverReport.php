@@ -43,7 +43,7 @@ class OrdersToDeliverReport extends OrderReport
 
         return new ReportTable(
             title: 'Orders to Deliver',
-            period: 'Open on '.$this->day($today, $filters),
+            period: $this->inStatus('Open on '.$this->day($today, $filters), $filters),
             columns: [
                 $this->column('number', 'Order'),
                 $this->column('document_date', 'Date', 'date'),

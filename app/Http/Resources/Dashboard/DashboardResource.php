@@ -57,7 +57,8 @@ class DashboardResource extends JsonResource
             'purchases' => $this->resource['purchases'],
             'expenses'  => $this->resource['expenses'],
             'chart'     => $this->resource['chart'],
-            'recent'    => array_map(fn (array $row) => array_diff_key($row, ['created' => true]), $this->resource['recent']),
+            // Null for a role that may open none of these kinds.
+            'recent'    => $this->resource['recent'] === null ? null : array_map(fn (array $row) => array_diff_key($row, ['created' => true]), $this->resource['recent']),
             'accounts'  => $this->resource['accounts'],
             // Phase G4: the leads' figures null without them, the activities' for someone who may not view activities; values with how many were left out for want of a rate.
             'crm'       => $crm ? [

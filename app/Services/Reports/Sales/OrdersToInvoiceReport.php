@@ -40,7 +40,7 @@ class OrdersToInvoiceReport extends OrderReport
 
         return new ReportTable(
             title: 'Orders to Invoice',
-            period: 'Open on '.$this->day($filters['as_of'], $filters),
+            period: $this->inStatus('Open on '.$this->day($filters['as_of'], $filters), $filters),
             columns: [
                 $this->column('number', 'Order'),
                 $this->column('document_date', 'Date', 'date'),

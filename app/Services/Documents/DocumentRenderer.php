@@ -24,9 +24,11 @@ use App\Models\User\SalesDocument;
 use App\Models\User\SalesPayment;
 use App\Models\User\SupplierPayment;
 use App\Models\User\Workspace;
+use App\Repositories\User\SalesDocumentRepository;
 use App\Repositories\User\WorkspaceFileRepository;
 use App\Services\Api\Sales\SalesSnapshots;
 use App\Services\Files\FileStorage;
+use App\Services\Shared\BusinessCalendar;
 use App\Support\Decimal;
 
 /**
@@ -55,9 +57,24 @@ class DocumentRenderer
         protected PackingSlipSheet $packingSlipSheet,
         protected CustomerSubscriptionSheet $customerSubscriptionSheet,
         protected SalesSnapshots $salesSnapshots,
+        protected SalesDocumentRepository $salesDocumentRepository,
+        protected BusinessCalendar $calendar,
         protected WorkspaceFileRepository $workspaceFileRepository,
         protected FileStorage $fileStorage,
     ) {}
+
+    /**
+     * Which version a revised document is, and the day it became that one
+     * (Doc 08 section 12) - null while it is the original.
+     *
+     * @return array{number: int, date: string}|null
+     */
+    private function revision(Workspace $workspace, SalesDocument $document, DocumentFormat $format): ?array
+    {
+        return $document->revision
+            ? ['number' => $document->revision, 'date' => $format->date($this->salesDocumentRepository->revisedAt($document)?->copy()->setTimezone($this->calendar->timezone($workspace))->toDateString())]
+            : null;
+    }
 
     /**
      * $pdfUrl draws it for a screen, as its secure link shows it, with a link
@@ -80,6 +97,7 @@ class DocumentRenderer
             'title'     => $document->number ? "{$label} {$document->number}" : "Draft {$label}",
             'label'     => $label,
             'number'    => $document->number,
+            'revision'  => $this->revision($workspace, $document, $format),
             'stamp'     => $this->stamp($document),
             'template'  => $template,
             'business'  => $business,

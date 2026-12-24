@@ -42,7 +42,7 @@ class ExpiredQuotationsReport extends Report
 
         return new ReportTable(
             title: 'Expired Quotations',
-            period: 'As of '.$this->day($asOf, $filters),
+            period: $this->inStatus('As of '.$this->day($asOf, $filters), $filters),
             columns: [
                 $this->column('number', 'Quotation'),
                 $this->column('document_date', 'Date', 'date'),

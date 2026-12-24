@@ -5,6 +5,7 @@ namespace App\Services\Api\Dashboard;
 use App\Enums\DocumentType;
 use App\Enums\Edition;
 use App\Enums\SalesDocumentStatus;
+use App\Models\User\CustomerAdvance;
 use App\Models\User\Expense;
 use App\Models\User\ExpensePayment;
 use App\Models\User\PaymentAccount;
@@ -142,6 +143,7 @@ class DashboardService
         $invoices    = $this->salesReportRepository->issued($workspace, DocumentType::Invoice, $filters['from'], $filters['to'], $filters);
         $notes       = $this->salesReportRepository->issued($workspace, DocumentType::CreditNote, $filters['from'], $filters['to'], $filters);
         $money       = $this->salesReportRepository->moneyMoved($workspace, $filters['from'], $filters['to'], $filters);
+        $advances    = $this->salesReportRepository->advancesReceived($workspace, $filters['from'], $filters['to'], $filters);
         $outstanding = $this->outstandingInvoicesReport->rows($workspace, $asOf, $filters);
         $overdue     = array_filter($outstanding, fn (array $row) => $row['days_overdue'] > 0);
         $net         = fn ($documents) => Decimal::sum($documents->map(fn (SalesDocument $document) => Decimal::of($document->base_net_total)));
@@ -150,7 +152,8 @@ class DashboardService
         return [
             'net_sales'         => bcsub($net($invoices), $net($notes), 2),
             'invoices'          => $invoices->count(),
-            'received'          => bcsub($moved(SalesPayment::PAYMENT), $moved(SalesPayment::REFUND), 2),
+            // What reached the payment accounts (Doc 02 section 11): payments and customer advances, less refunds.
+            'received'          => bcsub(bcadd($moved(SalesPayment::PAYMENT), Decimal::sum($advances->map(fn (CustomerAdvance $advance) => Decimal::of($advance->base_amount))), 2), $moved(SalesPayment::REFUND), 2),
             'outstanding'       => Decimal::sum(array_column($outstanding, 'base_outstanding')),
             'outstanding_count' => count($outstanding),
             'overdue'           => Decimal::sum(array_column($overdue, 'base_outstanding')),
@@ -256,12 +259,17 @@ class DashboardService
     /**
      * The newest documents and payments of the apps in $sources together,
      * newest first, with the app they came from (Doc 02 section 9) - of the
-     * kinds the role may view (Doc 12), so each opens.
+     * kinds the role may view (Doc 12), so each opens; null when it may view
+     * none of them.
      *
      * @param  array<string, string>  $sources  each family on, and the app it is on as: "Sales Lite"
      */
-    private function recent(Workspace $workspace, ?int $locationId, string $today, array $sources): array
+    private function recent(Workspace $workspace, ?int $locationId, string $today, array $sources): ?array
     {
+        if (! collect(array_keys($sources))->contains(fn (string $family) => $this->seesRecords($family))) {
+            return null;
+        }
+
         return collect([
             ...(isset($sources['sales']) ? $this->recentSales($workspace, $locationId, $today, $sources['sales']) : []),
             ...(isset($sources['purchases']) ? $this->recentPurchases($workspace, $locationId, $sources['purchases']) : []),
@@ -303,7 +311,20 @@ class DashboardService
             'created'  => $payment->created_at?->getTimestamp() ?? 0,
         ]);
 
-        return $documents->concat($payments)->all();
+        $advances = $this->ifAllowed('sales.advances.view', fn () => $this->salesReportRepository->latestAdvances($workspace, self::RECENT_SHOWN, $locationId, $this->access->locations()))->map(fn (CustomerAdvance $advance) => [
+            'date'     => $advance->payment_date,
+            'type'     => 'Customer Advance',
+            'number'   => $advance->number,
+            'contact'  => $advance->contact?->name,
+            'amount'   => $this->shown('sales', (string) $advance->amount),
+            'currency' => $advance->currency,
+            'status'   => $advance->status,
+            'source'   => $source,
+            'link'     => "/sales/advances/{$advance->id}",
+            'created'  => $advance->created_at?->getTimestamp() ?? 0,
+        ]);
+
+        return $documents->concat($payments)->concat($advances)->all();
     }
 
     private function recentPurchases(Workspace $workspace, ?int $locationId, string $source): array
@@ -366,6 +387,16 @@ class DashboardService
         ]);
 
         return $expenses->concat($payments)->all();
+    }
+
+    /** Whether the role may view any kind of $family's documents or payments. */
+    private function seesRecords(string $family): bool
+    {
+        return match ($family) {
+            'sales'     => $this->access->viewable(array_values(DocumentType::KINDS)) || $this->access->can('sales.payments.view') || $this->access->can('sales.advances.view'),
+            'purchases' => $this->access->can('purchases.purchases.view') || $this->access->can('purchases.payments.view'),
+            'expenses'  => $this->access->can('expenses.expenses.view') || $this->access->can('expenses.payments.view'),
+        };
     }
 
     /** $amount, while the role may see $family's values (Doc 12 section 14) - null otherwise. */

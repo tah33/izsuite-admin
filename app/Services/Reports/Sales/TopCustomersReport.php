@@ -42,6 +42,12 @@ class TopCustomersReport extends Report
                 : $this->subtract($rows[$key]['received'], Decimal::of($money->base_amount));
         }
 
+        foreach ($this->sales->advancesReceived($workspace, $filters['from'], $filters['to'], $filters) as $advance) {
+            $key = $this->ensure($rows, $advance->contact_id, $advance->contact?->name ?? 'Unknown customer');
+
+            $rows[$key]['received'] = $this->add($rows[$key]['received'], Decimal::of($advance->base_amount));
+        }
+
         foreach ($this->sales->invoicesAsOf($workspace, min($filters['to'], $this->period->today($workspace)), $filters) as $invoice) {
             if (isset($rows["c{$invoice->contact_id}"])) {
                 $rows["c{$invoice->contact_id}"]['outstanding'] = $this->add($rows["c{$invoice->contact_id}"]['outstanding'], $this->figures->base($this->figures->owedAsOf($invoice), $invoice->exchange_rate));

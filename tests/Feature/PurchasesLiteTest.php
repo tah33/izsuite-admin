@@ -220,8 +220,11 @@ class PurchasesLiteTest extends TestCase
         $this->assertSame([$current], $ids('?search=KS-1001'));
         $this->assertSame([$draft, $overdue, $current, $voided], $ids('?search=Karim'));
         $this->assertSame([$overdue], $ids('?date_to=2026-09-30'));
+        $supplier = Purchase::find($current)->contact_id;
+        $this->assertSame([[$draft, $overdue, $current, $voided], []], [$ids("?contact_id={$supplier}"), $ids('?contact_id='.($supplier + 1000))]);
 
         $rows = collect($this->getJson('/api/v1/purchases')->json('data'))->keyBy('id');
+        $this->assertSame(['0.00', '69.50'], [$rows[$overdue]['amount_paid'], $rows[$overdue]['balance_due']]);
         $this->assertSame([['edit', 'record', 'delete'], ['record_payment', 'void'], []], [$rows[$draft]['actions'], $rows[$overdue]['actions'], $rows[$voided]['actions']]);
         $this->assertSame([true, false], [$rows[$overdue]['overdue'], $rows[$draft]['overdue']]);
         $this->assertSame(['Karim Stores', null], [$rows[$current]['supplier'], $rows[$current]['location']]);

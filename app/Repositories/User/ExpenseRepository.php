@@ -165,6 +165,9 @@ class ExpenseRepository
                 ->where('due_date', '<', $today)
                 ->where('balance_due', '>', 0))
             ->when($filters['contact_id'] ?? null, fn (Builder $query, $id) => $query->where('contact_id', $id))
+            ->when($filters['payee_name'] ?? null, fn (Builder $query, string $name) => $query->where(fn (Builder $query) => $query
+                ->where('payee_name', 'like', "%{$name}%")
+                ->orWhereHas('contact', fn (Builder $query) => $query->where('name', 'like', "%{$name}%"))))
             ->when($filters['category_id'] ?? null, fn (Builder $query, $id) => $query->whereHas('lines', fn (Builder $query) => $query->where('expense_category_id', $id)))
             ->when($filters['location_id'] ?? null, fn (Builder $query, $id) => $query->where('location_id', $id))
             ->atLocations($filters['location_ids'] ?? null)

@@ -37,6 +37,7 @@ use App\Services\Reports\Marketing\UnsubscribeReport;
 use App\Services\Reports\Pos\PosAverageOrderReport;
 use App\Services\Reports\Pos\PosSalesByReport;
 use App\Services\Reports\Purchases\PurchaseSummaryReport;
+use App\Services\Reports\ReportCatalog;
 use App\Services\Reports\ReportPeriod;
 use App\Services\Reports\Sales\DeliveryPerformanceReport;
 use App\Services\Reports\Sales\OrderBacklogReport;
@@ -68,8 +69,8 @@ class RunReportRequest extends FormRequest
      * A report's filters (Doc 07 section 3), each used where the report takes
      * it: a range by name - This Month unless told - or two dates, an as-of
      * day, a grouping, a location, contact, currency, item, item category,
-     * expense category, payment status, payment account and tax treatment -
-     * the one rate a Tax Summary row opens Tax Details for, and the side a
+     * expense category, document status, payment status, payment account and
+     * tax treatment - the one rate a Tax Summary row opens Tax Details for, and the side a
      * Contact Statement shows: customer or supplier - and (Doc 17 Phase H)
      * for CRM's reports a sales team, an owner, a lead source, a pipeline and
      * a stage - and (Doc 18 Phase H1) for POS's a register and a cashier - and
@@ -103,6 +104,7 @@ class RunReportRequest extends FormRequest
             'item_id'             => ['nullable', 'integer'],
             'category_id'         => ['nullable', 'integer'],
             'expense_category_id' => ['nullable', 'integer'],
+            'status'              => ['nullable', Rule::in(ReportCatalog::STATUSES)],
             'payment_status'      => ['nullable', Rule::in(array_keys(OutstandingInvoicesReport::PAYMENT_STATUSES))],
             'payment_account_id'  => ['nullable', 'integer'],
             'tax_treatment'       => ['nullable', Rule::enum(TaxTreatment::class)],

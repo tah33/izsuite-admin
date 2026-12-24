@@ -178,5 +178,13 @@ class QuotationReportsTest extends TestCase
 
         // By the 26th only the draft had expired.
         $this->assertSame([['Draft', '2026-10-25', 1, 'Draft', 'USD', '335.50', '335.50']], $this->rows('expired-quotations?as_of=2026-10-26', $keys));
+
+        // One document status alone (Doc 07 section 3), and the report says which.
+        $this->assertSame(['Draft'], array_column($this->rows('expired-quotations?status=draft', ['status']), 0));
+        $this->getJson('/api/v1/reports/expired-quotations?status=sent')->assertOk()
+            ->assertJsonPath('data.period', 'As of 28 Oct 2026 · Sent')
+            ->assertJsonPath('data.rows.0.link', "/sales/quotations/{$this->expired}")
+            ->assertJsonPath('data.totals.base_total', '335.50');
+        $this->getJson('/api/v1/reports/expired-quotations?status=void')->assertUnprocessable()->assertJsonValidationErrors('status');
     }
 }

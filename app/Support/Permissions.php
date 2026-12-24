@@ -97,6 +97,8 @@ final class Permissions
         // Price lists (Doc 16 Phase F1).
         'sales.price_lists'  => ['Price Lists', 'sales', ['view' => self::VIEW, 'manage' => 'Add or Change'], 'full'],
         'sales.values'       => ['Sales Values', 'sales', ['view' => 'View Sales Values']],
+        // The sales lists' Export (Doc 08 section 23).
+        'sales.data'         => ['Sales Data', 'sales', ['export' => 'Export']],
         'sales.settings'     => ['Sales Settings', 'sales', self::APP_SETTINGS],
 
         'purchases.purchases'   => ['Purchases', 'purchases', [...self::DRAFTS, 'record' => 'Record', 'duplicate' => 'Record Exact Duplicates', 'void' => 'Void', 'delete' => 'Delete Draft', 'export' => 'Export']],
@@ -286,6 +288,7 @@ final class Permissions
         'sales.credit.override'      => ['sales.values.view'],
         'sales.refunds.record'       => ['sales.credit_notes.view', 'payment_accounts.view'],
         'sales.settings.manage'      => ['settings.view'],
+        'sales.data.export'          => ['sales.values.view'],
         // Converting a lead (Doc 17 Phase C1) finds or makes its contact; a new one needs contacts.create besides.
         'crm.leads.convert'          => ['crm.leads.manage', 'contacts.view'],
         // An opportunity is for one of the business's contacts (Phase D1).

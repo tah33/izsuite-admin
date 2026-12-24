@@ -25,7 +25,7 @@ class ContactController extends Controller
         try {
             $contacts = $this->contactService->list(
                 $this->currentWorkspace($request),
-                $request->only(['search', 'role', 'type', 'status', 'tax_treatment', 'for_sale', 'for_purchase', 'unmerged']),
+                $request->only(['search', 'role', 'type', 'status', 'tax_treatment', 'for_sale', 'for_purchase', 'customers', 'suppliers', 'unmerged']),
                 requested_per_page(),
             );
 

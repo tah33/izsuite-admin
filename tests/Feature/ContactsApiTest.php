@@ -330,6 +330,13 @@ class ContactsApiTest extends TestCase
         $this->assertSame(['Jane Doe'], $names('status=inactive'));
         $this->assertSame(['Both Ltd', 'Customer Co', 'Supplier Co'], $names('type=business&status=active'));
 
+        // What a purchase or a sale can be made with, and - for a list's filter - every supplier or customer there has been.
+        Contact::where('name', 'Both Ltd')->update(['is_active' => false]);
+        $this->assertSame([['Supplier Co'], ['Both Ltd', 'Supplier Co']], [$names('for_purchase=1'), $names('suppliers=1')]);
+        $this->assertNotContains('Both Ltd', $names('for_sale=1'));
+        $this->assertContains('Both Ltd', $names('customers=1'));
+        $this->assertNotContains('Supplier Co', $names('customers=1'));
+
         $this->getJson('/api/v1/contacts?role=vendor&type=company')
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['role', 'type']);

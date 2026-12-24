@@ -19,7 +19,9 @@ class ListContactRequest extends FormRequest
      * tax treatment is filtered only while the business uses taxes - and
      * for_sale: only those a sale can be made to - active customers, and
      * contacts that are both; for_purchase: only those a purchase can be made
-     * from - active suppliers, and contacts that are both.
+     * from - active suppliers, and contacts that are both; customers and
+     * suppliers: those, active or not - for a list's filter, whose records
+     * may be old.
      */
     public function rules(): array
     {
@@ -31,6 +33,8 @@ class ListContactRequest extends FormRequest
             'tax_treatment' => ['nullable', Rule::enum(TaxTreatment::class)],
             'for_sale'      => ['nullable', 'boolean'],
             'for_purchase'  => ['nullable', 'boolean'],
+            'customers'     => ['nullable', 'boolean'],
+            'suppliers'     => ['nullable', 'boolean'],
             'unmerged'      => ['nullable', 'boolean'],
             'per_page' => ['nullable', 'integer', 'in:10,15,25,50,100'],
             'page'     => ['nullable', 'integer', 'min:1'],

@@ -9,14 +9,16 @@ use App\Repositories\User\PurchaseReportRepository;
 use App\Repositories\User\SalesReportRepository;
 use App\Support\Decimal;
 use App\Support\RegionalDefaults;
+use Illuminate\Support\Str;
 
 /**
  * One of Basic Reports (Doc 07): built from the source records each time it
  * is asked for - never stored (section 19) - with the filters ReportService
  * has worked out: from, to, as_of, group_by, location_id, contact_id,
  * currency and those a report takes of its own (item_id, category_id,
- * expense_category_id, payment_status, payment_account_id, tax_treatment,
- * tax) - and the business's week_start and date_format (Doc 11 section 5).
+ * expense_category_id, status, payment_status, payment_account_id,
+ * tax_treatment, tax) - and the business's week_start and date_format (Doc
+ * 11 section 5).
  */
 abstract class Report
 {
@@ -29,6 +31,12 @@ abstract class Report
     ) {}
 
     abstract public function build(Workspace $workspace, array $filters): ReportTable;
+
+    /** $period, and the one document status the report is narrowed to (section 3), so a printed or exported one says so. */
+    protected function inStatus(string $period, array $filters): string
+    {
+        return isset($filters['status']) ? $period.' · '.Str::headline($filters['status']) : $period;
+    }
 
     /** A column: text, number, money, date or percent; a money column in $currency, or each row's own when null. */
     protected function column(string $key, string $label, string $type = 'text', ?string $currency = null): array

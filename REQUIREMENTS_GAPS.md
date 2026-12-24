@@ -23,8 +23,6 @@ What is in part 1 is not repeated.
 
 ### Doc 02, Dashboard
 
-- ✓ Recent Transactions shows only together with the chart, so some limited roles get no list (§9).
-- ✓ Amount Received, and the Payments Received report, leave out customer advances (§11, Doc 05 §20).
 - Account balances are not also shown in the base currency (§8) (optional).
 
 ### Doc 03, Contacts
@@ -52,30 +50,18 @@ What is in part 1 is not repeated.
 - ✓ A document's language can only be English (§14, §15, Doc 11 §20).
 - ✓ One template for each document type on every plan; no several templates or advanced branding on higher plans (§14).
 - Credit notes' payment statuses are not in the filter (§4).
-- ✓ View Payment History is missing from the row menu of purchases and expenses (§9).
-
-### Doc 07, Basic Reports
-
-- ✓ No report can be filtered by document status (§3).
 
 ### Doc 08, Sales Lite
 
-- ✓ No permission of its own for exporting sales data, and no Export button on the sales lists (§23, 16.27).
-- ✓ A revised quotation's or proforma's PDF does not show the revision number or date (§12).
-- ✓ Changing the currency of a converted draft does not ask first (§18).
 - Listed as "requiring full Sales" (§25), not asked for again in Doc 16, and not built: commissions, automatic reminders for ordinary invoices, quotation templates, and a customer portal for customers without a subscription.
 
 ### Doc 09, Purchases Lite
 
-- ✓ The list has no Amount Paid column (§8).
-- ✓ The list has no Supplier filter (§8).
 - A file cannot be attached while recording a payment, only afterwards; expenses the same (§12, Doc 10 §12) (optional).
 - The same cost entered as a purchase and as an expense is not noticed (§3, Doc 10 §2).
 
 ### Doc 10, Expenses Lite
 
-- ✓ The receipt cannot be added while recording an expense, only after saving it (§5).
-- ✓ The list has no Payee filter (§8).
 - Tax that can be claimed back is not told apart on an expense's page or PDF (§6, §14).
 
 ### Doc 11, Business Setup and Settings
