@@ -101,6 +101,24 @@ class PurchaseController extends Controller
         }
     }
 
+    /** A draft recalculated at the taxes in effect now (Doc 11 section 10). */
+    public function retax(Request $request, int $id): JsonResponse
+    {
+        try {
+            $workspace = $this->currentWorkspace($request);
+            $purchase  = $this->purchaseService->retax($workspace, $id, $request->user());
+
+            return response()->json([
+                'message' => 'Tax recalculated.',
+                'data'    => new PurchaseResource($purchase, $this->purchaseService->today($workspace)),
+            ]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
     /** Only a draft is deleted; a recorded purchase is voided instead. */
     public function destroy(Request $request, int $id): JsonResponse
     {

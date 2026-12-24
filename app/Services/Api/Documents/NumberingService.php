@@ -11,6 +11,7 @@ use App\Services\Documents\DocumentTypes;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Support\SettingChanges;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Settings > Documents > Numbering (Doc 11 section 21): how each kind of
@@ -22,7 +23,7 @@ use App\Support\SettingChanges;
  */
 class NumberingService
 {
-    private const FIELDS = ['prefix', 'starting_number', 'number_length', 'period', 'location_code'];
+    private const FIELDS = ['prefix', 'starting_number', 'number_length', 'period', 'restart', 'location_code'];
 
     public function __construct(
         protected DocumentNumberingRepository $documentNumberingRepository,
@@ -47,7 +48,13 @@ class NumberingService
     public function save(Workspace $workspace, DocumentType $type, array $data): array
     {
         $before = $this->documentNumbers->scheme($workspace, $type);
-        $scheme = $this->documentNumberingRepository->save($workspace, $type, $data);
+        $scheme = DB::transaction(function () use ($workspace, $type, $data, $before) {
+            $scheme = $this->documentNumberingRepository->save($workspace, $type, $data);
+
+            $this->documentNumbers->carryOn($workspace, $before, $scheme, $this->businessCalendar->today($workspace));
+
+            return $scheme;
+        });
 
         $values = fn (DocumentNumbering $numbering) => array_combine(self::FIELDS, array_map(fn (string $field) => $this->value($numbering, $field), self::FIELDS));
 
@@ -63,9 +70,10 @@ class NumberingService
     /** The next number $data would give today - nothing is saved or taken. */
     public function preview(Workspace $workspace, DocumentType $type, array $data): string
     {
-        $scheme = $this->documentNumbers->scheme($workspace, $type)->fill($data);
+        $before = $this->documentNumbers->scheme($workspace, $type);
+        $scheme = (clone $before)->fill($data);
 
-        return $this->documentNumbers->preview($workspace, $scheme, $this->businessCalendar->today($workspace));
+        return $this->documentNumbers->preview($workspace, $scheme, $this->businessCalendar->today($workspace), before: $before);
     }
 
     private function row(Workspace $workspace, DocumentNumbering $scheme): array

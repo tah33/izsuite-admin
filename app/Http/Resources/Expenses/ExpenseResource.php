@@ -6,6 +6,7 @@ use App\Http\Resources\Concerns\HidesValues;
 use App\Services\Api\Expenses\ExpenseFees;
 use App\Services\Api\Sales\SalesSnapshots;
 use App\Services\Expenses\ExpenseRules;
+use App\Services\Reports\SalesFigures;
 use App\Services\Shared\AllowedActions;
 use App\Services\Shared\EditConflicts;
 use Illuminate\Http\Request;
@@ -29,7 +30,7 @@ class ExpenseResource extends JsonResource
     use HidesValues;
 
     /** What a user without Expense Values does not see (Doc 12 section 14). */
-    private const VALUES = ['subtotal', 'net_total', 'grand_total', 'base_grand_total', 'taxes' => [], 'amount_paid', 'withholding_amount', 'balance_due'];
+    private const VALUES = ['subtotal', 'net_total', 'grand_total', 'expense_amount', 'base_grand_total', 'taxes' => [], 'amount_paid', 'withholding_amount', 'balance_due'];
 
     public function __construct($resource, private string $today)
     {
@@ -80,7 +81,9 @@ class ExpenseResource extends JsonResource
             'net_total'          => $this->net_total,
             'grand_total'        => $this->grand_total,
             'base_grand_total'   => $this->base_grand_total,
-            'taxes'              => $this->taxes ?? [],
+            // Each with whether it can be claimed back - and the expense's amount without what can, where any can (Doc 10 sections 6 and 14)
+            'taxes'              => app(SalesFigures::class)->expenseTaxes($this->resource),
+            'expense_amount'     => app(SalesFigures::class)->expenseAmountApart($this->resource),
             'amount_paid'        => $this->amount_paid,
             'withholding_amount' => $this->withholding_amount,
             'balance_due'        => $this->balance_due,

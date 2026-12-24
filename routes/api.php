@@ -1113,6 +1113,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/', [SalesDocumentController::class, 'store'])->middleware('idempotent')->name('api.sales.store');
             Route::get('/defaults', [SalesFormController::class, 'defaults'])->name('api.sales.defaults');
             Route::put('/{id}', [SalesDocumentController::class, 'update'])->whereNumber('id')->name('api.sales.update');
+            // Its tax recalculated, once a rate on it is no longer in effect (Doc 11 section 10).
+            Route::post('/{id}/retax', [SalesDocumentController::class, 'retax'])->whereNumber('id')->name('api.sales.retax');
             // A confirmed sales order changed, with a reason (Doc 16 section 16.9).
             Route::put('/{id}/amend', [SalesDocumentController::class, 'amend'])->whereNumber('id')->name('api.sales.amend');
             Route::post('/{id}/convert', [SalesConversionController::class, 'store'])->whereNumber('id')->middleware('idempotent')->name('api.sales.convert');
@@ -1151,6 +1153,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/export', [PurchaseController::class, 'export'])->name('api.purchases.export');
         Route::get('/{id}', [PurchaseController::class, 'show'])->whereNumber('id')->name('api.purchases.show');
         Route::put('/{id}', [PurchaseController::class, 'update'])->whereNumber('id')->name('api.purchases.update');
+        Route::post('/{id}/retax', [PurchaseController::class, 'retax'])->whereNumber('id')->name('api.purchases.retax');
         Route::delete('/{id}', [PurchaseController::class, 'destroy'])->whereNumber('id')->name('api.purchases.destroy');
         Route::post('/{id}/record', [PurchaseFlowController::class, 'record'])->whereNumber('id')->name('api.purchases.record');
         Route::post('/{id}/void', [PurchaseFlowController::class, 'void'])->whereNumber('id')->name('api.purchases.void');
@@ -1200,6 +1203,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/export', [ExpenseController::class, 'export'])->name('api.expenses.export');
             Route::get('/{id}', [ExpenseController::class, 'show'])->whereNumber('id')->name('api.expenses.show');
             Route::put('/{id}', [ExpenseController::class, 'update'])->whereNumber('id')->name('api.expenses.update');
+            Route::post('/{id}/retax', [ExpenseController::class, 'retax'])->whereNumber('id')->name('api.expenses.retax');
             Route::delete('/{id}', [ExpenseController::class, 'destroy'])->whereNumber('id')->name('api.expenses.destroy');
             Route::post('/{id}/record', [ExpenseFlowController::class, 'record'])->whereNumber('id')->name('api.expenses.record');
             Route::post('/{id}/void', [ExpenseFlowController::class, 'void'])->whereNumber('id')->name('api.expenses.void');

@@ -13,6 +13,7 @@ use App\Repositories\User\ContactRepository;
 use App\Repositories\User\PurchaseRepository;
 use App\Repositories\User\PurchaseSettingRepository;
 use App\Services\Api\Sales\RefusesConflicts;
+use App\Services\Api\Taxes\LapsedTaxes;
 use App\Services\Api\Taxes\TransactionOverrides;
 use App\Services\Api\Sales\SalesLines;
 use App\Services\Purchases\PurchaseRules;
@@ -57,6 +58,7 @@ class PurchaseService
         protected WorkspaceAccess $access,
         protected ExchangeRateService $exchangeRateService,
         protected TransactionOverrides $transactionOverrides,
+        protected LapsedTaxes $lapsedTaxes,
     ) {}
 
     /** The business's today, which overdue is measured by: "2026-10-28". */
@@ -147,6 +149,49 @@ class PurchaseService
         $this->purchaseRepository->delete($purchase);
 
         ActivityLogService::record('deleted', 'Deleted '.$this->describe($purchase), $purchase, ['source' => 'api']);
+    }
+
+    /** Refuses $purchase while one of its taxes is not in effect on its date, saying what it comes to recalculated (see LapsedTaxes). */
+    public function checkTaxes(Workspace $workspace, Purchase $purchase): void
+    {
+        if ($retaxed = $this->retaxed($workspace, $purchase)) {
+            $this->lapsedTaxes->ask($workspace, $purchase, $retaxed);
+        }
+    }
+
+    /** A draft recalculated at the taxes in effect now (Doc 11 section 10) - as it is when all of its own are. */
+    public function retax(Workspace $workspace, int $id, User $user): Purchase
+    {
+        $purchase = $this->find($workspace, $id);
+
+        EditConflicts::ensureUnchanged($purchase, 'this purchase');
+
+        if (! $this->purchaseRules->allows($purchase, 'edit')) {
+            $this->refuse('Only a draft has its tax recalculated.');
+        }
+
+        if ($retaxed = $this->retaxed($workspace, $purchase)) {
+            [$totals, $rows] = $retaxed['calculated'];
+
+            DB::transaction(function () use ($purchase, $user, $totals, $rows) {
+                $this->purchaseRepository->update($purchase, [...$totals, 'updated_by' => $user->id]);
+                $this->purchaseRepository->replaceLines($purchase, $rows);
+            });
+
+            ActivityLogService::record('updated', 'Recalculated the tax of '.$this->describe($purchase).": {$this->lapsedTaxes->words($retaxed)}", $purchase, ['source' => 'api']);
+        }
+
+        return $this->purchaseRepository->loadShown($purchase);
+    }
+
+    private function retaxed(Workspace $workspace, Purchase $purchase): ?array
+    {
+        $this->purchaseRepository->loadLineTaxes($purchase);
+
+        return $this->lapsedTaxes->retaxed($workspace, TaxRate::PURCHASES, $purchase, $this->purchaseLines->tax(...), fn (array $rows) => $this->totals(
+            $purchase->only(['discount_type', 'discount_value', 'price_tax_mode', 'tax_rounding', 'exchange_rate']),
+            $rows,
+        ));
     }
 
     /**

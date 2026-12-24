@@ -21,14 +21,16 @@ use Tests\Concerns\MakesSalesDocuments;
 use Tests\Concerns\OffersExpensesLite;
 use Tests\Concerns\OffersPurchasesLite;
 use Tests\Concerns\OffersSalesLite;
+use Tests\Concerns\SignsInMembers;
 use Tests\Concerns\SignsIntoBusinesses;
 use Tests\TestCase;
 
 /**
  * Doc 14 Phase E2. A document's number typed by hand, by a role that may and
  * only when it is free (Doc 14 section 14.6). What a business may attach,
- * set in the admin. A settled record's files removed only by a role that may
- * undo the record, and logged with its status (section 14.12).
+ * set in the admin. A refund's files, added by whoever records refunds. A settled
+ * record's files removed only by a role that may undo the record, and logged
+ * with its status (section 14.12).
  */
 class NumbersAndFilesTest extends TestCase
 {
@@ -37,6 +39,7 @@ class NumbersAndFilesTest extends TestCase
     use OffersPurchasesLite;
     use OffersSalesLite;
     use RefreshDatabase;
+    use SignsInMembers;
     use SignsIntoBusinesses;
 
     private User $user;
@@ -203,6 +206,31 @@ class NumbersAndFilesTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['files.0' => 'Files can be up to 2 MB.']);
         $this->upload($contact, UploadedFile::fake()->create('price-list.pdf', 2 * 1024, 'application/pdf'))->assertCreated();
+    }
+
+    /* ---------------------------------------------------------- a refund's files */
+
+    public function test_a_refunds_files_go_with_recording_refunds_too(): void
+    {
+        $invoice = $this->issuedInvoice();
+        $cash    = $this->account();
+        $payment = $this->pay($invoice, $cash, '335.50')->assertCreated()->json('data.id');
+        $note    = $this->postJson("/api/v1/sales/invoices/{$invoice}/credit-notes", [
+            'document_date' => '2026-10-28', 'reason' => 'Returned', 'lines' => [['source_line_id' => $this->lineOf($invoice, 0), 'quantity' => '1', 'unit_price' => '150.00']],
+        ])->assertCreated()->json('data.id');
+        $this->postJson("/api/v1/sales/credit-notes/{$note}/issue")->assertOk();
+        $refund  = $this->postJson("/api/v1/sales/credit-notes/{$note}/refunds", ['payment_date' => '2026-10-28', 'payment_account_id' => $cash->id, 'amount' => '50.00'])->assertCreated()->json('data.id');
+
+        // Who records refunds and not payments: with the refund, never with a payment.
+        $this->asMember(['sales.refunds.record', 'sales.payments.view', 'sales.payments.reverse']);
+        $file = $this->attach("sales/payments/{$refund}");
+        $this->upload("sales/payments/{$payment}", UploadedFile::fake()->create('slip.pdf', 20, 'application/pdf'))->assertForbidden();
+        $this->deleteJson("/api/v1/sales/payments/{$refund}/attachments/{$file}")->assertOk();
+
+        // Who records payments: with both.
+        $this->asMember(['sales.payments.record']);
+        $this->attach("sales/payments/{$refund}");
+        $this->attach("sales/payments/{$payment}");
     }
 
     /* ---------------------------------------------------------- removing a settled record's files */

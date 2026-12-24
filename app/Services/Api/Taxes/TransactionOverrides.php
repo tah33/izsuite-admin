@@ -125,8 +125,14 @@ class TransactionOverrides
         }
     }
 
-    /** What gives the tax a line of an item or an expense category starts with, for the document's contact on its date. */
-    private function startingTax(Workspace $workspace, string $side, array $header, array $ids): Closure
+    /**
+     * What gives the tax a line of an item or an expense category starts with,
+     * for the document's contact on its date ($header's contact_id and
+     * document_date). $ids: the items or categories it will be asked about.
+     *
+     * @return Closure(int): ?TaxRate
+     */
+    public function startingTax(Workspace $workspace, string $side, array $header, array $ids): Closure
     {
         $date      = $header['document_date'];
         $contact   = empty($header['contact_id']) ? null : $this->contacts->findFor($workspace, (int) $header['contact_id']);
@@ -154,6 +160,6 @@ class TransactionOverrides
     /** Whether a document on $date can take $rate: active, for its side, and in effect. */
     private function usable(TaxRate $rate, string $side, string $date): bool
     {
-        return $rate->is_active && $rate->{"for_{$side}"} && $rate->effective_from <= $date && (! $rate->effective_to || $rate->effective_to >= $date);
+        return $rate->{"for_{$side}"} && $rate->inEffectOn($date);
     }
 }

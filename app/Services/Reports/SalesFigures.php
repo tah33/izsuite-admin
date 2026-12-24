@@ -116,6 +116,26 @@ class SalesFigures
     }
 
     /**
+     * An expense's taxes as it keeps them, each with whether it can be claimed
+     * back - "recoverable", "non_recoverable", or null where its rate does not
+     * say (Doc 10 section 14). Expects its lines.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function expenseTaxes(Expense $expense): array
+    {
+        $kinds = $expense->lines->whereNotNull('tax_recoverability')->pluck('tax_recoverability', 'tax_rate_id');
+
+        return array_map(fn (array $tax) => [...$tax, 'recoverability' => $kinds->get($tax['tax_rate_id'] ?? 0)], array_values($expense->taxes ?? []));
+    }
+
+    /** An expense's amount, where it is told apart from tax on it that can be claimed back (Doc 10 section 6) - null where none of its taxes says it can. */
+    public function expenseAmountApart(Expense $expense): ?string
+    {
+        return $expense->lines->contains('tax_recoverability', 'recoverable') ? $this->expenseAmount($expense) : null;
+    }
+
+    /**
      * One line of an expense, in the expense's currency: its amount before
      * tax with the tax it cannot claim back, the tax it can, and its total.
      * For a share of the expense - a category's - rather than the expense,

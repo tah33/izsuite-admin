@@ -61,12 +61,15 @@ class SalesSettingsApiTest extends TestCase
 
     public function test_the_settings_are_saved_and_each_save_logged_with_what_changed(): void
     {
+        // Notes and terms are kept as formatted text: plain words become a paragraph.
+        $kept = [...self::SETTINGS, 'notes' => '<p>Thank you for your business.</p>', 'terms' => '<p>Goods once sold are not taken back.</p>'];
+
         $this->putJson('/api/v1/business-settings/sales', self::SETTINGS)
             ->assertOk()
             ->assertJsonPath('message', 'Sales settings saved successfully.')
-            ->assertJsonPath('data', self::SETTINGS);
+            ->assertJsonPath('data', $kept);
 
-        $this->getJson('/api/v1/business-settings/sales')->assertExactJson(['data' => self::SETTINGS]);
+        $this->getJson('/api/v1/business-settings/sales')->assertExactJson(['data' => $kept]);
 
         $this->putJson('/api/v1/business-settings/sales', [...self::SETTINGS, 'notes' => null])->assertOk()->assertJsonPath('data.notes', null);
 

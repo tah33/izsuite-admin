@@ -77,6 +77,17 @@ class LocationNumberingTest extends TestCase
         $this->assertSame('INV-00002', $this->numberAt($this->dhaka));
     }
 
+    public function test_each_location_carries_on_when_only_the_restart_changes(): void
+    {
+        $numbering = fn (string $restart) => [...$this->numbering(true), 'period' => 'year', 'restart' => $restart];
+
+        $this->putJson('/api/v1/business-settings/numbering/invoice', $numbering('year'))->assertOk();
+        $this->assertSame(['INV-MAIN-2026-00001', 'INV-MAIN-2026-00002', 'INV-DHK-2026-00001'], [$this->numberAt($this->main), $this->numberAt($this->main), $this->numberAt($this->dhaka)]);
+
+        $this->putJson('/api/v1/business-settings/numbering/invoice', $numbering('none'))->assertOk()->assertJsonPath('data.next_number', 'INV-MAIN-2026-00003');
+        $this->assertSame(['INV-MAIN-2026-00003', 'INV-DHK-2026-00002'], [$this->numberAt($this->main), $this->numberAt($this->dhaka)]);
+    }
+
     public function test_the_list_and_a_preview_show_the_primary_location_code(): void
     {
         $this->getJson('/api/v1/business-settings/numbering/invoice/preview?'.http_build_query([...$this->numbering(true), 'location_code' => 1]))

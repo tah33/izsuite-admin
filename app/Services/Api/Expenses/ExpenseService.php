@@ -14,6 +14,7 @@ use App\Repositories\User\ContactRepository;
 use App\Repositories\User\ExpenseRepository;
 use App\Repositories\User\ExpenseSettingRepository;
 use App\Services\Api\Sales\RefusesConflicts;
+use App\Services\Api\Taxes\LapsedTaxes;
 use App\Services\Api\Taxes\TransactionOverrides;
 use App\Services\Api\Sales\SalesLines;
 use App\Services\Expenses\ExpenseRules;
@@ -58,6 +59,7 @@ class ExpenseService
         protected WorkspaceAccess $access,
         protected ExchangeRateService $exchangeRateService,
         protected TransactionOverrides $transactionOverrides,
+        protected LapsedTaxes $lapsedTaxes,
     ) {}
 
     /** The business's today, which overdue is measured by: "2026-10-28". */
@@ -148,6 +150,49 @@ class ExpenseService
         $this->expenseRepository->delete($expense);
 
         ActivityLogService::record('deleted', 'Deleted '.$this->describe($expense), $expense, ['source' => 'api']);
+    }
+
+    /** Refuses $expense while one of its taxes is not in effect on its date, saying what it comes to recalculated (see LapsedTaxes). */
+    public function checkTaxes(Workspace $workspace, Expense $expense): void
+    {
+        if ($retaxed = $this->retaxed($workspace, $expense)) {
+            $this->lapsedTaxes->ask($workspace, $expense, $retaxed);
+        }
+    }
+
+    /** A draft recalculated at the taxes in effect now (Doc 11 section 10) - as it is when all of its own are. */
+    public function retax(Workspace $workspace, int $id, User $user): Expense
+    {
+        $expense = $this->find($workspace, $id);
+
+        EditConflicts::ensureUnchanged($expense, 'this expense');
+
+        if (! $this->expenseRules->allows($expense, 'edit')) {
+            $this->refuse('Only a draft has its tax recalculated.');
+        }
+
+        if ($retaxed = $this->retaxed($workspace, $expense)) {
+            [$totals, $rows] = $retaxed['calculated'];
+
+            DB::transaction(function () use ($expense, $user, $totals, $rows) {
+                $this->expenseRepository->update($expense, [...$totals, 'updated_by' => $user->id]);
+                $this->expenseRepository->replaceLines($expense, $rows);
+            });
+
+            ActivityLogService::record('updated', 'Recalculated the tax of '.$this->describe($expense).": {$this->lapsedTaxes->words($retaxed)}", $expense, ['source' => 'api']);
+        }
+
+        return $this->expenseRepository->loadShown($expense);
+    }
+
+    private function retaxed(Workspace $workspace, Expense $expense): ?array
+    {
+        $this->expenseRepository->loadLineReferences($expense);
+
+        return $this->lapsedTaxes->retaxed($workspace, TaxRate::EXPENSES, $expense, $this->expenseLines->tax(...), fn (array $rows) => $this->totals(
+            $expense->only(['price_tax_mode', 'tax_rounding', 'exchange_rate']),
+            $rows,
+        ));
     }
 
     /**

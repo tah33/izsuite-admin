@@ -208,7 +208,9 @@ class CustomerSubscriptionPaymentLinksTest extends TestCase
         // 60.00 of it reached City Bank: recorded through Sales, the report with it - 40.00 still to pay, and the page asks for it again.
         $this->postJson(self::REPORTS."/{$report->id}/record", ['payment_date' => '2027-01-01', 'payment_account_id' => $this->bank->id, 'amount' => '60.00', 'method' => 'bank_transfer', 'reference' => 'TRX-1'])->assertOk()
             ->assertJsonPath('message', 'Payment recorded. Receipt RCT-00001.')
-            ->assertJsonPath('data.id', $report->id);
+            ->assertJsonPath('data.id', $report->id)
+            // The payment it became, for the files kept with that.
+            ->assertJsonPath('data.payment_id', fn (int $payment) => $payment === $report->refresh()->sales_payment_id);
         $report->refresh();
         $this->assertSame(['recorded', $this->user->id], [$report->status, $report->handled_by]);
         $this->assertSame(['40.00', 'RCT-00001'], [SalesDocument::query()->findOrFail($invoice->id)->balance_due, $report->payment->number]);

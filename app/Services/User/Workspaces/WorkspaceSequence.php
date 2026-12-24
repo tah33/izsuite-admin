@@ -39,6 +39,24 @@ class WorkspaceSequence
         });
     }
 
+    /** The counter $to goes on from where $from is, unless it is further already. */
+    public function carryOn(int $workspaceId, string $from, string $to): void
+    {
+        $reached = $this->sequences->lastValue($workspaceId, $from);
+
+        DB::transaction(function () use ($workspaceId, $to, $reached) {
+            $now = now();
+
+            $this->sequences->ensure($workspaceId, $to, $now);
+
+            $counter = $this->sequences->lock($workspaceId, $to);
+
+            if ($counter->last_value < $reached) {
+                $this->sequences->setLastValue($counter->id, $reached, $now);
+            }
+        });
+    }
+
     /** The number next() would give now, without taking it. */
     public function peek(int $workspaceId, string $name, int $first = 1): int
     {

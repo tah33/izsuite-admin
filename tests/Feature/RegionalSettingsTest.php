@@ -9,6 +9,7 @@ use App\Models\User\DocumentTemplate;
 use App\Models\User\ExchangeRate;
 use App\Models\User\User;
 use App\Repositories\User\DocumentTemplateRepository;
+use App\Services\Documents\DocumentFormat;
 use App\Services\Shared\BusinessCalendar;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -24,8 +25,9 @@ use Tests\TestCase;
  * Regional and Localization settings (Doc 11 section 5) and exchange rate
  * precision (section 7) - Doc 11 Phase B: what a business starts with and
  * its country recommends, how a save reaches every page, new templates and
- * report PDFs, the day weeks start, the fiscal year, rates kept to their
- * precision, and a country change once the business has transacted.
+ * report PDFs, each thousands and decimal separator a business can choose,
+ * the day weeks start, the fiscal year, rates kept to their precision, and
+ * a country change once the business has transacted.
  * Wednesday 28 October 2026.
  */
 class RegionalSettingsTest extends TestCase
@@ -104,6 +106,21 @@ class RegionalSettingsTest extends TestCase
 
         $this->putJson('/api/v1/business-settings/regional', [...self::REGIONAL, 'apply_to_templates' => true])->assertOk();
         $this->assertSame(['m/d/Y', 'dot_comma', 'letter'], [$business->documentTemplates()->sole()->date_format, $business->documentTemplates()->sole()->number_format, $business->documentTemplates()->sole()->paper_size]);
+    }
+
+    public function test_the_thousands_and_decimal_separators_are_chosen_apart(): void
+    {
+        foreach (DocumentTemplate::NUMBER_FORMAT_EXAMPLES as $format => $example) {
+            $this->putJson('/api/v1/business-settings/regional', [...self::REGIONAL, 'number_format' => $format])->assertOk()->assertJsonPath('data.number_format', $format);
+
+            $written = (new DocumentFormat('d M Y', $format))->number('1234567.89');
+            $this->assertSame(str_replace(' (lakh)', '', $example), str_replace("\u{202F}", ' ', $written), $format);
+        }
+
+        // Every format a business can choose has its example, for the lists to pick from.
+        $this->assertSame(DocumentTemplate::NUMBER_FORMATS, array_keys(DocumentTemplate::NUMBER_FORMAT_EXAMPLES));
+        $this->assertSame('-1234.5', (new DocumentFormat('d M Y', 'none_dot'))->number('-1234.5', 1));
+        $this->assertSame('1’234,5', (new DocumentFormat('d M Y', 'quote_comma'))->quantity('1234.500'));
     }
 
     public function test_each_choice_comes_from_its_list(): void

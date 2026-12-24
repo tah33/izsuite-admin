@@ -46,7 +46,7 @@ class ExpenseLines
     }
 
     /** The tax as it is now - kept with the line, so changing the rate later never reaches it. */
-    private function tax(?TaxRate $rate): array
+    public function tax(?TaxRate $rate): array
     {
         return [
             'tax_rate_id'        => $rate?->id,

@@ -4,10 +4,11 @@ namespace App\Services\Api\Purchases;
 
 use App\Enums\DocumentType;
 use App\Enums\PurchaseStatus;
+use App\Models\User\Expense;
 use App\Models\User\Purchase;
-use App\Models\User\PurchaseLine;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Repositories\User\ExpenseRepository;
 use App\Repositories\User\PurchaseRepository;
 use App\Repositories\User\PurchaseSettingRepository;
 use App\Services\Api\Sales\RefusesConflicts;
@@ -32,10 +33,12 @@ use Illuminate\Validation\ValidationException;
  * - void: a recorded purchase is cancelled, while nothing has paid it.
  *
  * Before it is recorded, its supplier must still be a supplier and each
- * line's tax still in effect on its date. A supplier invoice recorded before
- * (section 11) - the same supplier and invoice number - is recorded again only
- * once confirmed; an exact duplicate - the same date, total and currency too -
- * only with a reason, which it keeps.
+ * line's tax still in effect on its date - with a rate replaced since, its
+ * tax is recalculated on purpose, never silently (LapsedTaxes). A supplier
+ * invoice recorded before (section 11) - the same supplier and invoice number
+ * - is recorded again only once confirmed; an exact duplicate - the same date,
+ * total and currency too - only with a reason, which it keeps. So is a cost
+ * that may be an expense already (section 3).
  */
 class PurchaseFlow
 {
@@ -52,6 +55,7 @@ class PurchaseFlow
         protected DocumentNumbers $documentNumbers,
         protected DocumentTemplates $documentTemplates,
         protected WorkspaceAccess $access,
+        protected ExpenseRepository $expenseRepository,
     ) {}
 
     /** $duplicate is validated (see RecordPurchaseRequest): confirmed, and a reason. */
@@ -59,8 +63,9 @@ class PurchaseFlow
     {
         $purchase = $this->allowed($workspace, $id, 'record', 'Only a draft can be recorded.');
 
-        $this->checkReady($purchase);
+        $this->checkReady($workspace, $purchase);
         $this->checkDuplicates($workspace, $purchase, $duplicate);
+        $this->checkExpenses($workspace, $purchase, $duplicate);
 
         // A number typed as it is recorded (Doc 14 section 14.6), checked before anything changes.
         $typed = $this->documentNumbers->typed(DocumentType::Purchase, $duplicate['number'] ?? null, fn (string $taken) => $this->purchaseRepository->numberTaken($workspace, $taken));
@@ -115,7 +120,7 @@ class PurchaseFlow
         return $purchase;
     }
 
-    private function checkReady(Purchase $purchase): void
+    private function checkReady(Workspace $workspace, Purchase $purchase): void
     {
         if (! $purchase->contact?->isSupplier()) {
             $this->refuse('Choose a supplier first: this contact is not a supplier any more.');
@@ -125,21 +130,7 @@ class PurchaseFlow
             $this->refuse('Add at least one line first.');
         }
 
-        $this->purchaseRepository->loadLineTaxes($purchase);
-
-        $stale = $purchase->lines->first(fn (PurchaseLine $line) => $line->tax_rate_id && ! $this->taxInEffect($purchase, $line));
-
-        if ($stale) {
-            $this->refuse("{$stale->tax_name} on \"{$stale->name}\" is no longer in effect on {$purchase->document_date}. Edit it and choose the current rate first.");
-        }
-    }
-
-    private function taxInEffect(Purchase $purchase, PurchaseLine $line): bool
-    {
-        $rate = $line->taxRate;
-
-        return $rate && $rate->is_active && $rate->effective_from <= $purchase->document_date
-            && (! $rate->effective_to || $rate->effective_to >= $purchase->document_date);
+        $this->purchaseService->checkTaxes($workspace, $purchase);
     }
 
     /**
@@ -174,6 +165,34 @@ class PurchaseFlow
                 'duplicate' => $this->numbers($earlier)." already has supplier invoice number {$purchase->supplier_invoice_number} from this supplier. Record this one anyway?",
             ]);
         }
+    }
+
+    /**
+     * A cost recorded as an expense before is not recorded as a purchase too
+     * by mistake (Doc 09 section 3): asked about while Settings > Purchases
+     * checks for duplicates, and recorded once confirmed.
+     */
+    private function checkExpenses(Workspace $workspace, Purchase $purchase, array $duplicate): void
+    {
+        if (! empty($duplicate['confirmed']) || ! empty($duplicate['reason']) || ! $this->purchaseSettingRepository->forWorkspace($workspace)->duplicate_check) {
+            return;
+        }
+
+        $expenses = $this->expenseRepository->sameCostAs($purchase);
+
+        if ($expenses->isEmpty()) {
+            return;
+        }
+
+        $invoice = $purchase->supplier_invoice_number;
+        $many    = $expenses->count() > 1;
+
+        throw ValidationException::withMessages([
+            'duplicate' => $this->numbers($expenses).($invoice && $expenses->contains(fn (Expense $expense) => $expense->receipt_number === $invoice)
+                ? ($many ? ' are expenses' : ' is an expense')." to the same supplier with this number, {$invoice}."
+                : ($many ? ' are expenses' : ' is an expense').' to the same supplier, of the same day and amount.')
+                .' Record this as a purchase too?',
+        ]);
     }
 
     /** "PUR-00003" or "PUR-00003 and PUR-00007". */

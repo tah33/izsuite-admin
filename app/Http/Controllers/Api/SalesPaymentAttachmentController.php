@@ -44,7 +44,10 @@ class SalesPaymentAttachmentController extends Controller
         try {
             $workspace = $this->currentWorkspace($request);
             $payment   = $this->salesPaymentService->find($workspace, $id);
-            $files     = $this->recordFileService->add($workspace, $payment, FileCollection::Attachments, $request->uploads(), $request->field(), $this->record($payment));
+
+            $this->salesPaymentService->authorizeFiles($payment);
+
+            $files = $this->recordFileService->add($workspace, $payment, FileCollection::Attachments, $request->uploads(), $request->field(), $this->record($payment));
 
             return response()->json([
                 'message' => $files->count() === 1 ? 'Attachment added.' : "{$files->count()} attachments added.",
@@ -61,7 +64,10 @@ class SalesPaymentAttachmentController extends Controller
     {
         try {
             $payment = $this->salesPaymentService->find($this->currentWorkspace($request), $id);
-            $file    = $this->recordFileService->find($payment, FileCollection::Attachments, $fileId);
+
+            $this->salesPaymentService->authorizeFiles($payment);
+
+            $file = $this->recordFileService->find($payment, FileCollection::Attachments, $fileId);
 
             $this->recordFileService->remove($payment, FileCollection::Attachments, $file, $this->record($payment));
 

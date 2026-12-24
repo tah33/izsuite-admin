@@ -6,6 +6,7 @@ use App\Enums\ExpenseStatus;
 use App\Models\User\Expense;
 use App\Models\User\ExpenseLine;
 use App\Models\User\ExpensePayment;
+use App\Services\Reports\SalesFigures;
 use App\Support\Decimal;
 use Illuminate\Support\Str;
 
@@ -18,8 +19,12 @@ use Illuminate\Support\Str;
  */
 class ExpenseSheet
 {
+    /** Whether a tax can be claimed back (Doc 10 section 14), beside its name. */
+    private const RECOVERABILITY = ['recoverable' => ', recoverable', 'non_recoverable' => ', non-recoverable'];
+
     public function __construct(
         protected DocumentSheet $documentSheet,
+        protected SalesFigures $salesFigures,
     ) {}
 
     /**
@@ -76,8 +81,9 @@ class ExpenseSheet
     }
 
     /**
-     * The totals under the lines - and, once recorded, what paid it and what
-     * it still owes.
+     * The totals under the lines, each tax with whether it can be claimed
+     * back, and the expense's amount without the tax that can - and, once
+     * recorded, what paid it and what it still owes.
      *
      * @return list<array{0: string, 1: string, 2: bool}> label, amount, whether it stands out
      */
@@ -88,11 +94,15 @@ class ExpenseSheet
 
         $rows = [['Subtotal', $money($expense->subtotal), false]];
 
-        foreach ($expense->taxes ?? [] as $tax) {
-            $rows[] = [$tax['name'].' '.$this->documentSheet->rate((string) $tax['rate'], $tax['treatment']).$included, $money($tax['tax_amount']), false];
+        foreach ($this->salesFigures->expenseTaxes($expense) as $tax) {
+            $rows[] = [$tax['name'].' '.$this->documentSheet->rate((string) $tax['rate'], $tax['treatment']).(self::RECOVERABILITY[$tax['recoverability'] ?? ''] ?? '').$included, $money($tax['tax_amount']), false];
         }
 
         $rows[] = ['Total', $money($expense->grand_total), true];
+
+        if (($amount = $this->salesFigures->expenseAmountApart($expense)) !== null) {
+            $rows[] = ['Expense Amount, Without Recoverable Tax', $money($amount), false];
+        }
 
         if ($expense->status === ExpenseStatus::Recorded) {
             foreach ([['Paid', $expense->amount_paid], ['Tax Withheld', $expense->withholding_amount]] as [$label, $amount]) {

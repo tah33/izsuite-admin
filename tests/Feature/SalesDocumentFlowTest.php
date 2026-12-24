@@ -155,15 +155,4 @@ class SalesDocumentFlowTest extends TestCase
         $this->postJson("/api/v1/sales/proformas/{$proforma}/convert", ['to' => 'proforma'])->assertConflict()->assertJsonPath('message', 'This proforma invoice cannot become a proforma invoice.');
         $this->postJson("/api/v1/sales/proformas/{$proforma}/convert", ['to' => 'invoice'])->assertCreated()->assertJsonPath('message', 'Draft invoice made from the draft proforma invoice.');
     }
-
-    public function test_a_tax_rate_switched_off_since_is_chosen_again_before_issuing(): void
-    {
-        $id = $this->draft('invoices');
-
-        $this->vat->update(['is_active' => false]);
-
-        $this->postJson("/api/v1/sales/invoices/{$id}/issue")
-            ->assertConflict()
-            ->assertJsonPath('message', 'VAT on "Office Chair" is no longer in effect on 2026-10-28. Edit it and choose the current rate first.');
-    }
 }

@@ -8,6 +8,7 @@ use App\Models\User\Expense;
 use App\Models\User\ExpenseCategory;
 use App\Models\User\ExpenseLine;
 use App\Models\User\Location;
+use App\Models\User\Purchase;
 use App\Models\User\TaxRate;
 use App\Models\User\Workspace;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -85,6 +86,34 @@ class ExpenseRepository
                     ->where('grand_total', $expense->grand_total)))
             ->orderBy('id')
             ->get(['id', 'number', 'document_date', 'receipt_number', 'currency', 'grand_total']);
+    }
+
+    /**
+     * Expenses that may be the very cost $purchase is about (Doc 10 section
+     * 2): the business's recorded ones to the same supplier - the
+     * contact, or its name typed in - with the supplier's invoice number as
+     * their receipt number, or, unless both have a number, of the same day,
+     * currency and total. Oldest first.
+     */
+    public function sameCostAs(Purchase $purchase): Collection
+    {
+        $number = $purchase->supplier_invoice_number;
+
+        return Expense::query()
+            ->where('workspace_id', $purchase->workspace_id)
+            ->where('status', ExpenseStatus::Recorded->value)
+            ->where(fn (Builder $query) => $query
+                ->where('contact_id', $purchase->contact_id)
+                ->orWhere(fn (Builder $query) => $query->whereNull('contact_id')->whereRaw('LOWER(payee_name) = ?', [mb_strtolower((string) $purchase->contact?->name)])))
+            ->where(fn (Builder $query) => $query
+                ->when($number, fn (Builder $query) => $query->where('receipt_number', $number))
+                ->orWhere(fn (Builder $query) => $query
+                    ->when($number, fn (Builder $query) => $query->whereNull('receipt_number'))
+                    ->whereIn('document_date', array_filter([$purchase->document_date, $purchase->supplier_invoice_date]))
+                    ->where('currency', $purchase->currency)
+                    ->where('grand_total', $purchase->grand_total)))
+            ->orderBy('id')
+            ->get(['id', 'number', 'receipt_number']);
     }
 
     /** Made through the business, so its workspace is never read from $data. */

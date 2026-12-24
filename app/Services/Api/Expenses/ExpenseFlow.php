@@ -5,11 +5,12 @@ namespace App\Services\Api\Expenses;
 use App\Enums\DocumentType;
 use App\Enums\ExpenseStatus;
 use App\Models\User\Expense;
-use App\Models\User\ExpenseLine;
+use App\Models\User\Purchase;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\User\ExpenseRepository;
 use App\Repositories\User\ExpenseSettingRepository;
+use App\Repositories\User\PurchaseRepository;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Api\Sales\SalesSnapshots;
 use App\Services\Documents\DocumentNumbers;
@@ -32,11 +33,13 @@ use Illuminate\Validation\ValidationException;
  * - void: a recorded expense is cancelled, while nothing has paid it.
  *
  * Before it is recorded, a payee contact must still be a supplier and each
- * line's tax still in effect on its date. A receipt that may have been
- * recorded before (section 11) - the same payee, and the same receipt number
- * or the same day, amount and currency - is recorded again only once
- * confirmed; an exact duplicate - all of them the same - only with a reason,
- * which it keeps. A missing receipt number never stops it being recorded.
+ * line's tax still in effect on its date - with a rate replaced since, its
+ * tax is recalculated on purpose, never silently (LapsedTaxes). A receipt
+ * that may have been recorded before (section 11) - the same payee, and the
+ * same receipt number or the same day, amount and currency - is recorded
+ * again only once confirmed; an exact duplicate - all of them the same - only
+ * with a reason, which it keeps. So is a cost that may be a purchase already
+ * (section 2). A missing receipt number never stops it being recorded.
  */
 class ExpenseFlow
 {
@@ -53,6 +56,7 @@ class ExpenseFlow
         protected DocumentNumbers $documentNumbers,
         protected DocumentTemplates $documentTemplates,
         protected WorkspaceAccess $access,
+        protected PurchaseRepository $purchaseRepository,
     ) {}
 
     /** $duplicate is validated (see RecordExpenseRequest): confirmed, and a reason. */
@@ -60,8 +64,9 @@ class ExpenseFlow
     {
         $expense = $this->allowed($workspace, $id, 'record', 'Only a draft can be recorded.');
 
-        $this->checkReady($expense);
+        $this->checkReady($workspace, $expense);
         $this->checkDuplicates($workspace, $expense, $duplicate);
+        $this->checkPurchases($workspace, $expense, $duplicate);
 
         // A number typed as it is recorded (Doc 14 section 14.6), checked before anything changes.
         $typed = $this->documentNumbers->typed(DocumentType::Expense, $duplicate['number'] ?? null, fn (string $taken) => $this->expenseRepository->numberTaken($workspace, $taken));
@@ -116,7 +121,7 @@ class ExpenseFlow
         return $expense;
     }
 
-    private function checkReady(Expense $expense): void
+    private function checkReady(Workspace $workspace, Expense $expense): void
     {
         if ($expense->contact_id && ! $expense->contact?->isSupplier()) {
             $this->refuse('Choose the payee again: this contact is not a supplier any more.');
@@ -126,21 +131,7 @@ class ExpenseFlow
             $this->refuse('Add at least one line first.');
         }
 
-        $this->expenseRepository->loadLineReferences($expense);
-
-        $stale = $expense->lines->first(fn (ExpenseLine $line) => $line->tax_rate_id && ! $this->taxInEffect($expense, $line));
-
-        if ($stale) {
-            $this->refuse("{$stale->tax_name} on the {$stale->category_name} line is no longer in effect on {$expense->document_date}. Edit it and choose the current rate first.");
-        }
-    }
-
-    private function taxInEffect(Expense $expense, ExpenseLine $line): bool
-    {
-        $rate = $line->taxRate;
-
-        return $rate && $rate->is_active && $rate->effective_from <= $expense->document_date
-            && (! $rate->effective_to || $rate->effective_to >= $expense->document_date);
+        $this->expenseService->checkTaxes($workspace, $expense);
     }
 
     /**
@@ -182,6 +173,34 @@ class ExpenseFlow
                     : $this->numbers($earlier).($earlier->count() > 1 ? ' were' : ' was').' recorded for this payee on the same day, for the same amount. Record this one anyway?',
             ]);
         }
+    }
+
+    /**
+     * A cost recorded as a purchase before is not recorded as an expense too
+     * by mistake (Doc 10 section 2): asked about while Settings > Expenses
+     * checks for duplicates, and recorded once confirmed.
+     */
+    private function checkPurchases(Workspace $workspace, Expense $expense, array $duplicate): void
+    {
+        if (! empty($duplicate['confirmed']) || ! empty($duplicate['reason']) || ! $this->expenseSettingRepository->forWorkspace($workspace)->duplicate_check) {
+            return;
+        }
+
+        $purchases = $this->purchaseRepository->sameCostAs($expense);
+
+        if ($purchases->isEmpty()) {
+            return;
+        }
+
+        $receipt = $expense->receipt_number;
+        $many    = $purchases->count() > 1;
+
+        throw ValidationException::withMessages([
+            'duplicate' => $this->numbers($purchases).($receipt && $purchases->contains(fn (Purchase $purchase) => $purchase->supplier_invoice_number === $receipt)
+                ? ($many ? ' are purchases' : ' is a purchase')." from the same supplier with this number, {$receipt}."
+                : ($many ? ' are purchases' : ' is a purchase').' from the same supplier, of the same day and amount.')
+                .' Record this as an expense too?',
+        ]);
     }
 
     /** "EXP-00003" or "EXP-00003 and EXP-00007". */

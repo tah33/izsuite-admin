@@ -10,6 +10,7 @@ use App\Models\User\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
 use Tests\Concerns\MakesSalesDocuments;
 use Tests\Concerns\OffersExpensesLite;
 use Tests\Concerns\OffersPurchasesLite;
@@ -115,6 +116,33 @@ class ExpensesInSharedPagesTest extends TestCase
         $csv = $this->get('/api/v1/documents/export?source=expenses')->assertOk()->streamedContent();
         $this->assertStringContainsString('2026-10-27,EXP-00001,Expense,"City Power","Expenses Lite",Recorded,"Partially Paid",340.00,USD,240.00', $csv);
         $this->assertStringContainsString('2026-10-20,EXP-00002,Expense,"Metro Taxi","Expenses Lite",Recorded,Unpaid,25.00,USD,25.00', $csv);
+    }
+
+    public function test_recoverable_tax_is_told_apart_from_the_expense_amount(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['*/forms/chromium/convert/html' => fn () => Http::response('%PDF-1.7 fake', 200, ['Content-Type' => 'application/pdf'])]);
+
+        $power = $this->recordedExpense();
+        $data  = $this->getJson("/api/v1/expenses/{$power}")->assertOk()->json('data');
+
+        // 200.00 and 100.00, the hotel tax of 10.00 that stays a cost, and the VAT of 30.00 that is claimed back.
+        $this->assertSame(['340.00', '310.00'], [$data['grand_total'], $data['expense_amount']]);
+        $this->assertSame(['Input VAT' => 'recoverable', 'Hotel Tax' => 'non_recoverable'], collect($data['taxes'])->pluck('recoverability', 'name')->all());
+
+        $this->get("/api/v1/expenses/{$power}/pdf", ['Accept' => 'application/json'])->assertOk();
+        [$request] = Http::recorded()->last();
+        $html      = (string) collect($request->data())->firstWhere('filename', 'index.html')['contents'];
+
+        foreach (['Input VAT 15%, recoverable', 'Hotel Tax 10%, non-recoverable', 'Expense Amount, Without Recoverable Tax'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+
+        // An expense whose taxes do not say, or without any, has nothing to tell apart.
+        $this->hotelTax->update(['recoverability' => null]);
+        $hotel = $this->draftExpense(['receipt_number' => 'H-1', 'lines' => [['expense_category_id' => $this->travel->id, 'quantity' => '1', 'unit_price' => '100.00', 'tax_rate_id' => $this->hotelTax->id]]]);
+        $this->getJson("/api/v1/expenses/{$hotel}")->assertJsonPath('data.expense_amount', null)->assertJsonPath('data.taxes.0.recoverability', null);
+        $this->getJson('/api/v1/expenses/'.$this->recordedExpense($this->taxi()))->assertJsonPath('data.expense_amount', null)->assertJsonPath('data.taxes', []);
     }
 
     public function test_the_dashboard_counts_expenses_without_the_tax_they_claim_back(): void

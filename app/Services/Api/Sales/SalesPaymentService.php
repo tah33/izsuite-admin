@@ -77,6 +77,12 @@ class SalesPaymentService
         return $this->salesPaymentRepository->findFor($workspace, $id) ?? abort(404, 'Payment not found.');
     }
 
+    /** Whether the signed-in user may add or remove $payment's files: who records payments may - with a refund, who records refunds too. */
+    public function authorizeFiles(SalesPayment $payment): void
+    {
+        $this->access->authorize($payment->isRefund() ? ['sales.payments.record', 'sales.refunds.record'] : 'sales.payments.record');
+    }
+
     /** $data is validated (see RecordPaymentRequest). */
     public function record(Workspace $workspace, int $invoiceId, User $user, array $data): SalesPayment
     {

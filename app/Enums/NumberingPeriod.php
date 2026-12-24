@@ -5,10 +5,9 @@ namespace App\Enums;
 use Carbon\CarbonInterface;
 
 /**
- * Whether a document number carries a period - INV-2026-00001 - and starts
- * again from the first number with each new one (Doc 11 section 21's "Year or
- * Month Component" and "Reset Rule" in one: a number that restarts without its
- * period in it would repeat an earlier one).
+ * The period a document number carries - INV-2026-00001 - and how often the
+ * numbers start again (Doc 11 section 21's "Year or Month Component" and
+ * "Reset Rule"): None is without one, and never.
  */
 enum NumberingPeriod: string
 {
@@ -24,6 +23,23 @@ enum NumberingPeriod: string
             self::Year          => 'Calendar Year',
             self::FinancialYear => 'Financial Year',
             self::Month         => 'Month',
+        };
+    }
+
+    /**
+     * How often numbers that carry this period can start again: never, or
+     * with a period they tell apart - one that restarted without that would
+     * repeat an earlier number.
+     *
+     * @return list<self>
+     */
+    public function restarts(): array
+    {
+        return match ($this) {
+            self::None          => [self::None],
+            self::Year          => [self::None, self::Year],
+            self::FinancialYear => [self::None, self::FinancialYear],
+            self::Month         => [self::None, self::Month, self::Year, self::FinancialYear],
         };
     }
 

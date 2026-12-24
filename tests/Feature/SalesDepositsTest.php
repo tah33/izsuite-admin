@@ -101,6 +101,28 @@ class SalesDepositsTest extends TestCase
         $this->assertSame([['INV-00001', '134.20', '134.20']], array_map(fn (array $row) => [$row['number'], $row['grand_total'], $row['deducted']], $this->getJson("/api/v1/sales/orders/{$order}")->json('data.deposits')));
     }
 
+    public function test_a_deduction_keeps_the_deposits_tax_when_the_rate_has_changed_since(): void
+    {
+        $order   = $this->order();
+        $deposit = $this->postJson("/api/v1/sales/orders/{$order}/deposit", ['type' => 'amount', 'value' => '100'])->assertCreated()->json('data.id');
+        $this->putJson("/api/v1/sales/invoices/{$deposit}", $this->invoice(['lines' => [['name' => 'Deposit', 'quantity' => '1', 'unit_price' => '100.00', 'tax_rate_id' => $this->vat->id]]]))
+            ->assertOk()->assertJsonPath('data.grand_total', '115.00');
+        $this->postJson("/api/v1/sales/invoices/{$deposit}/issue")->assertOk();
+
+        // The chairs' 270.00 and 40.50, the delivery's 25.00, less the deposit's 100.00 and 15.00.
+        $final = $this->invoiceAll($order);
+        $this->getJson("/api/v1/sales/invoices/{$final}")->assertJsonPath('data.grand_total', '220.50');
+
+        $this->vat->update(['is_active' => false]);
+        $rate = $this->businessOf($this->user)->taxRates()->create(['name' => 'VAT', 'code' => 'VAT175', 'rate' => '17.5', 'treatment' => 'standard', 'for_sales' => true, 'effective_from' => '2026-10-01']);
+        $rate->forceFill(['default_for_sales' => true])->save();
+
+        // Recalculated, the chairs take 17.5% - and the deduction the 15% that was charged on the deposit.
+        $data = $this->postJson("/api/v1/sales/invoices/{$final}/retax")->assertOk()->assertJsonPath('data.grand_total', '227.25')->json('data');
+        $this->assertSame([$rate->id, null, $this->vat->id], array_column($data['lines'], 'tax_rate_id'));
+        $this->postJson("/api/v1/sales/invoices/{$final}/issue")->assertJsonMissingValidationErrors('taxes');
+    }
+
     public function test_a_deposit_deducted_by_another_invoice_is_not_voided(): void
     {
         $order   = $this->order();

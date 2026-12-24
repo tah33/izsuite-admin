@@ -46,9 +46,9 @@ use Illuminate\Validation\ValidationException;
  *   reversed first (Doc 08 section 8).
  *
  * Before a document is numbered, its customer must still be a customer and
- * each line's tax still in effect on its date - a rate replaced since is
- * chosen again on purpose, never swapped in silently (Doc 08 section 11). So
- * is an exchange rate: an invoice whose own rate differs from the business's
+ * each line's tax still in effect on its date - with a rate replaced since,
+ * its tax is recalculated on purpose, never silently (SalesRetax). An
+ * exchange rate is too: an invoice whose own rate differs from the business's
  * for its date is issued at the one chosen.
  */
 class SalesDocumentFlow
@@ -79,6 +79,7 @@ class SalesDocumentFlow
         protected LoyaltyCouponSales $loyaltyCouponSales,
         protected LoyaltyPointSales $loyaltyPointSales,
         protected LoyaltyGiftCardSales $loyaltyGiftCardSales,
+        protected SalesRetax $salesRetax,
     ) {}
 
     /**
@@ -400,13 +401,7 @@ class SalesDocumentFlow
             $this->refuse("Line {$unfinished->position} needs ".(trim((string) $unfinished->name) === '' ? 'an item or a description' : 'a quantity of more than zero').' first.');
         }
 
-        $this->salesDocumentRepository->loadLineTaxes($document);
-
-        $stale = $document->lines->first(fn (SalesDocumentLine $line) => $line->tax_rate_id && ! $this->taxInEffect($document, $line));
-
-        if ($stale) {
-            $this->refuse("{$stale->tax_name} on \"{$stale->name}\" is no longer in effect on {$document->document_date}. Edit it and choose the current rate first.");
-        }
+        $this->salesRetax->check($workspace, $document);
     }
 
     /**
@@ -435,14 +430,6 @@ class SalesDocumentFlow
         }
 
         return $current;
-    }
-
-    private function taxInEffect(SalesDocument $document, SalesDocumentLine $line): bool
-    {
-        $rate = $line->taxRate;
-
-        return $rate && $rate->is_active && $rate->effective_from <= $document->document_date
-            && (! $rate->effective_to || $rate->effective_to >= $document->document_date);
     }
 
     /** @return ?array{message: string, overridden: bool} see CustomerCredit::check */

@@ -38,30 +38,16 @@ What is in part 1 is not repeated.
 
 - ✓ A document's language can only be English (§14, §15, Doc 11 §20).
 - ✓ One template for each document type on every plan; no several templates or advanced branding on higher plans (§14).
-- Credit notes' payment statuses are not in the filter (§4).
 
 ### Doc 08, Sales Lite
 
 - Listed as "requiring full Sales" (§25), not asked for again in Doc 16, and not built: commissions, automatic reminders for ordinary invoices, quotation templates, and a customer portal for customers without a subscription.
 
-### Doc 09, Purchases Lite
-
-- A file cannot be attached while recording a payment, only afterwards; expenses the same (§12, Doc 10 §12) (optional).
-- The same cost entered as a purchase and as an expense is not noticed (§3, Doc 10 §2).
-
-### Doc 10, Expenses Lite
-
-- Tax that can be claimed back is not told apart on an expense's page or PDF (§6, §14).
-
 ### Doc 11, Business Setup and Settings
 
 - The business's language changes nothing except marketing e-mails (§4, §5).
 - ✓ No Default Email Language to choose (§22).
-- ✓ No reminder in Settings to set up taxes after "Decide later" (§8).
 - ✓ No Tax Calculation Method (§9). The document does not say what its choices are.
-- A draft with an expired tax rate is refused; it does not offer to work the tax out again (§10).
-- ✓ Showing the year or month in a number and restarting the numbers are one choice, not two (§21).
-- The decimal and thousands separators come with the number format and are not chosen separately (§5).
 - The base currency cannot be changed at all after the first transactions; the document asks for a controlled way (§7).
 
 ### Doc 12, Users, Roles and Locations

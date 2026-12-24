@@ -11,6 +11,7 @@ use App\Http\Resources\Sales\SalesDocumentListResource;
 use App\Http\Resources\Sales\SalesDocumentResource;
 use App\Services\Api\Sales\SalesDocumentExport;
 use App\Services\Api\Sales\SalesDocumentService;
+use App\Services\Api\Sales\SalesRetax;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -25,7 +26,26 @@ class SalesDocumentController extends Controller
     public function __construct(
         protected SalesDocumentService $salesDocumentService,
         protected SalesDocumentExport $salesDocumentExport,
+        protected SalesRetax $salesRetax,
     ) {}
+
+    /** A draft - or a quotation sent - recalculated at the taxes in effect now (Doc 11 section 10). */
+    public function retax(Request $request, string $kind, int $id): JsonResponse
+    {
+        try {
+            $workspace = $this->currentWorkspace($request);
+            $document  = $this->salesRetax->retax($workspace, DocumentType::fromKind($kind), $id, $request->user());
+
+            return response()->json([
+                'message' => 'Tax recalculated.',
+                'data'    => new SalesDocumentResource($document, $this->salesDocumentService->today($workspace)),
+            ]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
 
     /** A page of the kind's documents, newest first, searched and filtered. */
     public function index(ListSalesDocumentsRequest $request, string $kind): JsonResponse

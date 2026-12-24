@@ -90,6 +90,12 @@ class TaxRate extends Model
         return array_values(array_filter(self::DEFAULT_SIDES, fn (string $side) => $this->{"default_for_{$side}"}));
     }
 
+    /** Whether something dated $date can take it: switched on, begun, and not ended yet. */
+    public function inEffectOn(string $date): bool
+    {
+        return $this->is_active && $this->effective_from <= $date && (! $this->effective_to || $this->effective_to >= $date);
+    }
+
     // ── Relationships ──
 
     public function workspace(): BelongsTo

@@ -17,8 +17,9 @@ use Tests\TestCase;
 
 /**
  * Document numbering (Doc 11 section 21, Doc 14 section 14.6): each kind of
- * document's prefix, starting number, length and period, the numbers they give
- * - never the same one twice - and the preview Settings shows.
+ * document's prefix, starting number, length, period and how often it starts
+ * again, the numbers they give - never the same one twice - and the preview
+ * Settings shows.
  */
 class DocumentNumberingTest extends TestCase
 {
@@ -86,11 +87,12 @@ class DocumentNumberingTest extends TestCase
         $this->putJson('/api/v1/business-settings/numbering/invoice', $settings)
             ->assertOk()
             ->assertJsonPath('message', 'Numbering saved successfully.')
-            ->assertJsonPath('data', ['type' => 'invoice', 'label' => 'Invoice', ...$settings, 'location_code' => false, 'next_number' => 'SI/2026-0100']);
+            // How often numbers start again, left out, is with the period they carry.
+            ->assertJsonPath('data', ['type' => 'invoice', 'label' => 'Invoice', ...$settings, 'restart' => 'year', 'location_code' => false, 'next_number' => 'SI/2026-0100']);
 
         $log = ActivityLog::where('user_id', $this->user->id)->sole();
         $this->assertSame('Changed how invoices are numbered', $log->description);
-        $this->assertSame(['prefix', 'starting_number', 'number_length', 'period'], $log->properties['fields']);
+        $this->assertSame(['prefix', 'starting_number', 'number_length', 'period', 'restart'], $log->properties['fields']);
 
         // No prefix at all is a prefix too.
         $this->putJson('/api/v1/business-settings/numbering/quotation', [...self::INVOICES, 'prefix' => null])->assertJsonPath('data.next_number', '00001');
@@ -125,6 +127,41 @@ class DocumentNumberingTest extends TestCase
             ['INV-2026-10-00001', 'INV-2026-10-00002', 'INV-2026-11-00001'],
             [$this->nextInvoice('2026-10-01'), $this->nextInvoice('2026-10-31'), $this->nextInvoice('2026-11-01')],
         );
+    }
+
+    public function test_numbers_can_carry_a_period_and_run_on_or_restart_with_a_longer_one(): void
+    {
+        // The month shown, and one run through all of them.
+        $this->numberInvoices(['period' => 'month', 'restart' => 'none']);
+        $this->assertSame(
+            ['INV-2026-10-00001', 'INV-2026-11-00002', 'INV-2027-01-00003'],
+            [$this->nextInvoice('2026-10-31'), $this->nextInvoice('2026-11-01'), $this->nextInvoice('2027-01-05')],
+        );
+
+        // The month shown, starting again with each year: each year's own run.
+        $this->numberInvoices(['prefix' => 'SI-', 'period' => 'month', 'restart' => 'year']);
+        $this->assertSame(
+            ['SI-2026-10-00001', 'SI-2026-12-00002', 'SI-2027-01-00001', 'SI-2027-02-00002'],
+            [$this->nextInvoice('2026-10-31'), $this->nextInvoice('2026-12-01'), $this->nextInvoice('2027-01-05'), $this->nextInvoice('2027-02-01')],
+        );
+    }
+
+    public function test_a_new_restart_carries_on_from_the_numbers_given_already(): void
+    {
+        $this->numberInvoices(['period' => 'year']);
+        $this->assertSame(['INV-2026-00001', 'INV-2026-00002'], [$this->nextInvoice(), $this->nextInvoice()]);
+
+        // The preview says so before it is saved.
+        $never = [...self::INVOICES, 'period' => 'year', 'restart' => 'none'];
+        $this->getJson('/api/v1/business-settings/numbering/invoice/preview?'.http_build_query($never))->assertOk()->assertJsonPath('data.next_number', 'INV-2026-00003');
+
+        $this->putJson('/api/v1/business-settings/numbering/invoice', $never)->assertOk()->assertJsonPath('data.restart', 'none')->assertJsonPath('data.next_number', 'INV-2026-00003');
+        $this->assertSame(['INV-2026-00003', 'INV-2027-00004'], [$this->nextInvoice(), $this->nextInvoice('2027-01-05')]);
+
+        // And back: this year goes on, the next starts at its first number again.
+        $this->numberInvoices(['period' => 'year', 'restart' => 'year']);
+        $this->assertSame(['INV-2026-00005', 'INV-2028-00001'], [$this->nextInvoice(), $this->nextInvoice('2028-01-05')]);
+        $this->assertSame(['restart'], ActivityLog::latest('id')->first()->properties['fields']);
     }
 
     public function test_the_period_follows_the_business_calendar(): void
@@ -174,6 +211,11 @@ class DocumentNumberingTest extends TestCase
         $this->putJson($url, [...self::INVOICES, 'number_length' => 11])->assertJsonValidationErrors(['number_length' => 'A number has 1 to 10 digits.']);
         $this->putJson($url, [...self::INVOICES, 'starting_number' => 0])->assertJsonValidationErrors(['starting_number' => 'Numbers start at 1 or above.']);
         $this->putJson($url, [...self::INVOICES, 'period' => 'week'])->assertJsonValidationErrors('period');
+
+        // Numbers restart only with a period they carry: others would repeat.
+        $this->putJson($url, [...self::INVOICES, 'restart' => 'year'])->assertJsonValidationErrors(['restart' => 'Numbers without a period never start again: they would repeat earlier ones.']);
+        $this->putJson($url, [...self::INVOICES, 'period' => 'year', 'restart' => 'month'])->assertJsonValidationErrors(['restart' => 'Numbers start again with a period they carry, or never.']);
+        $this->putJson($url, [...self::INVOICES, 'period' => 'financial_year', 'restart' => 'year'])->assertJsonValidationErrors('restart');
 
         $this->assertSame(0, DocumentNumbering::count());
     }

@@ -4,6 +4,7 @@ namespace App\Repositories\User;
 
 use App\Enums\PurchaseStatus;
 use App\Models\User\Contact;
+use App\Models\User\Expense;
 use App\Models\User\Item;
 use App\Models\User\Location;
 use App\Models\User\Purchase;
@@ -75,6 +76,34 @@ class PurchaseRepository
             ->where('supplier_invoice_number', $purchase->supplier_invoice_number)
             ->orderBy('id')
             ->get(['id', 'number', 'document_date', 'supplier_invoice_date', 'currency', 'grand_total']);
+    }
+
+    /**
+     * Purchases that may be the very cost $expense is about (Doc 09 section
+     * 3): the business's recorded ones from the same supplier - the expense's
+     * contact, or one of the name typed in - with its receipt number as their
+     * supplier invoice number, or, unless both have a number, of the same day,
+     * currency and total. Oldest first.
+     */
+    public function sameCostAs(Expense $expense): Collection
+    {
+        return Purchase::query()
+            ->where('workspace_id', $expense->workspace_id)
+            ->where('status', PurchaseStatus::Recorded->value)
+            ->when(
+                $expense->contact_id,
+                fn (Builder $query) => $query->where('contact_id', $expense->contact_id),
+                fn (Builder $query) => $query->whereHas('contact', fn (Builder $contact) => $contact->whereRaw('LOWER(name) = ?', [mb_strtolower((string) $expense->payee_name)])),
+            )
+            ->where(fn (Builder $query) => $query
+                ->when($expense->receipt_number, fn (Builder $query) => $query->where('supplier_invoice_number', $expense->receipt_number))
+                ->orWhere(fn (Builder $query) => $query
+                    ->when($expense->receipt_number, fn (Builder $query) => $query->whereNull('supplier_invoice_number'))
+                    ->where(fn (Builder $query) => $query->where('document_date', $expense->document_date)->orWhere('supplier_invoice_date', $expense->document_date))
+                    ->where('currency', $expense->currency)
+                    ->where('grand_total', $expense->grand_total)))
+            ->orderBy('id')
+            ->get(['id', 'number', 'supplier_invoice_number']);
     }
 
     /** Made through the business, so its workspace is never read from $data. */

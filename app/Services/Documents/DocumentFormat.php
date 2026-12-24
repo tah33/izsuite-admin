@@ -12,8 +12,9 @@ use Carbon\CarbonImmutable;
  * Dates, numbers and money as a document's template writes them (Doc 06
  * section 15: "Correct currency formatting", "Correct date and number
  * formatting"): 28 Oct 2026 or 10/28/2026; 1,234,567.89, 1.234.567,89,
- * 1 234 567,89 or the lakh 12,34,567.89; and the currency's symbol where the
- * platform knows it. Amounts stay exact decimal strings throughout.
+ * 1 234 567,89 and the other separators a business can choose, or the lakh
+ * 12,34,567.89; and the currency's symbol where the platform knows it.
+ * Amounts stay exact decimal strings throughout.
  */
 final class DocumentFormat
 {
@@ -22,6 +23,11 @@ final class DocumentFormat
         'comma_dot'   => [',', '.'],
         'dot_comma'   => ['.', ','],
         'space_comma' => ["\u{202F}", ','],
+        'space_dot'   => ["\u{202F}", '.'],
+        'quote_dot'   => ["\u{2019}", '.'],
+        'quote_comma' => ["\u{2019}", ','],
+        'none_dot'    => ['', '.'],
+        'none_comma'  => ['', ','],
         'lakh'        => [',', '.'],
     ];
 
