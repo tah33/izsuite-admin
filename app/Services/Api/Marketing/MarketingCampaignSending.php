@@ -214,6 +214,8 @@ class MarketingCampaignSending
 
             // Sent now twice, or started by the scheduler meanwhile: once is enough.
             if (! $current || ! in_array($current->status, [...MarketingCampaign::SENDABLE, MarketingCampaign::PAUSED], true) || $current->started_at !== null) {
+                ActivityLogService::skipForThisRequest();
+
                 return false;
             }
 

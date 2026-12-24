@@ -127,6 +127,8 @@ class MarketingCampaignService
 
         // Nothing changed: nothing saved, nor logged.
         if ($changed === []) {
+            ActivityLogService::skipForThisRequest();
+
             return $campaign;
         }
 

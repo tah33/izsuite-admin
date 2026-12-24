@@ -72,6 +72,8 @@ class StorefrontThemeService
 
         if ($this->themes->saveDraft($storefront, $this->checked($workspace, $storefront, $data))) {
             ActivityLogService::record('updated', "Updated the draft theme of the storefront {$this->quoted($storefront)}", $storefront, ['source' => 'api']);
+        } else {
+            ActivityLogService::skipForThisRequest();
         }
 
         return $this->show($workspace, $id);
@@ -113,6 +115,8 @@ class StorefrontThemeService
 
         if ($this->themes->discard($storefront, StorefrontTheme::of($storefront->theme))) {
             ActivityLogService::record('updated', "Discarded the draft theme of the storefront {$this->quoted($storefront)}", $storefront, ['source' => 'api']);
+        } else {
+            ActivityLogService::skipForThisRequest();
         }
 
         $this->clear($storefront);

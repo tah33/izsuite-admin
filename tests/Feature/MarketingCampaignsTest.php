@@ -187,6 +187,8 @@ class MarketingCampaignsTest extends TestCase
             'Updated campaign Spring Sale 2027',
             'Added campaign Dhaka Days',
         ], $this->logged());
+        // Saved the same again, it leaves no raw line either.
+        $this->assertFalse(ActivityLog::query()->where('description', 'like', 'PUT api/%')->exists());
     }
 
     public function test_a_campaign_is_scheduled_once_it_has_what_it_needs_and_then_keeps_what_it_sends(): void

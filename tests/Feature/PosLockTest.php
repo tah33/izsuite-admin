@@ -91,6 +91,18 @@ class PosLockTest extends TestCase
         $this->postJson('/api/v1/pos/unlock', ['password' => 'password'])->assertOk()->assertJsonPath('message', 'Front Counter (R1) is open again.');
         $this->sell()->assertCreated();
 
+        // Each in the Activity Log by name, at the register's location; locked or open already, neither is there again - nor a raw line.
+        $this->postJson('/api/v1/pos/unlock', ['password' => 'password'])->assertOk();
+        $this->postJson('/api/v1/pos/lock')->assertOk();
+        $this->postJson('/api/v1/pos/lock')->assertOk();
+        $this->postJson('/api/v1/pos/unlock', ['password' => 'password'])->assertOk();
+        $logged = ActivityLog::where('description', 'like', '%ocked the register%')->orWhere('description', 'like', 'POST api/%')->orderBy('id')->get();
+        $this->assertSame([
+            'Locked the register "Front Counter" (R1)', 'Unlocked the register "Front Counter" (R1)',
+            'Locked the register "Front Counter" (R1)', 'Unlocked the register "Front Counter" (R1)',
+        ], $logged->pluck('description')->all());
+        $this->assertSame([$this->user->id, $this->business->locations()->where('code', 'DHK')->value('id')], [$logged[0]->user_id, $logged[0]->properties['location_id']]);
+
         // A PIN: 4 to 6 digits, typed twice, with their password.
         $this->putJson('/api/v1/pos/pin', ['pin' => '12', 'pin_confirmation' => '12', 'password' => 'password'])->assertUnprocessable()->assertJsonValidationErrors(['pin' => 'A PIN is 4 to 6 digits.']);
         $this->putJson('/api/v1/pos/pin', ['pin' => '2580', 'pin_confirmation' => '2580', 'password' => 'wrong'])->assertUnprocessable()->assertJsonValidationErrors(['password' => 'That is not your password.']);
@@ -118,6 +130,8 @@ class PosLockTest extends TestCase
         $this->postJson('/api/v1/pos/unlock', ['password' => 'password'])->assertUnprocessable()->assertJsonValidationErrors(['pin' => 'That PIN is not right.']);
         $this->postJson('/api/v1/pos/unlock', ['pin' => '2580'])->assertOk();
         $this->sell()->assertCreated();
+        // Locked by itself, its opening is still in the Activity Log.
+        $this->assertSame(1, ActivityLog::where('description', 'Unlocked the register "Front Counter" (R1)')->count());
     }
 
     public function test_only_ones_own_open_session_locks(): void

@@ -59,6 +59,8 @@ class CatalogCategoryService
             'position'        => (int) ($data['position'] ?? 0),
         ])) {
             ActivityLogService::record('updated', "Updated the online category {$this->quoted($category)}", $category->catalogCategory, ['source' => 'api', 'changes' => SettingChanges::of($category->catalogCategory)]);
+        } else {
+            ActivityLogService::skipForThisRequest();
         }
 
         return $this->category($workspace, $categoryId);

@@ -184,6 +184,8 @@ class EcommerceOrderFulfilments
                 ->map(fn (string $label, string $key) => ['setting' => $label, 'from' => $fulfilment->{$key}, 'to' => $now[$key]])->values()->all();
 
             if ($changes === []) {
+                ActivityLogService::skipForThisRequest();
+
                 return;
             }
 

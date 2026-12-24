@@ -197,6 +197,8 @@ class StorefrontPageService
             };
 
             ActivityLogService::record($was === null ? 'created' : 'updated', "{$done} the page {$this->quoted($page->title)} of the storefront {$this->quoted($storefront->name)}", $page, ['source' => 'api']);
+        } else {
+            ActivityLogService::skipForThisRequest();
         }
 
         return ['storefront' => $storefront, 'url' => $this->address->to($storefront), 'page' => $page];

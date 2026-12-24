@@ -67,6 +67,8 @@ class ActivateApp
         }
 
         if ($row?->isActive() && $row->app_id === $app->id) {
+            ActivityLogService::skipForThisRequest();
+
             return null;
         }
 

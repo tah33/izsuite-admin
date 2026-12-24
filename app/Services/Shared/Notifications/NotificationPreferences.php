@@ -47,12 +47,7 @@ class NotificationPreferences
         $after  = NotificationKinds::resolve($chosen);
 
         $this->preferences->saveForWorkspace($workspace, $after);
-
-        $changed = array_keys(array_filter($after, fn (array $channels, string $kind) => $channels !== $before[$kind], ARRAY_FILTER_USE_BOTH));
-
-        if ($changed) {
-            ActivityLogService::record('updated', 'Changed which notifications the business sends: '.implode(', ', array_map(fn (string $kind) => NotificationKinds::KINDS[$kind][0], $changed)), $workspace, ['source' => 'api']);
-        }
+        $this->log('Changed which notifications the business sends', $before, $after, $workspace);
 
         return $after;
     }
@@ -60,10 +55,24 @@ class NotificationPreferences
     /** @return array<string, array{in_app: bool, email: bool}> the user's, as saved */
     public function saveUser(User $user, array $chosen): array
     {
-        $after = NotificationKinds::resolve($chosen, user: true);
+        $before = $this->user($user);
+        $after  = NotificationKinds::resolve($chosen, user: true);
 
         $this->preferences->saveForUser($user, $after);
+        $this->log('Changed which notifications they receive', $before, $after, $user);
 
         return $after;
+    }
+
+    /** $did in the Activity Log, with the kinds whose channels changed - nothing, when none did. */
+    private function log(string $did, array $before, array $after, Workspace|User $whose): void
+    {
+        $changed = array_keys(array_filter($after, fn (array $channels, string $kind) => $channels !== $before[$kind], ARRAY_FILTER_USE_BOTH));
+
+        if ($changed) {
+            ActivityLogService::record('updated', "{$did}: ".implode(', ', array_map(fn (string $kind) => NotificationKinds::KINDS[$kind][0], $changed)), $whose, ['source' => 'api']);
+        } else {
+            ActivityLogService::skipForThisRequest();
+        }
     }
 }

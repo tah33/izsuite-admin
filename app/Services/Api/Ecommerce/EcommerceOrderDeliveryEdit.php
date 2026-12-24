@@ -140,6 +140,8 @@ class EcommerceOrderDeliveryEdit
             if ($changes !== []) {
                 // Logged here, by what happened, so LogApiWriteActivity does not add its own vaguer entry - what each was, in its changes.
                 ActivityLogService::record('updated', 'Changed the addresses and delivery of '.$this->orderService->describe($order), $order, ['source' => 'api', 'changes' => $changes]);
+            } else {
+                ActivityLogService::skipForThisRequest();
             }
         });
 

@@ -77,6 +77,8 @@ class CatalogVariantService
                 'options'  => array_column($options, 'name'),
                 'variants' => count($rows),
             ]);
+        } else {
+            ActivityLogService::skipForThisRequest();
         }
 
         return ['entry' => $this->catalogService->show($workspace, $itemId), 'removed' => $options === []];

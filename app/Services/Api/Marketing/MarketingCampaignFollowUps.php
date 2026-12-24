@@ -102,6 +102,8 @@ class MarketingCampaignFollowUps
                     ? "Stopped following up campaign {$campaign->name}'s responses in CRM"
                     : "Set campaign {$campaign->name}'s responses to make ".($action === MarketingCampaign::FOLLOW_UP_LEAD ? 'leads' : 'follow-up activities').' in CRM', $campaign, ['source' => 'api', 'fields' => ['crm_follow_up', 'crm_follow_up_user_id']]);
             });
+        } else {
+            ActivityLogService::skipForThisRequest();
         }
 
         return $this->show($workspace, $campaign->id);

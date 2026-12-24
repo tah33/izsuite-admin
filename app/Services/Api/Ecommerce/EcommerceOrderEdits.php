@@ -100,6 +100,8 @@ class EcommerceOrderEdits
             $changes = $this->changes($order->customer ?? [], $given, ['name' => 'name', 'email' => 'e-mail', 'phone' => 'phone', 'company' => 'company']);
 
             if ($changes === []) {
+                ActivityLogService::skipForThisRequest();
+
                 return;
             }
 
@@ -137,6 +139,8 @@ class EcommerceOrderEdits
             $same   = $type === $order->discount_type && ($type === null || bccomp($value, (string) $order->discount_value, 4) === 0);
 
             if ($same && ($type === null || $reason === $order->discount_reason)) {
+                ActivityLogService::skipForThisRequest();
+
                 return;
             }
 

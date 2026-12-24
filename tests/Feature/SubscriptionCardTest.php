@@ -204,6 +204,8 @@ class SubscriptionCardTest extends TestCase
         $this->postJson('/api/v1/subscription/card-checkout', ['session_id' => 'cs_test_1'])->assertOk()
             ->assertJsonPath('message', 'Invoice IZS-INV-00001 is paid. Thank you.')
             ->assertJsonPath('data.card', ['brand' => 'Visa', 'last4' => '4242', 'exp_month' => 8, 'exp_year' => 2030]);
+        // Neither that nor opening Stripe's page is anything for the Activity Log.
+        $this->assertFalse(ActivityLog::where('description', 'like', 'POST api/%')->exists());
 
         // Not Stripe's signature, or another event: nothing done.
         $this->webhook('cs_test_1', secret: 'whsec_forged')->assertStatus(400);
@@ -242,6 +244,7 @@ class SubscriptionCardTest extends TestCase
 
         $this->assertSame('void', SubscriptionInvoice::findOrFail($id)->status);
         $this->assertSame('Not applied: Invoice IZS-INV-00001 was cancelled before it arrived. Refund it from its invoice.', SubscriptionPayment::sole()->note);
+        $this->assertTrue(ActivityLog::where('description', 'A card payment of USD 19.50 (Visa ending 4242) was not applied: Invoice IZS-INV-00001 was cancelled before it arrived.')->exists());
         $this->actingAs($this->admin)->get(route('admin.subscription-invoices.index'))->assertSee('was cancelled before it arrived. Refund it from its invoice.');
     }
 

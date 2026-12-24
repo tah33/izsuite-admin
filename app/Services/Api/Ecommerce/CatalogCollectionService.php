@@ -74,6 +74,8 @@ class CatalogCollectionService
 
         if (DB::transaction(fn () => $this->collections->update($collection, $fields, $productIds, array_map('intval', $data['group_ids'] ?? [])))) {
             ActivityLogService::record('updated', "Updated the collection {$this->quoted($collection)}", $collection, ['source' => 'api', 'changes' => SettingChanges::of($collection)]);
+        } else {
+            ActivityLogService::skipForThisRequest();
         }
 
         return $collection;

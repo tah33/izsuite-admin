@@ -110,6 +110,8 @@ class CustomerCredit
 
         if ($after !== $before) {
             ActivityLogService::record('updated', "Changed the credit control of {$customer->name}: {$after}", $customer, ['source' => 'api']);
+        } else {
+            ActivityLogService::skipForThisRequest();
         }
 
         return $this->figures($workspace, $customer);

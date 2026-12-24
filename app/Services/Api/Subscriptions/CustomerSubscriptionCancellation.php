@@ -74,9 +74,6 @@ class CustomerSubscriptionCancellation
     {
         $subscription = $this->subscriptions->forChanging($workspace, $id, $this->access->locations()) ?? abort(404, 'Subscription not found.');
 
-        // A preview changes nothing: no entry - nor LogApiWriteActivity's generic one for its POST.
-        ActivityLogService::skipForThisRequest();
-
         return $this->quote($workspace, $subscription, $user, $data, $this->today($workspace));
     }
 

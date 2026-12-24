@@ -42,6 +42,8 @@ class SalesLinkService
 
         if (! $before) {
             ActivityLogService::record('created', 'Made a secure link to '.$this->salesDocumentService->describe($document), $document, ['source' => 'api']);
+        } else {
+            ActivityLogService::skipForThisRequest();
         }
 
         return ['link' => $link, 'url' => $this->documentLinks->url($link)];

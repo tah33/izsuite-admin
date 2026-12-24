@@ -193,6 +193,7 @@ class EcommerceCatalogTest extends TestCase
         $this->list('Ceramic Mug', ['visibility' => 'groups', 'group_ids' => [$trade]])->assertOk()->assertJsonPath('data.product.group_ids', [$trade]);
         $this->list('Ceramic Mug', ['visibility' => 'groups', 'group_ids' => [$trade]])->assertOk();
         $this->assertSame(1, $updates());
+        $this->assertFalse(ActivityLog::query()->where('description', 'like', 'PUT api/%')->exists());
 
         // Its group deleted, it is for no one until another is chosen - never for everyone.
         CustomerGroup::find($trade)->delete();

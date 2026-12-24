@@ -63,6 +63,8 @@ class PosDeviceService
 
         if ($this->devices->update($device, $this->fields($data))) {
             ActivityLogService::record('updated', "Updated the {$device->kind()} \"{$device->name}\" of the register \"{$register->name}\" ({$register->code})", $register, ['source' => 'api']);
+        } else {
+            ActivityLogService::skipForThisRequest();
         }
 
         return $device;

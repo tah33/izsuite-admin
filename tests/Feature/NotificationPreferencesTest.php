@@ -132,6 +132,7 @@ class NotificationPreferencesTest extends TestCase
         $this->putJson('/api/v1/profile/notifications', ['preferences' => $this->choose(['apps' => [true, false]])])
             ->assertOk()->assertJsonPath('message', 'Your notification preferences are saved.')->assertJsonPath('data.kinds.2.email', false);
         $this->getJson('/api/v1/profile/notifications')->assertOk()->assertJsonPath('data.kinds.2.in_app', true)->assertJsonPath('data.kinds.2.email', false);
+        $this->assertDatabaseHas('activity_logs', ['description' => 'Changed which notifications they receive: Apps', 'user_id' => $salma->id]);
 
         Sanctum::actingAs($this->owner);
         AppDeactivated::dispatch($this->business, $app);

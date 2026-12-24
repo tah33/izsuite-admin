@@ -173,6 +173,8 @@ class RoleService
             $this->workspaceRepository->bumpNavVersion($workspace);
 
             ActivityLogService::record($active ? 'activated' : 'deactivated', ($active ? 'Switched on' : 'Switched off')." role {$this->quoted($role)}", $role, ['source' => 'api']);
+        } else {
+            ActivityLogService::skipForThisRequest();
         }
 
         return $this->find($workspace, $role->id);

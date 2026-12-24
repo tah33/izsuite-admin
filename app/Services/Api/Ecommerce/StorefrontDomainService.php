@@ -81,6 +81,8 @@ class StorefrontDomainService
         $domain     = $this->domain($storefront, $domainId);
 
         if ($domain->isVerified()) {
+            ActivityLogService::skipForThisRequest();
+
             return $domain;
         }
 
