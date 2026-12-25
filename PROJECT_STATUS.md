@@ -1,4 +1,3 @@
-2 replaced
 # izSuite project status
 
 What is done, what comes next, and how to carry on from another PC.
@@ -7429,11 +7428,13 @@ Deleting a business (2026-12-25), asked for as "Fix the deletion" (no migration)
   - Before Subscriptions goes off, a plan sold online from a set day on was left out of "Plans sold online".
   - A plan's free trial stood under its price for every business, also for one that had had its trial or was paying for a plan already. A move up from a plan is paid at once, so no trial is said there now, nor in the Apps Center.
   - A business that paid in one currency lost its credit for the days left when it moved up to a plan priced in its new one. The move stays in the currency it pays in now, where the new plan has a price in it.
+  - Seen on the live site right after the push: while its list of apps is empty, the home page and the Pricing page gave every plan 1 report. A plan with no apps in it yet names only its level, as before ("Basic").
 - **Checked** (2026-12-25):
   - The whole backend suite, 2,058 tests, in nine parts at once: all passed.
   - On MySQL, on a server of its own in memory: the 237 tests of what changed and of izSuite's own billing, and the migration over real rows, back, forward and once more. One of those tests fails there with nothing wrong, as before: it expects a JSON column's keys in the order they were written.
   - In a browser (Playwright, `../doc13-ui-check.py` after `../doc13-ui-setup.php`, on that server too, with the website built as the live site builds it): 26 steps, all passed. Setting up two apps; turning on and off, with work left open and over the plan; a cashier's Dashboard; the three statuses; a trial by country and by code; prices by billing country; the notices; the public pages; each part on a phone.
-  - The first of the faults above was seen in the pictures of the admin's pages, and the last two on reading the change again. The browser check looks at both since.
+  - The first of the faults above was seen in the pictures of the admin's pages, and the two before the last on reading the change again. The browser check looks at both since.
+  - On the live site, after the push of 2026-12-25 (both parts live at 16:45 UTC): the public pages compared with those of just before it. Only the reports' lines had changed. The last of the faults above was found so, and its fix checked with the website built as the live one, reading the live list of plans and then a filled one.
   - Not checked: browsers other than Chromium. The admin's pages were looked at as pictures, not clicked through. Their forms are held by tests.
   - Every file touched checked against CLAUDE.md. The dev data was not used.
 
@@ -11024,7 +11025,8 @@ The full detail of each phase is in its commit message: `git log -1 --format=%B 
 | The website's statements: the privacy page, and the apps not built yet | `bad654d`, merged after `8cb59a8` | `2e2a96b`, merged in `ac62a8d` | 000345 |
 | Deleting a business, whichever apps it used | `cc1ff7b` | `bd0c403` | none |
 | The requirements check: the gaps of Users, Roles and Locations | `32e8c79` | `c74e681` | 000346 to 000348 |
-| The requirements check: the gaps of the Apps Center and Billing | the commit after `32e8c79` | the commit after `c74e681` | 000349 |
+| The requirements check: the gaps of the Apps Center and Billing | `125b5ee` | `fabeb8e` | 000349 |
+| The number of reports, not said of a plan with no apps in it yet | none | the commit after `fabeb8e` | none |
 
 Admin Clients and Login as came from shuvo (`1c91dbc`, frontend `b4abf92` and `04ebe7b`). Between I1 and I2, shuvo added rich text for payment instructions and the Sales settings' notes and terms (`a5e46cb` and `9bf4525`, with no frontend commit yet). After F5b, shuvo added an item's attachments (above), a local Gotenberg script for running the API without Docker (`a9c753c`, "issue fixed"), admin profile pictures (`03080c0`, "image issue") and purchases fixes (frontend `bbfdd94`, "fixed some issue"). After G3a, shuvo fixed the admin's app and package access checkboxes (`c2f8bee`, merged in `7479c50`) and added an invoice's create button and item list to the sales form (frontend `95a1eb4`, merged in `8dee396`); they have no migration, and were pulled before G3b's commit - `AdminAppSystemTest` and the 231 eCommerce, store and item tests passing on the two together.
 
