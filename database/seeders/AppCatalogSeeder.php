@@ -17,8 +17,11 @@ use Illuminate\Database\Seeder;
  * categories and apps, which plan includes which app, what apps need from each
  * other, and the business sidebar.
  *
- * Only Sales, Purchases and Expenses (Lite and Full), CRM and Inventory are
- * available; the rest are listed as coming soon until their modules exist.
+ * An app is available once it is built, and coming soon until then - the Full
+ * editions of Purchases and Expenses (LITE_ONLY) and Inventory among those.
+ * The website and the Apps Center show these words as they are, so what an
+ * available app is said to do, it does.
+ *
  * Which apps sit in Standard and which only in Premium is a starting point -
  * Doc 01 leaves it open - and is changed in the admin panel's Package Access.
  *
@@ -35,14 +38,14 @@ class AppCatalogSeeder extends Seeder
             'sales'            => ['Sales', 'receipt', 'Sales Lite', 'available', true, 'Quotations, proforma invoices, invoices and sales orders.'],
             'crm'              => ['CRM', 'contact', null, 'available', true, 'Leads, deals and the pipeline that turns them into customers.'],
             'pos'              => ['Point of Sale', 'scan-barcode', null, 'available', true, 'Sell over the counter, with receipts and cash sessions.'],
-            'ecommerce'        => ['eCommerce', 'shopping-cart', null, 'available', false, 'An online store that shares your items and stock.'],
+            'ecommerce'        => ['eCommerce', 'shopping-cart', null, 'available', false, 'An online store that shares your items, prices and customers.'],
             'subscriptions'    => ['Subscriptions', 'repeat', null, 'available', false, 'Recurring plans and automatic invoicing.'],
             'marketing'        => ['Marketing', 'megaphone', null, 'available', false, 'Campaigns and audiences built from your contacts.'],
             'loyalty'          => ['Loyalty', 'gift', null, 'available', false, 'Points and rewards for returning customers.'],
             'business-profile' => ['Digital Business Profile', 'id-card', null, 'coming_soon', true, 'A public page for your business.'],
         ]],
         'Finance & Accounting' => ['icon' => 'landmark', 'apps' => [
-            'expenses'       => ['Expenses', 'wallet', 'Expenses Lite', 'available', true, 'Record spending, receipts and recurring costs.'],
+            'expenses'       => ['Expenses', 'wallet', 'Expenses Lite', 'available', true, 'Record spending by category, with its receipts.'],
             'accounting'     => ['Accounting', 'book-open', null, 'coming_soon', false, 'Ledgers, journals and financial statements.'],
             'banking'        => ['Banking', 'building-2', null, 'coming_soon', true, 'Bank feeds and reconciliation.'],
             'tax-management' => ['Tax Management', 'percent', null, 'coming_soon', true, 'Tax returns and filings for your country.'],
@@ -50,8 +53,8 @@ class AppCatalogSeeder extends Seeder
             'cash-flow'      => ['Cash Flow Planning', 'trending-up', null, 'coming_soon', false, 'Forecast what comes in and goes out.'],
         ]],
         'Purchasing & Inventory' => ['icon' => 'boxes', 'apps' => [
-            'purchases'     => ['Purchases', 'shopping-basket', 'Purchases Lite', 'available', true, 'Bills, purchase orders and vendor credits.'],
-            'inventory'     => ['Inventory', 'package', null, 'available', true, 'Stock levels, movements and adjustments.'],
+            'purchases'     => ['Purchases', 'shopping-basket', 'Purchases Lite', 'available', true, 'Supplier bills, the payments you make, and what you still owe.'],
+            'inventory'     => ['Inventory', 'package', null, 'coming_soon', true, 'Stock levels, movements and adjustments.'],
             'warehouses'    => ['Warehouses', 'warehouse', null, 'coming_soon', false, 'Stock across several warehouses, with transfers.'],
             'barcode'       => ['Barcode', 'barcode', null, 'coming_soon', true, 'Scan items in and out.'],
             'manufacturing' => ['Manufacturing', 'factory', null, 'coming_soon', false, 'Bills of materials and production orders.'],
@@ -92,6 +95,13 @@ class AppCatalogSeeder extends Seeder
             'api-webhooks'     => ['API & Webhooks', 'webhook', null, 'coming_soon', false, 'Programmatic access and event hooks.'],
         ]],
     ];
+
+    /**
+     * Families whose Full edition has nothing of its own yet - its page, Purchase
+     * Orders or Recurring Expenses, says it is not built - so it is coming soon,
+     * while their Lite is available. Take one out once its Full edition is built.
+     */
+    private const LITE_ONLY = ['purchases', 'expenses'];
 
     /**
      * Sort order is shared by the sidebar and the Apps Center. These three come
@@ -401,7 +411,7 @@ class AppCatalogSeeder extends Seeder
                             'description' => $description,
                             'category_id' => $categoryModel->id,
                             'icon'        => $icon,
-                            'status'      => $status,
+                            'status'      => $edition === Edition::Full->value && in_array($family, self::LITE_ONLY, true) ? Application::COMING_SOON : $status,
                             'is_active'   => true,
                             'family_key'  => $family,
                             'edition'     => $edition,
