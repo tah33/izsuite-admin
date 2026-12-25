@@ -57,12 +57,6 @@ class WorkspaceFileRepository
         return $file->attachable()->first();
     }
 
-    /** Every file the business has, whatever it belongs to. */
-    public function allFor(Workspace $workspace): Collection
-    {
-        return $workspace->businessFiles()->get();
-    }
-
     /** Every business's files - or one business's - by id, read a chunk at a time. */
     public function lazyAll(?string $workspaceId): LazyCollection
     {

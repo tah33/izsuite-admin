@@ -22,6 +22,25 @@ class WorkspaceRepository
     private const RELATIONS = ['package:id,key,name'];
 
     /**
+     * What goes before the rest of a deleted business, in this order. Each of
+     * these tables holds on to other records of the business - a register to
+     * its location, an order to its customer - so that nobody deletes those
+     * alone, and MySQL asks that of every row, also while they all go. What is
+     * under them, such as their lines, goes with them. DeleteBusinessTest says
+     * when a new table belongs here.
+     */
+    public const GOES_FIRST = [
+        'pos_returns', 'pos_cash_movements', 'pos_held_orders', 'pos_orders', 'pos_sessions', 'pos_registers',
+        'sales_returns', 'sales_deliveries',
+        'ecommerce_refunds', 'ecommerce_orders', 'storefronts',
+        'customer_subscription_payment_reports', 'customer_usage_records', 'customer_subscription_changes',
+        'customer_subscription_periods', 'customer_subscriptions', 'customer_plans',
+        'crm_activities', 'crm_opportunities', 'marketing_consents',
+        'loyalty_point_entries', 'loyalty_tier_changes', 'loyalty_memberships',
+        'workspace_members',
+    ];
+
+    /**
      * Alphabetical, with the id as tie-breaker so two workspaces sharing a name
      * always come back in the same order.
      */
@@ -60,11 +79,12 @@ class WorkspaceRepository
 
     /**
      * Scoped to the owner: another account's id finds nothing, so callers
-     * cannot tell "not yours" from "does not exist".
+     * cannot tell "not yours" from "does not exist". $lock keeps the business
+     * as it is, and anything from being added to it, until the transaction ends.
      */
-    public function findForUser(User $user, int $id): ?Workspace
+    public function findForUser(User $user, int $id, bool $lock = false): ?Workspace
     {
-        return Workspace::with(self::RELATIONS)->where('user_id', $user->id)->find($id);
+        return Workspace::with(self::RELATIONS)->where('user_id', $user->id)->when($lock, fn (Builder $query) => $query->lockForUpdate())->find($id);
     }
 
     public function create(User $user, array $data): Workspace
@@ -129,8 +149,14 @@ class WorkspaceRepository
         $workspace->forceFill($attributes)->save();
     }
 
+    /** The business with everything it has, for a transaction: a part of it alone is never left. */
     public function delete(Workspace $workspace): void
     {
+        foreach (self::GOES_FIRST as $table) {
+            DB::table($table)->where('workspace_id', $workspace->id)->delete();
+        }
+
+        // The rest goes with its row: the database cascades.
         $workspace->delete();
     }
 

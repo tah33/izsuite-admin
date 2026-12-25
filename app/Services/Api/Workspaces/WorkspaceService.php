@@ -2,8 +2,10 @@
 
 namespace App\Services\Api\Workspaces;
 
+use App\Models\User\Import;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Repositories\User\ImportRepository;
 use App\Repositories\User\WorkspaceFileRepository;
 use App\Repositories\User\WorkspaceRepository;
 use App\Services\Admin\Privacy\LegalHoldService;
@@ -23,6 +25,7 @@ class WorkspaceService
         protected FileStorage $fileStorage,
         protected SetUpNewWorkspace $setUpNewWorkspace,
         protected WorkspaceFileRepository $workspaceFileRepository,
+        protected ImportRepository $importRepository,
         protected PlanLimits $planLimits,
         protected LegalHoldService $legalHolds,
     ) {}
@@ -77,24 +80,30 @@ class WorkspaceService
         return $workspace;
     }
 
+    /**
+     * The business and everything it has, whichever apps it used - all of it or
+     * nothing. It is locked first, so that nothing is added to it while it goes.
+     */
     public function delete(User $user, int $id): void
     {
-        $workspace = $this->findOwned($user, $id);
+        DB::transaction(function () use ($user, $id): void {
+            $workspace = $this->findOwned($user, $id, lock: true);
 
-        // A legal hold keeps everything of the business (Doc 15 Phase G2).
-        abort_if($this->legalHolds->isHeld($workspace), 403, LegalHoldService::REFUSAL);
+            // A legal hold keeps everything of the business (Doc 15 Phase G2).
+            abort_if($this->legalHolds->isHeld($workspace), 403, LegalHoldService::REFUSAL);
 
-        // The business's own data - locations, settings, users, contacts, items,
-        // payment accounts, the rows of its files - goes with it: the database
-        // cascades. The stored files do not, so they are removed once the rows
-        // are gone.
-        $files = $this->workspaceFileRepository->allFor($workspace);
+            // Its rows take no stored file with them. Those are named while the rows
+            // are still there, and removed once this is committed: its own files,
+            // and those of imports that still wait.
+            $this->fileStorage->forgetLater(
+                $this->workspaceFileRepository->lazyAll($workspace->id),
+                array_map(fn (string $path) => [Import::DISK, $path], $this->importRepository->filesOf($workspace)),
+            );
 
-        $this->workspaceRepository->delete($workspace);
+            $this->workspaceRepository->delete($workspace);
 
-        $this->fileStorage->forgetLater($files);
-
-        ActivityLogService::record('deleted', "Deleted workspace {$this->quoted($workspace)}", $workspace, ['source' => 'api']);
+            ActivityLogService::record('deleted', "Deleted workspace {$this->quoted($workspace)}", $workspace, ['source' => 'api']);
+        });
     }
 
     /**
@@ -103,9 +112,9 @@ class WorkspaceService
      * the response - "No query results for model [App\Models\User\Workspace]" -
      * which names an internal class.
      */
-    private function findOwned(User $user, int $id): Workspace
+    private function findOwned(User $user, int $id, bool $lock = false): Workspace
     {
-        return $this->workspaceRepository->findForUser($user, $id)
+        return $this->workspaceRepository->findForUser($user, $id, $lock)
             ?? abort(404, 'Workspace not found.');
     }
 

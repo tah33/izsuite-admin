@@ -120,13 +120,20 @@ class FileStorage
         }
     }
 
-    /** The stored copies of $files, to remove once rows gone another way (a deleted business) are committed. */
-    public function forgetLater(iterable $files): void
+    /**
+     * The stored copies of $files, to remove once the deletion that takes their
+     * rows another way (a business's) is committed - with $others, stored by
+     * themselves.
+     *
+     * @param  iterable<WorkspaceFile>  $files
+     * @param  list<array{0: string, 1: string}>  $others  [disk, path] pairs
+     */
+    public function forgetLater(iterable $files, array $others = []): void
     {
-        $objects = [];
+        $objects = $others;
 
         foreach ($files as $file) {
-            $objects = [...$objects, ...$this->objectsOf($file)];
+            array_push($objects, ...$this->objectsOf($file));
         }
 
         if ($objects) {

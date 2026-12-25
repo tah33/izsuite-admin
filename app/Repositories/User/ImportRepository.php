@@ -18,6 +18,12 @@ class ImportRepository
         return Import::where('workspace_id', $workspace->id)->find($id);
     }
 
+    /** Where the files of the business's imports are, on Import::DISK. @return list<string> */
+    public function filesOf(Workspace $workspace): array
+    {
+        return Import::where('workspace_id', $workspace->id)->pluck('file_path')->all();
+    }
+
     /** Any business's import - for the jobs that work through one. */
     public function find(int $id): ?Import
     {

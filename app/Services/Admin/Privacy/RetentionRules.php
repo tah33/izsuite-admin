@@ -32,7 +32,7 @@ class RetentionRules
 
         return [
             ['what' => 'A business\'s records', 'kept' => 'While the business exists, open or closed', 'removed' => 'Its owner deleting the business, unless a legal hold stops it', 'enforced' => false],
-            ['what' => 'A business\'s activity log', 'kept' => 'With the business', 'removed' => 'The business being deleted', 'enforced' => false],
+            ['what' => 'A business\'s activity log and support cases', 'kept' => 'Always: once the business is deleted, no longer tied to it', 'removed' => 'Nothing', 'enforced' => false],
             ['what' => 'Closed accounts', 'kept' => 'Always: they sign in no more', 'removed' => 'Nothing', 'enforced' => false],
             ['what' => 'Privacy request exports', 'kept' => trans_choice(':count day after it is made|:count days after it is made', $days), 'removed' => 'privacy:purge-exports, hourly', 'enforced' => true],
             ['what' => 'Privacy requests, legal holds and consent records', 'kept' => 'Always, as history', 'removed' => 'Nothing', 'enforced' => false],
