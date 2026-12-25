@@ -8,7 +8,6 @@ use App\Models\User\CrmOpportunity;
 use App\Models\User\CrmOpportunityItem;
 use App\Models\User\CrmOption;
 use App\Models\User\CrmStageVisit;
-use App\Models\User\Location;
 use App\Models\User\Workspace;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -229,12 +228,6 @@ class CrmOpportunityRepository
     public function usesContact(Contact $contact): bool
     {
         return CrmOpportunity::query()->where('contact_id', $contact->id)->exists();
-    }
-
-    /** Whether an opportunity is at $location: one that has one is deactivated, never deleted. */
-    public function usesLocation(Location $location): bool
-    {
-        return CrmOpportunity::query()->where('location_id', $location->id)->exists();
     }
 
     /** Whether an opportunity came from $source: one that has is switched off, never deleted. */

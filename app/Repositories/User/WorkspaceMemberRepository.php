@@ -2,17 +2,19 @@
 
 namespace App\Repositories\User;
 
+use App\Models\User\Location;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Models\User\WorkspaceMember;
 use App\Models\User\WorkspaceRole;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 class WorkspaceMemberRepository
 {
-    /** What a member comes back with: role, account (last sign-in) and locations. */
+    /** What a member comes back with: role, account (last sign-in), locations and the one new records start at. */
     // The user's name too, for whoever lists them by it - the people a lead can be given to (Doc 17 Phase B1).
-    private const RELATIONS = ['role:id,name,template', 'user:id,first_name,last_name,email,email_verified_at,last_login_at', 'locations:id'];
+    private const RELATIONS = ['role:id,name,template', 'user:id,first_name,last_name,email,email_verified_at,last_login_at', 'locations:id', 'defaultLocation:id,name'];
 
     /** $user's membership of the business while it is active, with its role and locations. */
     public function activeFor(Workspace $workspace, User $user): ?WorkspaceMember
@@ -36,7 +38,7 @@ class WorkspaceMemberRepository
     {
         $order = array_flip(WorkspaceMember::STATUSES);
 
-        return $workspace->members()->with(self::RELATIONS)->get()
+        return $this->startingSomewhere($workspace, $workspace->members()->with(self::RELATIONS)->get())
             ->sortBy(fn (WorkspaceMember $member) => [
                 $member->isOwnerOf($workspace) ? 0 : 1,
                 $member->status === WorkspaceMember::ACTIVE ? 0 : 1 + $order[$member->status],
@@ -45,9 +47,24 @@ class WorkspaceMemberRepository
             ->values();
     }
 
+    /** A member, with who invited them besides. */
     public function findFor(Workspace $workspace, int $id): ?WorkspaceMember
     {
-        return $workspace->members()->with(self::RELATIONS)->find($id);
+        return $this->startingSomewhere($workspace, $workspace->members()->with([...self::RELATIONS, 'inviter:id,first_name,last_name'])->whereKey($id)->get())->first();
+    }
+
+    /** One without a default location of their own starts at the Primary, as LocationAccess::defaultFor says. */
+    private function startingSomewhere(Workspace $workspace, Collection $members): Collection
+    {
+        $without = $members->whereNull('default_location_id');
+
+        if ($without->isNotEmpty()) {
+            $primary = $workspace->locations()->where('is_primary', true)->first(['id', 'name']);
+
+            $without->each(fn (WorkspaceMember $member) => $member->setRelation('defaultLocation', $primary));
+        }
+
+        return $members;
     }
 
     /** Those a plan's user limit counts - active and invited - the owner first, then the active, by name (Doc 13 section 14). */
@@ -111,6 +128,17 @@ class WorkspaceMemberRepository
             ->where('status', '!=', WorkspaceMember::REMOVED)
             ->orderBy('name')
             ->get();
+    }
+
+    /** The first member, by name, who may use $location and no other. */
+    public function onlyAt(Location $location): ?WorkspaceMember
+    {
+        return $location->members()
+            ->where('workspace_members.location_access', WorkspaceMember::SELECTED_LOCATIONS)
+            ->where('workspace_members.status', '!=', WorkspaceMember::REMOVED)
+            ->whereDoesntHave('locations', fn (Builder $query) => $query->whereKeyNot($location->id))
+            ->orderBy('workspace_members.name')
+            ->first();
     }
 
     /** Location $locationId among those $member may use ($on), or not. */

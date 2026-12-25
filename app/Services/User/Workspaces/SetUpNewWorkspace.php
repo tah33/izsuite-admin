@@ -13,16 +13,14 @@ use App\Repositories\User\PaymentTermRepository;
 use App\Repositories\User\WorkspaceMemberRepository;
 use App\Repositories\User\WorkspaceRoleRepository;
 use App\Services\Shared\ActivityLogService;
-use App\Services\User\Apps\WorkspaceApps;
-use App\Support\Permissions;
 
 /**
  * What every business starts with besides its apps (see ProvisionWorkspaceApps):
  * a "Main Location" - code MAIN, its Primary, on its owner's time zone, with
  * no country or address: the owner fills those in later - the starter lists of
  * expense categories (Doc 10 section 7) and payment terms (Doc 11 section 14),
- * its own to change, and the default roles with its owner as its first user,
- * the Business Owner (Doc 12 sections 9 and 11).
+ * its own to change, and the default roles - its apps' among them - with its
+ * owner as its first user, the Business Owner (Doc 12 sections 9 and 11).
  *
  * Registration does this for an account's first business, from the queue (see
  * QueueNewAccountSetup); the Workspace page for every business added after, as
@@ -44,6 +42,7 @@ class SetUpNewWorkspace
         private PaymentTermRepository $paymentTerms,
         private WorkspaceRoleRepository $roles,
         private WorkspaceMemberRepository $members,
+        private DefaultRoles $defaultRoles,
     ) {}
 
     public function handle(Workspace $workspace, User $owner, string $source): void
@@ -55,24 +54,18 @@ class SetUpNewWorkspace
     }
 
     /**
-     * The default role templates (Doc 12 section 11) - their permissions among
-     * the apps on now; apps turned on later wait for someone to grant them -
-     * and the owner as a member under Business Owner. One log entry for all.
+     * The default role templates (Doc 12 section 11), those of the apps on
+     * among them - their permissions among the apps on now; apps turned on
+     * later wait for someone to grant them - and the owner as a member under
+     * Business Owner. One log entry for all.
      */
     public function addRoles(Workspace $workspace, User $owner, string $source): void
     {
-        $families = WorkspaceApps::for($workspace)->permissionFamilies();
-
-        $added = $this->roles->addTemplates($workspace, fn (string $template) => [
-            'name'        => Permissions::TEMPLATES[$template][0],
-            'description' => Permissions::TEMPLATES[$template][1],
-            'full_access' => in_array($template, Permissions::FULL_ACCESS_TEMPLATES, true),
-            'permissions' => Permissions::forTemplate($template, $families),
-        ]);
+        $added = $this->defaultRoles->addAll($workspace);
 
         $this->members->firstOrCreateFor($workspace, $owner, $this->roles->ownerRoleOf($workspace));
 
-        if ($added > 0) {
+        if ($added->isNotEmpty()) {
             ActivityLogService::record('created', 'Added the default roles', $workspace, ['source' => $source], $owner);
         }
     }

@@ -62,6 +62,7 @@ class SubscriptionService
         protected PackagePricing $pricing,
         protected PlanAvailability $availability,
         protected PackageChangeImpact $impact,
+        protected ComingLimitsService $comingLimits,
     ) {}
 
     /** What moving to plan $packageKey, $cycle, would cost and when (Phase C2b, SubscriptionChanges). */
@@ -82,6 +83,14 @@ class SubscriptionService
     public function undoChange(Workspace $workspace, User $user): array
     {
         $message = $this->changes->undo($workspace);
+
+        return ['message' => $message, 'overview' => $this->billingService->overview($workspace->fresh(), $user)];
+    }
+
+    /** @return array{message: string, overview: array} who and what stays active as the plan moves down, chosen beforehand (Doc 12 section 25) */
+    public function chooseForMove(Workspace $workspace, User $user, array $memberIds, array $locationIds): array
+    {
+        $message = $this->comingLimits->choose($workspace, $user, $memberIds, $locationIds);
 
         return ['message' => $message, 'overview' => $this->billingService->overview($workspace->fresh(), $user)];
     }
@@ -135,16 +144,21 @@ class SubscriptionService
     /**
      * What cancelling would turn off (Doc 20 section 20.38 - Phase J5b): the
      * business then on Billing Starter, the apps it does not include, each
-     * with what it stops, and whether that is to be reviewed first.
+     * with what it stops, and whether that is to be reviewed first - and the
+     * limits the business would be over there (Doc 13 section 13).
      *
-     * @return array{apps: list<array{name: string, lite: ?string, stops: list<string>}>, review: bool}
+     * @return array{apps: list<array{name: string, lite: ?string, stops: list<string>}>, review: bool, over: ?array}
      */
     public function cancellation(Workspace $workspace): array
     {
         $starter = $this->packages->starter();
         $apps    = $starter === null ? [] : $this->impact->apps($workspace, $starter);
 
-        return ['apps' => $apps, 'review' => collect($apps)->contains(fn (array $app) => $app['stops'] !== [])];
+        return [
+            'apps'   => $apps,
+            'review' => collect($apps)->contains(fn (array $app) => $app['stops'] !== []),
+            'over'   => $starter === null ? null : $this->impact->over($workspace, $starter),
+        ];
     }
 
     /**

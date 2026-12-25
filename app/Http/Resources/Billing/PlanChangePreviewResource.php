@@ -32,6 +32,8 @@ class PlanChangePreviewResource extends JsonResource
             // Down: the apps it turns off then - or back to Lite - with what each stops, to review first where any does (Doc 20 Phase J5b)
             'apps'         => $this->resource['apps'],
             'review'       => $this->resource['review'],
+            // Down: the users, locations and files it would have over the new plan's limits (section 13's impact summary)
+            'over'         => $this->resource['over'],
         ];
     }
 }

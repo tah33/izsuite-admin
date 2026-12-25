@@ -2,7 +2,6 @@
 
 namespace App\Repositories\User;
 
-use App\Models\User\Location;
 use App\Models\User\PaymentAccount;
 use App\Models\User\Workspace;
 use Illuminate\Database\Eloquent\Collection;
@@ -16,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class PaymentAccountRepository
 {
     /** What the list and an account's page show with it. */
-    private const SHOWN_WITH = ['location:id,name', 'responsibleUser:id,first_name,last_name'];
+    private const SHOWN_WITH = ['locations:id,name', 'responsibleUser:id,first_name,last_name'];
 
     /**
      * All of them, alphabetical, with their locations: a business has a
@@ -31,12 +30,13 @@ class PaymentAccountRepository
     }
 
     /**
-     * Its active accounts that take customer payments, alphabetical: those a
-     * POS payment method may take money into (Doc 18 Phase A1).
+     * Its active accounts that take customer payments, alphabetical, with
+     * their locations: those a POS payment method may take money into (Doc 18
+     * Phase A1).
      */
     public function takingCustomerPayments(Workspace $workspace): Collection
     {
-        return $workspace->paymentAccounts()->where('is_active', true)->where('allow_customer_payments', true)->orderBy('name')->orderBy('id')->get(['id', 'name', 'currency', 'type', 'location_id']);
+        return $workspace->paymentAccounts()->with('locations:id,name')->where('is_active', true)->where('allow_customer_payments', true)->orderBy('name')->orderBy('id')->get(['id', 'name', 'currency', 'type']);
     }
 
     /**
@@ -75,12 +75,12 @@ class PaymentAccountRepository
 
     /**
      * The business's other active accounts that could take over $account's
-     * $for default (Doc 05 section 8): the same currency and location, and
-     * allowed that kind of payment - alphabetical.
+     * $for default (Doc 05 section 8): of the same currency, sharing a
+     * location with it, and allowed that kind of payment - alphabetical.
      */
     public function defaultCandidates(Workspace $workspace, PaymentAccount $account, string $for): Collection
     {
-        return $this->inScope($workspace, $account->currency, $account->location_id)
+        return $this->inScope($workspace, $account->currency, $account->locationIds())
             ->where('id', '!=', $account->id)
             ->where('is_active', true)
             ->where(PaymentAccount::DEFAULTS[$for], true)
@@ -88,10 +88,27 @@ class PaymentAccountRepository
             ->get();
     }
 
-    /** Takes the $for default away from every account of the currency and location - before another gets it. */
-    public function clearDefault(Workspace $workspace, string $for, string $currency, ?int $locationId): void
+    /**
+     * $account its currency's $for default at every location it belongs to,
+     * in place of the accounts it shares one with - or, the whole business's,
+     * in place of the other such account.
+     */
+    public function makeDefault(Workspace $workspace, PaymentAccount $account, string $for): void
     {
-        $this->inScope($workspace, $currency, $locationId)->update(["default_{$for}" => false]);
+        $this->inScope($workspace, $account->currency, $account->locationIds())->whereKeyNot($account->id)->update(["default_{$for}" => false]);
+
+        $account->update(["default_{$for}" => true]);
+    }
+
+    /**
+     * Whether another account than $account is $currency's $for default at one
+     * of the locations $locationIds - none for the whole business.
+     *
+     * @param  list<int>  $locationIds
+     */
+    public function hasOtherDefault(Workspace $workspace, PaymentAccount $account, string $for, string $currency, array $locationIds): bool
+    {
+        return $this->inScope($workspace, $currency, $locationIds)->whereKeyNot($account->id)->where("default_{$for}", true)->exists();
     }
 
     /**
@@ -107,15 +124,10 @@ class PaymentAccountRepository
             ->where('currency', $currency)
             ->where('is_active', true)
             ->where('show_on_documents', true)
-            ->when($locationId, fn ($query) => $query->where(fn ($query) => $query->whereNull('location_id')->orWhere('location_id', $locationId)))
+            ->usableAt($locationId ? [$locationId] : null)
             ->orderByDesc('default_receiving')
             ->orderBy('name')
             ->get();
-    }
-
-    public function usesLocation(Location $location): bool
-    {
-        return PaymentAccount::where('location_id', $location->id)->exists();
     }
 
     public function existsFor(Workspace $workspace): bool
@@ -135,17 +147,35 @@ class PaymentAccountRepository
         return $workspace->paymentAccounts()->whereNotIn('currency', $currencies)->orderBy('name')->first();
     }
 
-    /** Made through the business, so its workspace is never read from $data - with its location, as the lookups have it. */
-    public function create(Workspace $workspace, array $data): PaymentAccount
+    /**
+     * Made through the business, so its workspace is never read from $data -
+     * at $locationIds, as the lookups have it.
+     *
+     * @param  list<int>  $locationIds
+     */
+    public function create(Workspace $workspace, array $data, array $locationIds): PaymentAccount
     {
-        return $workspace->paymentAccounts()->create($data)->load('location:id,name');
+        $account = $workspace->paymentAccounts()->create($data);
+        $account->locations()->sync($locationIds);
+
+        return $account->load('locations:id,name');
     }
 
-    public function update(PaymentAccount $account, array $data): PaymentAccount
+    /**
+     * $data, and the locations it belongs to now - null to leave them, none
+     * for the whole business. A change of its locations alone is a change of
+     * the account too: whoever else has it open is told (EditConflicts).
+     *
+     * @param  list<int>|null  $locationIds
+     */
+    public function update(PaymentAccount $account, array $data, ?array $locationIds = null): PaymentAccount
     {
-        $account->update($data);
+        $moved = $locationIds !== null && array_filter($account->locations()->sync($locationIds)) !== [];
 
-        return $account;
+        $account->fill($data);
+        $moved && ! $account->isDirty() ? $account->touch() : $account->save();
+
+        return $moved ? $account->load('locations:id,name') : $account;
     }
 
     public function delete(PaymentAccount $account): void
@@ -153,11 +183,16 @@ class PaymentAccountRepository
         $account->delete();
     }
 
-    /** The business's accounts of one currency and one location - or of none. */
-    private function inScope(Workspace $workspace, string $currency, ?int $locationId): HasMany
+    /**
+     * The business's accounts of one currency at any of the locations
+     * $locationIds - or, with none, those of the whole business.
+     *
+     * @param  list<int>  $locationIds
+     */
+    private function inScope(Workspace $workspace, string $currency, array $locationIds): HasMany
     {
         return $workspace->paymentAccounts()
             ->where('currency', $currency)
-            ->when($locationId, fn ($query) => $query->where('location_id', $locationId), fn ($query) => $query->whereNull('location_id'));
+            ->when($locationIds, fn ($query) => $query->whereHas('locations', fn ($query) => $query->whereKey($locationIds)), fn ($query) => $query->whereDoesntHave('locations'));
     }
 }

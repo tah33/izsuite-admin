@@ -16,6 +16,7 @@ use App\Http\Resources\Billing\SubscriptionOverviewResource;
 use App\Http\Resources\Billing\SubscriptionQuoteResource;
 use App\Http\Resources\BusinessSetup\BusinessUsageResource;
 use App\Services\Api\Billing\BillingService;
+use App\Services\Api\Billing\ComingLimitsService;
 use App\Services\Api\Billing\OverLimitService;
 use App\Services\Api\Billing\SubscriptionService;
 use Illuminate\Http\JsonResponse;
@@ -26,13 +27,14 @@ use Illuminate\Http\Request;
  * for roles with Manage Subscription: the subscription, subscribing to a paid
  * plan and withdrawing an invoice not yet paid, and the billing details -
  * and, over a plan's limits, for the Business Owner to choose what stays
- * active.
+ * active: after a move to a lower plan, or while one waits.
  */
 class SubscriptionController extends Controller
 {
     public function __construct(
         protected BillingService $billingService,
         protected OverLimitService $overLimitService,
+        protected ComingLimitsService $comingLimitsService,
         protected SubscriptionService $subscriptionService,
     ) {}
 
@@ -115,7 +117,6 @@ class SubscriptionController extends Controller
         }
     }
 
-    /** Cancels the subscription: at the end of its paid period - or at once, on a trial or in grace. */
     /** What cancelling would turn off, said first (Doc 20 Phase J5b). */
     public function cancellation(Request $request): JsonResponse
     {
@@ -128,6 +129,7 @@ class SubscriptionController extends Controller
         }
     }
 
+    /** Cancels the subscription: at the end of its paid period - or at once, on a trial or in grace. */
     public function cancel(CancelSubscriptionRequest $request): JsonResponse
     {
         try {
@@ -215,6 +217,39 @@ class SubscriptionController extends Controller
 
             return response()->json([
                 'data' => new OverLimitChoicesResource($workspace, $this->overLimitService->choices($workspace, $request->user())),
+            ]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** The users and locations the plan it moves to has no room for, for the owner to choose from before it does. */
+    public function comingLimits(Request $request): JsonResponse
+    {
+        try {
+            $workspace = $this->currentWorkspace($request);
+
+            return response()->json([
+                'data' => new OverLimitChoicesResource($workspace, $this->comingLimitsService->choices($workspace, $request->user())),
+            ]);
+
+        } catch (\Throwable $e) {
+            report($e);
+            throw $e;
+        }
+    }
+
+    /** Those chosen stay active as the plan moves; the rest are switched off then. */
+    public function chooseForMove(KeepWithinLimitsRequest $request): JsonResponse
+    {
+        try {
+            $result = $this->subscriptionService->chooseForMove($this->currentWorkspace($request), $request->user(), $request->validated('member_ids', []), $request->validated('location_ids', []));
+
+            return response()->json([
+                'message' => $result['message'],
+                'data'    => new SubscriptionOverviewResource($result['overview']),
             ]);
 
         } catch (\Throwable $e) {

@@ -399,12 +399,6 @@ class CustomerSubscriptionRepository
         return CustomerSubscription::query()->where('contact_id', $contact->id)->exists();
     }
 
-    /** Doc 20 Phase J4b: whether any subscription - a draft among them - is billed from $location. */
-    public function usesLocation(Location $location): bool
-    {
-        return CustomerSubscription::query()->where('location_id', $location->id)->exists();
-    }
-
     /**
      * Phase C1: the businesses with an active subscription due to be
      * invoiced by $upTo - the latest "today" any business can have, as each

@@ -12,7 +12,10 @@ use App\Models\User\Workspace;
 class AccountTransferRepository
 {
     /** What a transfer's dialog shows with it. */
-    private const SHOWN_WITH = ['fromAccount:id,name,currency,bank_name,location_id', 'toAccount:id,name,currency', 'feeExpenses:id,number,status,currency,grand_total,fee_for_type,fee_for_id'];
+    private const SHOWN_WITH = [
+        'fromAccount:id,name,currency,bank_name', 'fromAccount.locations:id,name', 'toAccount:id,name,currency', 'toAccount.locations:id,name', 'location:id,name',
+        'feeExpenses:id,number,status,currency,grand_total,fee_for_type,fee_for_id',
+    ];
 
     public function findFor(Workspace $workspace, int $id): ?AccountTransfer
     {
@@ -24,17 +27,18 @@ class AccountTransferRepository
         return $transfer->load(self::SHOWN_WITH);
     }
 
-    /** Made through the business, so its workspace is never read from $data. */
+    /** Made through the business, so its workspace is never read from $data - with its accounts, as the lookups have it. */
     public function create(Workspace $workspace, array $data): AccountTransfer
     {
-        return $workspace->accountTransfers()->create($data);
+        return $this->loadShown($workspace->accountTransfers()->create($data));
     }
 
+    /** With the accounts it is between now, which $data may change. */
     public function update(AccountTransfer $transfer, array $data): AccountTransfer
     {
         $transfer->update($data);
 
-        return $transfer;
+        return $this->loadShown($transfer);
     }
 
     public function delete(AccountTransfer $transfer): void

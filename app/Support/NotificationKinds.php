@@ -6,7 +6,8 @@ namespace App\Support;
  * The kinds of notification people choose about (Doc 14 section 15 - Phase
  * B2), each with its words, whether it is always on, and whether it goes by
  * e-mail unless turned off. A trigger's kind is the part before its dot:
- * "apps.activated" is "apps".
+ * "apps.activated" is "apps". Every trigger has its kind here, or nobody could
+ * turn it off (NotificationKindsTest).
  *
  * Subscription and billing is always on (Doc 13 section 19): its e-mails go
  * to the billing e-mail and the owner on their own. Security and ownership
@@ -29,6 +30,8 @@ final class NotificationKinds
         'opportunities' => ['Opportunities', 'An opportunity given to you to follow up.', false, true],
         // Doc 17 Phase E2.
         'activities'   => ['Activities', 'An activity given to you, and a reminder before one of yours is due.', false, true],
+        // Doc 20 Phases G3a and H2a: what a customer does through the portal, or their invoice's payment link.
+        'subscriptions' => ['Customer subscriptions', 'A customer answering a new price, renewing or cancelling through the customer portal, or reporting a payment.', false, true],
         // Doc 21 Phase H3c.
         'loyalty'      => ['Loyalty', 'A referral held for you to look at before anyone is rewarded.', false, true],
         // Doc 21 Phase I1a.

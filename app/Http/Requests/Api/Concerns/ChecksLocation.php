@@ -18,14 +18,14 @@ use Illuminate\Validation\Validator;
  */
 trait ChecksLocation
 {
-    /** $current is the location the record has now - null for a new one. */
-    protected function checkLocation(Validator $validator, Workspace $workspace, mixed $locationId, ?int $current, bool $shared = false): void
+    /** $current is the location the record has now - null for a new one. What is wrong is said against $field. */
+    protected function checkLocation(Validator $validator, Workspace $workspace, mixed $locationId, ?int $current, bool $shared = false, string $field = 'location_id'): void
     {
         $access = app(WorkspaceAccess::class);
 
         if (! $locationId) {
             if (! $shared && $access->locations() !== null) {
-                $validator->errors()->add('location_id', 'Choose one of your locations.');
+                $validator->errors()->add($field, 'Choose one of your locations.');
             }
 
             return;
@@ -38,9 +38,9 @@ trait ChecksLocation
         $location = app(LocationRepository::class)->findFor($workspace, (int) $locationId);
 
         if ($location && ! $access->usesLocation($location->id)) {
-            $validator->errors()->add('location_id', "You do not have access to {$location->name}. Choose one of your locations.");
+            $validator->errors()->add($field, "You do not have access to {$location->name}. Choose one of your locations.");
         } elseif ($location && ! $location->is_active) {
-            $validator->errors()->add('location_id', "{$location->name} is inactive. Choose an active location.");
+            $validator->errors()->add($field, "{$location->name} is inactive. Choose an active location.");
         }
     }
 }

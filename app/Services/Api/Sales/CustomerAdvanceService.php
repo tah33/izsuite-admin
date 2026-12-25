@@ -20,6 +20,7 @@ use App\Repositories\User\SalesSettingRepository;
 use App\Services\Api\PaymentAccounts\AccountLedger;
 use App\Services\Documents\DocumentNumbers;
 use App\Services\Shared\ActivityLogService;
+use App\Services\Shared\LocationAccess;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\WorkspaceApps;
 use App\Support\Decimal;
@@ -50,6 +51,7 @@ class CustomerAdvanceService
         protected AccountLedger $accountLedger,
         protected DocumentNumbers $documentNumbers,
         protected WorkspaceAccess $access,
+        protected LocationAccess $locationAccess,
         protected RowLockRepository $rows,
     ) {}
 
@@ -86,8 +88,10 @@ class CustomerAdvanceService
 
     /**
      * $data is validated (see RecordAdvanceRequest): from a customer
-     * (contact_id) in the currency chosen, or from one of their sales orders
-     * still open (sales_order_id), in its currency and at its location.
+     * (contact_id) in the currency chosen, at the location chosen - else its
+     * account's own, else the user's (Doc 12 section 21) - or from one of
+     * their sales orders still open (sales_order_id), in its currency and at
+     * its location.
      */
     public function record(Workspace $workspace, User $user, array $data): CustomerAdvance
     {
@@ -122,7 +126,7 @@ class CustomerAdvanceService
         $advance = DB::transaction(fn () => $this->make($workspace, $user, $account, [
             'contact_id'        => $contact->id,
             'sales_document_id' => $order?->id,
-            'location_id'       => $order?->location_id,
+            'location_id'       => $order ? $order->location_id : (($data['location_id'] ?? null) ?: $this->locationAccess->defaultFor($workspace, $account->onlyLocation())),
             'payment_date'      => $data['payment_date'],
             'method'            => $data['method'] ?? null,
             'reference'         => $data['reference'] ?? null,

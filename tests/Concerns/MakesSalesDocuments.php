@@ -6,6 +6,7 @@ use App\Models\User\Contact;
 use App\Models\User\Item;
 use App\Models\User\PaymentAccount;
 use App\Models\User\TaxRate;
+use Illuminate\Support\Arr;
 use Illuminate\Testing\TestResponse;
 
 /**
@@ -74,15 +75,19 @@ trait MakesSalesDocuments
         return $id;
     }
 
-    /** A payment account of the business: by default "Cash" in USD, empty. */
+    /** A payment account of the business: by default "Cash" in USD, empty - at the location_ids given, else the whole business's. */
     protected function account(array $fields = []): PaymentAccount
     {
-        return $this->businessOf($this->user)->paymentAccounts()->create([
+        $account = $this->businessOf($this->user)->paymentAccounts()->create([
             'type'     => 'cash',
             'name'     => 'Cash',
             'currency' => 'USD',
-            ...$fields,
+            ...Arr::except($fields, 'location_ids'),
         ]);
+
+        $account->locations()->sync($fields['location_ids'] ?? []);
+
+        return $account;
     }
 
     /** POST a payment of $amount against invoice $id into $account, dated the invoice's day unless told otherwise. */

@@ -146,6 +146,7 @@ final class BusinessExportTables
      */
     public const CHILDREN = [
         'member-locations'     => ['workspace_member_locations', 'workspace_member_id', 'workspace_members', ['workspace_member_id', 'location_id']],
+        'payment-account-locations' => ['payment_account_locations', 'payment_account_id', 'payment_accounts', ['payment_account_id', 'location_id']],
         'item-components'      => ['item_components', 'combo_id', 'items'],
         'sales-document-lines' => ['sales_document_lines', 'sales_document_id', 'sales_documents'],
         'sales-document-revisions' => ['sales_document_revisions', 'sales_document_id', 'sales_documents'],

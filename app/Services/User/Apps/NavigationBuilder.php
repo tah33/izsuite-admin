@@ -14,6 +14,7 @@ use App\Repositories\User\WorkspaceFileRepository;
 use App\Services\Files\FileStorage;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\Features;
+use App\Services\Shared\LocationAccess;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Workspaces\BusinessStatusService;
 use App\Support\FeatureCatalog;
@@ -57,6 +58,7 @@ class NavigationBuilder
         private MenuItemRepository $menuItems,
         private BusinessCalendar $calendar,
         private WorkspaceAccess $access,
+        private LocationAccess $locationAccess,
         private WorkspaceFileRepository $workspaceFiles,
         private FileStorage $fileStorage,
         private BusinessStatusService $statuses,
@@ -97,6 +99,9 @@ class NavigationBuilder
             // Its status, read fresh too (Doc 15 section 15.6): null while Active.
             $navigation['workspace']['status'] = $this->statuses->forNavigation($workspace, $user);
         }
+
+        // Where the user's new records start (Doc 12 section 20), fresh: another Primary, or a location turned off, counts at once.
+        $navigation['default_location_id'] = $workspace ? $this->locationAccess->defaultFor($workspace) : null;
 
         // The features on for it (Doc 15 section 15.12), fresh: a flag switched off counts at once, and takes its pages out of the menu.
         $navigation['features'] = $workspace ? $this->features->for($workspace) : [];

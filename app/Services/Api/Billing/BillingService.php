@@ -33,7 +33,9 @@ use App\Support\SettingChanges;
  *
  * A business over its plan's user or location limit - moved to a lower plan
  * - says so, and whether $user is the owner who chooses what stays active
- * (Doc 13 section 14, OverLimitService).
+ * (Doc 13 section 14, OverLimitService). One that will be, once a move
+ * waiting for the period's end happens, says that too: its owner can choose
+ * beforehand (Doc 12 section 25, ComingLimitsService).
  *
  * Whether invoices can be paid by card, and the business's saved card
  * (Phase D2, CardPayments).
@@ -48,11 +50,12 @@ class BillingService
         protected PlanLimits $planLimits,
         protected CardPayments $cardPayments,
         protected SubscriptionCredits $credits,
+        protected ComingLimitsService $comingLimits,
     ) {}
 
     /**
      * @return array{package: array|null, status: string, subscription: ?WorkspaceSubscription, renewed_until: mixed, open_invoice: ?SubscriptionInvoice,
-     *               trial_available: bool, packages: list<array>, details: ?WorkspaceBilling, excess: ?array, card_payments: bool, card: ?WorkspaceCard}
+     *               trial_available: bool, packages: list<array>, details: ?WorkspaceBilling, excess: ?array, coming: ?array, card_payments: bool, card: ?WorkspaceCard}
      */
     public function overview(Workspace $workspace, User $user): array
     {
@@ -85,6 +88,7 @@ class BillingService
             'packages'        => array_map(fn (array $package) => [...$package, 'current' => $package['key'] === $current?->key], $this->catalog->packages($workspace)),
             'details'         => $this->billingRepository->for($workspace),
             'excess'          => $this->excess($workspace, $user),
+            'coming'          => $this->comingLimits->overview($workspace, $user, $subscription),
             'card_payments'   => $this->cardPayments->available($workspace),
             'card'            => $this->cardPayments->card($workspace),
             // izSuite's credit not used yet, by currency (Doc 15 Phase C2b).

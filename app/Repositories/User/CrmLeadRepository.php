@@ -5,7 +5,6 @@ namespace App\Repositories\User;
 use App\Models\User\CrmLead;
 use App\Models\User\CrmLeadItem;
 use App\Models\User\CrmOption;
-use App\Models\User\Location;
 use App\Models\User\Workspace;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -199,12 +198,6 @@ class CrmLeadRepository
     public function usesSource(CrmOption $source): bool
     {
         return CrmLead::query()->where('source_id', $source->id)->exists();
-    }
-
-    /** Whether a lead is at $location: one that has one is deactivated, never deleted. */
-    public function usesLocation(Location $location): bool
-    {
-        return CrmLead::query()->where('location_id', $location->id)->exists();
     }
 
     /**

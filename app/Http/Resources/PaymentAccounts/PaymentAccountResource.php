@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\PaymentAccounts;
 
+use App\Models\User\Location;
 use App\Services\Shared\EditConflicts;
 use App\Http\Resources\Concerns\HidesValues;
 use Illuminate\Http\Request;
@@ -19,11 +20,12 @@ class PaymentAccountResource extends JsonResource
 
     /**
      * Every field, flat, as the table holds it (Doc 05 sections 5 to 9), with
-     * its location by name. Balances go out as strings with two decimals
-     * ("1500.00"), never as floats: the opening balance as the column holds
-     * it, and the recorded balance PaymentAccountService worked out.
-     * has_transactions says money has moved through it - which fixes its
-     * currency and opening balance. Expects location and responsibleUser loaded.
+     * its locations, none for the whole business. Balances go out as strings
+     * with two decimals ("1500.00"), never as floats: the opening balance as
+     * the column holds it, and the recorded balance PaymentAccountService
+     * worked out. has_transactions says money has moved through it - which
+     * fixes its currency and opening balance. Expects locations and
+     * responsibleUser loaded.
      */
     public function toArray(Request $request): array
     {
@@ -34,8 +36,7 @@ class PaymentAccountResource extends JsonResource
             'type'                    => $this->type,
             'name'                    => $this->name,
             'currency'                => $this->currency,
-            'location_id'             => $this->location_id,
-            'location'                => $this->location?->name,
+            'locations'               => $this->locations->map(fn (Location $location) => ['id' => $location->id, 'name' => $location->name])->all(),
             'responsible'             => $this->responsibleUser ? ['id' => $this->responsibleUser->id, 'name' => $this->responsibleUser->name] : null,
             'bank_name'               => $this->bank_name,
             'holder_name'             => $this->holder_name,

@@ -52,15 +52,7 @@ What is in part 1 is not repeated.
 
 ### Doc 12, Users, Roles and Locations
 
-- The users list has no Default Location column, and cannot be searched by location (§5).
-- A user or a location has no View, only Edit (§8, §18).
-- A person's own language is saved, but the screens stay in English (§22).
-- Two notices cannot be switched off (§22).
-- A payment account is for one location or for all, not for several (§21).
-- An advance without an order, and a transfer between accounts, have no location (§21).
-- Deleting a location does not check online orders, advances or marketing journeys (§19).
-- Users and locations over the limit are chosen after a downgrade, not before (§25). Doc 13.14 describes it the way it is built.
-- Apps bring no role templates of their own (§11) (optional).
+- A person's own language is saved, but the screens stay in English (§22). Every text would have to be translated, and the document on localisation is not written.
 
 ### Doc 13, Apps Center and Billing
 

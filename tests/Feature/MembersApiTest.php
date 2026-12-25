@@ -72,11 +72,37 @@ class MembersApiTest extends TestCase
 
         $this->assertSame([$this->owner->name, 'Rahim Uddin'], array_column($rows, 'name'));
         $this->assertSame(
-            ['id', 'name', 'email', 'role_id', 'role', 'status', 'is_owner', 'is_self', 'location_access', 'location_ids', 'default_location_id', 'last_login_at', 'invitation'],
+            ['id', 'name', 'email', 'role_id', 'role', 'status', 'is_owner', 'is_self', 'location_access', 'location_ids', 'default_location_id', 'default_location', 'last_login_at', 'invitation'],
             array_keys($rows[0]),
         );
         $this->assertSame(['Business Owner', true, true, 'all'], [$rows[0]['role'], $rows[0]['is_owner'], $rows[0]['is_self'], $rows[0]['location_access']]);
         $this->assertSame(['Sales User', false, false], [$rows[1]['role'], $rows[1]['is_owner'], $rows[1]['is_self']]);
+    }
+
+    /** Doc 12 sections 5 and 8: where their new records start is in the list, and View says how they came and went. */
+    public function test_the_default_location_is_named_and_view_says_how_a_user_came_and_went(): void
+    {
+        $main   = $this->business->locations()->where('is_primary', true)->sole();
+        $branch = $this->business->locations()->create(['user_id' => $this->owner->id, 'name' => 'Branch', 'code' => 'BR', 'timezone' => 'Asia/Dhaka']);
+        $this->member('sales_user', ['first_name' => 'Rahim', 'last_name' => 'Uddin'])->update(['default_location_id' => $branch->id]);
+        WorkspaceMember::where('user_id', $this->owner->id)->update(['default_location_id' => null]);
+
+        // With none of their own, they start at the Primary.
+        $rows = $this->getJson('/api/v1/members')->assertOk()->json('data');
+        $this->assertSame([[null, $main->name], [$branch->id, 'Branch']], array_map(fn (array $row) => [$row['default_location_id'], $row['default_location']], $rows));
+
+        $this->travelTo('2026-10-28 10:00:00');
+        $id = $this->postJson('/api/v1/members', ['name' => 'Salma', 'email' => 'salma@example.com', 'phone' => '+880 1711', 'role_id' => $this->role('view_only'), 'location_access' => 'all'])->assertCreated()->json('data.id');
+        $this->travelTo('2026-10-29 10:00:00');
+        WorkspaceMember::findOrFail($id)->update(['status' => 'active', 'accepted_at' => now()]);
+        $this->travelTo('2026-10-30 10:00:00');
+        $this->postJson("/api/v1/members/{$id}/suspend")->assertOk();
+        $this->travelTo('2026-10-31 10:00:00');
+        $this->postJson("/api/v1/members/{$id}/remove")->assertOk();
+
+        $view = $this->getJson("/api/v1/members/{$id}")->assertOk()->json('data');
+        $this->assertSame(['+880 1711', $this->owner->name, $main->name], [$view['phone'], $view['invited_by'], $view['default_location']]);
+        $this->assertSame(['2026-10-28', '2026-10-29', '2026-10-31'], array_map(fn (string $key) => substr($view[$key], 0, 10), ['invited_at', 'accepted_at', 'removed_at']));
     }
 
     public function test_a_user_gets_a_role_and_locations_and_nobody_changes_their_own(): void

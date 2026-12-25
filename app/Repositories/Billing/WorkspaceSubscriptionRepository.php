@@ -16,9 +16,13 @@ class WorkspaceSubscriptionRepository
         return $workspace->subscription()->with(['package', 'scheduledPackage'])->first();
     }
 
-    /** Makes or changes the business's one subscription. */
+    /** Makes or changes the business's one subscription. What its owner chose to go as it moves (Doc 12 section 25) was for that move: with another, or none, it is gone. */
     public function save(Workspace $workspace, array $data): WorkspaceSubscription
     {
+        if (array_key_exists('scheduled_package_id', $data) || array_key_exists('cancels_at_period_end', $data)) {
+            $data += ['off_at_move' => null];
+        }
+
         return $workspace->subscription()->updateOrCreate([], $data)->load(['package', 'scheduledPackage']);
     }
 

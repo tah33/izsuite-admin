@@ -5,8 +5,10 @@ namespace App\Http\Requests\Api\PaymentAccounts;
 use App\Http\Requests\Api\Concerns\ChecksLocation;
 use App\Models\User\Location;
 use App\Models\User\PaymentAccount;
+use App\Models\User\Workspace;
 use App\Repositories\User\PaymentAccountRepository;
 use App\Repositories\User\SalesTeamRepository;
+use App\Services\Shared\WorkspaceAccess;
 use App\Support\Countries;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -35,8 +37,8 @@ class SavePaymentAccountRequest extends FormRequest
      * The same for adding and for editing (Doc 05 sections 5 to 7). An account
      * uses one currency (Doc 01 section 11): the business's base currency or
      * one it has switched on under Settings > Currencies. Its name is its own
-     * within the business; its location, if it has one, is one of the
-     * business's.
+     * within the business; its locations are the business's - none for the
+     * whole business (Doc 12 section 21). Left out, they stay as they are.
      *
      * The opening balance may be negative - an overdrawn bank account - and is
      * to the cent; left empty, it is zero. One that is not zero needs the date
@@ -55,7 +57,8 @@ class SavePaymentAccountRequest extends FormRequest
             'type'                     => ['required', Rule::in(PaymentAccount::TYPES)],
             'name'                     => ['required', 'string', 'max:255', Rule::unique(PaymentAccount::class, 'name')->where('workspace_id', $workspace?->id)->ignore($this->route('id'))],
             'currency'                 => ['required', 'string', Rule::in($currencies)],
-            'location_id'              => ['nullable', 'integer', Rule::exists(Location::class, 'id')->where('workspace_id', $workspace?->id)],
+            'location_ids'             => ['sometimes', 'array', 'max:200'],
+            'location_ids.*'           => ['integer', 'distinct', Rule::exists(Location::class, 'id')->where('workspace_id', $workspace?->id)],
             // Who looks after a cash account (section 7.1), checked below.
             'responsible_user_id'      => ['nullable', 'integer'],
             'bank_name'                => ['nullable', 'string', 'max:255'],
@@ -91,14 +94,14 @@ class SavePaymentAccountRequest extends FormRequest
                     $validator->errors()->add('opening_balance_date', 'Enter the date the opening balance was the balance on.');
                 }
             },
-            // A new account - or one moved - goes to an active location the
-            // user may use, or to the whole business.
+            // A location it takes on is an active one the user may use. One it
+            // is at already stays, whoever saves it.
             function (Validator $validator) {
                 $workspace = $this->attributes->get('workspace');
                 $account   = $this->route('id') ? app(PaymentAccountRepository::class)->findFor($workspace, (int) $this->route('id')) : null;
                 $person    = (int) $this->input('responsible_user_id');
 
-                $this->checkLocation($validator, $workspace, $this->input('location_id'), $account?->location_id, shared: true);
+                $this->checkLocations($validator, $workspace, $account?->locationIds() ?? []);
 
                 // One of the business's people - or whoever it was already.
                 if ($person && $person !== $account?->responsible_user_id && ! app(SalesTeamRepository::class)->isMember($workspace, $person)) {
@@ -106,6 +109,29 @@ class SavePaymentAccountRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    /**
+     * Each location named - none for the whole business, which an account at
+     * a location the user may not use becomes only for someone who may.
+     *
+     * @param  list<int>  $had
+     */
+    private function checkLocations(Validator $validator, Workspace $workspace, array $had): void
+    {
+        $chosen = $this->input('location_ids');
+
+        if (! is_array($chosen) || $validator->errors()->has('location_ids') || $validator->errors()->has('location_ids.*')) {
+            return;
+        }
+
+        if ($chosen === [] && array_filter($had, fn (int $id) => ! app(WorkspaceAccess::class)->usesLocation($id))) {
+            $validator->errors()->add('location_ids', 'This account is also at a location you do not have access to, so you cannot give it to the whole business.');
+        }
+
+        foreach ($chosen as $id) {
+            $this->checkLocation($validator, $workspace, $id, in_array((int) $id, $had, true) ? (int) $id : null, shared: true, field: 'location_ids');
+        }
     }
 
     public function attributes(): array
@@ -126,7 +152,7 @@ class SavePaymentAccountRequest extends FormRequest
             'name.unique'            => 'Another payment account already has this name.',
             'currency.in'            => 'Use the base currency or one switched on under Settings > Currencies.',
             'settlement_currency.in' => 'Use the base currency or one switched on under Settings > Currencies.',
-            'location_id.exists'     => 'Choose one of your locations.',
+            'location_ids.*.exists'  => 'Choose from your locations.',
             'bank_country.in'        => 'Choose a country from the list.',
             'decimal'                => 'The :attribute can have at most two decimal places.',
         ];

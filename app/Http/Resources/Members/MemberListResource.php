@@ -8,11 +8,13 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * A user of the business as the Users list shows it (Doc 12 section 5): name,
- * e-mail, role, status, locations and last sign-in - and whether it is the
- * Business Owner or the user looking. `invitation` says where a pending one
- * stands: live, expired or not_sent (staff from before Users).
+ * e-mail, role, status, locations - the one their new records start at named
+ * - and last sign-in, and whether it is the Business Owner or the user
+ * looking. `invitation` says where a pending one stands: live, expired or
+ * not_sent (staff from before Users).
  *
- * Expects role, user and locations loaded (WorkspaceMemberRepository).
+ * Expects role, user, locations and defaultLocation loaded
+ * (WorkspaceMemberRepository).
  *
  * @mixin WorkspaceMember
  */
@@ -34,6 +36,7 @@ class MemberListResource extends JsonResource
             'location_access'     => $this->location_access,
             'location_ids'        => $this->locations->pluck('id')->all(),
             'default_location_id' => $this->default_location_id,
+            'default_location'    => $this->defaultLocation?->name,
             'last_login_at'       => $this->user?->last_login_at?->toIso8601String(),
             'invitation'          => $this->isPending() ? match (true) {
                 $this->invitation_expires_at === null => 'not_sent',

@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Shared\ActivityLog;
-use App\Models\User\PaymentAccount;
+use App\Models\User\Expense;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Services\Shared\ActivityLogService;
@@ -112,9 +112,9 @@ class ActivityLogApiTest extends TestCase
     public function test_an_entry_about_a_record_at_a_location_names_the_location(): void
     {
         $location = $this->business->locations()->create(['user_id' => $this->user->id, 'name' => 'Dhaka Shop', 'code' => 'DHK', 'timezone' => 'Asia/Dhaka']);
-        $account  = (new PaymentAccount)->forceFill(['id' => 99, 'workspace_id' => $this->business->id, 'location_id' => $location->id]);
+        $expense  = (new Expense)->forceFill(['id' => 99, 'workspace_id' => $this->business->id, 'location_id' => $location->id]);
 
-        ActivityLogService::record('updated', 'Updated payment account "Till"', $account);
+        ActivityLogService::record('updated', 'Updated expense "EXP-00001"', $expense);
 
         $this->assertSame(['location_id' => $location->id], ActivityLog::sole()->properties);
         $this->assertSame('Dhaka Shop', $this->log()['data'][0]['location']);

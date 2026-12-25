@@ -77,7 +77,7 @@ class NotificationPreferencesTest extends TestCase
     /** Every kind as it is unless chosen, with $changes: kind => [in the app, by e-mail]. */
     private function choose(array $changes): array
     {
-        $kinds = ['subscription' => [true, false], 'usage' => [true, true], 'apps' => [true, false], 'members' => [true, true], 'comments' => [true, true], 'customers' => [true, true], 'leads' => [true, true], 'opportunities' => [true, true], 'activities' => [true, true], 'loyalty' => [true, true], 'feedback' => [true, true], 'izsuite' => [true, false], ...$changes];
+        $kinds = ['subscription' => [true, false], 'usage' => [true, true], 'apps' => [true, false], 'members' => [true, true], 'comments' => [true, true], 'customers' => [true, true], 'leads' => [true, true], 'opportunities' => [true, true], 'activities' => [true, true], 'subscriptions' => [true, true], 'loyalty' => [true, true], 'feedback' => [true, true], 'izsuite' => [true, false], ...$changes];
 
         return array_map(fn (array $channels) => ['in_app' => $channels[0], 'email' => $channels[1]], $kinds);
     }
@@ -96,10 +96,10 @@ class NotificationPreferencesTest extends TestCase
 
         // Comments and mentions came with Doc 14 Phase D, by e-mail too unless turned off; customer responses with Doc 16 Phase G2, and leads
         // given to someone with Doc 17 Phase B1, opportunities with Phase D1 and activities (and their reminders) with Phase E2, the same;
-        // a referral held for review with Doc 21 Phase H3c and bad feedback with Phase I1a; messages from izSuite with Doc 15 Phase B1, always on.
-        $this->assertSame(['subscription', 'usage', 'apps', 'members', 'comments', 'customers', 'leads', 'opportunities', 'activities', 'loyalty', 'feedback', 'izsuite'], array_column($kinds, 'key'));
+        // what customers do about their subscriptions with Doc 12's gaps; a referral held for review with Doc 21 Phase H3c and bad feedback with Phase I1a; messages from izSuite with Doc 15 Phase B1, always on.
+        $this->assertSame(['subscription', 'usage', 'apps', 'members', 'comments', 'customers', 'leads', 'opportunities', 'activities', 'subscriptions', 'loyalty', 'feedback', 'izsuite'], array_column($kinds, 'key'));
         $this->assertSame(['key', 'label', 'description', 'locked', 'in_app', 'email'], array_keys($kinds[0]));
-        $this->assertSame([[true, true, false], [false, true, true], [false, true, false], [false, true, true], [false, true, true], [false, true, true], [false, true, true], [false, true, true], [false, true, true], [false, true, true], [false, true, true], [true, true, false]], array_map(fn (array $kind) => [$kind['locked'], $kind['in_app'], $kind['email']], $kinds));
+        $this->assertSame([[true, true, false], [false, true, true], [false, true, false], [false, true, true], [false, true, true], [false, true, true], [false, true, true], [false, true, true], [false, true, true], [false, true, true], [false, true, true], [false, true, true], [true, true, false]], array_map(fn (array $kind) => [$kind['locked'], $kind['in_app'], $kind['email']], $kinds));
 
         // The business sends app notices by e-mail only: out of Salma's bell, in her inbox.
         $this->putJson('/api/v1/business-settings/notifications', ['preferences' => $this->choose(['apps' => [false, true]])])
@@ -124,7 +124,7 @@ class NotificationPreferencesTest extends TestCase
 
         // A user receives what the business sends until they say otherwise. Always-on kinds never e-mail through here.
         $this->assertSame(
-            [[true, false], [true, true], [true, true], [true, true], [true, true], [true, true], [true, true], [true, true], [true, true], [true, true], [true, true], [true, false]],
+            [[true, false], [true, true], [true, true], [true, true], [true, true], [true, true], [true, true], [true, true], [true, true], [true, true], [true, true], [true, true], [true, false]],
             array_map(fn (array $kind) => [$kind['in_app'], $kind['email']], $this->getJson('/api/v1/profile/notifications')->assertOk()->json('data.kinds')),
         );
 
@@ -153,6 +153,25 @@ class NotificationPreferencesTest extends TestCase
         app(Notifier::class)->send($this->business, [$this->owner], new Notice('subscription.renewal', 'subscription.renewal:test', 'Your renewal invoice is ready'));
 
         $this->assertTrue(UserNotification::where('trigger', 'subscription.renewal')->sole()->shown);
+    }
+
+    /** Doc 12 section 22: what customers do about their subscriptions is told to those who want it. */
+    public function test_customer_subscription_notices_can_be_turned_off(): void
+    {
+        $salma  = $this->member('salma@example.com', 'administrator', 'Salma');
+        $notice = fn (string $key) => app(Notifier::class)->send($this->business, [$this->owner, $salma], new Notice('subscriptions.portal_answer', $key, 'Karim answered the new price', email: true));
+
+        $this->assertSame(2, $notice('first'));
+
+        Sanctum::actingAs($salma);
+        $this->putJson('/api/v1/profile/notifications', ['preferences' => $this->choose(['subscriptions' => [false, false]])])->assertOk()->assertJsonPath('data.kinds.9.key', 'subscriptions');
+        $this->assertSame(1, $notice('second'));
+
+        Sanctum::actingAs($this->owner);
+        $this->putJson('/api/v1/business-settings/notifications', ['preferences' => $this->choose(['subscriptions' => [false, false]])])->assertOk();
+        $this->assertDatabaseHas('activity_logs', ['description' => 'Changed which notifications the business sends: Customer subscriptions']);
+        $this->assertSame(0, $notice('third'));
+        $this->assertSame(['subscriptions.portal_answer'], $this->of($salma));
     }
 
     public function test_what_the_business_sends_is_changed_with_business_settings_and_each_users_by_them(): void

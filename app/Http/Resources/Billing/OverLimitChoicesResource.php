@@ -12,7 +12,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * What the owner chooses from to bring the business within its plan (Doc 13
  * section 14; see OverLimitService::choices()): the plan, and for each limit
  * passed its number and who or what may stay - the owner and the Primary
- * Location marked, as they always do. A limit not passed is null.
+ * Location marked, as they always do. A limit not passed is null. Before a
+ * move to a lower plan (ComingLimitsService::choices()), also who and what
+ * stays by the choice made already - null before one.
  *
  * @property Workspace $resource
  */
@@ -49,6 +51,7 @@ class OverLimitChoicesResource extends JsonResource
                     'primary' => $location->is_primary,
                 ])->all(),
             ] : null,
+            'chosen'    => $this->when(array_key_exists('chosen', $this->choices), fn () => $this->choices['chosen']),
         ];
     }
 }

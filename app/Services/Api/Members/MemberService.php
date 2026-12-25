@@ -210,7 +210,7 @@ class MemberService
             $member->role?->name,
             Str::headline($member->status),
             $member->location_access === WorkspaceMember::ALL_LOCATIONS ? 'All locations' : $member->locations->map(fn (Location $location) => $locations[$location->id] ?? '')->filter()->join('; '),
-            $locations[$member->default_location_id] ?? '',
+            $member->defaultLocation?->name ?? '',
             $member->user?->last_login_at?->toDateTimeString() ?? '',
         ]);
 

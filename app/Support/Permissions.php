@@ -436,6 +436,20 @@ final class Permissions
         'view_only'     => ['View Only', 'Read-only access to selected applications, records and Locations.'],
     ];
 
+    /**
+     * The templates apps bring (section 11: "Activated applications can add
+     * additional role templates"), added as the app is first turned on
+     * (DefaultRoles): key => [name, description, app family].
+     */
+    public const APP_TEMPLATES = [
+        'crm_user'          => ['CRM User', 'Their own leads, opportunities and activities.', 'crm'],
+        'cashier'           => ['Cashier', 'Sales, returns and cash at the till, in their own Point of Sale sessions.', 'pos'],
+        'ecommerce_user'    => ['eCommerce User', 'Online orders, their fulfilment and returns.', 'ecommerce'],
+        'subscription_user' => ['Subscription User', "Customers' subscriptions, their changes, usage and invoices.", 'subscriptions'],
+        'marketing_user'    => ['Marketing User', 'Campaigns, audiences, templates, journeys and feedback.', 'marketing'],
+        'loyalty_user'      => ['Loyalty User', 'Loyalty members, redeeming their points, and referrals.', 'loyalty'],
+    ];
+
     /** Templates that hold every permission, apps turned on later included. */
     public const FULL_ACCESS_TEMPLATES = ['owner', 'administrator'];
 
@@ -522,6 +536,36 @@ final class Permissions
     }
 
     /**
+     * The templates $families' apps bring.
+     *
+     * @param  list<string>  $families
+     * @return list<string>
+     */
+    public static function appTemplates(array $families): array
+    {
+        return array_keys(array_filter(self::APP_TEMPLATES, fn (array $template) => in_array($template[2], $families, true)));
+    }
+
+    /**
+     * The role a business with $families' apps on gets from $template, a
+     * default one or an app's.
+     *
+     * @param  list<string>  $families
+     * @return array{name: string, description: string, full_access: bool, permissions: list<string>}
+     */
+    public static function roleFrom(string $template, array $families): array
+    {
+        [$name, $description] = self::TEMPLATES[$template] ?? self::APP_TEMPLATES[$template];
+
+        return [
+            'name'        => $name,
+            'description' => $description,
+            'full_access' => in_array($template, self::FULL_ACCESS_TEMPLATES, true),
+            'permissions' => self::forTemplate($template, $families),
+        ];
+    }
+
+    /**
      * A template's permissions among the Core Workspace's and $families' -
      * an app turned on later gives a role nothing until someone grants it
      * (Doc 12 section 15). The full-access templates hold ALL instead.
@@ -582,6 +626,46 @@ final class Permissions
                 'sales.credit.manage', 'sales.credit.override',
                 'purchases.purchases.view', 'purchases.payments.view', 'purchases.payments.record', 'purchases.payments.reverse',
                 'expenses.expenses.view', 'expenses.payments.view', 'expenses.payments.record', 'expenses.payments.reverse',
+            ],
+
+            // The roles apps bring. A CRM user follows up their own records, as a Sales User does.
+            'crm_user' => [
+                'dashboard.view', 'contacts.view', 'contacts.create', 'contacts.edit', 'items.view',
+                'crm.leads.view', 'crm.leads.manage', 'crm.leads.convert',
+                ...self::actionsOf('crm.opportunities', ['view', 'manage', 'stage', 'close']),
+                'crm.activities.view', 'crm.activities.manage', 'crm.emails.send',
+            ],
+
+            // Paying a return back, prices by hand and variances are a supervisor's.
+            'cashier' => [
+                'dashboard.view', 'contacts.view', 'items.view', 'pos.registers.view',
+                ...self::actionsOf('pos.sessions', ['view', 'open']),
+                ...self::actionsOf('pos.selling', ['open', 'sell', 'discount', 'hold']),
+                'pos.orders.view', 'pos.receipts.reprint', 'pos.returns.view', 'pos.returns.process', 'pos.cash.view', 'pos.cash.move',
+            ],
+
+            'ecommerce_user' => [
+                'dashboard.view', 'contacts.view', 'items.view', 'ecommerce.store.view', 'ecommerce.catalog.view',
+                ...self::actionsOf('ecommerce.orders', ['view', 'edit', 'confirm', 'hold']),
+                'ecommerce.fulfilment.manage', 'ecommerce.returns.process',
+            ],
+
+            'subscription_user' => [
+                'dashboard.view', 'contacts.view', 'items.view',
+                ...self::actionsOf('subscriptions.subscriptions', ['view', 'create', 'activate', 'edit', 'change_plan', 'renew']),
+                'subscriptions.invoices.generate', 'subscriptions.usage.record',
+            ],
+
+            // A campaign that has to be approved is approved by someone else.
+            'marketing_user' => [
+                'dashboard.view', 'contacts.view', 'marketing.marketing.view',
+                ...self::actionsOf('marketing.campaigns', ['create', 'schedule', 'send']),
+                'marketing.audiences.manage', 'marketing.templates.manage', 'marketing.journeys.manage',
+                'marketing.feedback.view', 'marketing.feedback.ask', 'marketing.consent.manage', 'marketing.reports.view',
+            ],
+
+            'loyalty_user' => [
+                'dashboard.view', 'contacts.view', 'loyalty.loyalty.view', 'loyalty.members.manage', 'loyalty.points.redeem', 'loyalty.referrals.manage',
             ],
 
             // Every View, Settings and the apps' settings aside.

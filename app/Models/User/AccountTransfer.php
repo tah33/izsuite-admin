@@ -16,7 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * rate is the one that made it. A draft can be changed or deleted; a
  * completed transfer is voided instead, which takes it out of both balances.
  * Its fee, in the From account's currency, is recorded as an expense when it
- * is completed (fee_expense_id; TransferFees).
+ * is completed (fee_expense_id; TransferFees). It is made at one location,
+ * as every transaction is (Doc 12 section 21) - at none for an old one.
  * transfer_date is the "2026-10-28" string the column holds.
  */
 class AccountTransfer extends Model
@@ -32,6 +33,7 @@ class AccountTransfer extends Model
     protected $fillable = [
         'from_account_id',
         'to_account_id',
+        'location_id',
         'transfer_date',
         'amount',
         'amount_received',
@@ -55,6 +57,7 @@ class AccountTransfer extends Model
     protected $casts = [
         'from_account_id' => 'integer',
         'to_account_id'   => 'integer',
+        'location_id'     => 'integer',
         'amount'          => 'decimal:2',
         'amount_received' => 'decimal:2',
         'exchange_rate'   => 'decimal:8',
@@ -79,5 +82,10 @@ class AccountTransfer extends Model
     public function toAccount(): BelongsTo
     {
         return $this->belongsTo(PaymentAccount::class, 'to_account_id');
+    }
+
+    public function location(): BelongsTo
+    {
+        return $this->belongsTo(Location::class);
     }
 }

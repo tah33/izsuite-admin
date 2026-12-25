@@ -170,7 +170,8 @@ class PosRegistersTest extends TestCase
 
     public function test_its_cash_account_and_price_list_suit_its_currency_and_location(): void
     {
-        $portTill = $this->business->paymentAccounts()->create(['type' => 'cash', 'name' => 'Port Till', 'currency' => 'USD', 'location_id' => $this->chattogram->id]);
+        $portTill = $this->business->paymentAccounts()->create(['type' => 'cash', 'name' => 'Port Till', 'currency' => 'USD']);
+        $portTill->locations()->attach($this->chattogram->id);
         $euroTill = $this->business->paymentAccounts()->create(['type' => 'cash', 'name' => 'Euro Till', 'currency' => 'EUR']);
         $closed   = $this->business->locations()->create(['user_id' => $this->user->id, 'name' => 'Sylhet', 'code' => 'SYL', 'is_active' => false]);
 

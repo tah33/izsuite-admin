@@ -187,7 +187,7 @@ class PosRegisterService
         $cashAccountId = ($data['cash_account_id'] ?? null) ?: null;
         $cashAccount   = $cashAccountId === null ? null : $accounts->get((int) $cashAccountId);
 
-        if ($cashAccountId !== null && (! $cashAccount || $cashAccount->currency !== $currency || ($cashAccount->location_id !== null && $cashAccount->location_id !== $locationId))) {
+        if ($cashAccountId !== null && (! $cashAccount || $cashAccount->currency !== $currency || ! $cashAccount->servesLocation($locationId))) {
             throw ValidationException::withMessages(['cash_account_id' => "Choose an active account taking customer payments, in the register's currency, of its location or the whole business."]);
         }
 

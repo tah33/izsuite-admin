@@ -9,6 +9,7 @@ use App\Models\Billing\WorkspaceSubscription;
 use App\Repositories\Billing\PackageRepository;
 use App\Repositories\Billing\SubscriptionInvoiceRepository;
 use App\Repositories\Billing\WorkspaceSubscriptionRepository;
+use App\Services\Api\Billing\ComingLimitsService;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\User\Apps\SyncAppsWithPackage;
@@ -27,7 +28,9 @@ use Illuminate\Support\Facades\DB;
  *   many days are left - 4 on the first of 5, the last day on the fifth -
  *   and when it runs out the plan is cancelled and the business is on
  *   Billing Starter (Phase B2's move down). Without grace days, that
- *   happens as the period ends; a cancellation waits for it too;
+ *   happens as the period ends; a cancellation waits for it too. As a move
+ *   down happens, those its owner chose beforehand to go are switched off
+ *   (Doc 12 section 25 - ComingLimitsService);
  * - a trial reminds three days and one day before it ends and, its
  *   invoice unpaid, goes back to Billing Starter the day after;
  * - with a saved card (Phase D3), it is charged on the renewal's due day
@@ -54,6 +57,7 @@ class SubscriptionCycle
         private SyncAppsWithPackage $sync,
         private CardPayments $cards,
         private PackagePricing $pricing,
+        private ComingLimitsService $comingLimits,
     ) {}
 
     /** Moves every running subscription on to its business's today; answers with how many there were. */
@@ -111,6 +115,7 @@ class SubscriptionCycle
     {
         $workspace = $subscription->workspace;
         $plan      = $subscription->package->name;
+        $off       = $subscription->cancels_at_period_end ? $subscription->off_at_move : null;
 
         DB::transaction(function () use ($workspace) {
             if ($open = $this->invoices->openFor($workspace)) {
@@ -135,6 +140,7 @@ class SubscriptionCycle
             default              => "The {$plan} subscription ended unpaid; the business is back on Billing Starter",
         }, $workspace, ['source' => 'system']);
 
+        $this->comingLimits->carryOut($workspace, $off);
         $this->billing->notice($workspace, SubscriptionNoticeMail::ENDED, ['plan' => $plan, 'reason' => $reason]);
     }
 
@@ -230,6 +236,7 @@ class SubscriptionCycle
 
         if ($to = $subscription->scheduledPackage) {
             $from         = $subscription->package->name;
+            $off          = $subscription->off_at_move;
 
             DB::transaction(function () use ($subscription, $workspace, $to, $end) {
                 // The lower plan's price, as its renewal was issued at (Doc 15 Phase C3a), is the one it pays from now.
@@ -243,6 +250,8 @@ class SubscriptionCycle
             });
 
             ActivityLogService::record('updated', "Moved from {$from} to {$to->name}, {$subscription->scheduled_cycle}, as its paid period ended", $workspace, ['source' => 'system']);
+
+            $this->comingLimits->carryOut($workspace, $off);
 
             $subscription = $subscription->refresh();
         }

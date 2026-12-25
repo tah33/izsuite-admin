@@ -5,21 +5,14 @@ namespace App\Services\Api\Locations;
 use App\Services\Shared\EditConflicts;
 use App\Models\User\Location;
 use App\Models\User\Workspace;
-use App\Repositories\User\CrmLeadRepository;
-use App\Repositories\User\CrmOpportunityRepository;
-use App\Repositories\User\CustomerSubscriptionRepository;
 use App\Repositories\User\LocationRepository;
-use App\Repositories\User\MarketingCampaignRepository;
-use App\Repositories\User\PaymentAccountRepository;
-use App\Repositories\User\PosRegisterRepository;
-use App\Repositories\User\ExpenseRepository;
-use App\Repositories\User\PurchaseRepository;
-use App\Repositories\User\SalesDocumentRepository;
-use App\Repositories\User\StorefrontRepository;
+use App\Repositories\User\LocationUseRepository;
+use App\Repositories\User\WorkspaceMemberRepository;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Workspaces\PlanLimits;
+use App\Support\LocationUses;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 
@@ -41,18 +34,10 @@ class LocationService
 
     public function __construct(
         protected LocationRepository $locationRepository,
-        protected SalesDocumentRepository $salesDocumentRepository,
-        protected PurchaseRepository $purchaseRepository,
-        protected ExpenseRepository $expenseRepository,
-        protected PaymentAccountRepository $paymentAccountRepository,
-        protected PosRegisterRepository $posRegisterRepository,
+        protected LocationUseRepository $locationUseRepository,
+        protected WorkspaceMemberRepository $memberRepository,
         protected PlanLimits $planLimits,
         protected WorkspaceAccess $access,
-        protected CrmLeadRepository $crmLeadRepository,
-        protected CrmOpportunityRepository $crmOpportunityRepository,
-        protected StorefrontRepository $storefrontRepository,
-        protected CustomerSubscriptionRepository $customerSubscriptionRepository,
-        protected MarketingCampaignRepository $marketingCampaignRepository,
     ) {}
 
     public function list(Workspace $workspace): Collection
@@ -109,11 +94,22 @@ class LocationService
         return $this->listed($workspace, $location);
     }
 
-    /** Turned off: no new transactions, its own kept (Doc 12 section 19). Never the Primary. */
     public function deactivate(Workspace $workspace, int $id): Location
     {
         $location = $this->findOwned($workspace, $id);
 
+        $this->turnOff($location);
+
+        return $this->listed($workspace, $location);
+    }
+
+    /**
+     * Turned off: no new transactions, its own kept (Doc 12 section 19).
+     * Never the Primary. Nobody need be signed in: the daily run turns off
+     * those its owner chose as the plan moves (OverLimitChoice).
+     */
+    public function turnOff(Location $location): void
+    {
         if ($location->is_primary) {
             $this->refuse('This is your Primary Location. Make another location the Primary before deactivating this one.');
         }
@@ -121,8 +117,6 @@ class LocationService
         $this->locationRepository->update($location, ['is_active' => false]);
 
         ActivityLogService::record('updated', "Deactivated location {$this->quoted($location)}", $location, ['source' => 'api']);
-
-        return $this->listed($workspace, $location);
     }
 
     /** The business's Primary Location from now on - only an active one. */
@@ -143,8 +137,9 @@ class LocationService
 
     /**
      * Only an unused location can be deleted (Doc 12 section 19): one that
-     * transactions or payment accounts use is deactivated instead. Never the
-     * Primary.
+     * any record uses is deactivated instead, and one that a setting names -
+     * a payment account, a price list - is taken off it first. Never the
+     * Primary, nor the only location a user has.
      */
     public function delete(Workspace $workspace, int $id): void
     {
@@ -154,50 +149,16 @@ class LocationService
             $this->refuse('This is your Primary Location. Make another location the Primary before deleting this one.');
         }
 
-        if ($this->salesDocumentRepository->usesLocation($location)) {
-            $this->refuse('Sales documents were made at this location, so it cannot be deleted. Deactivate it instead.');
+        if ($use = $this->locationUseRepository->firstUse($location)) {
+            $this->refuse(LocationUses::refusal($use));
         }
 
-        if ($this->purchaseRepository->usesLocation($location)) {
-            $this->refuse('Purchases were made at this location, so it cannot be deleted. Deactivate it instead.');
+        if ($this->locationUseRepository->limitsPipeline($location)) {
+            $this->refuse('CRM pipelines are limited to this location. Take it off them first.');
         }
 
-        if ($this->expenseRepository->usesLocation($location)) {
-            $this->refuse('Expenses were recorded at this location, so it cannot be deleted. Deactivate it instead.');
-        }
-
-        // A lead at no location would be seen only by those who may use every one (Doc 17 Phase B1).
-        if ($this->crmLeadRepository->usesLocation($location)) {
-            $this->refuse('Leads are at this location, so it cannot be deleted. Deactivate it instead.');
-        }
-
-        if ($this->crmOpportunityRepository->usesLocation($location)) {
-            $this->refuse('Opportunities are at this location, so it cannot be deleted. Deactivate it instead.');
-        }
-
-        // Doc 18 Phase A2: a register belongs to one location.
-        if ($this->posRegisterRepository->usesLocation($location)) {
-            $this->refuse('POS registers belong to this location, so it cannot be deleted. Deactivate it instead.');
-        }
-
-        // Doc 21 Phase C2a: a campaign belongs to its location, or to the whole business.
-        if ($this->marketingCampaignRepository->usesLocation($location)) {
-            $this->refuse('Campaigns belong to this location, so it cannot be deleted. Deactivate it instead.');
-        }
-
-        // Doc 19 Phase A1: a storefront sells from one location.
-        if ($this->storefrontRepository->usesLocation($location)) {
-            $this->refuse('Storefronts sell from this location, so it cannot be deleted. Deactivate it instead.');
-        }
-
-        // Doc 20 Phase J4b: a subscription is billed from one location - a draft's, before any invoice.
-        if ($this->customerSubscriptionRepository->usesLocation($location)) {
-            $this->refuse('Subscriptions are billed from this location, so it cannot be deleted. Deactivate it instead.');
-        }
-
-        // An account of the location would quietly become the whole business's.
-        if ($this->paymentAccountRepository->usesLocation($location)) {
-            $this->refuse('Payment accounts belong to this location. Move them to another location, or to the whole business, first.');
+        if ($member = $this->memberRepository->onlyAt($location)) {
+            $this->refuse("{$member->name} has no other location. Give them another one first.");
         }
 
         $this->locationRepository->delete($location);

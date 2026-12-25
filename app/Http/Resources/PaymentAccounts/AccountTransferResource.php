@@ -10,9 +10,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * A transfer between two payment accounts, for its dialog: the accounts, the
- * date, what was sent and what arrived - each in its account's currency -
- * what it cost, the reference and notes, why it was voided, and what it can
- * do now. Expects fromAccount, toAccount and feeExpenses loaded.
+ * location it is at, the date, what was sent and what arrived - each in its
+ * account's currency - what it cost, the reference and notes, why it was
+ * voided, and what it can do now. Expects fromAccount, toAccount, location
+ * and feeExpenses loaded.
  */
 class AccountTransferResource extends JsonResource
 {
@@ -24,6 +25,7 @@ class AccountTransferResource extends JsonResource
             'transfer_date'   => $this->transfer_date,
             'from'            => ['id' => $this->fromAccount->id, 'name' => $this->fromAccount->name, 'currency' => $this->fromAccount->currency],
             'to'              => ['id' => $this->toAccount->id, 'name' => $this->toAccount->name, 'currency' => $this->toAccount->currency],
+            'location'        => $this->location ? ['id' => $this->location->id, 'name' => $this->location->name] : null,
             'amount'          => $this->amount,
             'amount_received' => $this->amount_received,
             'exchange_rate'   => $this->exchange_rate,

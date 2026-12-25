@@ -11,6 +11,7 @@ use App\Repositories\User\PaymentAccountRepository;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
+use App\Services\Shared\LocationAccess;
 use App\Services\Shared\WorkspaceAccess;
 use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,8 @@ use Illuminate\Validation\ValidationException;
  * the rate between the two is kept with a value in the base currency
  * (section 14); or the rate is entered, and what arrived worked out from it.
  * What the transfer cost is recorded with it, as an expense (section 15; see
- * TransferFees).
+ * TransferFees). It is made at one location (Doc 12 section 21): the one
+ * chosen, else its accounts' own, else the user's.
  */
 class AccountTransferService
 {
@@ -40,6 +42,7 @@ class AccountTransferService
         protected TransferFees $transferFees,
         protected BusinessCalendar $businessCalendar,
         protected WorkspaceAccess $access,
+        protected LocationAccess $locationAccess,
     ) {}
 
     /** Another business's transfer answers like one that does not exist. */
@@ -81,7 +84,8 @@ class AccountTransferService
     public function update(Workspace $workspace, int $id, User $user, array $data): AccountTransfer
     {
         $transfer = $this->draft($workspace, $id, 'A completed transfer cannot be changed. Void it and make a new one instead.');
-        $columns  = $this->columns($workspace, $data, false);
+        // Left out, its location stays as it is.
+        $columns  = $this->columns($workspace, ['location_id' => $transfer->location_id, ...$data], false);
 
         DB::transaction(function () use ($workspace, $user, $transfer, $columns) {
             $this->accountTransferRepository->update($transfer, [...$columns, 'updated_by' => $user->id]);
@@ -144,9 +148,9 @@ class AccountTransferService
     }
 
     /**
-     * The transfer's columns as the table holds them: what arrived, the rate
-     * between the two, the value in the base currency and the fee. $complete
-     * checks the money may move now.
+     * The transfer's columns as the table holds them: where it is made, what
+     * arrived, the rate between the two, the value in the base currency and
+     * the fee. $complete checks the money may move now.
      */
     private function columns(Workspace $workspace, array $data, bool $complete): array
     {
@@ -175,6 +179,7 @@ class AccountTransferService
         return [
             'from_account_id' => $from->id,
             'to_account_id'   => $to->id,
+            'location_id'     => ($data['location_id'] ?? null) ?: $this->locationAccess->defaultFor($workspace, $from->onlyLocation(), $to->onlyLocation()),
             'transfer_date'   => $data['transfer_date'],
             'amount'          => $amount,
             'amount_received' => $received,

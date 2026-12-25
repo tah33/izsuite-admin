@@ -6,13 +6,15 @@ use App\Models\Concerns\RecordsAuthors;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A cash drawer, bank account, mobile wallet, payment gateway or other account
  * one business takes or pays money with (Doc 05). Each uses one currency (Doc
  * 01 section 11): the business's base currency or one of its additional
- * currencies; it may belong to one location, or to the whole business.
+ * currencies; it may belong to one location, to several (Doc 12 section 21),
+ * or to the whole business.
  *
  * Its recorded balance is its opening balance - what it held on
  * opening_balance_date - plus the completed money in and less the completed
@@ -43,7 +45,6 @@ class PaymentAccount extends Model
         'type',
         'name',
         'currency',
-        'location_id',
         'responsible_user_id',
         'bank_name',
         'holder_name',
@@ -78,7 +79,6 @@ class PaymentAccount extends Model
     ];
 
     protected $casts = [
-        'location_id'             => 'integer',
         'responsible_user_id'     => 'integer',
         'opening_balance'         => 'decimal:2',
         'show_on_documents'       => 'boolean',
@@ -117,10 +117,10 @@ class PaymentAccount extends Model
         return $this->belongsTo(Workspace::class);
     }
 
-    /** The location it belongs to - none for the whole business. */
-    public function location(): BelongsTo
+    /** The locations it belongs to, by name - none for the whole business. */
+    public function locations(): BelongsToMany
     {
-        return $this->belongsTo(Location::class);
+        return $this->belongsToMany(Location::class, 'payment_account_locations')->orderBy('locations.name');
     }
 
     /** Who looks after it: a cash account's cashier or keyholder, if one was named (Doc 05 section 7.1). */
@@ -135,18 +135,41 @@ class PaymentAccount extends Model
         return $this->hasMany(AccountTransaction::class);
     }
 
+    // ── Where it is used (Doc 12 section 21) ──
+
+    /** @return list<int> its locations, none for the whole business */
+    public function locationIds(): array
+    {
+        return $this->locations->modelKeys();
+    }
+
+    /** The one location it belongs to - null for the whole business, and for an account of several. */
+    public function onlyLocation(): ?int
+    {
+        $ids = $this->locationIds();
+
+        return count($ids) === 1 ? $ids[0] : null;
+    }
+
+    /** Whether it is used at $locationId: the whole business's is, everywhere. */
+    public function servesLocation(?int $locationId): bool
+    {
+        return $this->locationIds() === [] || in_array($locationId, $this->locationIds(), true);
+    }
+
     // ── Scopes ──
 
     /**
      * The accounts a user of the locations $ids may use (Doc 12 section 21):
-     * the whole business's, and those of their locations - every one for null.
+     * the whole business's, and those of any of their locations - every one
+     * for null.
      *
      * @param  list<int>|null  $ids
      */
     public function scopeUsableAt(Builder $query, ?array $ids): void
     {
         if ($ids !== null) {
-            $query->where(fn (Builder $query) => $query->whereNull($this->qualifyColumn('location_id'))->orWhereIn($this->qualifyColumn('location_id'), $ids));
+            $query->where(fn (Builder $query) => $query->whereDoesntHave('locations')->orWhereHas('locations', fn (Builder $query) => $query->whereKey($ids)));
         }
     }
 }

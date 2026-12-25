@@ -773,6 +773,9 @@ Route::prefix('v1')->group(function () {
         Route::put('/billing-details', [SubscriptionController::class, 'updateBillingDetails'])->name('api.subscription.billing-details');
         Route::get('/over-limit', [SubscriptionController::class, 'overLimit'])->name('api.subscription.over-limit');
         Route::post('/over-limit', [SubscriptionController::class, 'keepWithinLimits'])->name('api.subscription.keep');
+        // The same, chosen before a move to a lower plan happens (Doc 12 section 25).
+        Route::get('/coming-limits', [SubscriptionController::class, 'comingLimits'])->name('api.subscription.coming-limits');
+        Route::put('/coming-limits', [SubscriptionController::class, 'chooseForMove'])->name('api.subscription.coming-limits.choose');
         Route::get('/invoices', [SubscriptionInvoiceController::class, 'index'])->name('api.subscription.invoices');
         Route::put('/invoices/{id}/reference', [SubscriptionInvoiceController::class, 'reference'])->whereNumber('id')->name('api.subscription.invoices.reference');
         Route::get('/invoices/{id}/pdf', [SubscriptionInvoiceController::class, 'pdf'])->whereNumber('id')->name('api.subscription.invoices.pdf');

@@ -102,8 +102,9 @@ class ExpenseFees
         return $this->expenseCategoryRepository->activeFor($workspace)->first(fn (ExpenseCategory $category) => strcasecmp($category->name, ExpenseCategory::FEES) === 0);
     }
 
+    /** Where it is: an old transfer has no location of its own, so it is where the money left. */
     private function location(AccountTransfer|SalesPayment|SupplierPayment|ExpensePayment $source): ?int
     {
-        return $source instanceof AccountTransfer ? $source->fromAccount?->location_id : $source->location_id;
+        return $source->location_id ?? ($source instanceof AccountTransfer ? $source->fromAccount?->onlyLocation() : null);
     }
 }

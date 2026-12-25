@@ -56,7 +56,7 @@ class SubscriptionChanges
      * What moving to $to, $cycle, would cost and when it would happen - the
      * tax on it as it would be today (Phase D1).
      *
-     * @return array{kind: string, package: Package, cycle: string, currency: string, amount: string, credit: string, tax: array{name: ?string, rate: ?string, amount: string, note: ?string}, total: string, effective_on: ?string}
+     * @return array{kind: string, package: Package, cycle: string, currency: string, amount: string, credit: string, tax: array{name: ?string, rate: ?string, amount: string, note: ?string}, total: string, effective_on: ?string, apps: array, review: bool, over: ?array}
      */
     public function preview(Workspace $workspace, Package $to, string $cycle): array
     {
@@ -84,6 +84,8 @@ class SubscriptionChanges
             'effective_on' => $kind === self::DOWN ? $subscription->period_ends_on->copy()->addDay()->toDateString() : null,
             'apps'         => $apps,
             'review'       => collect($apps)->contains(fn (array $app) => $app['stops'] !== []),
+            // Over the lower plan's limits: who and what stays is chosen once the move is set (Doc 12 section 25), or after it.
+            'over'         => $kind === self::DOWN ? $this->impact->over($workspace, $to) : null,
         ];
     }
 

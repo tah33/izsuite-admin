@@ -118,12 +118,13 @@ class AccountLedger
         ]);
     }
 
-    /** The two rows a transfer writes - out of one account, into the other - in the transfer's status. */
+    /** The two rows a transfer writes - out of one account, into the other - in the transfer's status. Expects its accounts with their locations. */
     public function recordTransfer(Workspace $workspace, AccountTransfer $transfer): void
     {
-        foreach ([['transfer_out', $transfer->from_account_id, $transfer->amount], ['transfer_in', $transfer->to_account_id, $transfer->amount_received]] as [$type, $accountId, $amount]) {
+        foreach ([['transfer_out', $transfer->fromAccount, $transfer->amount], ['transfer_in', $transfer->toAccount, $transfer->amount_received]] as [$type, $account, $amount]) {
             $this->accountTransactionRepository->create($workspace, [
-                'payment_account_id' => $accountId,
+                'payment_account_id' => $account->id,
+                'location_id'        => $this->rowLocation($account, $transfer),
                 'transaction_date'   => $transfer->transfer_date,
                 'type'               => $type,
                 'direction'          => AccountTransaction::TYPES[$type],
@@ -136,6 +137,17 @@ class AccountLedger
                 'created_by'         => $transfer->updated_by ?? $transfer->created_by,
             ]);
         }
+    }
+
+    /**
+     * Where a transfer shows in $account's history (Doc 12 section 21): at
+     * the account's own location when it has one, so whoever keeps its till
+     * sees the money come and go; else at the transfer's, while the account
+     * is used there; else at none, for everyone who may use the account.
+     */
+    private function rowLocation(PaymentAccount $account, AccountTransfer $transfer): ?int
+    {
+        return $account->onlyLocation() ?? ($account->servesLocation($transfer->location_id) ? $transfer->location_id : null);
     }
 
     /** A draft transfer changed: its rows are written again. */

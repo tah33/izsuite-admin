@@ -12,10 +12,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * trial, paid period, grace and a renewal paid ahead - and the invoice it
  * has still to pay, whether its one trial is still to be had, the plans to
  * compare it with - its own marked - its billing details, null until first
- * saved, the limits it is over, and whether it can pay by card, with its
- * saved card.
+ * saved, the limits it is over - and those it will be, on the plan it moves
+ * to - and whether it can pay by card, with its saved card.
  *
- * @property array{package: array|null, status: string, subscription: mixed, renewed_until: mixed, open_invoice: mixed, trial_available: bool, packages: list<array>, details: mixed, excess: ?array} $resource
+ * @property array{package: array|null, status: string, subscription: mixed, renewed_until: mixed, open_invoice: mixed, trial_available: bool, packages: list<array>, details: mixed, excess: ?array, coming: ?array} $resource
  */
 class SubscriptionOverviewResource extends JsonResource
 {
@@ -69,6 +69,8 @@ class SubscriptionOverviewResource extends JsonResource
                 'locations'  => $this->usedOf($this->resource['excess']['locations']),
                 'can_choose' => $this->resource['excess']['can_choose'],
             ] : null,
+            // Over a limit of the plan it moves to (Doc 12 section 25): used of it, what becomes then of those chosen to go, and whether that is enough.
+            'coming'          => $this->resource['coming'] ? [...$this->resource['coming'], 'on' => $this->resource['coming']['on']->toDateString()] : null,
             // Paying by card on Stripe's page (Phase D2): whether it is on, and the card saved for it.
             'card_payments'   => $this->resource['card_payments'],
             'card'            => $this->resource['card'] ? [

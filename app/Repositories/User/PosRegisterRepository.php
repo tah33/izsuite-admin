@@ -2,7 +2,6 @@
 
 namespace App\Repositories\User;
 
-use App\Models\User\Location;
 use App\Models\User\PosPaymentMethod;
 use App\Models\User\PosRegister;
 use App\Models\User\Workspace;
@@ -79,12 +78,6 @@ class PosRegisterRepository
     public function loadLocation(PosRegister $register): PosRegister
     {
         return $register->load('location');
-    }
-
-    /** Whether a register belongs to $location: it then stays. */
-    public function usesLocation(Location $location): bool
-    {
-        return PosRegister::query()->where('location_id', $location->id)->exists();
     }
 
     /** The registers that take $method, by name: it is taken off them before it is deleted. */

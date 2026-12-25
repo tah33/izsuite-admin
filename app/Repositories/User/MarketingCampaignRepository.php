@@ -2,7 +2,6 @@
 
 namespace App\Repositories\User;
 
-use App\Models\User\Location;
 use App\Models\User\MarketingCampaign;
 use App\Models\User\User;
 use App\Models\User\Workspace;
@@ -235,11 +234,6 @@ class MarketingCampaignRepository
             ->orderBy('id')
             ->limit(200)
             ->get(['id', 'first_name', 'last_name', 'email']);
-    }
-
-    public function usesLocation(Location $location): bool
-    {
-        return MarketingCampaign::query()->where('location_id', $location->id)->exists();
     }
 
     /** $campaign with the member its responses go to in CRM (Doc 21 Phase D3a), named. */

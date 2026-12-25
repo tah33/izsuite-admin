@@ -55,6 +55,9 @@ class NavigationResource extends JsonResource
             // Whether they may use every location (Doc 12 section 20).
             'all_locations' => $this->resource['all_locations'] ?? true,
 
+            // Where their new records start, among those: a location's id.
+            'default_location_id' => $this->resource['default_location_id'] ?? null,
+
             // The keys of the features on for the business (Doc 15 section 15.12).
             'features'      => $this->resource['features'] ?? [],
 

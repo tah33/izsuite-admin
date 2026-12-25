@@ -2,7 +2,6 @@
 
 namespace App\Repositories\User;
 
-use App\Models\User\Location;
 use App\Models\User\Storefront;
 use App\Models\User\Workspace;
 use Illuminate\Database\Eloquent\Builder;
@@ -77,12 +76,6 @@ class StorefrontRepository
     public function countOpenFor(Workspace $workspace): int
     {
         return Storefront::query()->where('workspace_id', $workspace->id)->where('status', '!=', Storefront::ARCHIVED)->count();
-    }
-
-    /** Whether a storefront sells from $location: it then stays. */
-    public function usesLocation(Location $location): bool
-    {
-        return Storefront::query()->where('location_id', $location->id)->exists();
     }
 
     private function at(Workspace $workspace, ?array $locationIds): Builder

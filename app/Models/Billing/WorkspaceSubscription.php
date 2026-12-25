@@ -52,6 +52,8 @@ class WorkspaceSubscription extends Model
         'cancels_at_period_end',
         'scheduled_package_id',
         'scheduled_cycle',
+        // Who and what its owner chose to go as it moves to that plan, or to Billing Starter (Doc 12 section 25).
+        'off_at_move',
         'last_notice_on',
         // What its plan costs it (Doc 15 Phase C3a), kept for its renewals - and a new price izSuite applied, from its day.
         'currency',
@@ -70,6 +72,7 @@ class WorkspaceSubscription extends Model
         'period_ends_on'        => 'date',
         'grace_ends_on'         => 'date',
         'cancels_at_period_end' => 'boolean',
+        'off_at_move'           => 'array',
         'last_notice_on'        => 'date',
     ];
 

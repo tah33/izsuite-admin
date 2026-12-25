@@ -6,7 +6,6 @@ use App\Enums\PurchaseStatus;
 use App\Models\User\Contact;
 use App\Models\User\Expense;
 use App\Models\User\Item;
-use App\Models\User\Location;
 use App\Models\User\Purchase;
 use App\Models\User\PurchaseLine;
 use App\Models\User\TaxRate;
@@ -148,11 +147,6 @@ class PurchaseRepository
     public function usesTaxRate(TaxRate $rate): bool
     {
         return PurchaseLine::where('tax_rate_id', $rate->id)->exists();
-    }
-
-    public function usesLocation(Location $location): bool
-    {
-        return Purchase::where('location_id', $location->id)->exists();
     }
 
     /** Whether the business has recorded any purchase: a transaction. */

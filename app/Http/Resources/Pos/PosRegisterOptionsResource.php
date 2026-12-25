@@ -10,7 +10,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * PosRegisterService::options() gives it: the business's currencies; its
  * price lists (with full Sales) with their currency and locations - null for
  * every one; the accounts taking customer payments, with their currency and
- * location; the payment methods switched on, with their account's currency;
+ * locations; the payment methods switched on, with their account's currency;
  * and who can be a cashier, with the locations they may use.
  */
 class PosRegisterOptionsResource extends JsonResource
@@ -26,10 +26,11 @@ class PosRegisterOptionsResource extends JsonResource
                 'location_ids' => $list->all_locations ? null : $list->locations->pluck('id')->values(),
             ])->values(),
             'accounts'        => $this->resource['accounts']->map(fn ($account) => [
-                'id'          => $account->id,
-                'name'        => $account->name,
-                'currency'    => $account->currency,
-                'location_id' => $account->location_id,
+                'id'           => $account->id,
+                'name'         => $account->name,
+                'currency'     => $account->currency,
+                // Null for the whole business's, used everywhere - like a price list's.
+                'location_ids' => $account->locationIds() ?: null,
             ])->values(),
             'payment_methods' => $this->resource['payment_methods']->map(fn ($method) => [
                 'id'       => $method->id,

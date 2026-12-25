@@ -141,12 +141,13 @@ class LocationAccessTest extends TestCase
     {
         $invoice = $this->issuedInvoice(['location_id' => $this->dhaka->id]);
         $this->account(['name' => 'Bank']);
-        $here  = $this->account(['name' => 'Dhaka Cash', 'location_id' => $this->dhaka->id]);
-        $there = $this->account(['name' => 'Chattogram Cash', 'location_id' => $this->chattogram->id]);
+        $here  = $this->account(['name' => 'Dhaka Cash', 'location_ids' => [$this->dhaka->id]]);
+        $there = $this->account(['name' => 'Chattogram Cash', 'location_ids' => [$this->chattogram->id]]);
+        $this->account(['name' => 'Two Shops', 'location_ids' => [$this->dhaka->id, $this->chattogram->id]]);
 
         $pick = $this->member('Manager', [$this->dhaka]);
 
-        $this->assertSame(['Bank', 'Dhaka Cash'], array_column($this->getJson('/api/v1/payment-accounts', $pick)->assertOk()->json('data'), 'name'));
+        $this->assertSame(['Bank', 'Dhaka Cash', 'Two Shops'], array_column($this->getJson('/api/v1/payment-accounts', $pick)->assertOk()->json('data'), 'name'));
         $this->getJson("/api/v1/payment-accounts/{$there->id}", $pick)->assertForbidden();
 
         $this->pay($invoice, $there, '100')->assertUnprocessable()->assertJsonValidationErrors('payment_account_id');
@@ -176,6 +177,21 @@ class LocationAccessTest extends TestCase
         $after = $this->getJson('/api/v1/navigation')->assertOk()->json('data');
         $this->assertTrue($after['all_locations']);
         $this->assertContains('reports.view', $after['permissions']);
+    }
+
+    public function test_forms_are_told_where_the_users_new_records_start(): void
+    {
+        $start = fn (array $headers = []) => $this->getJson('/api/v1/navigation', $headers)->assertOk()->json('data.default_location_id');
+
+        // The owner, with no default of their own: at the Primary.
+        $this->assertSame($this->dhaka->id, $start());
+
+        // Someone at their default - and, once that is turned off, at the Primary, with no day's wait.
+        $pick = $this->member('Sales User', [$this->dhaka, $this->chattogram], $this->chattogram);
+        $this->assertSame($this->chattogram->id, $start($pick));
+
+        $this->chattogram->update(['is_active' => false]);
+        $this->assertSame($this->dhaka->id, $start($pick));
     }
 
     public function test_routes_name_the_record_they_take(): void

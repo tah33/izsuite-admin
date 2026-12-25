@@ -12,8 +12,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * hold it may do - its permissions (Permissions), or every one there is with
  * full access, apps turned on later included.
  *
- * `template` says which default it started as; null is a role the business
- * added. Business Owner (template "owner") is protected: it cannot be changed,
+ * `template` says which default it started as - one every business has, or
+ * one an app brought; null is a role the business added. Business Owner
+ * (template "owner") is protected: it cannot be changed,
  * switched off or deleted. Other templates can be changed and switched off,
  * but only a role the business added can be deleted - and none while someone
  * holds it.

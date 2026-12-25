@@ -70,18 +70,18 @@ class PaymentAccountDetailsTest extends TestCase
 
     public function test_an_account_keeps_its_location_type_details_and_flags_and_its_name_is_its_own(): void
     {
-        $data = $this->postJson('/api/v1/payment-accounts', $this->bank(['location_id' => $this->branch->id]))->assertCreated()->json('data');
+        $data = $this->postJson('/api/v1/payment-accounts', $this->bank(['location_ids' => [$this->branch->id]]))->assertCreated()->json('data');
 
         $this->assertSame(
-            ['Gulshan Branch', 'Uddin Traders Ltd', 'Gulshan', 'CIBLBDDH', 'BD', true, true, true, false, false],
-            [$data['location'], $data['holder_name'], $data['branch'], $data['swift_code'], $data['bank_country'], $data['show_on_documents'], $data['allow_customer_payments'], $data['allow_supplier_payments'], $data['default_receiving'], $data['default_payment']],
+            [[['id' => $this->branch->id, 'name' => 'Gulshan Branch']], 'Uddin Traders Ltd', 'Gulshan', 'CIBLBDDH', 'BD', true, true, true, false, false],
+            [$data['locations'], $data['holder_name'], $data['branch'], $data['swift_code'], $data['bank_country'], $data['show_on_documents'], $data['allow_customer_payments'], $data['allow_supplier_payments'], $data['default_receiving'], $data['default_payment']],
         );
 
         $this->postJson('/api/v1/payment-accounts', $this->bank())->assertJsonValidationErrors(['name' => 'Another payment account already has this name.']);
         $this->putJson("/api/v1/payment-accounts/{$data['id']}", $this->bank(['branch' => 'Banani']))->assertOk()->assertJsonPath('data.branch', 'Banani');
 
         $theirs = $this->user->workspaces()->create(['name' => 'Second Business'])->locations()->create(['name' => 'Elsewhere', 'user_id' => $this->user->id]);
-        $this->postJson('/api/v1/payment-accounts', $this->bank(['name' => 'Other', 'location_id' => $theirs->id]))->assertJsonValidationErrors(['location_id' => 'Choose one of your locations.']);
+        $this->postJson('/api/v1/payment-accounts', $this->bank(['name' => 'Other', 'location_ids' => [$theirs->id]]))->assertJsonValidationErrors(['location_ids.0' => 'Choose from your locations.']);
 
         $this->postJson('/api/v1/payment-accounts', ['type' => 'payment_gateway', 'name' => 'Stripe', 'currency' => 'USD', 'bank_name' => 'Stripe', 'merchant_name' => 'Uddin Traders', 'settlement_currency' => 'usd'])
             ->assertCreated()
@@ -93,7 +93,7 @@ class PaymentAccountDetailsTest extends TestCase
     {
         $first  = $this->account(['name' => 'First']);
         $second = $this->account(['name' => 'Second']);
-        $branch = $this->account(['name' => 'Branch Till', 'location_id' => $this->branch->id]);
+        $branch = $this->account(['name' => 'Branch Till', 'location_ids' => [$this->branch->id]]);
         $paying = $this->account(['name' => 'Payroll', 'allow_customer_payments' => false]);
 
         $default = fn ($account, string $for) => $this->postJson("/api/v1/payment-accounts/{$account->id}/default", ['for' => $for]);
@@ -142,7 +142,7 @@ class PaymentAccountDetailsTest extends TestCase
         $this->putJson("/api/v1/payment-accounts/{$till->id}", ['type' => 'cash', 'name' => 'Till', 'currency' => 'USD', 'allow_supplier_payments' => false])
             ->assertJsonPath('data.default_receiving', true)
             ->assertJsonPath('data.default_payment', false);
-        $this->putJson("/api/v1/payment-accounts/{$till->id}", ['type' => 'cash', 'name' => 'Till', 'currency' => 'USD', 'location_id' => $this->branch->id])
+        $this->putJson("/api/v1/payment-accounts/{$till->id}", ['type' => 'cash', 'name' => 'Till', 'currency' => 'USD', 'location_ids' => [$this->branch->id]])
             ->assertJsonPath('data.default_receiving', false);
     }
 
@@ -205,7 +205,7 @@ class PaymentAccountDetailsTest extends TestCase
 
     public function test_a_location_an_account_belongs_to_is_not_deleted(): void
     {
-        $this->account(['name' => 'Branch Till', 'location_id' => $this->branch->id]);
+        $this->account(['name' => 'Branch Till', 'location_ids' => [$this->branch->id]]);
 
         $this->deleteJson("/api/v1/locations/{$this->branch->id}")
             ->assertStatus(409)

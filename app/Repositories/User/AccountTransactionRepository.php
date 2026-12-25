@@ -120,8 +120,8 @@ class AccountTransactionRepository
      * The account's rows with their running net, worked out over the whole
      * history before $filters narrow it - read through a subquery under the
      * table's own name, so the relations still load. Rows at a location the
-     * user may not use ($filters['location_ids']) are left out; a transfer is
-     * at none, and stays.
+     * user may not use ($filters['location_ids']) are left out; one at none,
+     * like an old transfer, stays.
      */
     private function history(PaymentAccount $account, array $filters): Builder
     {

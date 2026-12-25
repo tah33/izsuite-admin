@@ -7,7 +7,6 @@ use App\Models\User\Contact;
 use App\Models\User\Expense;
 use App\Models\User\ExpenseCategory;
 use App\Models\User\ExpenseLine;
-use App\Models\User\Location;
 use App\Models\User\Purchase;
 use App\Models\User\TaxRate;
 use App\Models\User\Workspace;
@@ -158,11 +157,6 @@ class ExpenseRepository
     public function usesTaxRate(TaxRate $rate): bool
     {
         return ExpenseLine::where('tax_rate_id', $rate->id)->exists();
-    }
-
-    public function usesLocation(Location $location): bool
-    {
-        return Expense::where('location_id', $location->id)->exists();
     }
 
     /** Whether the business has recorded any expense: a transaction. */
