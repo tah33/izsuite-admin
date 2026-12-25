@@ -30,6 +30,9 @@ class Package extends Model
 
     public const SUPPORT_LEVELS   = ['email' => 'E-mail', 'priority' => 'Priority', 'dedicated' => 'Dedicated'];
 
+    /** The support levels whose cases izSuite's staff see first (Admin > Tickets). */
+    public const SERVED_FIRST     = ['priority', 'dedicated'];
+
     protected $fillable = [
         'name',
         'description',
@@ -45,6 +48,8 @@ class Package extends Model
         // Its main currency: what a business pays in when the plan has no price in the business's own (Doc 15 Phase C3a).
         'price_currency',
         'trial_days',
+        // Doc 13 section 12: the countries its trial is given in (none: all).
+        'trial_countries',
         'grace_days',
         'removes_branding',
         // Doc 15 Phase E3a: its levels, the cycles it is offered on, and the billing countries (none: all).
@@ -66,6 +71,7 @@ class Package extends Model
         'storefront_page_limit' => 'integer',
         'marketing_email_limit' => 'integer',
         'trial_days'       => 'integer',
+        'trial_countries'  => 'array',
         'grace_days'       => 'integer',
         'removes_branding' => 'boolean',
         'offers_monthly'   => 'boolean',
@@ -96,6 +102,12 @@ class Package extends Model
     public function offeredIn(?string $country): bool
     {
         return empty($this->countries) || ($country !== null && in_array($country, $this->countries, true));
+    }
+
+    /** Whether its trial is given in $country (Doc 13 section 12): everywhere, unless it names some - an unknown country, only then. */
+    public function trialIn(?string $country): bool
+    {
+        return empty($this->trial_countries) || ($country !== null && in_array($country, $this->trial_countries, true));
     }
 
     /** The app ids, asked for once per instance. */

@@ -11,18 +11,20 @@ use App\Services\Api\Subscriptions\CustomerSubscriptionSettingService;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\ActivateApp;
 use App\Services\User\Apps\AppResumes;
+use App\Services\User\Apps\AppSetup;
 use App\Services\User\Apps\DeactivateApp;
 use App\Services\User\Apps\NavigationBuilder;
 use App\Services\User\Apps\WorkspaceApps;
+use App\Services\User\Workspaces\PlanLimits;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Turning apps on and off from the Apps Center. Each answer says what
  * happened and carries the new navigation, so the sidebar updates without a
  * second request. Before an app goes on or off, what it will do is said:
- * what it stops (Doc 13 section 8), and what it resumes (Doc 20 section
- * 20.38 - Phase J5b). Loyalty may go with its active coupons disabled, when
- * asked (Doc 21 section 21.37 - Phase J5a).
+ * what it stops (Doc 13 section 8), and what it needs (section 7) and
+ * resumes (Doc 20 section 20.38 - Phase J5b). Loyalty may go with its active
+ * coupons disabled, when asked (Doc 21 section 21.37 - Phase J5a).
  */
 class AppActivationService
 {
@@ -35,6 +37,8 @@ class AppActivationService
         protected CustomerSubscriptionSettingService $subscriptionSettings,
         protected LoyaltyCouponService $coupons,
         protected WorkspaceAccess $access,
+        protected AppSetup $setup,
+        protected PlanLimits $planLimits,
     ) {}
 
     /**
@@ -111,10 +115,20 @@ class AppActivationService
         ];
     }
 
-    /** What turning the app on again would resume, said before it is done (Phase J5b). */
+    /**
+     * What turning the app on needs and would resume, said before it is done:
+     * what is still to set up in it, and whether the business is over its
+     * plan's users or locations, which holds it back (Doc 13 section 7).
+     */
     public function activation(Workspace $workspace, string $appKey): array
     {
-        return $this->resumes->for($workspace, $this->app($appKey));
+        $app = $this->app($appKey);
+
+        return [
+            ...$this->resumes->for($workspace, $app),
+            'setup' => WorkspaceApps::for($workspace)->has($app->family_key) ? [] : $this->setup->left($workspace, $app->family_key),
+            'over'  => $this->planLimits->over($workspace),
+        ];
     }
 
     private function managesCoupons(Workspace $workspace, User $user): bool

@@ -94,8 +94,8 @@ class SubscriptionAdminService
         $this->audit->withReason($reason);
 
         $change    = $this->changes->preview($workspace, $to, $cycle);
-        // An izSuite admin's move, with its reason, stands as reviewed (Doc 20 Phase J5b).
-        $this->changes->apply($workspace, $to, $cycle, reviewed: true);
+        // An izSuite admin's move, with its reason, stands as reviewed (Doc 20 Phase J5b) - and is told below, with it.
+        $this->changes->apply($workspace, $to, $cycle, reviewed: true, tell: false);
 
         if ($change['kind'] === SubscriptionChanges::UP) {
             // Just issued: the latest - paid already when izSuite's credit covered it (Doc 15 Phase C2b).
@@ -232,7 +232,7 @@ class SubscriptionAdminService
         $this->audit->withReason($reason);
 
         if ($what === SubscriptionStatus::DOWNGRADE_SCHEDULED) {
-            $this->changes->undo($workspace);
+            $this->changes->undo($workspace, tell: false);
         } else {
             // Its renewal, if it is due already, issued now as the cycle would have.
             $this->cycle->renewIfDue($this->workspaceSubscriptions->save($workspace, ['cancels_at_period_end' => false]));

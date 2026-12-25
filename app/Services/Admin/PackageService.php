@@ -12,7 +12,7 @@ use App\Repositories\Billing\PackageRepository;
 use App\Repositories\Billing\WorkspaceSubscriptionRepository;
 use App\Services\Billing\PackagePricing;
 use App\Services\Billing\PlanVersions;
-use App\Services\Billing\SubscriptionBilling;
+use App\Services\Billing\SubscriptionNotices;
 use App\Services\Shared\ActivityLogService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
@@ -35,7 +35,7 @@ class PackageService
         protected CurrencyRepository $currencyRepository,
         protected PackagePricing $pricing,
         protected WorkspaceSubscriptionRepository $subscriptions,
-        protected SubscriptionBilling $billing,
+        protected SubscriptionNotices $notices,
         protected CriticalActionService $critical,
         protected PlanVersions $versions,
     ) {}
@@ -115,7 +115,7 @@ class PackageService
         foreach ($moved as $subscription) {
             $this->subscriptions->save($subscription->workspace, ['next_price' => $amount, 'next_price_from' => $day->toDateString()]);
 
-            $this->billing->notice($subscription->workspace, SubscriptionNoticeMail::PRICE_CHANGE, [
+            $this->notices->send($subscription->workspace, SubscriptionNoticeMail::PRICE_CHANGE, [
                 'plan' => $package->name, 'per' => self::per($cycle), 'from' => $day->format('j M Y'),
                 'was'  => "{$currency} ".number_format((float) $subscription->price, 2), 'now' => "{$currency} ".number_format((float) $amount, 2),
             ]);
@@ -160,7 +160,9 @@ class PackageService
      */
     public function update(Package $package, array $data, User $admin): string
     {
-        $data['countries'] = $package->isFree() || empty($data['countries']) ? null : array_values(array_unique($data['countries']));
+        foreach (['countries', 'trial_countries'] as $list) {
+            $data[$list] = $package->isFree() || empty($data[$list]) ? null : array_values(array_unique($data[$list]));
+        }
 
         if ($package->isFree()) {
             unset($data['offers_monthly'], $data['offers_yearly']);

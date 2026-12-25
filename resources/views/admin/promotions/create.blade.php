@@ -4,7 +4,7 @@
 @section('content')
     <div class="mb-6">
         <h1 class="page-title">{{ __('New Promotion') }}</h1>
-        <p class="page-subtitle">{{ __('A code a business types when it subscribes, for a discount off its first invoice') }}</p>
+        <p class="page-subtitle">{{ __('A code a business types when it subscribes, for a discount off its first invoice, a free trial, or both') }}</p>
     </div>
 
     @if($errors->any())

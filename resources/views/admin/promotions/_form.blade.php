@@ -6,7 +6,7 @@
 @endphp
 
 <div class="card mb-6">
-    <h3 class="section-title mb-4">{{ __('Code and Discount') }}</h3>
+    <h3 class="section-title mb-4">{{ __('Code and What It Gives') }}</h3>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
@@ -23,14 +23,14 @@
 
         <div>
             <label class="form-label" for="discount_value">{{ __('Discount') }}</label>
-            <div class="flex gap-2">
-                <select name="discount_type" class="form-select w-40 shrink-0" aria-label="{{ __('Discount type') }}">
+            <div class="grid grid-cols-2 gap-2">
+                <select name="discount_type" class="form-select" aria-label="{{ __('Discount type') }}">
                     <option value="percent" @selected($type === 'percent')>{{ __('Percent') }}</option>
                     <option value="fixed" @selected($type === 'fixed')>{{ __('Fixed amount') }}</option>
                 </select>
-                <input type="number" name="discount_value" id="discount_value" class="form-input" step="0.01" min="0.01" value="{{ old('discount_value', isset($promotion) ? $promotion->discount_value : '') }}" required placeholder="{{ __('e.g. 20') }}">
+                <input type="number" name="discount_value" id="discount_value" class="form-input" step="0.01" min="0.01" value="{{ old('discount_value', isset($promotion) && $promotion->hasDiscount() ? $promotion->discount_value : '') }}" placeholder="{{ __('e.g. 20') }}">
             </div>
-            <p class="{{ $hint }}">{{ __('Off the first invoice\'s plan price, before any credit and tax. Renewals are at the full price.') }}</p>
+            <p class="{{ $hint }}">{{ __('Off the first invoice\'s plan price, before any credit and tax. Renewals are at the full price. Empty: the code gives a free trial only.') }}</p>
         </div>
 
         <div>
@@ -42,6 +42,13 @@
                 @endforeach
             </select>
             <p class="{{ $hint }}">{{ __('A fixed amount comes off invoices in this currency only.') }}</p>
+        </div>
+
+        {{-- Doc 13 section 12: a trial by promotion. --}}
+        <div>
+            <label class="form-label" for="trial_days">{{ __('Free trial (days)') }}</label>
+            <input type="number" name="trial_days" id="trial_days" class="form-input" min="1" max="365" step="1" value="{{ old('trial_days', $promotion->trial_days ?? '') }}" placeholder="{{ __('None') }}">
+            <p class="{{ $hint }}">{{ __('Before the first invoice is due, on any plan the code is for - in place of the plan\'s own trial when it is longer. One trial per business.') }}</p>
         </div>
     </div>
 </div>
@@ -113,13 +120,13 @@
                 <option value="active" @selected(old('status', $promotion->status ?? 'active') === 'active')>{{ __('Active') }}</option>
                 <option value="paused" @selected(old('status', $promotion->status ?? 'active') === 'paused')>{{ __('Paused') }}</option>
             </select>
-            <p class="{{ $hint }}">{{ __('Paused, the code takes nothing off until it is active again.') }}</p>
+            <p class="{{ $hint }}">{{ __('Paused, the code gives nothing until it is active again.') }}</p>
         </div>
 
         <div>
             <label class="form-label" for="max_redemptions">{{ __('Uses in all') }}</label>
             <input type="number" name="max_redemptions" id="max_redemptions" class="form-input" min="1" step="1" value="{{ old('max_redemptions', $promotion->max_redemptions ?? '') }}" placeholder="{{ __('No limit') }}">
-            <p class="{{ $hint }}">{{ __('Each subscription it took something off counts, until its invoice is voided.') }}</p>
+            <p class="{{ $hint }}">{{ __('Each subscription started with it counts, until its invoice is voided.') }}</p>
         </div>
 
         <div>

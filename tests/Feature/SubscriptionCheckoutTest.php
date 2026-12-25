@@ -155,7 +155,8 @@ class SubscriptionCheckoutTest extends TestCase
             ->assertJsonPath('message', 'Your 14-day Premium trial has started. Invoice IZS-INV-00001 is due by 22 Nov 2026.')
             ->json('data');
 
-        $this->assertSame(['trialing', '2026-11-22', false], [$page['status'], $page['subscription']['trial_ends_on'], $page['trial_available']]);
+        // Its one trial is had: no plan offers it another.
+        $this->assertSame(['trialing', '2026-11-22', []], [$page['status'], $page['subscription']['trial_ends_on'], array_filter(array_column($page['packages'], 'trial_days'))]);
         $this->assertSame('premium', $this->business->fresh()->package->key);
 
         $invoice = SubscriptionInvoice::sole();

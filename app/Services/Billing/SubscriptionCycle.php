@@ -13,6 +13,7 @@ use App\Services\Api\Billing\ComingLimitsService;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\User\Apps\SyncAppsWithPackage;
+use App\Services\User\Workspaces\PackageChangeImpact;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -58,6 +59,8 @@ class SubscriptionCycle
         private CardPayments $cards,
         private PackagePricing $pricing,
         private ComingLimitsService $comingLimits,
+        private SubscriptionNotices $notices,
+        private PackageChangeImpact $impact,
     ) {}
 
     /** Moves every running subscription on to its business's today; answers with how many there were. */
@@ -109,7 +112,8 @@ class SubscriptionCycle
     /**
      * Ends the subscription now - $reason: trial, grace, cancelled or ended
      * - and puts the business on Billing Starter; its invoice still to be
-     * paid is cancelled. Logged, and the business is told.
+     * paid is cancelled. The day and how are kept, logged, and the business
+     * is told.
      */
     public function end(WorkspaceSubscription $subscription, string $reason): void
     {
@@ -117,13 +121,14 @@ class SubscriptionCycle
         $plan      = $subscription->package->name;
         $off       = $subscription->cancels_at_period_end ? $subscription->off_at_move : null;
 
-        DB::transaction(function () use ($workspace) {
+        DB::transaction(function () use ($workspace, $subscription, $reason) {
             if ($open = $this->invoices->openFor($workspace)) {
                 $this->billing->cancelInvoice($open);
             }
 
             $this->subscriptions->save($workspace, [
                 'status' => WorkspaceSubscription::CANCELLED, 'grace_ends_on' => null, 'cancels_at_period_end' => false, 'scheduled_package_id' => null, 'scheduled_cycle' => null, 'last_notice_on' => null,
+                'left_package_id' => $subscription->package_id, 'left_on' => $this->today($subscription)->toDateString(), 'left_as' => $reason,
             ]);
 
             $starter = $this->packages->starter();
@@ -141,7 +146,7 @@ class SubscriptionCycle
         }, $workspace, ['source' => 'system']);
 
         $this->comingLimits->carryOut($workspace, $off);
-        $this->billing->notice($workspace, SubscriptionNoticeMail::ENDED, ['plan' => $plan, 'reason' => $reason]);
+        $this->notices->send($workspace, SubscriptionNoticeMail::ENDED, ['plan' => $plan, 'reason' => $reason]);
     }
 
     /** Reminds as the trial nears its end; the day after, unpaid, back to Billing Starter. */
@@ -217,7 +222,8 @@ class SubscriptionCycle
     /**
      * Paid: the next period. Cancelled, or no grace: the end. Otherwise
      * grace, from the day after. A move down waiting for this day happens
-     * first, paid or not; an upgrade not paid by now lapses.
+     * first, paid or not, and is told; an upgrade not paid by now lapses. The
+     * business is shown as downgraded for its first period there.
      */
     private function periodEnded(WorkspaceSubscription $subscription, CarbonImmutable $end, CarbonImmutable $today): void
     {
@@ -234,9 +240,16 @@ class SubscriptionCycle
             $this->billing->cancelInvoice($upgrade);
         }
 
+        // How it left its last plan is past, once a period there is over.
+        $left = WorkspaceSubscription::NOTHING_LEFT;
+
         if ($to = $subscription->scheduledPackage) {
-            $from         = $subscription->package->name;
+            [$was, $wasPaid, $cycle] = [$subscription->package, $subscription->cycle, $subscription->scheduled_cycle];
+            $from         = $was->name;
             $off          = $subscription->off_at_move;
+            $apps         = $this->impact->apps($workspace, $to);
+            // The same plan, monthly from yearly, is not a lower one.
+            $left         = $to->id === $was->id ? $left : ['left_package_id' => $was->id, 'left_on' => $today->toDateString(), 'left_as' => WorkspaceSubscription::DOWNGRADED];
 
             DB::transaction(function () use ($subscription, $workspace, $to, $end) {
                 // The lower plan's price, as its renewal was issued at (Doc 15 Phase C3a), is the one it pays from now.
@@ -249,9 +262,10 @@ class SubscriptionCycle
                 $this->sync->changePackage($workspace, $to);
             });
 
-            ActivityLogService::record('updated', "Moved from {$from} to {$to->name}, {$subscription->scheduled_cycle}, as its paid period ended", $workspace, ['source' => 'system']);
+            ActivityLogService::record('updated', "Moved from {$from} to {$to->name}, {$cycle}, as its paid period ended", $workspace, ['source' => 'system']);
 
             $this->comingLimits->carryOut($workspace, $off);
+            $this->notices->downgraded($workspace, $was, $wasPaid, $to, $cycle, $apps);
 
             $subscription = $subscription->refresh();
         }
@@ -259,7 +273,7 @@ class SubscriptionCycle
         $renewal   = $this->invoices->renewalFor($workspace, $end->addDay()->toDateString());
 
         if ($renewal?->isPaid()) {
-            $this->subscriptions->save($workspace, ['period_starts_on' => $renewal->period_starts_on->toDateString(), 'period_ends_on' => $renewal->period_ends_on->toDateString(), 'last_notice_on' => null]);
+            $this->subscriptions->save($workspace, ['period_starts_on' => $renewal->period_starts_on->toDateString(), 'period_ends_on' => $renewal->period_ends_on->toDateString(), 'last_notice_on' => null, ...$left]);
 
             ActivityLogService::record('updated', "{$subscription->package->name} renewed until {$renewal->period_ends_on->format('j M Y')}", $workspace, ['source' => 'system']);
 
@@ -279,7 +293,7 @@ class SubscriptionCycle
 
         // Its renewal, if the days before it ended went by without one, is issued as the grace starts.
         $this->renewal($subscription);
-        $this->subscriptions->save($workspace, ['status' => WorkspaceSubscription::GRACE, 'grace_ends_on' => $end->addDays($graceDays)->toDateString(), 'last_notice_on' => null]);
+        $this->subscriptions->save($workspace, ['status' => WorkspaceSubscription::GRACE, 'grace_ends_on' => $end->addDays($graceDays)->toDateString(), 'last_notice_on' => null, ...$left]);
 
         ActivityLogService::record('updated', "The {$subscription->package->name} period ended unpaid; its grace runs until {$end->addDays($graceDays)->format('j M Y')}", $workspace, ['source' => 'system']);
 
@@ -354,7 +368,7 @@ class SubscriptionCycle
         }
 
         $this->subscriptions->save($subscription->workspace, ['last_notice_on' => $today->toDateString()]);
-        $this->billing->notice($subscription->workspace, $kind, ['plan' => $subscription->package->name, ...$details]);
+        $this->notices->send($subscription->workspace, $kind, ['plan' => $subscription->package->name, ...$details]);
     }
 
     /** @return array{invoice: string, total: string} */

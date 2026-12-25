@@ -111,6 +111,8 @@ class AppStatusesTest extends TestCase
         // An app on stays on when deprecated, and says so; one offered in the business's country turns on.
         $this->apps['crm']->update(['status' => Application::DEPRECATED]);
         $this->assertSame(['active', Application::DEPRECATED], [$this->editions()['crm']['state'], $this->editions()['crm']['status']]);
+        $this->assertSame(['India'], $this->getJson('/api/v1/apps-center/pos')->assertOk()->json('data.editions.0.countries'));
+        $this->assertSame([], $this->getJson('/api/v1/apps-center/crm')->assertOk()->json('data.editions.0.countries'));
         $this->apps['pos']->update(['countries' => ['IN', 'BD']]);
         $this->activate('pos')->assertOk();
     }

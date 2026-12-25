@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 @section('title', __('Promotions'))
 
-{{-- Doc 15 section 15.17: promotion codes, each a discount off a new subscription's first invoice, and how often each was taken. --}}
+{{-- Doc 15 section 15.17: promotion codes, each a discount off a new subscription's first invoice, a free trial, or both, and how often each was taken. --}}
 @php
     $role   = auth()->user()->role;
     $may    = fn (string $route) => (bool) $role?->hasPermission($route);
@@ -19,7 +19,7 @@
     <div class="flex flex-wrap items-center gap-3 mb-4">
         <div class="flex-1 min-w-0">
             <h1 class="page-title">{{ __('Promotions') }}</h1>
-            <p class="page-subtitle">{{ __('Codes a business types when it subscribes: a percent or an amount off its first invoice, before credits and tax.') }}</p>
+            <p class="page-subtitle">{{ __('Codes a business types when it subscribes: a percent or an amount off its first invoice, before credits and tax, a free trial, or both.') }}</p>
         </div>
         @if($may('admin.promotions.create'))
             <a href="{{ route('admin.promotions.create') }}" class="btn btn-primary"><i data-lucide="plus" class="w-4 h-4"></i>{{ __('Add Promotion') }}</a>
@@ -46,7 +46,7 @@
                 <thead>
                     <tr>
                         <th>{{ __('Promotion') }}</th>
-                        <th>{{ __('Discount') }}</th>
+                        <th>{{ __('Gives') }}</th>
                         <th>{{ __('For') }}</th>
                         <th>{{ __('Dates') }}</th>
                         <th class="text-end">{{ __('Taken') }}</th>
@@ -62,7 +62,7 @@
                                 <span class="font-semibold text-[var(--text-primary)]">{{ $promotion->name }}</span>
                                 <code class="block text-xs text-[var(--text-muted)]">{{ $promotion->code }}</code>
                             </td>
-                            <td class="text-sm whitespace-nowrap">{{ $promotion->describe() }}</td>
+                            <td class="text-sm">{{ $promotion->describe() }}</td>
                             <td class="text-xs text-[var(--text-secondary)]">
                                 <span class="block">{{ $promotion->packages ? implode(', ', array_map(fn ($key) => $plans[$key] ?? $key, $promotion->packages)) : __('Every paid plan') }} · {{ $promotion->cycles ? implode(', ', $promotion->cycles) : __('monthly and yearly') }}</span>
                                 <span class="block">{{ $promotion->countries ? implode(', ', $promotion->countries) : __('Every country') }}{{ $promotion->new_customers_only ? ' · '.__('new customers') : '' }}</span>

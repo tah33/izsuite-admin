@@ -8,9 +8,9 @@ use Illuminate\Support\Arr;
 
 /**
  * An app's own page in the Apps Center (Doc 13 section 6): what it is, each
- * edition with its state, plan, description and main features, and what it
- * brings - sidebar pages, reports and permissions - with the apps it needs
- * and that need it.
+ * edition with its state, plan, countries, description and main features,
+ * its setup step by step, and what it brings - sidebar pages, reports and
+ * permissions - with the apps it needs and that need it.
  *
  * @property array $resource
  */
@@ -43,8 +43,10 @@ class AppDetailsResource extends JsonResource
                 'description'      => $edition['description'],
                 'long_description' => $edition['long_description'],
                 'features'         => $edition['features'],
-                ...Arr::only($edition, ['replaces', 'falls_back_to', 'required_by']),
+                'countries'        => $edition['countries'],
+                ...Arr::only($edition, ['replaces', 'falls_back_to', 'required_by', 'trial_days']),
             ], $app['editions']),
+            'setup'       => $app['setup'],
             'pages'       => $app['pages'],
             'reports'     => $app['reports'],
             'permissions' => $app['permissions'],

@@ -12,6 +12,8 @@ use App\Repositories\Admin\AppRepository;
 use App\Repositories\Billing\PackageRepository;
 use App\Services\Billing\PackagePricing;
 use App\Services\Billing\PlanAvailability;
+use App\Services\Billing\PlanTrials;
+use App\Services\Reports\ReportCatalog;
 use App\Support\Countries;
 use Illuminate\Support\Collection;
 
@@ -29,6 +31,7 @@ class PublicCatalog
         protected PackageRepository $packages,
         protected PackagePricing $pricing,
         protected PlanAvailability $availability,
+        protected PlanTrials $trials,
     ) {}
 
     /** @return array{categories: list<array>, packages: list<array>} */
@@ -69,16 +72,22 @@ class PublicCatalog
      * billed - every plan before it gives its billing details - and its own,
      * with the terms of the plan's version it is held to (Phase E3b).
      *
+     * So with a trial (Doc 13 section 12): the page says the plan's, and the
+     * countries it is kept to, if any; a business sees the one it would get
+     * today - none once it has had one.
+     *
      * @return list<array>
      */
     public function packages(?Workspace $workspace = null): array
     {
         $country = $workspace ? $this->availability->countryOf($workspace) : null;
         $held    = $workspace?->terms();
+        $offered = $this->packages->activeWithApps();
+        $trials  = $workspace ? $this->trials->days($offered, $workspace) : $offered->pluck('trial_days', 'id')->all();
 
-        return $this->packages->activeWithApps()
+        return $offered
             ->filter(fn (Package $package) => $country === null || $package->offeredIn($country) || $package->id === $workspace->package_id)
-            ->map(function (Package $package) use ($workspace, $held) {
+            ->map(function (Package $package) use ($workspace, $held, $trials) {
                 // The business's own plan with the terms it is held to (Doc 15 Phase E3b).
                 $terms = $held && $package->id === $workspace->package_id ? $held : $package;
 
@@ -91,9 +100,11 @@ class PublicCatalog
                     'price_monthly'    => $this->price($package, WorkspaceSubscription::MONTHLY, $workspace),
                     'price_yearly'     => $this->price($package, WorkspaceSubscription::YEARLY, $workspace),
                     'cycles'           => $package->cycles(),
-                    'trial_days'       => $package->trial_days,
+                    'trial_days'       => $trials[$package->id] ?: null,
                     'removes_branding' => $terms->removes_branding,
                     'reporting_level'  => Package::REPORTING_LEVELS[$terms->reporting_level] ?? null,
+                    // How many reports its apps bring: a level is a word, this is what it holds.
+                    'reports'          => ReportCatalog::countWith($package->apps->where('status', 'available')),
                     'support_level'    => Package::SUPPORT_LEVELS[$terms->support_level] ?? null,
                     'storage_limit_mb' => $terms->storage_limit_mb,
                     'business_limit'   => $terms->business_limit,
@@ -110,7 +121,7 @@ class PublicCatalog
                     // Each app once, by the highest edition the plan has: Sales, not Sales and Sales Lite.
                     'apps'             => $package->apps->where('status', 'available')->groupBy('family_key')->map(fn (Collection $editions) => Application::primaryOf($editions)->name)->values()->all(),
                     'coming_soon'      => $package->apps->where('status', 'coming_soon')->count(),
-                    ...($workspace ? [] : ['offered_in' => array_map(fn (string $code) => Countries::name($code) ?? $code, $package->countries ?? [])]),
+                    ...($workspace ? [] : ['offered_in' => Countries::names($package->countries), 'trial_in' => $package->trial_days ? Countries::names($package->trial_countries) : []]),
                 ];
             })
             ->values()

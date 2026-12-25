@@ -8,7 +8,10 @@ use App\Models\Billing\WorkspaceSubscription;
 use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\Billing\PackagePriceRepository;
+use App\Repositories\Billing\WorkspaceSubscriptionRepository;
+use App\Repositories\User\WorkspaceBillingRepository;
 use App\Services\Shared\BusinessCalendar;
+use App\Support\Countries;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -17,28 +20,45 @@ use Illuminate\Validation\ValidationException;
 /**
  * What izSuite's plans cost (Doc 15 sections 15.8 and 15.9 - Phase C3a): a
  * price per currency and cycle, each from its start day until the next
- * starts, kept as history. A business pays in its own base currency when the
- * plan has a price in it, else in the plan's main currency - which leaves
- * the business's currency as it is.
+ * starts, kept as history. A new subscriber pays in the currency of the
+ * country it is billed in when the plan has a price in it, else in its own
+ * base currency likewise, else in the plan's main currency (Doc 13 section
+ * 16) - which leaves the business's currency as it is.
  *
  * A subscription keeps the price it pays: a renewal on the same plan and
  * cycle charges it, until izSuite applies a new one from a day it has told
- * the business of. A move to another plan takes that plan's price then.
+ * the business of. A move to another plan takes that plan's price then, in
+ * the same currency if it has one: what is paid ahead counts toward it.
  */
 class PackagePricing
 {
     public function __construct(
         private PackagePriceRepository $prices,
         private BusinessCalendar $calendar,
+        private WorkspaceBillingRepository $billingDetails,
+        private WorkspaceSubscriptionRepository $subscriptions,
     ) {}
 
-    /** The currency $workspace pays $package in on $day: its own, when the plan has a price in it then; else the plan's main one. */
+    /** The currency $workspace pays $package in on $day: that of the subscription it has, else its billing country's, else its own - the first the plan has a price in then; else the plan's main one. */
     public function currencyFor(Package $package, ?Workspace $workspace, ?CarbonInterface $day = null): string
     {
         $main = (string) ($package->price_currency ?: 'USD');
-        $own  = $workspace?->base_currency;
 
-        return $own && $own !== $main && $this->prices->hasCurrency($package, $own, $this->day($workspace, $day)) ? $own : $main;
+        if ($workspace === null) {
+            return $main;
+        }
+
+        $subscription = $this->subscriptions->for($workspace);
+        $running      = $subscription?->isCurrent() ? $subscription->currency : null;
+        $billed       = Countries::find($this->billingDetails->for($workspace)?->country)['currency'] ?? null;
+
+        foreach (array_unique(array_filter([$running, $billed, $workspace->base_currency])) as $currency) {
+            if ($currency === $main || $this->prices->hasCurrency($package, $currency, $this->day($workspace, $day))) {
+                return $currency;
+            }
+        }
+
+        return $main;
     }
 
     /**

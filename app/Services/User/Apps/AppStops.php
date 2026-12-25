@@ -2,6 +2,7 @@
 
 namespace App\Services\User\Apps;
 
+use App\Enums\Edition;
 use App\Models\User\CustomerSubscriptionSetting;
 use App\Models\User\Workspace;
 use App\Repositories\User\AppOpenItemsRepository;
@@ -30,7 +31,11 @@ use App\Services\Shared\BusinessCalendar;
  * paused, to be resumed by hand, and its feedback links take no answers
  * (Phase J5a). 21.37 lists its provider connections too: a business has none
  * of its own - izSuite's mail service sends its e-mails - so none is said
- * until Integrations bring them. The other apps do nothing unasked.
+ * until Integrations bring them. Point of Sale, eCommerce, CRM and the full
+ * Sales app say what is open to others or done on its own (Doc 13 section
+ * 8): registers, storefronts and their carts, reminders and lead scores, and
+ * the quotations customers answer by their links. Purchases and Expenses do
+ * nothing unasked.
  *
  * Turned on again, Subscriptions' schedule catches up: the billing periods
  * that fell due meanwhile are invoiced late, by the catch-up rule Settings
@@ -52,15 +57,64 @@ class AppStops
         private LoyaltyGiftCardRepository $giftCards,
     ) {}
 
-    /** @return list<string> */
-    public function for(Workspace $workspace, string $family): array
+    /**
+     * What $workspace's $family, on at $edition, stops as it goes off - or
+     * back to $remaining: only what that one does not do.
+     *
+     * @return list<string>
+     */
+    public function for(Workspace $workspace, string $family, Edition $edition, ?Edition $remaining = null): array
     {
         return match ($family) {
             'subscriptions' => $this->subscriptions($workspace),
             'loyalty'       => $this->loyalty($workspace),
             'marketing'     => $this->marketing($workspace),
+            'pos'           => $this->pos($workspace),
+            'ecommerce'     => $this->ecommerce($workspace),
+            'crm'           => $this->crm($workspace),
+            'sales'         => $edition === Edition::Full ? $this->fullSales($workspace) : [],
             default         => [],
         };
+    }
+
+    /** @return list<string> */
+    private function pos(Workspace $workspace): array
+    {
+        $registers = $this->items->registersInUse($workspace);
+
+        return $registers > 0 ? ["Registers in use: {$registers}. None can be opened, and nothing sold at them, until it is on again."] : [];
+    }
+
+    /** @return list<string> */
+    private function ecommerce(Workspace $workspace): array
+    {
+        $at = $this->items->ecommerceAtWork($workspace);
+
+        return array_values(array_filter([
+            $at['live'] > 0 ? "Live storefronts: {$at['live']}. Visitors find them closed until it is on again: no order is placed, and customers cannot open their accounts and orders there." : null,
+            $at['carts'] > 0 ? "Carts in use: {$at['carts']}. They are kept until their days are over; none is marked abandoned until it is on again." : null,
+        ]));
+    }
+
+    /** @return list<string> */
+    private function crm(Workspace $workspace): array
+    {
+        $at = $this->items->crmAtWork($workspace);
+
+        return array_values(array_filter([
+            $at['reminders'] > 0 ? "Reminders of planned activities: {$at['reminders']}. None is sent until it is on again, and one whose time passes meanwhile is not sent later." : null,
+            $at['rules'] > 0 ? 'Lead scores: they stay as they are until it is on again.' : null,
+        ]));
+    }
+
+    /** @return list<string> */
+    private function fullSales(Workspace $workspace): array
+    {
+        $quotations = $this->items->quotationsAwaitingAnswer($workspace, $this->calendar->today($workspace)->toDateString());
+
+        return $quotations > 0
+            ? ["Quotations waiting for an answer: {$quotations}. Customers can still read them by their links; accepting or rejecting them there stops until it is on again."]
+            : [];
     }
 
     /** @return list<string> */

@@ -188,7 +188,7 @@ class MarketingLoyaltyDeactivationTest extends TestCase
                 'Active and scheduled coupons: 2. They work again.',
                 'Points whose last day passed meanwhile: 40, of 1 member. Within the hour they expire.',
             ],
-            'waits' => [], 'missed' => [], 'missed_count' => 0, 'catch_up' => null,
+            'waits' => [], 'missed' => [], 'missed_count' => 0, 'catch_up' => null, 'setup' => [], 'over' => null,
         ]]);
         $this->postJson('/api/v1/apps/loyalty/activate')->assertOk();
         $this->artisan('loyalty:expire-points')->expectsOutput('Expired 1 lot of loyalty points.')->assertSuccessful();

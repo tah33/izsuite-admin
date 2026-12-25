@@ -9,9 +9,10 @@ use App\Models\Billing\WorkspaceSubscription;
 /**
  * A business's subscription as Admin > Subscriptions names it (Doc 15
  * section 15.13): its status, with an active one waiting to end or to move
- * down told apart. A business without one running is on Billing Starter,
- * Free, and is found in Admin > Businesses; one whose business is suspended
- * shows that beside it.
+ * down, or in its first period on a lower plan, told apart - and one that
+ * ended as it was not paid for, Suspended, from one Cancelled. A business
+ * without one running is on Billing Starter, Free, and is found in Admin >
+ * Businesses; one whose business is suspended shows that beside it.
  */
 class SubscriptionStatus
 {
@@ -31,8 +32,21 @@ class SubscriptionStatus
         self::PAST_DUE                          => 'Past Due',
         self::CANCELLATION_SCHEDULED            => 'Cancellation Scheduled',
         self::DOWNGRADE_SCHEDULED               => 'Downgrade Scheduled',
+        WorkspaceSubscription::DOWNGRADED       => 'Downgraded',
         WorkspaceSubscription::GRACE            => 'Grace Period',
+        WorkspaceSubscription::SUSPENDED        => 'Suspended',
         WorkspaceSubscription::CANCELLED        => 'Cancelled',
+    ];
+
+    /** The active ones, by name: what can be changed, cancelled and credited. */
+    public const RUNNING = [WorkspaceSubscription::ACTIVE, WorkspaceSubscription::DOWNGRADED, self::PAST_DUE];
+
+    /** How a plan came to its end, in words (WorkspaceSubscription::LEFT_...). */
+    public const ENDINGS = [
+        WorkspaceSubscription::LEFT_CANCELLED => 'cancelled',
+        WorkspaceSubscription::LEFT_TRIAL     => 'its trial not paid for',
+        WorkspaceSubscription::LEFT_GRACE     => 'not paid for in its grace',
+        WorkspaceSubscription::LEFT_ENDED     => 'its renewal not paid for',
     ];
 
     /**
@@ -55,7 +69,7 @@ class SubscriptionStatus
             return self::DOWNGRADE_SCHEDULED;
         }
 
-        return $subscription->status;
+        return $subscription->isDowngraded() ? WorkspaceSubscription::DOWNGRADED : ($subscription->endedAs() ?? $subscription->status);
     }
 
     public static function label(WorkspaceSubscription $subscription): string

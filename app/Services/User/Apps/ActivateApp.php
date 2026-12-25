@@ -12,6 +12,7 @@ use App\Repositories\User\WorkspaceAppRepository;
 use App\Repositories\User\WorkspaceRepository;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\WorkspaceAccess;
+use App\Services\User\Workspaces\PlanLimits;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -23,6 +24,9 @@ use Illuminate\Validation\ValidationException;
  * Never a second row for a family: if it has one, the edition changes in place
  * - the UNIQUE (workspace_id, family_key) key backs that up if two requests
  * race - and Full goes on using the records Lite made.
+ *
+ * What it still needs before its first use (AppSetup) does not hold it back:
+ * it goes on, and says so until that is done.
  */
 class ActivateApp
 {
@@ -31,6 +35,7 @@ class ActivateApp
         private WorkspaceAppRepository $workspaceApps,
         private WorkspaceRepository $workspaces,
         private WorkspaceAccess $access,
+        private PlanLimits $planLimits,
     ) {}
 
     /**
@@ -82,6 +87,11 @@ class ActivateApp
             $this->refuse('Turn on first: '.$missing->implode(', ').'.');
         }
 
+        // Doc 13 section 7: within its plan's users and locations first - its owner chooses who and what stays.
+        if ($over = $this->planLimits->over($workspace)) {
+            $this->refuse('Your business is over its plan: '.$this->tooMany($over).'. Bring it within the plan in Settings → Apps & Subscription first.');
+        }
+
         $replaced = DB::transaction(function () use ($workspace, $app, $by): ?Application {
             $row = $this->workspaceApps->lockRow($workspace, $app->family_key);
 
@@ -119,6 +129,14 @@ class ActivateApp
         AppActivated::dispatch($workspace, $app);
 
         return $replaced;
+    }
+
+    /** "5 users of 3, and 2 locations of 1" - what $over says the business has of its plan's limits. */
+    private function tooMany(array $over): string
+    {
+        $over = array_filter($over);
+
+        return implode(', and ', array_map(fn (string $what, array $count) => "{$count['used']} {$what} of {$count['limit']}", array_keys($over), $over));
     }
 
     private function refuse(string $message): never

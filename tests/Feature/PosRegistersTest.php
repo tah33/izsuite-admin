@@ -52,6 +52,7 @@ class PosRegistersTest extends TestCase
         $this->seed(RoleSeeder::class);
 
         $this->offerSalesLite();
+        $this->offerPlansWithRoom();
         $category = Application::sole()->category_id;
         $pos      = Application::create(['app_key' => 'pos', 'name' => 'Point of Sale', 'family_key' => 'pos', 'edition' => 'full', 'category_id' => $category, 'sort_order' => 30, 'is_active' => true, 'status' => 'available']);
         $pos->packages()->attach(Package::pluck('id'));

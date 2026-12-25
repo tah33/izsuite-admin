@@ -371,6 +371,12 @@ class Countries
         return self::rows()[$code ?? '']['name'] ?? null;
     }
 
+    /** @return list<string> the names of $codes, by name - one no longer listed by its code */
+    public static function names(?array $codes): array
+    {
+        return collect($codes ?? [])->map(fn (string $code) => self::name($code) ?? $code)->sort()->values()->all();
+    }
+
     /**
      * Country $code as the countries table has it: its name, calling code,
      * address labels and format, and the defaults a new business there takes

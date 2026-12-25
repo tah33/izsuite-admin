@@ -4,6 +4,7 @@ namespace App\Repositories\Billing;
 
 use App\Enums\Edition;
 use App\Models\Billing\Package;
+use App\Models\Frontend\Application;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
@@ -90,18 +91,38 @@ class PackageRepository
             ->all();
     }
 
-    /** @return array<int, string> app id => the name of the lowest active plan that includes it (Doc 13 section 5) */
-    public function lowestNames(): array
+    /** @return array<int, Package> app id => the lowest active plan that includes it (Doc 13 section 5) */
+    public function lowestPlans(): array
     {
-        $names = [];
+        $plans = [];
 
         foreach (Package::where('is_active', true)->orderBy('rank')->with('apps:id')->get() as $package) {
             foreach ($package->apps as $app) {
-                $names[$app->id] ??= $package->name;
+                $plans[$app->id] ??= $package;
             }
         }
 
-        return $names;
+        return $plans;
+    }
+
+    /** @return array<int, string> app id => the name of the lowest active plan that includes it */
+    public function lowestNames(): array
+    {
+        return array_map(fn (Package $package) => $package->name, $this->lowestPlans());
+    }
+
+    /** @return list<string> the apps ready to use that $to includes and $from does not, each once, by its highest edition there */
+    public function appsAdded(?Package $from, Package $to): array
+    {
+        $had = $from?->apps()->pluck('apps.id') ?? collect();
+
+        return $to->apps()->listed()->where('status', 'available')->orderBy('sort_order')->orderBy('name')->get()
+            ->groupBy('family_key')
+            ->map(fn (Collection $editions) => Application::primaryOf($editions))
+            ->reject(fn (Application $app) => $had->contains($app->id))
+            ->pluck('name')
+            ->values()
+            ->all();
     }
 
     /** The active plans, lowest first, each with the apps it includes - for the public Pricing page. */

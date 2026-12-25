@@ -204,8 +204,9 @@ class CustomerSubscriptionDeactivationTest extends TestCase
         $this->postJson(self::SUBSCRIPTIONS."/{$this->id['A']}/portal-link")->assertOk();
         $this->postJson(self::SUBSCRIPTIONS."/{$this->id['B']}/portal-link")->assertOk();
         $this->deleteJson(self::SUBSCRIPTIONS."/{$this->id['B']}/portal-link")->assertOk();
+        // On sale since its first day, though its status still says scheduled.
         DB::table('catalog_products')->insert([
-            'workspace_id' => $this->business->id, 'item_id' => $this->support, 'title' => 'Gold Membership', 'slug' => 'gold-membership', 'status' => 'published',
+            'workspace_id' => $this->business->id, 'item_id' => $this->support, 'title' => 'Gold Membership', 'slug' => 'gold-membership', 'status' => 'scheduled', 'available_from' => '2026-10-30',
             'sales_method' => 'subscription', 'customer_plan_id' => $this->plans['GOLD'], 'created_at' => now(), 'updated_at' => now(),
         ]);
         $this->reportPaid($this->payPage('A'), '100.00')->assertSessionHasNoErrors();
@@ -293,6 +294,8 @@ class CustomerSubscriptionDeactivationTest extends TestCase
                 'Trials ended meanwhile: 1. Within the hour each becomes a paid subscription, or ends.',
                 'Cancellations due meanwhile: 1. Within the hour they take effect.',
             ],
+            'setup'        => [],
+            'over'         => null,
             'waits'        => [],
             'missed'       => [
                 ['subscription' => $this->number('A'), 'customer' => 'Karim Rahman', 'since' => '2026-12-01'],
@@ -301,7 +304,7 @@ class CustomerSubscriptionDeactivationTest extends TestCase
             'missed_count' => 2,
             'catch_up'     => 'as_set',
         ]]);
-        $this->getJson('/api/v1/apps/sales_lite/activation')->assertOk()->assertExactJson(['data' => ['resumes' => [], 'waits' => [], 'missed' => [], 'missed_count' => 0, 'catch_up' => null]]);
+        $this->getJson('/api/v1/apps/sales_lite/activation')->assertOk()->assertExactJson(['data' => ['resumes' => [], 'waits' => [], 'missed' => [], 'missed_count' => 0, 'catch_up' => null, 'setup' => [], 'over' => null]]);
 
         // On again, the missed periods made as drafts to review - so Settings say now, the change logged; the run catches up: A's December invoice made late, a draft; E's trial ends, paid.
         $this->postJson('/api/v1/apps/subscriptions/activate', ['missed_invoices' => 'later'])->assertUnprocessable()

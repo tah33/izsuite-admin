@@ -126,6 +126,7 @@ use App\Services\Reports\Sales\TopCustomersReport;
 use App\Services\Reports\Sales\TopItemsReport;
 use App\Services\Shared\WorkspaceAccess;
 use App\Services\User\Apps\WorkspaceApps;
+use Illuminate\Support\Collection;
 
 /**
  * The Reports page's reports (Doc 07 section 2, Doc 08 section 22, Doc 09
@@ -552,15 +553,21 @@ class ReportCatalog
      */
     public static function namesFor(string $family): array
     {
+        return array_values(self::broughtBy($family));
+    }
+
+    /** @return array<string, array{name: string, shared: bool, edition: ?string}> namesFor()'s, by the report's key */
+    private static function broughtBy(string $family): array
+    {
         $shared = match ($family) {
             'sales'                 => ['contacts', 'taxes'],
             'purchases', 'expenses' => ['payables', 'contacts', 'taxes'],
             default                 => [],
         };
 
-        $names = [];
+        $reports = [];
 
-        foreach (self::REPORTS as [$name, , , , , $needs]) {
+        foreach (self::REPORTS as $key => [$name, , , , , $needs]) {
             // The full Sales app's own count as Sales', marked as the full edition's (Doc 16 Phase H2a); CRM's as CRM's (Doc 17 Phase H1), POS's as POS's (Doc 18 Phase H1),
             // eCommerce's as eCommerce's (Doc 19 Phase J3), Marketing's as Marketing's and Loyalty's as Loyalty's (Doc 21 Phases J1 and J3a).
             $edition = array_key_exists($needs ?? '', self::FULL_SALES) ? 'full' : null;
@@ -576,11 +583,33 @@ class ReportCatalog
             };
 
             if ($needs === $family || in_array($needs, $shared, true)) {
-                $names[] = ['name' => $name, 'shared' => $needs !== $family, 'edition' => $edition];
+                $reports[$key] = ['name' => $name, 'shared' => $needs !== $family, 'edition' => $edition];
             }
         }
 
-        return $names;
+        return $reports;
+    }
+
+    /**
+     * How many reports a plan with $apps - its editions - has: each of
+     * theirs once, by its key, as two apps may each have one by the same name,
+     * and those every business has (Doc 13 section 2). As available() lists
+     * them with those apps on and taxes used.
+     *
+     * @param  iterable<Application>  $apps
+     */
+    public static function countWith(iterable $apps): int
+    {
+        $families  = collect($apps)->groupBy('family_key');
+        $everyones = count(array_filter(self::REPORTS, fn (array $report) => $report[5] === null));
+        // The full Sales app's need that edition; a campaign's opportunities, Marketing too.
+        $lacks     = fn (string $key, array $report, Collection $editions) => ($report['edition'] === 'full' && ! $editions->contains(fn (Application $app) => $app->edition === Edition::Full))
+            || (self::REPORTS[$key][5] === 'crm_campaigns' && ! $families->has('marketing'));
+
+        return $everyones + $families
+            ->flatMap(fn (Collection $editions, string $family) => collect(self::broughtBy($family))->reject(fn (array $report, string $key) => $lacks($key, $report, $editions))->keys())
+            ->unique()
+            ->count();
     }
 
     /**

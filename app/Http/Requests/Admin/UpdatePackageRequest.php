@@ -43,7 +43,8 @@ class UpdatePackageRequest extends FormRequest
      *
      * Its reporting and support levels - empty, not shown - the cycles it is
      * offered on, at least one, and the billing countries it is offered in -
-     * none chosen, every one (Phase E3a).
+     * none chosen, every one (Phase E3a). So with the countries its trial is
+     * given in (Doc 13 section 12).
      */
     public function rules(): array
     {
@@ -65,6 +66,8 @@ class UpdatePackageRequest extends FormRequest
             // The plan keeps its own currency whatever the list holds; another must be one of the admin's (Admin > Currencies).
             'price_currency'   => ['required', 'string', 'size:3', 'alpha', Rule::when($this->input('price_currency') !== $this->currentCurrency(), [Rule::exists('currencies', 'code')])],
             'trial_days'       => ['nullable', 'integer', 'min:1', 'max:365'],
+            'trial_countries'  => ['nullable', 'array'],
+            'trial_countries.*' => [Rule::in(Countries::codes())],
             'grace_days'       => ['nullable', 'integer', 'min:1', 'max:90'],
             'removes_branding' => ['boolean'],
             'reporting_level'  => ['nullable', Rule::in(array_keys(Package::REPORTING_LEVELS))],

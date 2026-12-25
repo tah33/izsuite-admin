@@ -30,4 +30,10 @@ trait OffersSalesLite
 
         $app->packages()->attach(Package::pluck('id'));
     }
+
+    /** No plan with a limit of users or locations: only a business within its plan turns an app on (Doc 13 section 7). */
+    protected function offerPlansWithRoom(): void
+    {
+        Package::query()->update(['user_limit' => null, 'location_limit' => null]);
+    }
 }

@@ -116,7 +116,7 @@ class PromotionTest extends TestCase
         // 20% of 19.50 is 3.90; the 10% tax is on the 15.60 left. A renewal is 19.50 and its tax.
         $this->as($this->owner)->quote('spring20')->assertOk()->assertJsonPath('data', [
             'currency' => 'USD', 'amount' => '19.50', 'discount' => '3.90', 'promotion' => 'SPRING20', 'adjustment' => '0.00',
-            'tax'      => ['name' => 'VAT', 'rate' => '10.000', 'amount' => '1.56', 'note' => null], 'total' => '17.16', 'renews_at' => '21.45',
+            'tax'      => ['name' => 'VAT', 'rate' => '10.000', 'amount' => '1.56', 'note' => null], 'total' => '17.16', 'renews_at' => '21.45', 'trial_days' => 0,
         ]);
 
         $page    = $this->subscribe('Spring20')->assertCreated()->json('data.open_invoice');

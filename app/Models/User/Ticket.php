@@ -2,6 +2,7 @@
 
 namespace App\Models\User;
 
+use App\Models\Billing\Package;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -67,5 +68,17 @@ class Ticket extends Model
     public function statusLabel(): string
     {
         return self::LABELS[$this->status] ?? ucfirst((string) $this->status);
+    }
+
+    /** The support its business's plan gives (Doc 13 section 2): "Priority" - null for a case without a business, or a plan that says none. */
+    public function supportLevel(): ?string
+    {
+        return Package::SUPPORT_LEVELS[$this->workspace?->terms()?->support_level] ?? null;
+    }
+
+    /** Whether izSuite answers it before the others, by its business's plan. */
+    public function isServedFirst(): bool
+    {
+        return in_array($this->workspace?->terms()?->support_level, Package::SERVED_FIRST, true);
     }
 }

@@ -58,7 +58,7 @@ class SubscriptionAdminRepository
     public function findForPage(int $id): ?WorkspaceSubscription
     {
         return $this->withFacts(WorkspaceSubscription::query()->select('workspace_subscriptions.*'))
-            ->with(['workspace.user', 'package', 'scheduledPackage:id,name'])
+            ->with(['workspace.user', 'package', 'scheduledPackage:id,name', 'leftPackage:id,name'])
             ->find($id);
     }
 
@@ -87,16 +87,21 @@ class SubscriptionAdminRepository
         return $query->from('workspace_cards')->whereColumn('workspace_cards.workspace_id', 'workspace_subscriptions.workspace_id')->whereNotNull('workspace_cards.card_id')->limit(1);
     }
 
-    /** As SubscriptionStatus::of() names them: Cancellation Scheduled, then Past Due, then Downgrade Scheduled, before plain Active. */
+    /** As SubscriptionStatus::of() names them: Cancellation Scheduled, then Past Due, then Downgrade Scheduled, then Downgraded, before plain Active; Suspended before plain Cancelled. */
     private function withStatus(Builder $query, string $status): Builder
     {
         $running = fn (Builder $query) => $query->where('workspace_subscriptions.status', WorkspaceSubscription::ACTIVE)->where('cancels_at_period_end', false);
+        $settled = fn (Builder $query) => $running($query)->whereNotExists(fn (QueryBuilder $due) => $this->pastDue($due))->whereNull('scheduled_package_id');
+        $not     = fn (Builder $query, array $as) => $query->where(fn (Builder $left) => $left->whereNull('left_as')->orWhereNotIn('left_as', $as));
 
         return match ($status) {
             SubscriptionStatus::CANCELLATION_SCHEDULED => $query->where('workspace_subscriptions.status', WorkspaceSubscription::ACTIVE)->where('cancels_at_period_end', true),
             SubscriptionStatus::PAST_DUE               => $running($query)->whereExists(fn (QueryBuilder $due) => $this->pastDue($due)),
             SubscriptionStatus::DOWNGRADE_SCHEDULED    => $running($query)->whereNotExists(fn (QueryBuilder $due) => $this->pastDue($due))->whereNotNull('scheduled_package_id'),
-            WorkspaceSubscription::ACTIVE              => $running($query)->whereNotExists(fn (QueryBuilder $due) => $this->pastDue($due))->whereNull('scheduled_package_id'),
+            WorkspaceSubscription::DOWNGRADED          => $settled($query)->where('left_as', WorkspaceSubscription::DOWNGRADED),
+            WorkspaceSubscription::ACTIVE              => $not($settled($query), [WorkspaceSubscription::DOWNGRADED]),
+            WorkspaceSubscription::SUSPENDED           => $query->where('workspace_subscriptions.status', WorkspaceSubscription::CANCELLED)->whereIn('left_as', WorkspaceSubscription::LEFT_UNPAID),
+            WorkspaceSubscription::CANCELLED           => $not($query->where('workspace_subscriptions.status', WorkspaceSubscription::CANCELLED), WorkspaceSubscription::LEFT_UNPAID),
             default                                    => $query->where('workspace_subscriptions.status', $status),
         };
     }

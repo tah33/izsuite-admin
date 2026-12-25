@@ -18,7 +18,7 @@
             <p class="text-xs mt-1 text-[var(--danger)]">{{ $message }}</p>
         @enderror
     </div>
-    <p class="md:col-span-2 self-end text-xs text-[var(--text-muted)]">{{ __('The Pricing page shows the prices in it, and a business whose own currency the plan has no price in pays in it. The prices are on the Prices card below.') }}</p>
+    <p class="md:col-span-2 self-end text-xs text-[var(--text-muted)]">{{ __('The Pricing page shows the prices in it. A new subscriber pays in the currency of the country it is billed in, else in its own, else in this one: the first the plan has a price in. The prices are on the Prices card below.') }}</p>
 </div>
 
 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
@@ -36,6 +36,21 @@
             <p class="text-xs mt-1 text-[var(--danger)]">{{ $message }}</p>
         @enderror
     </div>
+    @unless ($package->isFree())
+        {{-- Doc 13 section 12: the trial kept to some countries. --}}
+        <div class="md:col-span-2">
+            <label class="form-label" for="trial_countries">{{ __('Trial given in') }}</label>
+            <select id="trial_countries" name="trial_countries[]" class="form-select" multiple data-placeholder="{{ __('Every country') }}">
+                @foreach (\App\Support\Countries::all() as $country)
+                    <option value="{{ $country['code'] }}" @selected(in_array($country['code'], (array) (session()->hasOldInput() ? old('trial_countries', []) : ($package->trial_countries ?? [])), true))>{{ $country['name'] }}</option>
+                @endforeach
+            </select>
+            @error('trial_countries.*')
+                <p class="text-xs mt-1 text-[var(--danger)]">{{ $message }}</p>
+            @enderror
+            <p class="text-xs mt-1 text-[var(--text-muted)]">{{ __('By the business\'s billing country, or its own until it gives one. A promotion code can give a trial too, anywhere it is for.') }}</p>
+        </div>
+    @endunless
 </div>
 
 <label class="flex items-center gap-3 cursor-pointer mb-1">

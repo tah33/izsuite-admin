@@ -130,7 +130,8 @@ class SubscriptionRenewalTest extends TestCase
         $this->assertSame(['cancelled', 'starter'], [$this->subscription()->status, $this->business->fresh()->package->key]);
         $this->assertSame('void', SubscriptionInvoice::where('kind', 'renewal')->sole()->status);
         Mail::assertQueued(SubscriptionNoticeMail::class, fn ($mail) => $mail->kind === 'ended' && $mail->details['reason'] === 'grace' && $mail->hasTo('accounts@uddin.example'));
-        $this->getJson('/api/v1/subscription')->assertJsonPath('data.status', 'free')->assertJsonPath('data.open_invoice', null);
+        // Doc 13 section 12: on the free plan, and told why.
+        $this->getJson('/api/v1/subscription')->assertJsonPath('data.status', 'suspended')->assertJsonPath('data.left', ['package' => 'Standard', 'on' => '2026-12-14', 'as' => 'grace'])->assertJsonPath('data.open_invoice', null);
     }
 
     public function test_paid_in_grace_the_plan_carries_on_from_where_it_ended(): void
@@ -200,12 +201,13 @@ class SubscriptionRenewalTest extends TestCase
 
         $this->on('2026-12-09');
         $this->assertSame(['cancelled', 'starter'], [$this->subscription()->status, $this->business->fresh()->package->key]);
-        $this->assertSame([['ended', null]], $this->notices());
+        // Told each time it was cancelled (Doc 13 section 19), and as it ended.
+        $this->assertSame([['cancellation_scheduled', null], ['cancellation_scheduled', null], ['ended', null]], $this->notices());
         $this->postJson('/api/v1/subscription/resume')->assertStatus(409);
 
         // A trial cancelled ends at once.
         $this->postJson('/api/v1/subscription', ['package' => 'premium', 'cycle' => 'monthly'])->assertCreated();
-        $this->postJson('/api/v1/subscription/cancel')->assertOk()->assertJsonPath('data.status', 'free');
+        $this->postJson('/api/v1/subscription/cancel')->assertOk()->assertJsonPath('data.status', 'cancelled');
         $this->assertSame('starter', $this->business->fresh()->package->key);
     }
 

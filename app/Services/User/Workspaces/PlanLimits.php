@@ -91,6 +91,25 @@ class PlanLimits
         }
     }
 
+    /**
+     * Whether the business is over its plan's users or locations - after a
+     * move to a lower plan, until its owner chooses what stays active: each
+     * used of its limit, null within it. Null within both. No other app is
+     * turned on meanwhile (Doc 13 section 7: ActivateApp).
+     *
+     * @return array{users: ?array{used: int, limit: int}, locations: ?array{used: int, limit: int}}|null
+     */
+    public function over(Workspace $workspace): ?array
+    {
+        $terms = $this->workspaceRepository->termsOf($workspace);
+        $over  = array_map(fn (array $count) => $count['state'] === 'over' ? ['used' => $count['used'], 'limit' => $count['limit']] : null, [
+            'users'     => self::count($this->users($workspace), $terms?->user_limit),
+            'locations' => self::count($this->locations($workspace), $terms?->location_limit),
+        ]);
+
+        return array_filter($over) ? $over : null;
+    }
+
     /** Doc 19 Phase A2: a storefront added - or an archived one opened again - needs room under the plan. */
     public function ensureCanAddStorefront(Workspace $workspace): void
     {

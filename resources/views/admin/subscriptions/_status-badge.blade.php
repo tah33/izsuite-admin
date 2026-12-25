@@ -7,7 +7,9 @@
     'past_due'               => 'badge-danger',
     'cancellation_scheduled' => 'badge-warning',
     'downgrade_scheduled'    => 'badge-warning',
+    'downgraded'             => 'badge-success',
     'grace'                  => 'badge-danger',
+    'suspended'              => 'badge-danger',
 ][$key] ?? 'badge-inactive' }}">{{ __(\App\Support\SubscriptionStatus::label($subscription)) }}</span>
 @if($subscription->workspace && $subscription->workspace->status !== \App\Support\BusinessStatus::ACTIVE)
     @include('admin.businesses._status-badge', ['status' => $subscription->workspace->status])

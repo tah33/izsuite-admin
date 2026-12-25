@@ -74,9 +74,9 @@ class PackageChangeImpact
     }
 
     /**
-     * The apps $to turns off - or back to their Lite edition - each turned
-     * off with what it stops doing (Phase J5b): Subscriptions its active
-     * subscription schedules.
+     * The apps $to turns off - or back to their Lite edition - each with what
+     * it stops doing (Phase J5b): Subscriptions its active subscription
+     * schedules, the full Sales app its quotations' answers.
      *
      * @return list<array{name: string, lite: ?string, stops: list<string>}>
      */
@@ -85,7 +85,7 @@ class PackageChangeImpact
         return array_map(fn (array $change) => [
             'name'  => $change['from']->name,
             'lite'  => $change['to']?->name,
-            'stops' => $change['to'] === null ? $this->stops->for($workspace, $change['from']->family_key) : [],
+            'stops' => $this->stops->for($workspace, $change['from']->family_key, $change['from']->edition, $change['to']?->edition),
         ], $this->sync->changes($workspace, $to));
     }
 }

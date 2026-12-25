@@ -8,14 +8,16 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /**
  * The business's subscription as Settings shows it (Doc 13 section 11): its
  * plan and status - free, trialing, awaiting_payment, active, past_due,
- * grace or cancellation_scheduled - the subscription it is paying for - its cycle,
+ * grace, cancellation_scheduled, downgraded in its first period on a lower
+ * plan, and, back on the free one, suspended or cancelled, with the plan it
+ * left, when and how - the subscription it is paying for - its cycle,
  * trial, paid period, grace and a renewal paid ahead - and the invoice it
- * has still to pay, whether its one trial is still to be had, the plans to
- * compare it with - its own marked - its billing details, null until first
+ * has still to pay, the plans to compare it with - its own marked, each with
+ * the trial the business would have - its billing details, null until first
  * saved, the limits it is over - and those it will be, on the plan it moves
  * to - and whether it can pay by card, with its saved card.
  *
- * @property array{package: array|null, status: string, subscription: mixed, renewed_until: mixed, open_invoice: mixed, trial_available: bool, packages: list<array>, details: mixed, excess: ?array, coming: ?array} $resource
+ * @property array{package: array|null, status: string, subscription: mixed, renewed_until: mixed, open_invoice: mixed, packages: list<array>, details: mixed, excess: ?array, coming: ?array} $resource
  */
 class SubscriptionOverviewResource extends JsonResource
 {
@@ -29,6 +31,11 @@ class SubscriptionOverviewResource extends JsonResource
                 'removes_branding' => $this->resource['package']['removes_branding'],
             ] : null,
             'status'          => $this->resource['status'],
+            'left'            => $this->resource['left'] ? [
+                'package' => $this->resource['left']->leftPackage?->name,
+                'on'      => $this->resource['left']->left_on->toDateString(),
+                'as'      => $this->resource['left']->left_as,
+            ] : null,
             'subscription'    => $subscription ? [
                 'package'          => $subscription->package?->name,
                 'cycle'            => $subscription->cycle,
@@ -60,7 +67,6 @@ class SubscriptionOverviewResource extends JsonResource
                 'reason' => $this->resource['last_charge']->note,
                 'on'     => $this->resource['last_charge']->attempted_on?->toDateString(),
             ] : null,
-            'trial_available' => $this->resource['trial_available'],
             'packages'        => PackageOfferResource::collection($this->resource['packages']),
             'details'         => $this->resource['details'] ? new BillingDetailsResource($this->resource['details']) : null,
             // Over a user or location limit (Doc 13 section 14): each passed, used of its limit, and whether this user chooses what stays.

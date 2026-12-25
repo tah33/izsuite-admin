@@ -7,6 +7,7 @@ use App\Models\Frontend\Application;
 use App\Models\User\Workspace;
 use App\Models\User\WorkspaceApp;
 use App\Models\User\WorkspaceAppLog;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Collection as SupportCollection;
 
@@ -83,6 +84,24 @@ class WorkspaceAppRepository
     public function log(Workspace $workspace, array $data): WorkspaceAppLog
     {
         return $workspace->appLogs()->create($data);
+    }
+
+    /**
+     * The editions a move of plan turned off - or back to Lite - by itself,
+     * not a person, since $since, and that have not been on again (Doc 13
+     * section 6).
+     *
+     * @return list<int> app ids
+     */
+    public function turnedOffByPlan(Workspace $workspace, CarbonInterface $since): array
+    {
+        return $workspace->appLogs()->with('app:id,family_key')->where('created_at', '>=', $since)->latest('id')->get()
+            ->unique(fn (WorkspaceAppLog $log) => $log->app?->family_key ?? "app-{$log->app_id}")
+            ->filter(fn (WorkspaceAppLog $log) => $log->user_id === null && $log->from_app_id !== null
+                && in_array($log->action, [WorkspaceAppLog::DEACTIVATED, WorkspaceAppLog::FALLBACK], true))
+            ->pluck('from_app_id')
+            ->values()
+            ->all();
     }
 
     /**

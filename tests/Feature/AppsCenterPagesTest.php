@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Billing\Package;
+use App\Models\Billing\WorkspaceSubscription;
 use App\Models\Frontend\AppCategory;
 use App\Models\Frontend\AppDependency;
 use App\Models\Frontend\Application;
@@ -85,6 +86,33 @@ class AppsCenterPagesTest extends TestCase
             ->keyBy('app_key');
 
         $this->assertSame(['Billing Starter', 'Standard', 'Premium'], [$editions['sales_lite']['package'], $editions['sales']['package'], $editions['crm']['package']]);
+    }
+
+    public function test_an_app_is_described_by_the_edition_that_is_on(): void
+    {
+        $sales = fn () => collect($this->getJson('/api/v1/apps-center')->assertOk()->json('data.categories'))->flatMap(fn (array $category) => $category['families'])->firstWhere('family_key', 'sales')['description'];
+        $this->assertSame('Sales Lite in short.', $sales());
+
+        $this->postJson('/api/v1/apps/sales/activate')->assertOk();
+        $this->assertSame('Sales in short.', $sales());
+    }
+
+    public function test_an_app_of_a_higher_plan_says_the_trial_that_plan_would_give(): void
+    {
+        $crm = fn () => $this->getJson('/api/v1/apps-center/crm')->assertOk()->json('data.editions.0');
+        $this->assertSame(['upgrade_required', 0], [$crm()['state'], $crm()['trial_days']]);
+
+        Package::where('key', 'premium')->update(['trial_days' => 14]);
+        $this->assertSame(14, $crm()['trial_days']);
+        $listed = collect($this->getJson('/api/v1/apps-center')->assertOk()->json('data.categories'))->flatMap(fn (array $category) => $category['families'])->firstWhere('family_key', 'crm');
+        $this->assertSame(14, $listed['editions'][0]['trial_days']);
+
+        // It had its trial: none is offered again.
+        $this->workspace->subscription()->create([
+            'package_id' => $this->workspace->package_id, 'cycle' => 'monthly', 'status' => WorkspaceSubscription::ACTIVE,
+            'trial_starts_on' => '2026-10-01', 'trial_ends_on' => '2026-10-14', 'period_starts_on' => '2026-10-15', 'period_ends_on' => '2026-11-14',
+        ]);
+        $this->assertSame(0, $crm()['trial_days']);
     }
 
     public function test_an_app_has_a_page_of_its_own(): void

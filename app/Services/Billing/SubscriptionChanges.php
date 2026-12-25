@@ -50,6 +50,7 @@ class SubscriptionChanges
         private PackagePricing $pricing,
         private PlanAvailability $availability,
         private PackageChangeImpact $impact,
+        private SubscriptionNotices $notices,
     ) {}
 
     /**
@@ -92,17 +93,20 @@ class SubscriptionChanges
     /**
      * Moves the business up - its invoice issued - or down at the period's
      * end, once what the apps it turns off stop has been $reviewed, where
-     * there is any; answers what happens, as a sentence.
+     * there is any; answers what happens, as a sentence. A move down planned
+     * is told to the business (SubscriptionNotices) - unless izSuite's admin
+     * makes it, who tells it with the reason: not $tell.
      */
-    public function apply(Workspace $workspace, Package $to, string $cycle, bool $reviewed = false): string
+    public function apply(Workspace $workspace, Package $to, string $cycle, bool $reviewed = false, bool $tell = true): string
     {
         $change  = $this->preview($workspace, $to, $cycle);
+        $was     = $this->subscriptions->for($workspace);
 
         if ($change['kind'] === self::DOWN && $change['review'] && ! $reviewed) {
             throw ValidationException::withMessages(['reviewed' => 'Review what stops when these apps turn off, then tick the box to confirm.']);
         }
 
-        $current = $this->subscriptions->for($workspace)->package->name;
+        $current = $was->package->name;
         $open    = $this->invoices->openFor($workspace);
 
         if ($change['kind'] === self::UP) {
@@ -145,11 +149,15 @@ class SubscriptionChanges
 
         ActivityLogService::record('updated', "Scheduled a move from {$current} to {$to->name}, {$cycle}, on {$on}{$turnsOff}", $workspace, ['source' => 'api']);
 
+        if ($tell) {
+            $this->notices->downgradePlanned($workspace, $was->package, $was->cycle, $to, $cycle, $on, $change['apps']);
+        }
+
         return "Your plan moves to {$to->name}, {$cycle}, on {$on}, when this paid period ends. Until then you keep {$current}.";
     }
 
-    /** The move waiting for the period's end undone: the renewal is for the current plan again. */
-    public function undo(Workspace $workspace): string
+    /** The move waiting for the period's end undone: the renewal is for the current plan again. The others who manage the subscription are told - unless izSuite's admin did it, and tells: not $tell. */
+    public function undo(Workspace $workspace, bool $tell = true): string
     {
         $subscription = $this->subscriptions->for($workspace);
 
@@ -170,6 +178,10 @@ class SubscriptionChanges
         });
 
         ActivityLogService::record('updated', "Kept {$subscription->package->name} instead of moving to {$to}", $workspace, ['source' => 'api']);
+
+        if ($tell) {
+            $this->notices->carriesOn($workspace, $subscription->package->name, "The move to {$to}");
+        }
 
         return "You stay on {$subscription->package->name}, {$subscription->cycle}.";
     }

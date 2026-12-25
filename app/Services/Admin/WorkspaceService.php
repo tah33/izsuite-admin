@@ -7,6 +7,7 @@ use App\Models\User\User;
 use App\Models\User\Workspace;
 use App\Repositories\Billing\PackageRepository;
 use App\Repositories\User\WorkspaceRepository;
+use App\Services\Billing\SubscriptionNotices;
 use App\Services\Shared\ActivityLogService;
 use App\Services\User\Apps\SyncAppsWithPackage;
 use App\Services\User\Workspaces\PackageChangeImpact;
@@ -23,6 +24,7 @@ class WorkspaceService
         protected PackageRepository $packageRepository,
         protected SyncAppsWithPackage $sync,
         protected PackageChangeImpact $impact,
+        protected SubscriptionNotices $notices,
     ) {}
 
     public function findOrFail(int $id): Workspace
@@ -47,16 +49,23 @@ class WorkspaceService
     /**
      * Puts $workspace on plan $packageId. Moving down turns off - or moves to
      * Lite - what the new plan does not include; moving up turns nothing on.
-     * Answers with the plan it is now on.
+     * The business is told (Doc 13 section 19). Answers with the plan it is
+     * now on.
      */
     public function changePackage(Workspace $workspace, int $packageId, ?User $by): Package
     {
-        $from    = $workspace->package?->name ?? 'no plan';
+        $was     = $workspace->package;
+        $from    = $was?->name ?? 'no plan';
         $package = $this->packageRepository->findOrFail($packageId);
+        $apps    = $this->impact->apps($workspace, $package);
 
         $this->sync->changePackage($workspace, $package, $by);
 
         ActivityLogService::record('updated', "Moved workspace \"{$workspace->name}\" from {$from} to {$package->name}", $workspace);
+
+        if ($was?->id !== $package->id) {
+            $this->notices->movedByIzSuite($workspace, $was, $package, $apps);
+        }
 
         return $package;
     }

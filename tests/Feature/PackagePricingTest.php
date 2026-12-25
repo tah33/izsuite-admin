@@ -12,6 +12,7 @@ use App\Models\Billing\WorkspaceSubscription;
 use App\Models\Admin\Currency;
 use App\Models\User\User;
 use App\Models\User\Workspace;
+use App\Services\Billing\SubscriptionCycle;
 use App\Services\User\Workspaces\SetUpNewWorkspace;
 use Database\Seeders\PaymentMethodSeeder;
 use Database\Seeders\RoleSeeder;
@@ -26,10 +27,11 @@ use Tests\TestCase;
 
 /**
  * Doc 15 Phase C3a (sections 15.8 and 15.9): a plan's prices in several
- * currencies, from their days and kept as history. A business pays in its
- * own currency when the plan has a price in it, else in the plan's main
- * one; a subscriber keeps the price it pays until izSuite applies a new
- * one, from a day at least 30 days ahead it is told of now.
+ * currencies, from their days and kept as history. A business pays in the
+ * currency of the country it is billed in when the plan has a price in it
+ * (Doc 13 section 16), else in its own, else in the plan's main one; a
+ * subscriber keeps its currency, and the price it pays until izSuite applies
+ * a new one, from a day at least 30 days ahead it is told of now.
  */
 class PackagePricingTest extends TestCase
 {
@@ -126,6 +128,49 @@ class PackagePricingTest extends TestCase
         $this->assertSame(['BDT', '2000.00'], [$invoice->currency, $invoice->amount]);
         $this->assertSame(['BDT', '2000.00'], [$this->business->subscription->currency, $this->business->subscription->price]);
         $this->assertSame('BDT', $this->business->fresh()->base_currency);
+    }
+
+    public function test_the_country_it_is_billed_in_comes_before_its_own_currency(): void
+    {
+        $price = fn () => $this->asOwner($this->owner)->getJson('/api/v1/subscription/quote?package=standard&cycle=monthly', $this->pick($this->business))->assertOk()->json('data.currency');
+        $this->priced('standard', '2000.00', '20000.00', 'BDT');
+        $this->business->forceFill(['base_currency' => 'USD'])->save();
+
+        // Its books are in dollars, and it is billed in Bangladesh.
+        $this->assertSame('BDT', $price());
+
+        // Billed in India, whose rupee the plan has no price in: its own currency, then the plan's main one.
+        $this->putJson('/api/v1/subscription/billing-details', ['name' => 'Karim Stores Ltd', 'email' => 'accounts@karim.example', 'address' => 'Kolkata', 'country' => 'IN'], $this->pick($this->business))->assertOk();
+        $this->assertSame('USD', $price());
+        $this->business->forceFill(['base_currency' => 'BDT'])->save();
+        $this->assertSame('BDT', $price());
+        $this->business->forceFill(['base_currency' => 'EUR'])->save();
+        $this->assertSame('USD', $price());
+
+        // Subscribed, it keeps the currency it pays in, wherever it is billed since.
+        $this->subscribe($this->owner, $this->business);
+        $this->asOwner($this->owner)->putJson('/api/v1/subscription/billing-details', ['name' => 'Karim Stores Ltd', 'email' => 'accounts@karim.example', 'address' => 'Dhaka', 'country' => 'BD'], $this->pick($this->business))->assertOk();
+        $this->on('2026-12-02');
+        $this->assertSame(['USD', '19.50'], [SubscriptionInvoice::where('kind', 'renewal')->sole()->currency, SubscriptionInvoice::where('kind', 'renewal')->sole()->amount]);
+    }
+
+    public function test_a_move_to_another_plan_keeps_the_currency_so_that_what_is_paid_ahead_counts(): void
+    {
+        // Subscribed in dollars; billed in Bangladesh, where the plans have prices in taka by now.
+        $this->subscribe($this->owner, $this->business);
+        $this->priced('standard', '2000.00', '20000.00', 'BDT');
+        $this->priced('premium', '5000.00', '50000.00', 'BDT');
+        $this->travelTo(Carbon::parse('2026-11-19 10:00:00', 'UTC'));
+
+        $offers = collect($this->asOwner($this->owner)->getJson('/api/v1/subscription', $this->pick($this->business))->assertOk()->json('data.packages'))->keyBy('key');
+        $this->assertSame(['USD', '19.50', 'USD', '49.00'], [$offers['standard']['price_currency'], $offers['standard']['price_monthly'], $offers['premium']['price_currency'], $offers['premium']['price_monthly']]);
+        // 20 of the 30 days it paid for are left.
+        $this->getJson('/api/v1/subscription/change?package=premium&cycle=monthly', $this->pick($this->business))->assertOk()
+            ->assertJsonPath('data.currency', 'USD')->assertJsonPath('data.amount', '49.00')->assertJsonPath('data.credit', '13.00');
+
+        // Without it, it is a new subscriber again.
+        app(SubscriptionCycle::class)->end($this->business->subscription()->sole(), 'cancelled');
+        $this->getJson('/api/v1/subscription/quote?package=premium&cycle=monthly', $this->pick($this->business))->assertOk()->assertJsonPath('data.currency', 'BDT')->assertJsonPath('data.amount', '5000.00');
     }
 
     public function test_a_new_price_reaches_new_subscribers_and_existing_ones_only_once_applied(): void

@@ -59,6 +59,7 @@ class PosSessionSupervisionTest extends TestCase
         $this->seed(RoleSeeder::class);
 
         $this->offerSalesLite();
+        $this->offerPlansWithRoom();
         $pos = Application::create(['app_key' => 'pos', 'name' => 'Point of Sale', 'family_key' => 'pos', 'edition' => 'full', 'category_id' => Application::sole()->category_id, 'sort_order' => 30, 'is_active' => true, 'status' => 'available']);
         $pos->packages()->attach(Package::pluck('id'));
 

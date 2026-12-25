@@ -54,15 +54,17 @@ class BillingService
     ) {}
 
     /**
-     * @return array{package: array|null, status: string, subscription: ?WorkspaceSubscription, renewed_until: mixed, open_invoice: ?SubscriptionInvoice,
-     *               trial_available: bool, packages: list<array>, details: ?WorkspaceBilling, excess: ?array, coming: ?array, card_payments: bool, card: ?WorkspaceCard}
+     * @return array{package: array|null, status: string, subscription: ?WorkspaceSubscription, left: ?WorkspaceSubscription, renewed_until: mixed, open_invoice: ?SubscriptionInvoice,
+     *               packages: list<array>, details: ?WorkspaceBilling, excess: ?array, coming: ?array, card_payments: bool, card: ?WorkspaceCard}
      */
     public function overview(Workspace $workspace, User $user): array
     {
         $current      = $workspace->package;
         $subscription = $this->subscriptions->for($workspace);
         $subscribed   = $subscription?->isCurrent() ? $subscription : null;
-        $status       = $subscribed?->status ?? ($current === null || $current->isFree() ? 'free' : 'active');
+        $free         = $current === null || $current->isFree();
+        // Back on the free plan after a paid one: how that ended (Doc 13 section 12).
+        $status       = $subscribed?->status ?? ($free ? $subscription?->endedAs() ?? 'free' : 'active');
 
         // A renewal paid before the period ends: the plan is paid up to its end.
         $renewal      = $subscribed?->status === WorkspaceSubscription::ACTIVE && $subscribed->period_ends_on
@@ -72,19 +74,25 @@ class BillingService
         $open         = $this->invoices->openFor($workspace);
         // The saved card's last try for it, when it did not go through (Phase D3).
         $failure      = $open ? $this->cardPayments->lastFailure($open) : null;
-        $shown        = $status === WorkspaceSubscription::ACTIVE && $subscribed?->cancels_at_period_end ? 'cancellation_scheduled' : $status;
+        $shown        = match (true) {
+            $status !== WorkspaceSubscription::ACTIVE || ! $subscribed => $status,
+            $subscribed->cancels_at_period_end                         => 'cancellation_scheduled',
+            // Past due: the renewal's card refused while the paid period still runs.
+            $failure && $failure->status !== SubscriptionPayment::PROCESSING && $open->kind === SubscriptionInvoice::RENEWAL => 'past_due',
+            $subscribed->isDowngraded()                                => WorkspaceSubscription::DOWNGRADED,
+            default                                                    => $status,
+        };
 
         return [
             // Its branding by the plan's terms it is held to (Doc 15 Phase E3b).
             'package'         => $current ? ['key' => $current->key, 'name' => $current->name, 'removes_branding' => (bool) $workspace->terms()?->removes_branding] : null,
-            // Past due: the renewal's card refused while the paid period still runs.
-            'status'          => $shown === WorkspaceSubscription::ACTIVE && $failure && $failure->status !== SubscriptionPayment::PROCESSING
-                && $open->kind === SubscriptionInvoice::RENEWAL ? 'past_due' : $shown,
+            'status'          => $shown,
             'subscription'    => $subscribed,
+            // The plan it left - moved down from, or ended - while the status speaks of it.
+            'left'            => in_array($shown, [WorkspaceSubscription::DOWNGRADED, WorkspaceSubscription::SUSPENDED, WorkspaceSubscription::CANCELLED], true) ? $subscription : null,
             'renewed_until'   => $renewal?->isPaid() ? $renewal->period_ends_on : null,
             'open_invoice'    => $open,
             'last_charge'     => $failure,
-            'trial_available' => ! $subscription?->trial_starts_on,
             'packages'        => array_map(fn (array $package) => [...$package, 'current' => $package['key'] === $current?->key], $this->catalog->packages($workspace)),
             'details'         => $this->billingRepository->for($workspace),
             'excess'          => $this->excess($workspace, $user),

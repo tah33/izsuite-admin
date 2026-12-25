@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Admin\Currency;
 use App\Models\Billing\Package;
+use App\Models\Frontend\AppDependency;
 use App\Models\Frontend\Application;
 use App\Models\Shared\ActivityLog;
 use App\Models\User\AccountTransaction;
@@ -259,6 +260,30 @@ class PosHeldOrdersTest extends TestCase
         $this->assertSame(PosHeldOrder::EXPIRED, PosHeldOrder::findOrFail($id)->status);
         $this->assertSame(1, ActivityLog::where('description', 'The order H-00001 held at the register "Front Counter" (R1) expired')->whereNull('user_id')->count());
         $this->artisan('pos:expire-held-orders')->expectsOutput('Expired 0 held orders.');
+    }
+
+    public function test_while_point_of_sale_is_off_a_held_order_waits_and_expires_once_it_is_on(): void
+    {
+        $this->putJson('/api/v1/business-settings/pos/selling', ['hold_hours' => 2])->assertOk();
+        $id = $this->hold()->assertCreated()->json('data.id');
+
+        // What it leaves unfinished and stops is said before it goes (Doc 13 section 8) - and by its name before Sales takes it along.
+        $open = [['label' => 'Register sessions not closed', 'count' => 1], ['label' => 'Held sales', 'count' => 1]];
+        $this->getJson('/api/v1/apps/pos/deactivation')->assertOk()->assertJsonPath('data.open_items', $open)
+            ->assertJsonPath('data.stops', ['Registers in use: 1. None can be opened, and nothing sold at them, until it is on again.']);
+        AppDependency::create(['app_id' => Application::where('app_key', 'pos')->value('id'), 'requires_family' => 'sales', 'min_edition' => 'lite']);
+        $sales = $this->getJson('/api/v1/apps/sales_lite/deactivation')->assertOk()->json('data');
+        $this->assertSame(array_map(fn (array $item) => [...$item, 'app' => 'Point of Sale'], $open), $sales['open_items']);
+        $this->assertSame(['Point of Sale - Registers in use: 1. None can be opened, and nothing sold at them, until it is on again.'], $sales['stops']);
+
+        $this->postJson('/api/v1/apps/pos/deactivate')->assertOk();
+        $this->travel(3)->hours();
+        $this->artisan('pos:expire-held-orders')->expectsOutput('Expired 0 held orders.')->assertSuccessful();
+        $this->assertSame(PosHeldOrder::HELD, PosHeldOrder::findOrFail($id)->status);
+
+        $this->getJson('/api/v1/apps/pos/activation')->assertOk()->assertJsonPath('data.resumes', ['Held sales whose time passed meanwhile: 1. Within the hour they expire.']);
+        $this->postJson('/api/v1/apps/pos/activate')->assertOk();
+        $this->artisan('pos:expire-held-orders')->expectsOutput('Expired 1 held order.')->assertSuccessful();
     }
 
     public function test_holding_needs_its_permission_and_resuming_the_register_it_was_held_at(): void

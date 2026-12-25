@@ -103,6 +103,10 @@
                                 <span class="px-2 py-0.5 rounded textxs font-medium {{ $priorityColors[$ticket->priority] }}">
                                     {{ ucfirst($ticket->priority) }}
                                 </span>
+                                {{-- What its plan has izSuite answer first (Doc 13 section 2). --}}
+                                @if($ticket->isServedFirst())
+                                    <span class="badge badge-info">{{ __(':level support', ['level' => $ticket->supportLevel()]) }}</span>
+                                @endif
                             </div>
 
                             <p class="text-gray-600 dark:text-gray-400 text-sm mb-2 line-clamp-1">

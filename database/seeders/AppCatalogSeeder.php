@@ -26,9 +26,10 @@ use Illuminate\Database\Seeder;
  * Doc 01 leaves it open - and is changed in the admin panel's Package Access.
  *
  * Safe to run again, including on a live server
- * (php artisan db:seed --class=AppCatalogSeeder): it only makes what is
- * missing, never overwrites what an admin has changed, and finishes by giving
- * existing businesses their plan's Lite apps where they have no row yet.
+ * (php artisan db:seed --class=AppCatalogSeeder): it makes what is missing,
+ * brings its own earlier words up to date, never overwrites what an admin has
+ * changed, and finishes by giving existing businesses their plan's Lite apps
+ * where they have no row yet.
  */
 class AppCatalogSeeder extends Seeder
 {
@@ -89,12 +90,19 @@ class AppCatalogSeeder extends Seeder
         ]],
         'Analytics, AI & Integrations' => ['icon' => 'sparkles', 'apps' => [
             'advanced-reports' => ['Advanced Reports', 'chart-line', null, 'coming_soon', true, 'Custom reports and dashboards.'],
+            'analytics'        => ['Analytics', 'chart-pie', null, 'coming_soon', false, 'Trends and comparisons across all your apps.'],
             'ai-assistant'     => ['AI Assistant', 'bot', null, 'coming_soon', false, 'Ask questions about your business.'],
             'automation'       => ['Automation', 'zap', null, 'coming_soon', false, 'Scheduled and triggered automations.'],
             'integrations'     => ['Integrations', 'plug', null, 'coming_soon', false, 'Connect the tools you already use.'],
             'api-webhooks'     => ['API & Webhooks', 'webhook', null, 'coming_soon', false, 'Programmatic access and event hooks.'],
+            'data-import'      => ['Data Import', 'file-up', null, 'coming_soon', false, 'Invoices, purchases and other records brought in from files. Contacts and items can be imported in Settings today.'],
+            'migration'        => ['Migration', 'folder-input', null, 'coming_soon', false, 'Your records moved over from the system you use now.'],
+            'external-sync'    => ['External Sync', 'refresh-cw', null, 'coming_soon', false, 'Records kept the same here and in your other systems.'],
         ]],
     ];
+
+    /** A Lite edition's own line, where its family's names what only the Full one has. */
+    private const LITE_DESCRIPTIONS = ['sales' => 'Quotations, proforma invoices and invoices, and the payments for them.'];
 
     /**
      * Families whose Full edition has nothing of its own yet - its page, Purchase
@@ -113,57 +121,101 @@ class AppCatalogSeeder extends Seeder
     /**
      * An app's own page (Doc 13 section 6): its full description and main
      * features, for the apps that are built - app_key => [description,
-     * features]. Filled in where empty, so an admin's own words are kept.
+     * features]. An admin's own words are kept: see describe(). Changing one
+     * here, add what it was to EARLIER_DETAILS.
      */
     private const DETAILS = [
-        'pos' => [
-            'Fast selling over the counter for shops and service desks: registers, cashier sessions, receipts and cash counts, on the same customers, items, taxes and payment accounts as the rest of izSuite. A completed sale counts once, in Sales and the reports.',
+        'sales' => [
+            'Everything in Sales Lite, and what a growing sales team needs: sales orders delivered and invoiced in parts, price lists, deposits, returns, credit limits and sales teams. Turning it on keeps every record you made in Sales Lite.',
             [
-                'Payment methods mapped to your payment accounts',
-                'A walk-in customer, and your receipt\'s return policy',
-                'Registers with their cashiers and receipt numbers',
-                'Cashier sessions with opening cash and closing counts',
+                'Sales orders, delivered and invoiced at once or in parts',
+                'Deliveries, with what is still to go out',
+                'Price lists for chosen customers, items, quantities and dates',
+                'Deposits and customer advances, taken off later invoices',
+                'Returns, ending in a refund, a credit note, a replacement or a repair',
+                'Quotations your customer accepts or rejects from its link',
+                'Discount limits for your staff, and credit limits for your customers',
+                'Salespeople and sales teams, with an Overview and reports of their own',
+            ],
+        ],
+        'crm' => [
+            'Follow every enquiry from the first call to the sale: leads with their source and owner, opportunities moving through your stages, and the calls, meetings and tasks around them - on the same contacts and sales documents as the rest of izSuite. Nothing in it counts as a sale until it is invoiced.',
+            [
+                'Leads with their source, score and owner, shared out by your own rules',
+                'A lead turned into a contact and an opportunity, checked for duplicates first',
+                'Opportunities on a board, in a list or on a calendar, through stages you name',
+                'Calls, meetings and tasks, with reminders and what is overdue',
+                'E-mails sent from a lead or an opportunity, on one timeline with everything else',
+                'A forecast weighted by each stage\'s chance',
+                'Quotations and orders made from an opportunity',
+                'Won, lost and why, by salesperson and sales team',
+            ],
+        ],
+        'pos' => [
+            'Fast selling over the counter for shops and service desks: registers, cashier sessions, receipts, returns and cash counts, on the same customers, items, taxes and payment accounts as the rest of izSuite. A completed sale counts once, in Sales and the reports.',
+            [
                 'A quick selling screen with barcode search',
-                'Receipts printed, as PDFs or by e-mail',
+                'Sales held and resumed, discounts, and prices changed by those who may',
+                'Your payment methods, several in one sale, each into its own account - or sold on credit',
+                'Receipts printed, as PDFs or by e-mail, and a formal invoice when one is asked for',
+                'Returns, refunds and exchanges from the receipt',
+                'Registers with their own cashiers, receipt numbers and devices',
+                'Cashier sessions with opening cash, counted closings, and X and Z reports',
+                'A PIN for each cashier, and a manager\'s approval at the register',
             ],
         ],
         'ecommerce' => [
             'Your own online store, on the same customers, items, prices, taxes and payment accounts as the rest of izSuite: storefronts in your languages and currencies, orders that become your invoices, and returns that become your credit notes. An online order counts once, in Sales and the reports.',
             [
-                'Storefronts with their own address, languages, currencies and countries',
-                'Your items published online, with their own words and pictures',
+                'Storefronts with their own address, look, pages, languages, currencies and countries',
+                'Your items published online, with their own words, pictures and options',
                 'Checkout as a guest or with a customer account',
+                'Delivery by your own zones and rates, pickup points and secure downloads',
                 'Orders, payments and fulfilment kept apart, each with its status',
-                'Returns and refunds through your credit notes',
+                'Discount codes, automatic discounts, and e-mails about a cart left behind',
+                'Returns and refunds through your credit notes, and requests for a quotation',
+                'Product reviews, which you moderate',
                 'Online sales on the Dashboard and in the reports',
             ],
         ],
         'subscriptions' => [
             'Recurring plans for what you sell again and again - memberships, services, software, boxes - and the subscriptions your customers take, invoiced through your Sales invoices on schedule, on the same customers, items, taxes and payment accounts as the rest of izSuite. Each issued invoice counts once, in Sales and the reports.',
             [
-                'Plans with a code, billed daily to yearly or every so many days, weeks, months or years',
-                'Billed in advance or in arrears, at a fixed price or per unit',
-                'Plans kept as drafts, active, inactive or archived',
-                'Every change to a plan kept as a version',
-                'Subscriptions numbered your way',
+                'Plans billed daily to yearly, in advance or in arrears: at a fixed price, per unit, in tiers or by usage',
+                'Add-ons, free trials and one-time charges',
+                'Invoices made on schedule by themselves, a customer\'s subscriptions together on one where you like',
+                'Quantities, add-ons and plans changed mid-period, the difference worked out for you',
+                'Pauses, renewals and cancellations, at once or at the end of the term',
+                'Reminders for late payments, then suspension and cancellation when you say',
+                'A secure page where customers see their subscriptions and invoices, and renew',
+                'Plans sold in your online store, or started from a quotation or an order',
+                'Recurring revenue, new and lost subscriptions, and trials in the reports',
             ],
         ],
         'marketing' => [
-            'Reach your customers with what they agreed to hear about: their consent kept for each purpose and channel, the messages sent in your name, and how each channel stands - with campaigns, audiences and journeys as they come.',
+            'Write to your customers about what they agreed to hear: e-mail campaigns and journeys to the audiences you choose, sent in your name, on the same contacts and sales as the rest of izSuite - so you see what each campaign brought in.',
             [
-                'Consent for each purpose and channel, with where and when it was given',
-                'Push notifications, SMS, messaging apps, e-mail and phone kept apart',
-                'Messages sent in your name, with replies to your address',
-                'How many of your contacts each channel reaches',
+                'E-mail campaigns sent at once, on a day you choose, or again and again',
+                'Audiences you pick, or that fill themselves by your rules',
+                'Journeys that write by themselves: after a first purchase, on a birthday, when a cart is left behind',
+                'Templates of your own, and a test to yourself before anything goes out',
+                'Consent for each purpose and channel, with where and when it was given, and a one-click way out',
+                'Customer groups, for audiences, price lists and your online store',
+                'Feedback asked for after a sale, with a rating and a comment',
+                'Who opened, who clicked, and the sales that followed',
             ],
         ],
         'loyalty' => [
-            'Bring your customers back with points for what they buy: a programme of your own, its points named your way, with where, for whom and through which channels it runs, how its points are earned and what earns none - with members, their points and tiers as they come.',
+            'Bring your customers back: points for what they buy, tiers for the best of them, and coupons, gift cards and referrals - earned and used on your invoices, at the register and in your online store, in a programme with your own rules and your own name for its points.',
             [
                 'Points for every amount spent, through the sales channels you choose',
                 'More for an item, a category or a brand, a first purchase, joining or a birthday',
-                'Items, categories and brands that earn no points',
                 'Points usable once a sale is paid and past its return period, expiring when you say',
+                'Rewards for points: a discount, free delivery, a free item or a benefit of your own',
+                'Tiers reached by spending, points or purchases, with more points and benefits of their own',
+                'Coupons for a percentage, an amount, free delivery or a free item',
+                'Gift cards, sold and taken as a payment',
+                'Referrals, with a code for each customer and something for both sides',
             ],
         ],
         'sales_lite' => [
@@ -196,6 +248,19 @@ class AppCatalogSeeder extends Seeder
                 'Expense reports, and expenses on the Dashboard',
             ],
         ],
+    ];
+
+    /**
+     * What DETAILS said of an app before: app_key => the md5 of its
+     * [description, features]. Words still as they were written then are
+     * brought up to date; any an admin changed are not in it, and are kept.
+     */
+    private const EARLIER_DETAILS = [
+        'pos'           => '78fda24f6a41dfbf2b55d2e794d9834d',
+        'ecommerce'     => 'a8bebd6cef58a6e1aa8cb1ad8b9b8ba9',
+        'subscriptions' => '4e6efc7508809b15d13b0f52aefa77c7',
+        'marketing'     => '7d93f569db6a2b007ef617ae6a5f5b35',
+        'loyalty'       => '48b7a035923b7cd16d32a0217ba08920',
     ];
 
     /** family => [required family => minimum edition] */
@@ -408,7 +473,7 @@ class AppCatalogSeeder extends Seeder
                         ['app_key' => $family.($edition === Edition::Lite->value ? '_lite' : '')],
                         [
                             'name'        => $editionName,
-                            'description' => $description,
+                            'description' => $edition === Edition::Lite->value ? (self::LITE_DESCRIPTIONS[$family] ?? $description) : $description,
                             'category_id' => $categoryModel->id,
                             'icon'        => $icon,
                             'status'      => $edition === Edition::Full->value && in_array($family, self::LITE_ONLY, true) ? Application::COMING_SOON : $status,
@@ -419,11 +484,7 @@ class AppCatalogSeeder extends Seeder
                         ],
                     );
 
-                    // Its own page's words, where nobody has written any yet.
-                    if ($app->long_description === null && isset(self::DETAILS[$app->app_key])) {
-                        [$longDescription, $features] = self::DETAILS[$app->app_key];
-                        $app->update(['long_description' => $longDescription, 'features' => $features]);
-                    }
+                    $this->describe($app, $description);
 
                     // Plan access only for an app made just now: an admin's
                     // later changes in Package Access are left alone.
@@ -472,5 +533,25 @@ class AppCatalogSeeder extends Seeder
 
         // Businesses made before the catalog existed get their Lite apps now.
         Workspace::with('package')->each(fn (Workspace $workspace) => app(ProvisionWorkspaceApps::class)->handle($workspace));
+    }
+
+    /**
+     * $app's words, where nobody has written any yet or they are still those
+     * written here before. $familys is its family's one line, which a Lite
+     * edition had before it had its own.
+     */
+    private function describe(Application $app, string $familys): void
+    {
+        if ($app->edition === Edition::Lite && $app->description === $familys) {
+            $app->description = self::LITE_DESCRIPTIONS[$app->family_key] ?? $familys;
+        }
+
+        $earlier = md5(json_encode([$app->long_description, $app->features])) === (self::EARLIER_DETAILS[$app->app_key] ?? null);
+
+        if (($app->long_description === null || $earlier) && isset(self::DETAILS[$app->app_key])) {
+            [$app->long_description, $app->features] = self::DETAILS[$app->app_key];
+        }
+
+        $app->save();
     }
 }

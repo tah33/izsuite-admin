@@ -156,6 +156,29 @@ class EcommerceAbandonedCartsTest extends TestCase
         $this->assertSame([EcommerceCart::EXPIRED, null, null, false], [$cart->status, $cart->customer_name, $cart->customer_email, $cart->marketing]);
     }
 
+    public function test_while_ecommerce_is_off_no_cart_is_abandoned(): void
+    {
+        $cart = $this->cartOf($this->atCheckout(['email' => 'karim@example.test']));
+
+        Sanctum::actingAs($this->user);
+        $this->getJson('/api/v1/apps/ecommerce/deactivation')->assertOk()->assertJsonPath('data.stops', [
+            'Live storefronts: 1. Visitors find them closed until it is on again: no order is placed, and customers cannot open their accounts and orders there.',
+            'Carts in use: 1. They are kept until their days are over; none is marked abandoned until it is on again.',
+        ]);
+        $this->postJson('/api/v1/apps/ecommerce/deactivate')->assertOk();
+
+        $this->travel(25)->hours();
+        $this->abandon('Abandoned 0 carts.');
+        $this->assertSame(EcommerceCart::ACTIVE, $cart->refresh()->status);
+
+        $this->getJson('/api/v1/apps/ecommerce/activation')->assertOk()->assertJsonPath('data.resumes', [
+            'Live storefronts: 1. They open to visitors again at once.',
+            'Carts in use: 1. Those not touched for long enough are marked abandoned within the hour.',
+        ]);
+        $this->postJson('/api/v1/apps/ecommerce/activate')->assertOk();
+        $this->abandon('Abandoned 1 cart.');
+    }
+
     public function test_the_abandoned_carts_page_lists_each_cart_that_was_abandoned(): void
     {
         $karim = $this->atCheckout(['name' => 'Karim Rahman', 'email' => 'karim@example.test', 'marketing' => true]);

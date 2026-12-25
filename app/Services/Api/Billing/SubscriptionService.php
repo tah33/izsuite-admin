@@ -15,10 +15,12 @@ use App\Repositories\User\WorkspaceBillingRepository;
 use App\Services\Api\Sales\RefusesConflicts;
 use App\Services\Billing\PackagePricing;
 use App\Services\Billing\PlanAvailability;
+use App\Services\Billing\PlanTrials;
 use App\Services\Billing\Promotions;
 use App\Services\Billing\SubscriptionBilling;
 use App\Services\Billing\SubscriptionChanges;
 use App\Services\Billing\SubscriptionCycle;
+use App\Services\Billing\SubscriptionNotices;
 use App\Services\Billing\SubscriptionPdf;
 use App\Services\Shared\ActivityLogService;
 use App\Services\Shared\BusinessCalendar;
@@ -63,6 +65,8 @@ class SubscriptionService
         protected PlanAvailability $availability,
         protected PackageChangeImpact $impact,
         protected ComingLimitsService $comingLimits,
+        protected PlanTrials $trials,
+        protected SubscriptionNotices $notices,
     ) {}
 
     /** What moving to plan $packageKey, $cycle, would cost and when (Phase C2b, SubscriptionChanges). */
@@ -105,15 +109,20 @@ class SubscriptionService
      * What subscribing to plan $packageKey, $cycle, would come to (Phase D1):
      * its price and the tax on it, shown before it is chosen - less promotion
      * $code's discount, when it holds (Doc 15 Phase C3b), with what renewals
-     * then cost.
+     * then cost - and the days of free trial first, the plan's or the code's
+     * (PlanTrials).
      *
-     * @return array{currency: string, amount: string, discount: string, promotion: ?string, credit: string, tax: array, total: string, renews_at: string}
+     * @return array{currency: string, amount: string, discount: string, promotion: ?string, credit: string, tax: array, total: string, renews_at: string, trial_days: int}
      */
     public function quote(Workspace $workspace, string $packageKey, string $cycle, ?string $code = null): array
     {
-        $package = $this->payable($workspace, $packageKey, $cycle);
+        $package   = $this->payable($workspace, $packageKey, $cycle);
+        $promotion = $this->promotion($code, $workspace, $package, $cycle);
 
-        return $this->billing->quote($workspace, $package, $cycle, promotion: $this->promotion($code, $workspace, $package, $cycle));
+        return [
+            ...$this->billing->quote($workspace, $package, $cycle, promotion: $promotion),
+            'trial_days' => $this->trials->daysFor($package, $workspace, $promotion),
+        ];
     }
 
     /** Promotion $code for subscribing to $package's $cycle - none without a code; refused, on the code field, when it does not hold. */
@@ -194,6 +203,8 @@ class SubscriptionService
 
             ActivityLogService::record('cancelled', "Cancelled the {$plan} subscription; it ends after {$end->format('j M Y')}", $workspace, ['source' => 'api']);
 
+            $this->notices->cancellationPlanned($workspace, $subscription);
+
             $message = "{$plan} stays until {$end->format('j M Y')}. Then your business moves to Billing Starter, the free plan.";
         } elseif (in_array($subscription?->status, [WorkspaceSubscription::TRIALING, WorkspaceSubscription::GRACE], true)) {
             $this->cycle->end($subscription, 'cancelled');
@@ -222,6 +233,8 @@ class SubscriptionService
 
         ActivityLogService::record('updated', "Kept the {$subscription->package->name} subscription", $workspace, ['source' => 'api']);
 
+        $this->notices->carriesOn($workspace, $subscription->package->name, 'Its cancellation');
+
         return [
             'message'  => "{$subscription->package->name} carries on. Its renewal invoice comes ".SubscriptionCycle::RENEWAL_DAYS.' days before the period ends.',
             'overview' => $this->billingService->overview($workspace->fresh(), $user),
@@ -244,11 +257,11 @@ class SubscriptionService
         }
 
         // Checked first, so a code that does not hold is said before anything changes.
-        $this->promotion($code, $workspace, $package, $cycle);
+        $promotion    = $this->promotion($code, $workspace, $package, $cycle);
 
-        // One trial per business, and only for a plan it is not on already.
+        // One trial per business, and only for a plan it is not on already - the plan's own, or the code's (Doc 13 section 12).
         $today        = $this->calendar->today($workspace);
-        $trial        = $package->trial_days && ! $subscription?->trial_starts_on && $workspace->package_id !== $package->id;
+        $trial        = $this->trials->daysFor($package, $workspace, $promotion);
 
         $invoice      = DB::transaction(function () use ($workspace, $user, $package, $cycle, $today, $trial, $code) {
             // Held while the invoice takes it: its last use cannot go twice.
@@ -260,10 +273,10 @@ class SubscriptionService
                 return $this->billing->issue($workspace, $package, $cycle, promotion: $promotion);
             }
 
-            $last = $today->addDays($package->trial_days - 1);
+            $last = $today->addDays($trial - 1);
 
             $this->subscriptions->save($workspace, [
-                'package_id'      => $package->id, 'cycle' => $cycle, 'status' => WorkspaceSubscription::TRIALING,
+                'package_id'      => $package->id, 'cycle' => $cycle, 'status' => WorkspaceSubscription::TRIALING, 'started_on' => $today->toDateString(), ...WorkspaceSubscription::NOTHING_LEFT,
                 'trial_starts_on' => $today->toDateString(), 'trial_ends_on' => $last->toDateString(), 'period_starts_on' => null, 'period_ends_on' => null,
             ]);
             $this->sync->changePackage($workspace, $package, $user);
@@ -274,7 +287,7 @@ class SubscriptionService
         // The price it pays from now on, its first invoice's (Doc 15 Phase C3a) - kept for its renewals.
         $this->subscriptions->save($workspace, [...$this->billing->pricePaid($invoice), 'next_price' => null, 'next_price_from' => null]);
 
-        $what         = $trial ? "Started a {$package->trial_days}-day trial of {$package->name}" : "Subscribed to {$package->name}";
+        $what         = $trial ? "Started a {$trial}-day trial of {$package->name}" : "Subscribed to {$package->name}";
 
         ActivityLogService::record('created', "{$what} ({$cycle}); invoice {$invoice->number} issued".($invoice->promotion_code ? " with code {$invoice->promotion_code}" : ''), $workspace, ['source' => 'api']);
 
@@ -287,8 +300,8 @@ class SubscriptionService
 
         return [
             'message'  => match (true) {
-                $trial && $paid => "Your {$package->trial_days}-day {$package->name} trial has started, and invoice {$invoice->number} for the plan after it is {$paid}.",
-                $trial          => "Your {$package->trial_days}-day {$package->name} trial has started. Invoice {$invoice->number} is due by {$invoice->due_on->format('j M Y')}.",
+                $trial && $paid => "Your {$trial}-day {$package->name} trial has started, and invoice {$invoice->number} for the plan after it is {$paid}.",
+                $trial > 0      => "Your {$trial}-day {$package->name} trial has started. Invoice {$invoice->number} is due by {$invoice->due_on->format('j M Y')}.",
                 $paid !== null  => "Invoice {$invoice->number} is issued and {$paid}. {$package->name} has started.",
                 default         => "Invoice {$invoice->number} is issued. {$package->name} starts as soon as izSuite confirms your bank transfer.",
             },

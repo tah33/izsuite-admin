@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Mail\AccountNoticeMail;
 use App\Models\Admin\Role;
+use App\Models\Billing\Package;
+use App\Models\Billing\PackageVersion;
 use App\Models\Shared\UserNotification;
 use App\Models\User\Ticket;
 use App\Models\User\User;
@@ -98,6 +100,39 @@ class SupportCaseTest extends TestCase
         $this->actingAs($this->admin)->get(route('admin.tickets.index'))->assertOk()->assertSee('Karim Stores')->assertSee('Invoice PDF is blank');
         $this->get(route('admin.tickets.index', ['workspace' => $this->business->id]))->assertSee('Cases about Karim Stores.');
         $this->get(route('admin.businesses.show', $this->business->id))->assertOk()->assertSee('Support Cases')->assertSee('Invoice PDF is blank');
+    }
+
+    public function test_cases_of_a_plan_with_priority_support_come_first_until_they_are_done(): void
+    {
+        $case = function (string $plan, string $subject): Ticket {
+            $business = User::factory()->create()->workspaces()->create(['name' => "{$subject} Ltd"]);
+            $business->package()->associate(Package::where('key', $plan)->sole())->save();
+            $this->travel(1)->minutes();
+
+            return Ticket::create(['user_id' => $business->user_id, 'workspace_id' => $business->id, 'subject' => $subject, 'status' => Ticket::OPEN, 'priority' => 'medium']);
+        };
+        $order = fn () => app(TicketRepository::class)->getPaginated()->pluck('subject')->all();
+
+        Package::where('key', 'premium')->update(['support_level' => 'priority']);
+        Package::where('key', 'standard')->update(['support_level' => 'email']);
+        $first  = $case('premium', 'Printer');
+        $case('standard', 'Logo');
+        $case('premium', 'Refund');
+        $this->travel(1)->minutes();
+        Ticket::create(['user_id' => $this->owner->id, 'subject' => 'No business named', 'status' => Ticket::OPEN, 'priority' => 'high']);
+
+        $this->assertSame(['Refund', 'Printer', 'No business named', 'Logo'], $order());
+        $this->actingAs($this->admin)->get(route('admin.tickets.index'))->assertOk()->assertSeeInOrder(['Refund', 'Priority support', 'Printer', 'Priority support', 'No business named', 'Logo']);
+        $this->get(route('admin.tickets.show', $first->id))->assertOk()->assertSee('Priority, with Premium');
+
+        // Done with, it is in its place by date again.
+        $first->update(['status' => Ticket::RESOLVED]);
+        $this->assertSame(['Refund', 'No business named', 'Logo', 'Printer'], $order());
+
+        // A business kept on an earlier version of its plan has that one's support.
+        $version = PackageVersion::create([...Package::where('key', 'premium')->sole()->only(PackageVersion::TERMS), 'support_level' => 'email', 'package_id' => Package::where('key', 'premium')->value('id'), 'number' => 9, 'starts_on' => '2026-11-01']);
+        Workspace::where('name', 'Refund Ltd')->update(['package_version_id' => $version->id]);
+        $this->assertSame(['No business named', 'Refund', 'Logo', 'Printer'], $order());
     }
 
     public function test_staff_replies_reach_whoever_opened_it_as_text(): void

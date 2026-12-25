@@ -1,4 +1,7 @@
-{{-- Where a subscription stands in time (Doc 15 section 15.13): its trial, paid period, grace or end. Expects $subscription, with open_invoice_due_on. --}}
+{{-- Where a subscription stands in time (Doc 15 section 15.13): the day it began, its trial, paid period, grace or end. Expects $subscription, with open_invoice_due_on. --}}
+@if($subscription->isCurrent() && $subscription->started_on && $subscription->status !== \App\Models\Billing\WorkspaceSubscription::TRIALING)
+    <span class="block">{{ __('Since :date', ['date' => $subscription->started_on->format('M d, Y')]) }}</span>
+@endif
 @switch($subscription->status)
     @case(\App\Models\Billing\WorkspaceSubscription::TRIALING)
         {{ __('Trial :from to :to', ['from' => $subscription->trial_starts_on?->format('M d'), 'to' => $subscription->trial_ends_on?->format('M d, Y')]) }}
@@ -19,5 +22,9 @@
         <span class="block text-[var(--danger)]">{{ __('Grace until :date', ['date' => $subscription->grace_ends_on?->format('M d, Y')]) }}</span>
         @break
     @default
-        {{ __('Ended :date', ['date' => $subscription->updated_at?->format('M d, Y')]) }}
+        {{-- The day it ended is kept since Doc 13's phase; before that, the last change is the nearest known. --}}
+        {{ __('Ended :date', ['date' => ($subscription->endedAs() ? $subscription->left_on : $subscription->updated_at)?->format('M d, Y')]) }}
+        @if($subscription->endedAs())
+            <span class="block">{{ __(ucfirst(\App\Support\SubscriptionStatus::ENDINGS[$subscription->left_as] ?? $subscription->left_as)) }}</span>
+        @endif
 @endswitch

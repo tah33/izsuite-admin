@@ -50,6 +50,7 @@ class MarketingFeedbackLinksTest extends TestCase
         Mail::fake();
         $this->seed(RoleSeeder::class);
         $this->offerSalesLite();
+        $this->offerPlansWithRoom();
         // Half past eleven at night in Dhaka.
         $this->travelTo('2026-12-22 17:30:00');
         $this->user     = $this->signIn(User::factory()->create(['first_name' => 'Nadia', 'last_name' => 'Karim']));

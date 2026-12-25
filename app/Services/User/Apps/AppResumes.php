@@ -9,6 +9,7 @@ use App\Repositories\User\CustomerSubscriptionSettingRepository;
 use App\Repositories\User\LoyaltyCouponRepository;
 use App\Repositories\User\LoyaltyPointRepository;
 use App\Repositories\User\LoyaltyProgrammeRepository;
+use App\Repositories\User\PosHeldOrderRepository;
 use App\Services\Shared\BusinessCalendar;
 use Carbon\CarbonImmutable;
 
@@ -21,9 +22,10 @@ use Carbon\CarbonImmutable;
  * cancellations due meanwhile take effect. Loyalty gives points again and
  * its coupons work again, while the points whose day passed meanwhile
  * expire; Marketing's campaigns and journeys stay paused, waiting to be
- * resumed by hand (Doc 21 section 21.37 - Phase J5a). Nothing waiting - or
- * the app on already - nothing is said; the other apps resume nothing on
- * their own.
+ * resumed by hand (Doc 21 section 21.37 - Phase J5a). Live storefronts open
+ * again at once, held sales past their time expire, and CRM's reminders and
+ * scores go on (Doc 13 section 8). Nothing waiting - or the app on already -
+ * nothing is said; the other apps resume nothing on their own.
  */
 class AppResumes
 {
@@ -37,6 +39,7 @@ class AppResumes
         private LoyaltyProgrammeRepository $loyaltyProgrammes,
         private LoyaltyCouponRepository $loyaltyCoupons,
         private LoyaltyPointRepository $loyaltyPoints,
+        private PosHeldOrderRepository $heldSales,
     ) {}
 
     /** @return array{resumes: list<string>, waits: list<string>, missed: list<array{subscription: string, customer: string, since: string}>, missed_count: int, catch_up: ?string} */
@@ -52,8 +55,41 @@ class AppResumes
             'subscriptions' => $this->subscriptions($workspace),
             'marketing'     => ['waits' => $this->marketing($workspace)],
             'loyalty'       => ['resumes' => $this->loyalty($workspace)],
+            'pos'           => ['resumes' => $this->pos($workspace)],
+            'ecommerce'     => ['resumes' => $this->ecommerce($workspace)],
+            'crm'           => ['resumes' => $this->crm($workspace)],
             default         => [],
         }];
+    }
+
+    /** @return list<string> */
+    private function pos(Workspace $workspace): array
+    {
+        $past = $this->heldSales->pastTheirTimeIn($workspace);
+
+        return $past > 0 ? ["Held sales whose time passed meanwhile: {$past}. Within the hour they expire."] : [];
+    }
+
+    /** @return list<string> */
+    private function ecommerce(Workspace $workspace): array
+    {
+        $work = $this->items->ecommerceAtWork($workspace);
+
+        return array_values(array_filter([
+            $work['live'] > 0 ? "Live storefronts: {$work['live']}. They open to visitors again at once." : null,
+            $work['carts'] > 0 ? "Carts in use: {$work['carts']}. Those not touched for long enough are marked abandoned within the hour." : null,
+        ]));
+    }
+
+    /** @return list<string> */
+    private function crm(Workspace $workspace): array
+    {
+        $work = $this->items->crmAtWork($workspace);
+
+        return array_values(array_filter([
+            $work['reminders'] > 0 ? "Reminders of planned activities: {$work['reminders']}. They are sent as their time comes." : null,
+            $work['rules'] ? 'Lead scores: they are worked out again within the hour.' : null,
+        ]));
     }
 
     /** @return list<string> */

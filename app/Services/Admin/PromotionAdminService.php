@@ -85,11 +85,15 @@ class PromotionAdminService
         return $this->promotions->find($id) ?? abort(404);
     }
 
-    /** Lists left empty mean all; a percent has no currency. */
+    /** Lists left empty mean all; a percent has no currency, and a code for a trial only takes nothing off: 0%. */
     private function clean(array $data): array
     {
         foreach (['packages', 'cycles', 'countries'] as $list) {
             $data[$list] = ! empty($data[$list]) ? array_values($data[$list]) : null;
+        }
+
+        if (empty($data['discount_value'])) {
+            $data = [...$data, 'discount_type' => Promotion::PERCENT, 'discount_value' => 0];
         }
 
         if ($data['discount_type'] === Promotion::PERCENT) {

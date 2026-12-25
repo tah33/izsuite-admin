@@ -10,7 +10,7 @@ Checked on 2026-12-22: Docs 01 to 21 of the requirements PDF against the code (b
 
 ## 1. Broken, or against a rule in the documents
 
-Fixed from 2026-12-22 to 24 and out of this list: e-mailing a sales order, deleting a customer who paid an advance, opening old records of Sales, Purchases and Expenses once they are off, an advance's link in an account's history, the logo and signature of issued documents, Point of Sale sales counted before their payment is confirmed, opening old records of Point of Sale, eCommerce, CRM and Subscriptions once they are off, item categories and brands deleted while in use, the missing permissions for exact duplicates, exchange rates and taxes, a location's time zone that nothing used, the admin's feature flags that nothing checked, the online store's own domain, which nothing opened, its currencies, of which it sold in one, and its languages, which did nothing. Nothing is left in this part.
+Fixed from 2026-12-22 to 24 and out of this list: e-mailing a sales order, deleting a customer who paid an advance, opening old records of Sales, Purchases and Expenses once they are off, an advance's link in an account's history, the logo and signature of issued documents, Point of Sale sales counted before their payment is confirmed, opening old records of Point of Sale, eCommerce, CRM and Subscriptions once they are off, item categories and brands deleted while in use, the missing permissions for exact duplicates, exchange rates and taxes, a location's time zone that nothing used, the admin's feature flags that nothing checked, the online store's own domain, which nothing opened, its currencies, of which it sold in one, and its languages, which did nothing. Nothing is left in this part. The old website's made-up figures and fixed prices, a part of their own here before, went with its new pages (2026-12-25).
 
 ## 2. Missing or half built, by document
 
@@ -56,22 +56,9 @@ What is in part 1 is not repeated.
 
 ### Doc 13, Apps Center and Billing
 
-- ✓ No Configure button on an app (13.5, 13.6).
-- No "Setup Required" status, list of what an app needs, or short setup (13.6, 13.7).
-- ✓ Dashboard sections are named only for Sales, Purchases and Expenses, and the newer apps add no quick actions (13.6, 13.7, 13.8, 13.20).
-- ✓ Before an app is turned off, unfinished work is counted for Sales, Purchases, Expenses and Subscriptions only, not for registers, held sales, online orders or CRM (13.8).
-- What will stop is said for Subscriptions, Marketing and Loyalty only, and abandoned carts are still marked while eCommerce is off (13.8).
-- Full Sales, CRM, full Purchases, full Expenses and Inventory have a one-line description and no list of features (13.6).
-- ✓ No notice when the business itself downgrades or schedules a cancellation (13.19).
-- Suspended, Downgraded and Cancelled are not shown to the business as statuses of its plan (13.12).
-- Trials are set by plan only, not by country or promotion (13.12).
-- Not shown on an app: "Trial Available", "Suspended", what data it uses, and the countries it is offered in (13.6).
-- User and location limits are not checked before an app is turned on (13.7).
-- No extra charges are shown, and extra storage cannot be bought (13.6, 13.7, 13.17) (optional).
+- Extra storage cannot be bought (13.17) (optional).
 - App names, descriptions and categories cannot be translated (13.22).
-- A plan's report and support levels are only words on its card (13.2, 15.8).
-- The billing currency follows the business's base currency, not its country or payment provider (13.16).
-- Analytics, Data Import, Migration and External Sync are not listed, even as coming soon (13.4).
+- Full Purchases, full Expenses and Inventory have a one-line description and no list of features, until they are built (13.6).
 
 ### Doc 14, Shared Platform Services
 
@@ -98,7 +85,7 @@ What is in part 1 is not repeated.
 - ✓ The Super Administrator role cannot be given (15.25).
 - An administrator cannot suspend many businesses at once, change a business's owner, or permanently delete a business (15.25).
 - No second administrator's approval for high-risk actions (15.3, 15.14, 15.25).
-- No editable texts for subscription confirmation, renewal, suspension, package changes, usage limits, announcements, maintenance and most security alerts (15.20).
+- No editable texts for subscription confirmation, renewal, suspension, usage limits, announcements, maintenance and most security alerts (15.20).
 - ✓ Countries have no regions, tax templates, document terminology or legal rules (15.19).
 - Subscription tax has no customer type, tax-inclusive prices, required tax number, exemptions or disclosures (15.16).
 - Usage covers users, locations, storage and apps only (15.18).
@@ -106,7 +93,6 @@ What is in part 1 is not repeated.
 - Payment providers have no currencies, methods, webhook status or settlement details (15.15) (optional).
 - Data-retention rules can be read but not changed, apart from how long exports are kept (15.24).
 - A business's page shows no security alerts (15.5).
-- Subscriptions have no Downgraded status, original start date or true cancellation date (15.13).
 - Restricting or suspending a business takes effect at once, with no date to set (15.6).
 
 ### Doc 16, Sales
@@ -218,9 +204,4 @@ What is in part 1 is not repeated.
 - **Message providers:** SMS, WhatsApp and push messages, and what depends on them.
 - **The mail service's own reports:** delivered, bounced and complained, and sending from a business's own e-mail domain.
 - **Other services and devices:** delivery carriers, website certificates, fraud checks, licence keys, virus scanning, exchange rates, card terminals, scales and fiscal printers.
-- **Documents not written yet (22 to 52):** Inventory, full Purchases and Expenses, Accounting, Banking, Tax Management, Projects, Helpdesk, Field Service, Approvals, Electronic Signatures, OCR, Analytics, AI, API and webhooks, and languages and country rules. Inventory, full Purchases and full Expenses can already be turned on, but their own pages only say they are on the way.
-
-## 4. Seen on the public website, not in the documents
-
-- ✓ The home page's figures are typed in, not real data: "50k+ Active Businesses", "$2.4B+ Volume Processed", "99.99% System Uptime SLA", "150+ Supported Countries". The About page says "Onboarded 5,000+ businesses".
-- ✓ The home page's "Build Your Custom Solution" box shows fixed prices for Inventory, CRM, Point of Sale, Accounting and HR & Payroll. No plan charges them, and Accounting and HR are not built. Doc 13.2 says prices must not be hardcoded.
+- **Documents not written yet (22 to 52):** Inventory, full Purchases and Expenses, Accounting, Banking, Tax Management, Projects, Helpdesk, Field Service, Approvals, Electronic Signatures, OCR, Analytics, AI, API and webhooks, and languages and country rules. Inventory, full Purchases and full Expenses are listed as coming soon.

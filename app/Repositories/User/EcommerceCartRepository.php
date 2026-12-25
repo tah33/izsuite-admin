@@ -6,6 +6,7 @@ use App\Models\User\EcommerceCart;
 use App\Models\User\EcommerceCartLine;
 use App\Models\User\Storefront;
 use App\Models\User\Workspace;
+use App\Models\User\WorkspaceApp;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -98,13 +99,17 @@ class EcommerceCartRepository
 
     /**
      * Phase H3a: the businesses with an active cart whose customer is known,
-     * unused since $since - those with carts that may be left abandoned.
+     * unused since $since - those with carts that may be left abandoned. One
+     * with eCommerce off is left out: nothing it does goes on meanwhile (Doc
+     * 13 section 8).
      *
      * @return list<int>
      */
     public function idleBusinesses(Carbon $since): array
     {
-        return $this->idle(EcommerceCart::query(), $since)->distinct()->pluck('workspace_id')->map(fn ($id) => (int) $id)->all();
+        return $this->idle(EcommerceCart::query(), $since)
+            ->whereIn('workspace_id', WorkspaceApp::query()->select('workspace_id')->where('family_key', 'ecommerce')->where('status', WorkspaceApp::STATUS_ACTIVE))
+            ->distinct()->pluck('workspace_id')->map(fn ($id) => (int) $id)->all();
     }
 
     /** Phase H3a: $workspaceId's active carts whose customer is known, unused since $cutoff and not yet past their days, marked abandoned as of $now: how many. */

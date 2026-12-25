@@ -95,10 +95,11 @@ class DeactivateApp
      * the Lite edition that comes back, the apps that need it - turned off
      * with it, if asked - the pages and reports that go, what it stops doing
      * until it is on again (Doc 20 Phase J4a), and what is still open in its
-     * records, which only it can finish - with the families that go off
-     * altogether, its dependents' among them (Doc 21 Phase J5a).
+     * records, which only it can finish - and in its dependents', each with
+     * that app's name - with the families that go off altogether, its
+     * dependents' among them (Doc 21 Phase J5a).
      *
-     * @return array{falls_back_to: ?string, dependents: list<string>, pages: list<string>, reports: list<string>, open_items: list<array{label: string, count: int}>, stops: list<string>, goes: list<string>}
+     * @return array{falls_back_to: ?string, dependents: list<string>, pages: list<string>, reports: list<string>, open_items: list<array{label: string, count: int, app?: string}>, stops: list<string>, goes: list<string>}
      */
     public function impact(Workspace $workspace, Application $app): array
     {
@@ -116,11 +117,15 @@ class DeactivateApp
                 ->pluck('label')->values()->all(),
             // Doc 21 Phase J5a: the few that need it on; the others stay on the Reports page, with its records.
             'reports'       => ReportCatalog::leavingWith($app),
-            'open_items'    => $fallback ? [] : $this->openItems->for($workspace, $app->family_key),
+            // Back to Lite, what only the full edition can finish: Sales' orders, deliveries and returns.
+            'open_items'    => [
+                ...$this->openItems->for($workspace, $app->family_key, $fallback?->edition),
+                ...$dependents->flatMap(fn (WorkspaceApp $row) => array_map(fn (array $item) => [...$item, 'app' => $row->app->name], $this->openItems->for($workspace, $row->app->family_key)))->values()->all(),
+            ],
             // Doc 20 Phase J5: with what the apps that can only go with it stop, by name - Subscriptions with Sales Lite.
             'stops'         => [
-                ...($fallback ? [] : $this->stops->for($workspace, $app->family_key)),
-                ...$dependents->flatMap(fn (WorkspaceApp $row) => array_map(fn (string $line) => "{$row->app->name} - {$line}", $this->stops->for($workspace, $row->app->family_key)))->values()->all(),
+                ...$this->stops->for($workspace, $app->family_key, $app->edition, $fallback?->edition),
+                ...$dependents->flatMap(fn (WorkspaceApp $row) => array_map(fn (string $line) => "{$row->app->name} - {$line}", $this->stops->for($workspace, $row->app->family_key, $row->app->edition)))->values()->all(),
             ],
             'goes'          => [...($fallback ? [] : [$app->family_key]), ...$dependents->pluck('family_key')->all()],
         ];

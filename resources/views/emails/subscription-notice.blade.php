@@ -1,4 +1,4 @@
-{{-- The daily subscription cycle's notices (SubscriptionNoticeMail): a trial ending, a day of grace, a plan ended - and the saved card not charged (Phase D3). --}}
+{{-- The daily subscription cycle's notices (SubscriptionNoticeMail): a trial ending, a day of grace, a plan ended - and the saved card not charged (Phase D3) - and a change of plan, in its own lines (SubscriptionNotices). --}}
 @php
     $plan = $details['plan'];
     $days = $details['days_left'] ?? null;
@@ -33,6 +33,11 @@
                                     {{ $details['invoice'] }} ({{ $details['total'] }}) from your Subscription page by then. Otherwise the business goes back to
                                     Billing Starter, the free plan, the day after - everything you recorded is kept.
                                 </p>
+                            @elseif (! empty($details['lines']))
+                                <h2 style="margin:0 0 16px; color:#1a1a2e; font-size:20px; font-weight:600;">{{ $heading }}</h2>
+                                @foreach ($details['lines'] as $line)
+                                    <p style="margin:0 0 {{ $loop->last ? 28 : 16 }}px; color:#51545e; font-size:15px; line-height:1.6;">{{ $line }}</p>
+                                @endforeach
                             @elseif ($kind === 'price_change')
                                 <h2 style="margin:0 0 16px; color:#1a1a2e; font-size:20px; font-weight:600;">Your {{ $plan }} price changes from {{ $details['from'] }}</h2>
                                 <p style="margin:0 0 28px; color:#51545e; font-size:15px; line-height:1.6;">

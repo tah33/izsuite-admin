@@ -10,9 +10,10 @@ use Illuminate\Validation\Rule;
 
 /**
  * A promotion code's fields (Doc 15 section 15.17 - Phase C3b): its name and
- * code - kept in capitals - the discount, a fixed one's currency, the plans,
- * cycles and countries it holds for (none ticked, all), its days, limits,
- * new customers only, and whether it is active.
+ * code - kept in capitals - the discount, a fixed one's currency, the days of
+ * free trial it gives (Doc 13 section 12) - with a discount or without - the
+ * plans, cycles and countries it holds for (none ticked, all), its days,
+ * limits, new customers only, and whether it is active.
  */
 class SavePromotionRequest extends FormRequest
 {
@@ -34,13 +35,15 @@ class SavePromotionRequest extends FormRequest
     public function rules(): array
     {
         $percent = $this->input('discount_type') === Promotion::PERCENT;
+        $fixed   = ! $percent && $this->filled('discount_value');
 
         return [
             'name'               => ['required', 'string', 'max:100'],
             'code'               => ['required', 'string', 'regex:/^[A-Z0-9_-]{3,40}$/', Rule::unique('promotions', 'code')->ignore($this->route('id'))],
             'discount_type'      => ['required', Rule::in([Promotion::PERCENT, Promotion::FIXED])],
-            'discount_value'     => ['required', 'numeric', 'gt:0', 'decimal:0,2', $percent ? 'max:100' : 'max:99999999'],
-            'currency'           => ['nullable', Rule::requiredIf(! $percent), 'string', 'size:3', Rule::exists('currencies', 'code')],
+            'discount_value'     => ['nullable', 'required_without:trial_days', 'numeric', 'gt:0', 'decimal:0,2', $percent ? 'max:100' : 'max:99999999'],
+            'currency'           => ['nullable', Rule::requiredIf($fixed), 'string', 'size:3', Rule::exists('currencies', 'code')],
+            'trial_days'         => ['nullable', 'integer', 'min:1', 'max:365'],
             'packages'           => ['nullable', 'array'],
             'packages.*'         => ['string', Rule::exists('packages', 'key')->where(fn ($query) => $query->where('key', '!=', 'starter'))],
             'cycles'             => ['nullable', 'array'],
@@ -63,6 +66,7 @@ class SavePromotionRequest extends FormRequest
             'code.unique'          => 'Another promotion has this code.',
             'currency.required'    => 'A fixed amount needs its currency: it comes off invoices in it only.',
             'discount_value.max'   => $this->input('discount_type') === Promotion::PERCENT ? 'A percent is 100 at most.' : 'That amount is too large.',
+            'discount_value.required_without' => 'Enter a discount, a free trial, or both.',
             'ends_on.after_or_equal' => 'The last day cannot come before the first.',
         ];
     }

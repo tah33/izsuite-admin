@@ -78,6 +78,7 @@ class PosSellingTest extends TestCase
         Currency::firstOrCreate(['code' => 'USD'], ['name' => 'US Dollar', 'symbol' => '$', 'is_default' => true, 'is_active' => true]);
 
         $this->offerSalesLite();
+        $this->offerPlansWithRoom();
         $category = Application::sole()->category_id;
 
         foreach ([['sales', 'Sales', 'sales', 10], ['pos', 'Point of Sale', 'pos', 30]] as [$key, $name, $family, $order]) {

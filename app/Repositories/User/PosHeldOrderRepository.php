@@ -5,6 +5,7 @@ namespace App\Repositories\User;
 use App\Models\User\PosHeldOrder;
 use App\Models\User\PosRegister;
 use App\Models\User\Workspace;
+use App\Models\User\WorkspaceApp;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -58,13 +59,20 @@ class PosHeldOrderRepository
         $held->update($data);
     }
 
-    /** Every business's orders still held past their time, with their registers: to expire. */
+    /** The orders still held past their time, with their registers: to expire. Those of a business with Point of Sale off wait until it is on again (Doc 13 section 8). */
     public function pastTheirTime(): Collection
     {
         return PosHeldOrder::query()->where('status', PosHeldOrder::HELD)->where('expires_at', '<=', now())
+            ->whereIn('workspace_id', WorkspaceApp::query()->select('workspace_id')->where('family_key', 'pos')->where('status', WorkspaceApp::STATUS_ACTIVE))
             ->with('register:id,name,code')
             ->orderBy('id')
             ->get();
+    }
+
+    /** How many of $workspace's held sales are past their time, not expired yet. */
+    public function pastTheirTimeIn(Workspace $workspace): int
+    {
+        return PosHeldOrder::query()->where('workspace_id', $workspace->id)->where('status', PosHeldOrder::HELD)->where('expires_at', '<=', now())->count();
     }
 
     private function waiting(Builder $query): Builder

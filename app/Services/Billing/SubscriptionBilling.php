@@ -21,8 +21,6 @@ use App\Repositories\Billing\WorkspaceSubscriptionRepository;
 use App\Repositories\User\WorkspaceBillingRepository;
 use App\Services\Shared\BusinessCalendar;
 use App\Services\Shared\Notifications\Notice;
-use App\Services\Shared\Notifications\NotificationAudience;
-use App\Services\Shared\Notifications\Notifier;
 use App\Services\User\Apps\SyncAppsWithPackage;
 use App\Support\Countries;
 use Carbon\CarbonInterface;
@@ -71,8 +69,7 @@ class SubscriptionBilling
         private BusinessCalendar $calendar,
         private SyncAppsWithPackage $sync,
         private SubscriptionTaxes $taxes,
-        private Notifier $notifier,
-        private NotificationAudience $audience,
+        private SubscriptionNotices $notices,
         private SubscriptionCredits $credits,
         private PackagePricing $pricing,
         private Promotions $promotions,
@@ -211,8 +208,10 @@ class SubscriptionBilling
         $workspace = $invoice->workspace;
         $start     = $invoice->period_starts_on ?? $this->calendar->today($workspace);
         $end       = $invoice->period_ends_on ?? $this->periodEnd($start, $invoice->cycle);
+        // The plan and cycle an upgrade leaves, for its notice.
+        $upgradedFrom = null;
 
-        DB::transaction(function () use ($invoice, $admin, $payment, $workspace, $start, $end) {
+        DB::transaction(function () use ($invoice, $admin, $payment, $workspace, $start, $end, &$upgradedFrom) {
             $this->invoices->update($invoice, [
                 'status'            => SubscriptionInvoice::PAID,
                 'receipt_number'    => self::RECEIPT_PREFIX.str_pad((string) $this->sequences->next('receipt'), 5, '0', STR_PAD_LEFT),
@@ -235,6 +234,7 @@ class SubscriptionBilling
             }
 
             $subscription = $this->subscriptions->for($workspace);
+            $started      = $start->toDateString();
 
             if ($invoice->kind === SubscriptionInvoice::UPGRADE) {
                 if ($subscription?->status === WorkspaceSubscription::ACTIVE) {
@@ -247,8 +247,11 @@ class SubscriptionBilling
                         'cancels_at_period_end' => false, 'scheduled_package_id' => null, 'scheduled_cycle' => null, 'last_notice_on' => null,
                         // The new plan's price is the one it pays now (Doc 15 Phase C3a); a new price applied to the old plan goes with it.
                         ...$this->pricePaid($invoice), 'next_price' => null, 'next_price_from' => null,
+                        ...WorkspaceSubscription::NOTHING_LEFT,
                     ]);
                     $this->sync->changePackage($workspace, $invoice->package, $admin);
+
+                    $upgradedFrom = [$subscription->package, $subscription->cycle];
                 }
 
                 return;
@@ -265,7 +268,11 @@ class SubscriptionBilling
             }
 
             if ($subscription?->isCurrent() && $subscription->package_id === $invoice->package_id) {
-                $this->subscriptions->save($workspace, ['status' => WorkspaceSubscription::ACTIVE, 'period_starts_on' => $start->toDateString(), 'period_ends_on' => $end->toDateString(), ...$this->pricePaid($invoice)]);
+                $this->subscriptions->save($workspace, [
+                    'status' => WorkspaceSubscription::ACTIVE, 'period_starts_on' => $started, 'period_ends_on' => $end->toDateString(), ...$this->pricePaid($invoice),
+                    // It begins now, unless its trial did (Doc 15 section 15.13); how the last plan was left is past.
+                    ...($subscription->status === WorkspaceSubscription::AWAITING_PAYMENT ? ['started_on' => $started, ...WorkspaceSubscription::NOTHING_LEFT] : []),
+                ]);
 
                 if ($workspace->package_id !== $invoice->package_id) {
                     $this->sync->changePackage($workspace, $invoice->package, $admin);
@@ -274,6 +281,11 @@ class SubscriptionBilling
         });
 
         $this->send($invoice->refresh(), receipt: true);
+
+        // The higher plan's news, after its receipt (Doc 13 section 19).
+        if ($upgradedFrom) {
+            $this->notices->upgraded($workspace, ...$upgradedFrom, subscription: $this->subscriptions->for($workspace));
+        }
 
         return $invoice;
     }
@@ -392,30 +404,6 @@ class SubscriptionBilling
     }
 
     /**
-     * A notice about the subscription (Doc 13 section 19) - its trial ending,
-     * a day of its grace, its end - by e-mail to the billing e-mail and the
-     * owner. $details is what SubscriptionNoticeMail says.
-     */
-    public function notice(Workspace $workspace, string $kind, array $details): void
-    {
-        $to   = $this->recipients($workspace, $this->billingDetails->for($workspace)?->email);
-        $mail = new SubscriptionNoticeMail($kind, [...$details, 'business' => $workspace->name]);
-
-        if ($to) {
-            Mail::to($to)->queue($mail);
-        }
-
-        // In the app too, for those who manage the subscription (Doc 14 section 15) - once a day each.
-        $this->tell($workspace, new Notice(
-            trigger: "subscription.{$kind}",
-            key: "subscription.{$kind}:{$workspace->id}:".$this->calendar->today($workspace)->toDateString(),
-            title: $mail->envelope()->subject,
-            body: isset($details['invoice']) ? "Invoice {$details['invoice']}, {$details['total']}.".(! empty($details['declined']) ? " {$details['declined']}" : '') : null,
-            link: '/settings?tab=subscription',
-        ));
-    }
-
-    /**
      * A refund confirmed (Doc 15 Phase C2a): by e-mail to the billing e-mail
      * and the owner, and in the app to those who manage the subscription -
      * one notice for each refund.
@@ -433,11 +421,11 @@ class SubscriptionBilling
         ];
         $mail      = new SubscriptionNoticeMail(SubscriptionNoticeMail::REFUNDED, $details);
 
-        if ($to = $this->recipients($workspace, $refund->invoice?->billed_to['email'] ?? $this->billingDetails->for($workspace)?->email)) {
+        if ($to = $this->notices->recipients($workspace, $refund->invoice?->billed_to['email'] ?? $this->billingDetails->for($workspace)?->email)) {
             Mail::to($to)->queue($mail);
         }
 
-        $this->tell($workspace, new Notice(
+        $this->notices->tell($workspace, new Notice(
             trigger: 'subscription.refunded',
             key: "subscription.refunded:{$refund->id}",
             title: $mail->envelope()->subject,
@@ -456,7 +444,7 @@ class SubscriptionBilling
     /** The invoice - or its receipt - by e-mail, to the billing e-mail and the owner; in the app, to those who manage the subscription. */
     private function send(SubscriptionInvoice $invoice, bool $receipt = false): void
     {
-        $to   = $this->recipients($invoice->workspace, $invoice->billed_to['email'] ?? null);
+        $to   = $this->notices->recipients($invoice->workspace, $invoice->billed_to['email'] ?? null);
         $mail = new SubscriptionBillingMail($invoice, $receipt);
 
         if ($to) {
@@ -465,7 +453,7 @@ class SubscriptionBilling
 
         $total = $invoice->currency.' '.number_format((float) $invoice->total, 2);
 
-        $this->tell($invoice->workspace, new Notice(
+        $this->notices->tell($invoice->workspace, new Notice(
             trigger: $receipt ? 'subscription.paid' : 'subscription.invoice',
             key: ($receipt ? 'subscription.paid:' : 'subscription.invoice:').$invoice->id,
             title: $mail->envelope()->subject,
@@ -473,18 +461,6 @@ class SubscriptionBilling
             link: '/settings?tab=subscription',
             subject: $invoice,
         ));
-    }
-
-    /** $notice in the app for the business's users with Manage Subscription - not the one who did it. */
-    private function tell(Workspace $workspace, Notice $notice): void
-    {
-        $this->notifier->send($workspace, $this->audience->withPermission($workspace, 'settings.subscription'), $notice, auth()->user());
-    }
-
-    /** @return list<string> the billing e-mail and the owner's, once each */
-    private function recipients(Workspace $workspace, ?string $billingEmail): array
-    {
-        return collect([$billingEmail, $workspace->user?->email])->filter()->unique()->values()->all();
     }
 
     /** A 422 for the API, and back to the admin's page with the message there. */

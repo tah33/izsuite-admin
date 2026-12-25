@@ -1,8 +1,8 @@
 {{-- izSuite's changes to the subscription (Doc 15 section 15.13), each where its role allows and the subscription's state fits. --}}
 @php
     $state    = \App\Support\SubscriptionStatus::of($subscription);
-    // Running and not ending: Active, or Past Due - its renewal's card refused while the period runs.
-    $active   = in_array($state, [\App\Models\Billing\WorkspaceSubscription::ACTIVE, \App\Support\SubscriptionStatus::PAST_DUE], true);
+    // Running and not ending: Active, Downgraded, or Past Due - its renewal's card refused while the period runs.
+    $active   = in_array($state, \App\Support\SubscriptionStatus::RUNNING, true);
     $waiting  = in_array($state, [\App\Support\SubscriptionStatus::CANCELLATION_SCHEDULED, \App\Support\SubscriptionStatus::DOWNGRADE_SCHEDULED], true);
 @endphp
 <div class="flex flex-wrap items-center gap-2 mb-6">

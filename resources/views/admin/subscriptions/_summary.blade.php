@@ -22,6 +22,8 @@
                     {{ __('Cancellation: the business moves to Billing Starter') }}
                 @elseif($subscription->scheduledPackage)
                     {{ __('A move to :plan, :cycle', ['plan' => $subscription->scheduledPackage->name, 'cycle' => __($subscription->scheduled_cycle)]) }}
+                @elseif($subscription->isDowngraded() && $subscription->leftPackage)
+                    {{ __('Nothing: it moved down from :plan on :date', ['plan' => $subscription->leftPackage->name, 'date' => $subscription->left_on->format('M d, Y')]) }}
                 @else
                     {{ __('Nothing') }}
                 @endif

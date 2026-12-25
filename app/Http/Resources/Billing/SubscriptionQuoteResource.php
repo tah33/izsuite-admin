@@ -8,10 +8,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /**
  * What a paid plan would come to, shown before the business subscribes (Doc
  * 13 section 16 - Phase D1): its price, a promotion code's discount (Doc 15
- * Phase C3b), izSuite's credit, the tax on what is left, the total - and
- * what each renewal comes to.
+ * Phase C3b), izSuite's credit, the tax on what is left, the total, what
+ * each renewal comes to - and the days of free trial before it.
  *
- * @property array{currency: string, amount: string, discount?: string, promotion?: ?string, adjustment?: string, tax: array, total: string, renews_at?: string} $resource
+ * @property array{currency: string, amount: string, discount?: string, promotion?: ?string, adjustment?: string, tax: array, total: string, renews_at?: string, trial_days: int} $resource
  */
 class SubscriptionQuoteResource extends JsonResource
 {
@@ -29,6 +29,8 @@ class SubscriptionQuoteResource extends JsonResource
             'total'      => $this->resource['total'],
             // What a renewal comes to: the full price and its tax (section 15.17)
             'renews_at'  => $this->resource['renews_at'] ?? $this->resource['total'],
+            // The free trial first, the plan's or the code's (Doc 13 section 12): 0, none
+            'trial_days' => $this->resource['trial_days'],
         ];
     }
 }

@@ -39,11 +39,12 @@ class AppsCenterResource extends JsonResource
             'description' => $family['description'],
             'active'      => $family['active'] ? ['name' => $family['active']['name'], 'edition' => $family['active']['edition']] : null,
             'has_history' => $family['has_history'],
+            'needs_setup' => $family['needs_setup'],
             'editions'    => array_map(fn (array $edition) => $this->edition($edition), $family['editions']),
         ];
     }
 
-    /** replaces, falls_back_to and required_by come only with the states they explain. */
+    /** replaces, falls_back_to, required_by and trial_days come only with the states they explain. */
     private function edition(array $edition): array
     {
         return [
@@ -59,7 +60,7 @@ class AppsCenterResource extends JsonResource
             'missing'  => $edition['missing'],
             // The apps on that it cannot be on beside (Doc 15 Phase E2)
             'conflicts_with'  => $edition['conflicts_with'],
-            ...Arr::only($edition, ['replaces', 'falls_back_to', 'required_by']),
+            ...Arr::only($edition, ['replaces', 'falls_back_to', 'required_by', 'trial_days']),
         ];
     }
 }

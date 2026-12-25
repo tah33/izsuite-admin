@@ -12,7 +12,7 @@
 <div class="card overflow-hidden mt-6" id="prices">
     <div class="p-6 pb-3">
         <h2 class="text-lg font-semibold text-[var(--text-primary)]">{{ __('Prices') }}</h2>
-        <p class="text-sm text-[var(--text-muted)]">{{ __('A business pays in its own currency when the plan has a price in it, else in :main. Subscribers keep the price they pay until you apply a new one to them, from a day at least 30 days ahead.', ['main' => $package->price_currency]) }}</p>
+        <p class="text-sm text-[var(--text-muted)]">{{ __('A new subscriber pays in the currency of the country it is billed in, else in its own, else in :main: the first the plan has a price in. Subscribers keep their currency, and the price they pay until you apply a new one to them, from a day at least 30 days ahead.', ['main' => $package->price_currency]) }}</p>
     </div>
 
     @if($prices->isEmpty())
